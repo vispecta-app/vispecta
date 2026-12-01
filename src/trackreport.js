@@ -70,6 +70,29 @@ export function trackTables(al, ctx) {
       }),
     });
   }
+  // limits (all optional): a "Check" column on the element tables, empty where an element is within them
+  const L = ctx.limits || {};
+  const has = (k) => Number.isFinite(L[k]) && L[k] > 0;
+  if (['rMin', 'lTransMin', 'gMax', 'rvMin', 'dMax'].some(has)) {
+    const fails = {
+      horizontal: (row) => [
+        has('rMin') && [row[5], row[6]].some((x) => x !== null && x < L.rMin) ? `R < ${L.rMin}` : '',
+        has('lTransMin') && /CLOTHOID|CUBIC|HELMERT|BLOSS|SINE|VIENNESE/i.test(String(row.type)) && row[4] < L.lTransMin ? `L < ${L.lTransMin}` : '',
+      ],
+      vertical: (row) => [
+        has('gMax') && [row[7], row[8]].some((x) => Math.abs(x) > L.gMax) ? `|i| > ${L.gMax}` : '',
+        has('rvMin') && row[9] !== null && row[9] < L.rvMin ? `Rv < ${L.rvMin}` : '',
+      ],
+      cant: (row) => [has('dMax') && Math.max(row[4], row[5]) > L.dMax ? `D > ${L.dMax}` : ''],
+    };
+    for (const tb of out) {
+      if (!fails[tb.key]) continue;
+      tb.header = [...tb.header, t('trk.check')];
+      const src = tb.key === 'horizontal' ? (al.horizontal || []).filter((h) => h.L > 1e-9) : [];
+      tb.rows = tb.rows.map((row, i) => { row.type = src[i]?.type; return [...row, fails[tb.key](row).filter(Boolean).join(', ') || null]; });
+      tb.failures = tb.rows.filter((row) => row.at(-1)).length;
+    }
+  }
   // stations every step metres (and the end)
   const step = Math.max(1, ctx.step || 10);
   const rows = [];

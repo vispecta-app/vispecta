@@ -1046,3 +1046,5 @@ body.model-dragging .mg-new-drop { display: block; }
 body.model-dragging .mgroup:not(.lines):not(.clouds):not(.drawings) { outline: 1px dashed var(--border-strong); outline-offset: 2px; }
 body.model-dragging .mgroup.drop { outline: 2px dashed var(--accent); }
 .mg-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; padding: 4px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 6px 16px rgba(0,0,0,.18); font-size: var(--fs-sm); }
+.trk-table tr.trk-bad td { background: color-mix(in srgb, #c0392b 12%, transparent); }
+.trk-limits { border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px 6px; margin: 6px 0; }

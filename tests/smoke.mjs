@@ -832,6 +832,42 @@ async function main() {
       return { place: dx.placement, off, layers: dw.layers.map((l) => l.name).join(','), lines: dw.data.segments, texts: dw.textsShown, layerOff: !dw.layers[1].obj.visible, card };
     }, dxfMap.first);
     check('DWG and DXF drawings: layers, lines and texts; a DXF in map coordinates lies on the alignment', cad.place === 'map' && cad.off < 0.01 && cad.layers.includes('Tavolo 3') && cad.lines > 1000 && cad.texts >= 10 && cad.layerOff && cad.card, JSON.stringify(cad));
+    // measuring snaps to the corners of a drawing (the models hidden, so only the drawing is there)
+    const snapAt = await page2.evaluate(async () => {
+      const { viewer, measure } = window.onlineIfc, dx = viewer.drawings[0];
+      for (const m of viewer.models) m.setVisible(false);
+      const pos = dx.layers[0].obj.geometry.getAttribute('position'), V3 = viewer.camera.position.constructor;
+      const k = Math.floor(pos.count / 4) * 2; // the start of a line in the middle of the axis
+      const q = new V3(pos.getX(k), pos.getY(k), pos.getZ(k)).applyMatrix4(dx.group.matrixWorld);
+      // close in on it: the axis has a corner every 4 m, a few pixels apart from afar
+      viewer.fitBox(new (dx.getBox().constructor)().setFromCenterAndSize(q, new V3(15, 15, 15)));
+      await new Promise((r) => setTimeout(r, 1500));
+      const sc = viewer.toScreen(q), r = viewer.renderer.domElement.getBoundingClientRect();
+      measure.setMode('distance');
+      return { x: r.left + sc.x + 3, y: r.top + sc.y + 2, p: q.toArray() };
+    });
+    await page2.mouse.move(snapAt.x, snapAt.y);
+    await page2.waitForTimeout(250);
+    const cadSnap = await page2.evaluate((p) => {
+      const { measure, viewer } = window.onlineIfc, s = measure.hover;
+      measure.setMode(null);
+      for (const m of viewer.models) m.setVisible(true);
+      return s && { kind: s.kind, off: Math.hypot(s.point.x - p[0], s.point.y - p[1], s.point.z - p[2]) };
+    }, snapAt.p);
+    check('measuring snaps to the corners of a DWG/DXF drawing', cadSnap?.kind === 'vertex' && cadSnap.off < 1e-6, JSON.stringify(cadSnap));
+    // the drawings are kept in the project: closed and opened again, with a layer still off
+    const projDw = await page2.evaluate(async () => {
+      const { projects, viewer } = window.onlineIfc;
+      await projects.saveNow();
+      const id = projects.current?.id;
+      await projects.close();
+      const closed = viewer.drawings.length;
+      await projects.open(id);
+      const dw = viewer.drawings.find((d) => d.name === 'example_2000.dwg');
+      return { id: !!id, closed, n: viewer.drawings.length, models: viewer.models.length, layerOff: !!dw && !dw.layers[1].on && !dw.layers[1].obj.visible };
+    });
+    await idle(page2);
+    check('drawings are saved in the project and come back with their layers', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 9 && projDw.layerOff, JSON.stringify(projDw));
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; while (v.drawings.length) { const d = v.drawings.pop(); d.dispose(); } });
     // ---------------------------------------------------------------- quick quality check (#138): the bridge loaded twice
     await page2.setInputFiles('#file-input', { name: 'bridge-again.ifc', mimeType: 'application/x-step', buffer: fs.readFileSync(path.join(DIST, 'samples/double-track-railway/05-Bridge.ifc')) });
@@ -853,6 +889,15 @@ async function main() {
     await page2.evaluate(() => document.querySelector('[data-action="toggle-trackparams"]').click());
     await page2.evaluate(() => document.querySelector('[data-action="trackreport"]').click());
     const trkHeads = await page2.evaluate(() => [...document.querySelectorAll('#trk-preview h3')].map((x) => x.textContent).join(' | '));
+    const trkLimits = await page2.evaluate(() => {
+      const set = (id, v) => { const el = document.querySelector(id); el.value = v; el.dispatchEvent(new Event('change')); };
+      set('#trk-rMin', '2500'); set('#trk-dMax', '100');
+      const out = { msg: document.querySelector('#trk-preview p')?.textContent, bad: document.querySelectorAll('#trk-preview tr.trk-bad').length };
+      set('#trk-rMin', ''); set('#trk-dMax', '');
+      out.after = document.querySelectorAll('#trk-preview tr.trk-bad').length;
+      return out;
+    });
+    check('track report: limits mark the elements outside them (radius 2000 < 2500, cant 110 > 100)', trkLimits.bad >= 3 && /outside the limits/.test(trkLimits.msg) && trkLimits.after === 0, JSON.stringify(trkLimits));
     const [xl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="trk-xlsx"]').click())]);
     const xz = unzipSync(new Uint8Array(fs.readFileSync(await xl.path())));
     const [cv] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="trk-csv"]').click())]);

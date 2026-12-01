@@ -31,6 +31,7 @@ export class ProjectManager extends EventTarget {
     this.current = null; // project record (without state) of what is open now
     this.keys = new Map(); // IfcModel -> file key (fingerprint)
     this.clouds = new Map(); // PointCloud -> { name, size, key?, handle? } (#52)
+    this.drawings = new Map(); // CadDrawing -> { name, key } (DWG/DXF, stored like the IFC files)
     this.pendingStores = new Set(); // point cloud files being stored
     this.saved = new Map(); // IfcModel -> model.version that is stored
     this.fpCache = new WeakMap(); // File/Blob -> fingerprint
@@ -134,6 +135,21 @@ export class ProjectManager extends EventTarget {
     this.touch(true);
   }
 
+  /** A DWG/DXF drawing was opened: its file is stored with the project, like an IFC file. */
+  async drawingAdded(d, file) {
+    const ref = { name: d.name, key: file.__key || null };
+    this.drawings.set(d, ref);
+    if (!this.enabled || this.restoring) return;
+    if (!this.current) {
+      const now = Date.now();
+      this.current = { id: crypto.randomUUID?.() || `${now}-${Math.random().toString(36).slice(2)}`, name: d.name.replace(/\.[^.]+$/, ''), created: now, modified: now, files: [] };
+    }
+    const job = (async () => { const key = await this.keyOf(file); await this.#storeFile(key, d.name, file); ref.key = key; })();
+    this.pendingStores.add(job);
+    try { await job; } finally { this.pendingStores.delete(job); }
+    this.touch(true);
+  }
+
   cloudRemoved(cloud) {
     if (!this.clouds.delete(cloud)) return;
     if (!this.restoring) this.touch(true);
@@ -206,6 +222,10 @@ export class ProjectManager extends EventTarget {
       if (current?.thumb) this.thumbAt = Date.now();
       for (const c of [...this.clouds.keys()]) if (!viewer.clouds.includes(c)) this.clouds.delete(c);
       const clouds = viewer.clouds.map((c) => this.clouds.get(c)).filter(Boolean).map(({ name, size, key, handle }) => ({ name, size, key: key || null, handle: handle || null }));
+      // drawings: the file and how it is shown (unit, height, on top, layers off)
+      const drawings = (viewer.drawings || []).filter((d) => this.drawings.get(d)?.key).map((d) => ({
+        name: d.name, key: this.drawings.get(d).key, visible: d.visible, unit: d.unit, level: d.level, onTop: d.onTop, off: d.layers.filter((l) => !l.on).map((l) => l.name),
+      }));
       // clouds of the project that were not found when it was opened stay in it
       for (const m of this.missingClouds || []) if (!clouds.some((c) => c.name === m.name)) clouds.push(m);
       const rec = {
@@ -213,6 +233,7 @@ export class ProjectManager extends EventTarget {
         modified: Date.now(),
         files,
         clouds,
+        drawings,
         thumb: current?.thumb || this.current.thumb || null,
         state: {
           current,
@@ -268,6 +289,7 @@ export class ProjectManager extends EventTarget {
       this.keys.clear();
       this.saved.clear();
       this.clouds.clear();
+      this.drawings.clear();
       const files = [];
       const keys = [];
       const missing = [];
@@ -307,6 +329,23 @@ export class ProjectManager extends EventTarget {
       }
       this.missingClouds = (rec.clouds || []).filter((c) => askFor.includes(c.name));
       if (askFor.length) this.ctx.toast(t('proj.openClouds', { names: askFor.join(', ') }));
+      // drawings (DWG/DXF): from the browser's store, shown as they were
+      const dFiles = [];
+      for (const d of rec.drawings || []) {
+        const fr = d.key ? await store.get('files', d.key).catch(() => null) : null;
+        if (fr) { const f = new File([fr.blob], d.name); f.__key = d.key; dFiles.push(f); }
+      }
+      if (dFiles.length) await this.ctx.openDrawings?.(dFiles);
+      for (const d of viewer.drawings || []) {
+        const s = (rec.drawings || []).find((x) => x.name === d.name);
+        if (!s) continue;
+        d.layers.forEach((l, i) => { if (s.off?.includes(l.name)) d.setLayer(i, false); });
+        if (Number.isFinite(s.unit) && s.unit > 0) d.unit = s.unit;
+        if (s.level === null || Number.isFinite(s.level)) d.level = s.level;
+        d.onTop = s.onTop !== false;
+        d.build();
+        if (s.visible === false) d.setVisible(false);
+      }
       this.ctx.setExtra?.(st?.extra || null);
       // change logs of edited models
       viewer.models.forEach((m) => {
@@ -336,6 +375,7 @@ export class ProjectManager extends EventTarget {
       this.saved.clear();
       this.current = null;
       this.clouds.clear();
+      this.drawings.clear();
       this.missingClouds = [];
       this.ctx.views.views = [];
       this.ctx.issues.topics = [];
@@ -367,8 +407,8 @@ export class ProjectManager extends EventTarget {
   async collectGarbage() {
     try {
       const used = new Set();
-      for (const p of await store.all('projects')) for (const f of [...(p.files || []), ...(p.clouds || [])]) if (f.key) used.add(f.key);
-      for (const r of this.clouds.values()) if (r.key) used.add(r.key);
+      for (const p of await store.all('projects')) for (const f of [...(p.files || []), ...(p.clouds || []), ...(p.drawings || [])]) if (f.key) used.add(f.key);
+      for (const r of [...this.clouds.values(), ...this.drawings.values()]) if (r.key) used.add(r.key);
       for (const k of this.keys.values()) used.add(k);
       for (const f of await store.allMeta('files')) if (!used.has(f.key)) { await store.del('files', f.key); await store.del('geom', f.key).catch(() => {}); }
       await store.trimIndexes(used).catch(() => {});
