@@ -251,7 +251,11 @@ export class MeasureTool extends EventTarget {
     const px = (p) => { const sc = v.toScreen(p); return sc ? Math.hypot(sc.x - mouse.x, sc.y - mouse.y) : Infinity; };
     const a = new THREE.Vector3(), b = new THREE.Vector3(), onSeg = new THREE.Vector3(), onRay = new THREE.Vector3();
     // the line nearest to the ray, measured as an angle (so near and far lines count alike), then in pixels
-    let best = null, bestAng = Infinity, bestV = null, bestVAng = Infinity, n = 0;
+    let best = null, bestAng = Infinity, n = 0;
+    const corners = [];
+    // the snap distance as an angle (perspective: the field of view over the canvas height; ortho: generous)
+    const cam = v.camera, pxAng = cam.isPerspectiveCamera ? (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / rect.height : 1;
+    const angTol = (SNAP_VERTEX_PX * 1.5 * pxAng) ** 2;
     for (const d of v.drawings) {
       if (!d.visible) continue;
       const M = d.group.matrixWorld;
@@ -266,18 +270,18 @@ export class MeasureTool extends EventTarget {
           if (t <= 1e-6) continue;
           const ang = d2 / (t * t);
           if (ang < bestAng) { bestAng = ang; best = { on: onSeg.clone() }; }
-          // the corner nearest to the ray (of all lines, not only the nearest line)
+          // corners near the ray (as an angle: cheap) are candidates; the one nearest in pixels wins below
           for (const e of [a, b]) {
             const te = e.clone().sub(ray.origin).dot(ray.direction);
-            if (te <= 1e-6) continue;
-            const ae = ray.distanceSqToPoint(e) / (te * te);
-            if (ae < bestVAng) { bestVAng = ae; bestV = e.clone(); }
+            if (te > 1e-6 && ray.distanceSqToPoint(e) / (te * te) < angTol) corners.push(e.clone());
           }
         }
       }
     }
     if (!best) return null;
-    if (bestV && px(bestV) <= SNAP_VERTEX_PX) return { point: bestV, kind: 'vertex', hit: null };
+    let bestV = null, bestPx = SNAP_VERTEX_PX;
+    for (const e of corners.slice(0, 2000)) { const d = px(e); if (d <= bestPx) { bestPx = d; bestV = e; } }
+    if (bestV) return { point: bestV, kind: 'vertex', hit: null };
     return px(best.on) <= SNAP_EDGE_PX ? { point: best.on, kind: 'edge', hit: null } : null;
   }
 
@@ -872,7 +876,7 @@ export function elementQuantities(viewer, model, id) {
 }
 
 /** The triangles of an element, in world coordinates (non-indexed). */
-function elementTriangles(model, id) {
+export function elementTriangles(model, id) {
   model.group.updateMatrixWorld(true);
   const M = model.group.matrixWorld, v = new THREE.Vector3(), out = [];
   for (const b of model.buckets) {

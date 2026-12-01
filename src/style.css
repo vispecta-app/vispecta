@@ -1048,3 +1048,30 @@ body.model-dragging .mgroup.drop { outline: 2px dashed var(--accent); }
 .mg-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; padding: 4px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 6px 16px rgba(0,0,0,.18); font-size: var(--fs-sm); }
 .trk-table tr.trk-bad td { background: color-mix(in srgb, #c0392b 12%, transparent); }
 .trk-limits { border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px 6px; margin: 6px 0; }
+
+/* clash detection (#144) */
+.clash-sets { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.clash-sets h3 { margin: 4px 0; font-size: var(--fs); }
+.clash-models { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; max-height: 150px; overflow: auto; }
+@media (max-width: 700px) { .clash-sets { grid-template-columns: 1fr; } }
+.clash-panel { right: 12px; top: 160px; width: 360px; max-height: calc(100% - 200px); overflow: hidden; display: flex; flex-direction: column; }
+.clash-panel > :not(#clash-list) { flex: none; }
+#clash-list { overflow: auto; min-height: 0; flex: 1 1 auto; }
+.clash-item { border-top: 1px solid var(--border); padding: 5px 0; }
+.clash-item.gone .clash-names { text-decoration: line-through; opacity: .7; }
+.clash-row { display: flex; align-items: center; gap: 6px; }
+.clash-row .clash-status { font-size: 12px; padding: 1px 2px; max-width: 110px; }
+.clash-val { font-variant-numeric: tabular-nums; font-weight: 600; }
+.clash-names { margin-top: 2px; overflow-wrap: anywhere; }
+.clash-a { color: #b8312f; } .clash-b { color: #1f5f99; }
+.clash-item.s-new .clash-status { border-color: #c0392b; }
+.clash-foot { display: flex; flex-wrap: wrap; gap: 4px; border-top: 1px solid var(--border); padding-top: 6px; margin-top: 4px; }
+.clash-tools { display: flex; align-items: end; gap: 10px; }
+.clash-group { border-top: 1px solid var(--border); padding: 4px 0; }
+.clash-ghead .clash-gname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.clash-gbody { padding-left: 14px; }
+.clash-gbody .clash-item { border-top: 1px dashed var(--border); }
+.clash-val { white-space: nowrap; }
+.clash-row2 { display: flex; align-items: flex-start; gap: 6px; margin-top: 2px; }
+.clash-row2 .clash-status { flex: none; }
+.clash-row2 .clash-names { margin-top: 0; flex: 1; min-width: 0; }
