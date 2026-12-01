@@ -64,6 +64,11 @@ class Sink {
       let cap = 1; while (cap < this.budget * 4) cap *= 2;
       this.keys = new Float64Array(cap).fill(-1);
       this.mask = cap - 1;
+      // the table is never filled past half: the probe always meets an empty slot, and stays short.
+      // A tall cloud (forest, city, terrestrial scan) can have more voxels than that; new voxels
+      // then pass on to the reservoir without being stored.
+      this.used = 0;
+      this.maxUsed = cap >>> 1;
     }
     this.random = mulberry32(12345);
   }
@@ -81,7 +86,7 @@ class Sink {
       for (;;) {
         const k = this.keys[h];
         if (k === key) return -1; // the cell already has a point
-        if (k === -1) { this.keys[h] = key; break; }
+        if (k === -1) { if (this.used < this.maxUsed) { this.keys[h] = key; this.used++; } break; }
         h = (h + 1) & this.mask;
       }
     }

@@ -13,6 +13,8 @@ import wasmUrl from '../node_modules/@mlightcad/libredwg-web/wasm/libredwg-web.w
 const MAX_SEGMENTS = 3_000_000;
 const MAX_TEXTS = 5000;
 const MAX_DEPTH = 8;
+// entities visited in all, block copies included: nested MINSERT arrays can multiply to 10^8 and more
+const MAX_VISITS = 20_000_000;
 
 let lib = null;
 async function libredwg() {
@@ -50,7 +52,9 @@ export function flatten(db) {
   const blocks = new Map();
   for (const b of db.tables?.BLOCK_RECORD?.entries || []) blocks.set(b.name, b);
   const texts = [];
-  let total = 0, skipped = 0;
+  let total = 0, skipped = 0, visits = 0;
+  // the walk stops once no more can be stored, or the visit budget is spent (skipped is then a lower bound)
+  let done = false;
   const types = {};
 
   // a transform: x' = a x + b y + e, y' = c x + d y + f, z' = s z + g
@@ -62,7 +66,7 @@ export function flatten(db) {
   const P = (T, x, y, z = 0) => [T.a * x + T.b * y + T.e, T.c * x + T.d * y + T.f, T.s * (z || 0) + T.g];
 
   const seg = (L, p, q) => {
-    if (total >= MAX_SEGMENTS) { skipped++; return; }
+    if (total >= MAX_SEGMENTS) { skipped++; done = true; return; }
     if (![...p, ...q].every(Number.isFinite)) return;
     L.segs.push(p[0], p[1], p[2], q[0], q[1], q[2]);
     L.n++; total++;
@@ -121,6 +125,8 @@ export function flatten(db) {
 
   const walk = (entities, T, depth, blockLayer) => {
     for (const e of entities || []) {
+      if (done) return;
+      if (++visits > MAX_VISITS) { done = true; skipped++; return; }
       if (e.isVisible === false) continue;
       types[e.type] = (types[e.type] || 0) + 1;
       // entities on layer 0 in a block take the layer of the block reference
@@ -171,8 +177,8 @@ export function flatten(db) {
           const sx = e.xScale ?? 1, sy = e.yScale ?? 1, sz = e.zScale ?? 1, r = e.rotation || 0;
           const bp = b.basePoint || { x: 0, y: 0, z: 0 };
           const cols = Math.max(1, Math.min(100, e.columnCount || 1)), rows = Math.max(1, Math.min(100, e.rowCount || 1));
-          for (let ci = 0; ci < cols; ci++) {
-            for (let ri = 0; ri < rows; ri++) {
+          for (let ci = 0; ci < cols && !done; ci++) {
+            for (let ri = 0; ri < rows && !done; ri++) {
               const ox = ci * (e.columnSpacing || 0), oy = ri * (e.rowSpacing || 0);
               const cos = Math.cos(r), sin = Math.sin(r);
               // block -> insert: translate(-base), scale, rotate, translate(insertion + array offset)
