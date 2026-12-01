@@ -741,6 +741,16 @@
         <label class="field"><span data-i18n="clr.track"></span><select id="trk-path"></select></label>
         <label class="field"><span data-i18n="trk.step"></span><input id="trk-step" type="number" min="1" max="1000" step="1" value="10" /></label>
       </div>
+      <fieldset class="trk-limits"><legend data-i18n="trk.limits"></legend>
+        <div class="grid3">
+          <label class="field"><span data-i18n="trk.rMin"></span><input id="trk-rMin" type="number" min="0" step="10" /></label>
+          <label class="field"><span data-i18n="trk.lTransMin"></span><input id="trk-lTransMin" type="number" min="0" step="5" /></label>
+          <label class="field"><span data-i18n="trk.rvMin"></span><input id="trk-rvMin" type="number" min="0" step="100" /></label>
+          <label class="field"><span data-i18n="trk.gMax"></span><input id="trk-gMax" type="number" min="0" step="0.5" /></label>
+          <label class="field"><span data-i18n="trk.dMax"></span><input id="trk-dMax" type="number" min="0" step="5" /></label>
+        </div>
+        <p class="muted small" data-i18n="trk.limitsNote"></p>
+      </fieldset>
       <div id="trk-preview"></div>
       <div class="dialog-btns">
         <button class="btn" data-action="trk-csv">CSV</button>

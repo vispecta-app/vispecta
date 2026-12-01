@@ -99,17 +99,23 @@ function current() {
   const ref = viewer.referenceModel;
   const M = ref?.georef?.map ? viewer.ifcToMapOf(ref) : null;
   const toMap = M ? (p) => new THREE.Vector3(p.x, p.y, p.z).applyMatrix4(M) : null;
-  const tables = trackTables(al, { t, fmt: formatStation, toMap, step });
+  const limits = {};
+  for (const k of LIMITS) { const v = +String($(`#trk-${k}`).value).replace(',', '.'); if (v > 0) limits[k] = v; }
+  try { localStorage.setItem('vispecta.trackLimits', JSON.stringify(limits)); } catch { /* ignore */ }
+  const tables = trackTables(al, { t, fmt: formatStation, toMap, step, limits });
   return { al, tables, title: `${t('trk.title')} – ${al.name}`, sub: `${formatStation(al.station0)} – ${formatStation(al.station0 + al.length)} · ${num(al.length, 1)} m · ${new Date().toISOString().slice(0, 10)}` };
 }
 
 function renderPreview() {
   const { tables } = current();
-  $('#trk-preview').replaceChildren(...tables.filter((tb) => tb.key !== 'stations').map((tb) => h('div', {},
+  const bad = tables.reduce((n, tb) => n + (tb.failures || 0), 0);
+  $('#trk-preview').replaceChildren(
+    tables.some((tb) => tb.failures !== undefined) ? h('p', { class: `small ${bad ? 'sight-bad' : 'clr-ok'}`, text: bad ? t('trk.fails', { n: bad }) : t('trk.noFails') }) : null,
+    ...tables.filter((tb) => tb.key !== 'stations').map((tb) => h('div', {},
     h('h3', { text: `${tb.name} (${tb.rows.length})` }),
     h('div', { class: 'clr-scroll' }, h('table', { class: 'cor-table trk-table' },
       h('tr', {}, tb.header.map((x) => h('th', { text: x }))),
-      tb.rows.slice(0, 200).map((row) => h('tr', {}, row.map((v) => h('td', { text: v === null ? '' : typeof v === 'number' ? fmtNum(v) : v })))))))),
+      tb.rows.slice(0, 200).map((row) => h('tr', { class: tb.failures && row.at(-1) ? 'trk-bad' : '' }, row.map((v) => h('td', { text: v === null ? '' : typeof v === 'number' ? fmtNum(v) : v })))))))),
   tables.length <= 1 ? h('p', { class: 'muted small', text: t('trk.noElements') }) : null);
 }
 
@@ -121,5 +127,11 @@ export function exportTrack(kind) {
   else download(`${base}.pdf`, tablesToPdf(tables, { title, subtitle: sub, dec: decimalSign() }), 'application/pdf');
 }
 
+const LIMITS = ['rMin', 'lTransMin', 'gMax', 'rvMin', 'dMax'];
+{
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('vispecta.trackLimits') || '{}'); } catch { saved = {}; }
+  for (const k of LIMITS) { if (saved[k] > 0) $(`#trk-${k}`).value = saved[k]; $(`#trk-${k}`).addEventListener('change', renderPreview); }
+}
 $('#trk-path').addEventListener('change', renderPreview);
 $('#trk-step').addEventListener('change', renderPreview);

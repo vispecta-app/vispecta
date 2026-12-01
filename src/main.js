@@ -31,7 +31,7 @@ import { QtoTable } from './qto.js';
 import { mergeIfcBlobs } from './merge.js';
 import { splitIfcBlob } from './split.js';
 import { getRegion, setRegion } from './app/region.js';
-import { CAD_FILE, drawings, drawingsAfterModels, openCadFiles } from './app/cad.js';
+import { CAD_FILE, drawings, drawingsAfterModels, openCadFiles, removeDrawing } from './app/cad.js';
 import { clearSight, openSightDialog, runSight } from './app/sight.js';
 import { openQcDialog, qcCsv, runQc } from './app/qc.js';
 import { exportTrack, openTrackReport, renderTrackParams, toggleTrackParams, trackParamsShown } from './app/track.js';
@@ -1664,6 +1664,7 @@ export const projects = new ProjectManager({
     state.modelGroups = [];
     for (const m of [...viewer.models]) viewer.removeModel(m);
     for (const c of [...viewer.clouds]) viewer.removeCloud(c); // a project holds its point clouds too (#52)
+    for (const d of [...drawings]) removeDrawing(d, { quiet: true }); // and its drawings
     viewer.projectCrs = null; setProjectCrsChosen(false); // and its coordinate system (#107)
     state.selection.clear();
     state.treeKeys.clear();
@@ -1672,6 +1673,7 @@ export const projects = new ProjectManager({
   },
   openFiles: (files, keys) => openIfcFiles(files, keys),
   openClouds: (files) => openCloudFiles(files),
+  openDrawings: (files) => openCadFiles(files),
   afterRestore: () => { updateSpacesUi(); afterModelsChanged(); },
   getExtra: () => ({
     lines: drawnPaths.map((p) => ({ name: p.name, pts: pathPoints(p), ...(p.hidden ? { hidden: true } : {}) })),

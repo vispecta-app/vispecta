@@ -4,7 +4,7 @@ import { t, fmtNum } from '../i18n.js';
 import { CadDrawing, readCad } from '../cad.js';
 import { h, toast, viewer, withLoading } from './core.js';
 import { renderModels } from './browser.js';
-import { afterModelsChanged } from '../main.js';
+import { afterModelsChanged, projects } from '../main.js';
 
 export const CAD_FILE = /\.(dwg|dxf)$/i;
 export const drawings = [];
@@ -22,6 +22,7 @@ export async function openCadFiles(files) {
       if (!data.layers.length) { toast(t('cad.empty', { name: file.name })); continue; }
       const d = new CadDrawing(viewer, file.name, data);
       drawings.push(d);
+      projects.drawingAdded?.(d, file);
       const b = d.getBox();
       if (!b.isEmpty() && !viewer.models.length) viewer.fitBox(b);
       toast(t('cad.loaded', { name: file.name, n: fmtNum(data.segments), layers: data.layers.length }), true);
@@ -34,10 +35,11 @@ export async function openCadFiles(files) {
   afterModelsChanged();
 }
 
-export function removeDrawing(d) {
+export function removeDrawing(d, { quiet = false } = {}) {
   d.dispose();
   drawings.splice(drawings.indexOf(d), 1);
-  afterModelsChanged();
+  projects.drawings?.delete(d);
+  if (!quiet) { afterModelsChanged(); projects.touch?.(); }
 }
 
 // a model opened or removed, a coordinate system chosen: the drawings are placed again
@@ -54,20 +56,20 @@ export function drawingsAfterModels() {
 export function cadCard(d) {
   const open = d.cardOpen ?? true;
   const vis = h('input', { type: 'checkbox', title: t('models.visible'), checked: d.visible });
-  vis.addEventListener('change', () => { d.setVisible(vis.checked); renderModels(); });
+  vis.addEventListener('change', () => { d.setVisible(vis.checked); renderModels(); projects.touch?.(); });
   const unit = h('select', { title: t('cad.unitTitle') }, [['1', 'm'], ['0.001', 'mm'], ['0.01', 'cm'], ['0.3048', 'ft']].map(([v, l]) => h('option', { value: v, text: l, selected: Math.abs(+v - d.unit) < 1e-9 })));
-  unit.addEventListener('change', () => { d.setUnit(+unit.value); renderModels(); });
+  unit.addEventListener('change', () => { d.setUnit(+unit.value); renderModels(); projects.touch?.(); });
   const top = h('input', { type: 'checkbox', checked: d.onTop });
-  top.addEventListener('change', () => { d.setOnTop(top.checked); });
+  top.addEventListener('change', () => { d.setOnTop(top.checked); projects.touch?.(); });
   const level = h('input', { type: 'number', step: '0.1', class: 'num-sm', value: d.levelShown !== null && d.levelShown !== undefined ? String(Math.round(d.levelShown * 100) / 100) : '', title: t('cad.levelTitle') });
-  level.addEventListener('change', () => { d.setLevel(level.value === '' ? null : +level.value); });
+  level.addEventListener('change', () => { d.setLevel(level.value === '' ? null : +level.value); projects.touch?.(); });
   const layers = h('div', { class: 'pc-classes cad-layers' }, d.layers.map((l, i) => {
     const cb = h('input', { type: 'checkbox', checked: l.on });
-    cb.addEventListener('change', () => d.setLayer(i, cb.checked));
+    cb.addEventListener('change', () => { d.setLayer(i, cb.checked); projects.touch?.(); });
     const sw = h('span', { class: 'pc-swatch' }); sw.style.background = `#${l.color.toString(16).padStart(6, '0')}`;
     return h('label', { class: 'pc-class', title: l.name }, cb, sw, h('span', { text: l.name }), h('span', { class: 'muted', text: fmtNum(l.n + l.texts) }));
   }));
-  const allLayers = (on) => { d.layers.forEach((_, i) => d.setLayer(i, on)); renderModels(); };
+  const allLayers = (on) => { d.layers.forEach((_, i) => d.setLayer(i, on)); renderModels(); projects.touch?.(); };
   return h('div', { class: `card model-card cad-card${open ? ' open' : ''}${d.visible ? '' : ' off'}`, 'data-uid': String(d.uid) },
     h('div', { class: 'card-head' },
       h('button', { class: `mg-caret${open ? ' open' : ''}`, 'aria-expanded': String(open), 'aria-label': t('models.details'), onclick: () => { d.cardOpen = !open; renderModels(); } }),

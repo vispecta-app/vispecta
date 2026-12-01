@@ -228,7 +228,12 @@ export class MeasureTool extends EventTarget {
 
   // ------------------------------------------------------------------ snapping
   #snap(clientX, clientY) {
-    const s = this.#snapModels(clientX, clientY);
+    let s = this.#snapModels(clientX, clientY);
+    // DWG/DXF drawings: their corners and lines win over a model's face or edge (not over its corners)
+    if (this.snapOn && this.viewer.drawings?.length && s?.kind !== 'vertex') {
+      const d = this.#snapDrawings(clientX, clientY);
+      if (d && (d.kind === 'vertex' || !s || s.kind === 'face' || s.kind === 'edge')) return d; // drawn on top: before point clouds too
+    }
     if (s?.kind === 'vertex' || !this.viewer.clouds?.length) return s;
     // point clouds (#27): a point under the cursor wins over a surface or edge behind it
     const cp = this.#cloudPoint(clientX, clientY);
@@ -236,6 +241,44 @@ export class MeasureTool extends EventTarget {
     if (!s) return cp;
     const cam = this.viewer.camera.position;
     return cp.point.distanceTo(cam) <= s.point.distanceTo(cam) + 0.05 ? cp : s;
+  }
+
+  /** The nearest corner (end of a line) or line of the visible drawings within the snap distance. */
+  #snapDrawings(clientX, clientY) {
+    const v = this.viewer, rect = v.renderer.domElement.getBoundingClientRect();
+    const ray = this.#ray(clientX - rect.left, clientY - rect.top, rect);
+    const mouse = { x: clientX - rect.left, y: clientY - rect.top };
+    const px = (p) => { const sc = v.toScreen(p); return sc ? Math.hypot(sc.x - mouse.x, sc.y - mouse.y) : Infinity; };
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), onSeg = new THREE.Vector3(), onRay = new THREE.Vector3();
+    // the line nearest to the ray, measured as an angle (so near and far lines count alike), then in pixels
+    let best = null, bestAng = Infinity, bestV = null, bestVAng = Infinity, n = 0;
+    for (const d of v.drawings) {
+      if (!d.visible) continue;
+      const M = d.group.matrixWorld;
+      for (const l of d.layers) {
+        if (!l.on || !l.obj) continue;
+        const P = l.obj.geometry.getAttribute('position').array;
+        for (let i = 0; i < P.length; i += 6) {
+          if (++n > 400000) break; // shortcut: very large drawings snap only to their first 400 000 lines, a spatial index if that is not enough
+          a.set(P[i], P[i + 1], P[i + 2]).applyMatrix4(M); b.set(P[i + 3], P[i + 4], P[i + 5]).applyMatrix4(M);
+          const d2 = ray.distanceSqToSegment(a, b, onRay, onSeg);
+          const t = onRay.distanceTo(ray.origin);
+          if (t <= 1e-6) continue;
+          const ang = d2 / (t * t);
+          if (ang < bestAng) { bestAng = ang; best = { on: onSeg.clone() }; }
+          // the corner nearest to the ray (of all lines, not only the nearest line)
+          for (const e of [a, b]) {
+            const te = e.clone().sub(ray.origin).dot(ray.direction);
+            if (te <= 1e-6) continue;
+            const ae = ray.distanceSqToPoint(e) / (te * te);
+            if (ae < bestVAng) { bestVAng = ae; bestV = e.clone(); }
+          }
+        }
+      }
+    }
+    if (!best) return null;
+    if (bestV && px(bestV) <= SNAP_VERTEX_PX) return { point: bestV, kind: 'vertex', hit: null };
+    return px(best.on) <= SNAP_EDGE_PX ? { point: best.on, kind: 'edge', hit: null } : null;
   }
 
   #cloudPoint(clientX, clientY) {
