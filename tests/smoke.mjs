@@ -154,6 +154,14 @@ async function main() {
     });
     check('section window opens for a station section', sv.open, `${sv.paths} shapes`);
     check('section window draws the cut', sv.paths > 0);
+    // the wheel zooms the section window (the 3D view's own wheel must not take it)
+    const svW = async () => page.evaluate(() => +document.querySelector('.secview .sv-svg').getAttribute('viewBox').split(' ')[2]);
+    const svBox = await page.evaluate(() => { const r = document.querySelector('.secview .sv-svg').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    const svW0 = await svW();
+    await page.mouse.move(...svBox); await page.mouse.wheel(0, -400); await page.waitForTimeout(300);
+    const svW1 = await svW();
+    check('section window zooms in with the scroll wheel', svW1 < svW0 * 0.8, `${svW0.toFixed(1)} m -> ${svW1.toFixed(1)} m`);
+    await page.evaluate(() => document.querySelector('.secview .sv-body').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
     // the key plan shows the models seen from above (an image), not only their outlines
     await page.waitForSelector('.secview .sv-key image', { timeout: 20000 }).catch(() => {});
     const kp = await page.evaluate(() => {
@@ -839,8 +847,9 @@ async function main() {
       const pos = dx.layers[0].obj.geometry.getAttribute('position'), V3 = viewer.camera.position.constructor;
       const k = Math.floor(pos.count / 4) * 2; // the start of a line in the middle of the axis
       const q = new V3(pos.getX(k), pos.getY(k), pos.getZ(k)).applyMatrix4(dx.group.matrixWorld);
-      // close in on it: the axis has a corner every 4 m, a few pixels apart from afar
-      viewer.fitBox(new (dx.getBox().constructor)().setFromCenterAndSize(q, new V3(15, 15, 15)));
+      // close in on it from above: the axis has a corner every 4 m, a few pixels apart from afar, and on
+      // top of each other when looking along it (the view the steps before left)
+      viewer.flyTo(q.clone().add(new V3(0, 25, 0.01)), q);
       // until the camera's flight has ended (it takes longer on a busy machine)
       let last = null;
       for (let i = 0; i < 40; i++) {
