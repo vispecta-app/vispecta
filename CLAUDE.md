@@ -4,8 +4,9 @@ Browser IFC viewer for infrastructure (railway first). Vite + three.js + web-ifc
 The owner is a Danish railway engineer: answer in **Danish, short and direct**.
 
 ## Rules
-- Keep existing behaviour and API. A change of behaviour is flagged clearly in the PR ("Ændret adfærd").
-- Security-relevant changes are marked **SIKKERHED** in the PR.
+- PR titles and descriptions are in **English** (chat stays Danish).
+- Keep existing behaviour and API. A change of behaviour is flagged clearly in the PR ("Changed behaviour").
+- Security-relevant changes are marked **SECURITY** in the PR.
 - CHANGELOG is written per release, not in PRs.
 - Commit and push only to the branch you were given; a PR only when asked.
 
