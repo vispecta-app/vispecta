@@ -178,6 +178,7 @@
           <button class="menu-item" data-action="merge"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 4v5a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v3M18 4v5a4 4 0 0 1-4 4"/></svg></span><span class="mi-text"><b data-i18n="mi.merge"></b><small data-i18n="tb.mergeTitle"></small></span></button>
           <button class="menu-item" data-action="split"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 13h7v7h-7zM14 4l6 6M20 4l-6 6"/></svg></span><span class="mi-text"><b data-i18n="mi.split"></b><small data-i18n="split.menuTitle"></small></span></button>
           <button class="menu-item" data-action="compare"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M8 3v18M16 3v18M3 8h5M16 16h5M3 16h5M16 8h5"/></svg></span><span class="mi-text"><b data-i18n="mi.compare"></b><small data-i18n="tb.compareTitle"></small></span></button>
+          <button class="menu-item" data-action="clash"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 8h11v8H3zM10 4h11v8H10z"/><path d="M10 8h4v4h-4z" fill="currentColor" stroke="none"/></svg></span><span class="mi-text"><b data-i18n="clash.menu"></b><small data-i18n="clash.menuDesc"></small></span></button>
           <button class="menu-item" data-action="qc"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><span class="mi-text"><b data-i18n="qc.menu"></b><small data-i18n="qc.menuDesc"></small></span></button>
           <button class="menu-item" data-action="ids"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span><span class="mi-text"><b data-i18n="mi.ids"></b><small data-i18n="tb.idsTitle"></small></span></button>
           <button class="menu-item" data-action="qto"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/></svg></span><span class="mi-text"><b data-i18n="mi.qto"></b><small data-i18n="qto.buttonTitle"></small></span><kbd>Q</kbd></button>
@@ -392,6 +393,26 @@
               <button class="link" data-action="measure-clear" data-i18n="measure.clear"></button>
             </div>
             <div id="measure-list"></div>
+          </div>
+          <div class="float clash-panel" id="clash-panel" hidden>
+            <div class="float-head measure-head">
+              <b data-i18n="clash.title"></b>
+              <span class="spacer"></span>
+              <button class="icon-btn" data-action="clash-retest" data-i18n-title="clash.retest" data-i18n-aria-label="clash.retest">↻</button>
+              <button class="icon-btn" data-action="clash-close" data-i18n-title="common.close" data-i18n-aria-label="common.close">✕</button>
+            </div>
+            <div class="muted small" id="clash-summary"></div>
+            <div class="clash-tools"><label class="field"><span data-i18n="clash.filter"></span><select id="clash-filter"></select></label>
+              <label class="chk"><input type="checkbox" id="clash-group" checked /> <span data-i18n="clash.grouped"></span></label></div>
+            <div id="clash-list"></div>
+            <div class="clash-foot">
+              <button class="btn xs" data-action="clash-clouds" data-i18n="clash.clouds" data-i18n-title="clash.cloudsTitle"></button>
+              <button class="btn xs" data-action="clash-pdf" data-i18n="clash.pdf" data-i18n-title="clash.pdfTitle"></button>
+              <button class="btn xs" data-action="clash-bcf" data-i18n="clash.bcf"></button>
+              <button class="btn xs" data-action="clash-xlsx">Excel</button>
+              <button class="btn xs" data-action="clash-csv">CSV</button>
+              <button class="btn xs danger" data-action="clash-clear" data-i18n="clash.clear"></button>
+            </div>
           </div>
           <div class="float notes-panel" id="notes-panel" hidden>
             <div class="float-head measure-head">
@@ -721,6 +742,25 @@
         <button class="btn" data-action="clr-ifc" data-i18n="clr.ifc" data-i18n-title="clr.ifcTitle"></button>
         <button class="btn" data-action="clr-show" data-i18n="clr.show"></button>
         <button class="btn primary" data-action="clr-run" data-i18n="clr.run"></button>
+      </div>
+    </dialog>
+
+    <dialog id="clash-dialog" class="xwide">
+      <h2 data-i18n="clash.title"></h2>
+      <p class="muted small" data-i18n="clash.intro"></p>
+      <div class="clash-sets">
+        <div><h3 data-i18n="clash.setA"></h3><div id="clash-set-a"></div></div>
+        <div><h3 data-i18n="clash.setB"></h3><div id="clash-set-b"></div></div>
+      </div>
+      <div class="grid3">
+        <label class="field"><span data-i18n="clash.type"></span><select id="clash-mode"><option value="hard" data-i18n="clash.mode.hard"></option><option value="clearance" data-i18n="clash.mode.clearance"></option></select></label>
+        <label class="field" id="clash-tol-row"><span data-i18n="clash.tolerance"></span><input id="clash-tol" type="number" min="0" step="5" value="0" data-i18n-title="clash.toleranceTitle" /></label>
+        <label class="field" id="clash-buffer-row" hidden><span data-i18n="clash.buffer"></span><input id="clash-buffer" type="number" min="0" step="50" value="500" data-i18n-title="clash.bufferTitle" /></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="clash-same" /> <span data-i18n="clash.sameModel"></span></label>
+      <div class="dialog-btns">
+        <button class="btn" data-action="clash-results" data-i18n="clash.results"></button>
+        <button class="btn primary" data-action="clash-run" data-i18n="clash.run"></button>
       </div>
     </dialog>
 

@@ -154,6 +154,14 @@ async function main() {
     });
     check('section window opens for a station section', sv.open, `${sv.paths} shapes`);
     check('section window draws the cut', sv.paths > 0);
+    // the wheel zooms the section window (the 3D view's own wheel must not take it)
+    const svW = async () => page.evaluate(() => +document.querySelector('.secview .sv-svg').getAttribute('viewBox').split(' ')[2]);
+    const svBox = await page.evaluate(() => { const r = document.querySelector('.secview .sv-svg').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    const svW0 = await svW();
+    await page.mouse.move(...svBox); await page.mouse.wheel(0, -400); await page.waitForTimeout(300);
+    const svW1 = await svW();
+    check('section window zooms in with the scroll wheel', svW1 < svW0 * 0.8, `${svW0.toFixed(1)} m -> ${svW1.toFixed(1)} m`);
+    await page.evaluate(() => document.querySelector('.secview .sv-body').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
     // the key plan shows the models seen from above (an image), not only their outlines
     await page.waitForSelector('.secview .sv-key image', { timeout: 20000 }).catch(() => {});
     const kp = await page.evaluate(() => {
@@ -839,9 +847,17 @@ async function main() {
       const pos = dx.layers[0].obj.geometry.getAttribute('position'), V3 = viewer.camera.position.constructor;
       const k = Math.floor(pos.count / 4) * 2; // the start of a line in the middle of the axis
       const q = new V3(pos.getX(k), pos.getY(k), pos.getZ(k)).applyMatrix4(dx.group.matrixWorld);
-      // close in on it: the axis has a corner every 4 m, a few pixels apart from afar
-      viewer.fitBox(new (dx.getBox().constructor)().setFromCenterAndSize(q, new V3(15, 15, 15)));
-      await new Promise((r) => setTimeout(r, 1500));
+      // close in on it from above: the axis has a corner every 4 m, a few pixels apart from afar, and on
+      // top of each other when looking along it (the view the steps before left)
+      viewer.flyTo(q.clone().add(new V3(0, 25, 0.01)), q);
+      // until the camera's flight has ended (it takes longer on a busy machine)
+      let last = null;
+      for (let i = 0; i < 40; i++) {
+        await new Promise((r) => setTimeout(r, 150));
+        const now = viewer.camera.position.toArray().join(',');
+        if (i > 4 && now === last) break;
+        last = now;
+      }
       const sc = viewer.toScreen(q), r = viewer.renderer.domElement.getBoundingClientRect();
       measure.setMode('distance');
       return { x: r.left + sc.x + 3, y: r.top + sc.y + 2, p: q.toArray() };
@@ -963,6 +979,42 @@ async function main() {
       return { types: [angle?.type, area?.type, el?.type].join(','), rows, vol: el?.volume, size: el?.size, log, pts };
     });
     check('measure: angle, area and an element’s volume and size', meas.types === 'angle,area,element' && meas.rows.some((r) => /^Angle 1: [\d.,]+°/.test(r)) && meas.rows.some((r) => /^Area 2: [\d.,]+ m²/.test(r)) && meas.vol > 0 && meas.size.every((x) => x > 0), JSON.stringify(meas));
+    // ---------------------------------------------------------------- clash detection (#144)
+    const clashRun = async (a, b, mode, val) => {
+      await page2.evaluate(([a, b, mode, val]) => {
+        document.querySelector('#clash-panel').hidden = true;
+        document.querySelector('[data-action="clash"]').click();
+        for (const [k, names] of [['a', a], ['b', b]]) for (const i of document.querySelectorAll(`#clash-set-${k} input[data-uid]`)) {
+          i.checked = names.includes(window.onlineIfc.viewer.models.find((x) => String(x.uid) === i.dataset.uid).name);
+        }
+        const mo = document.querySelector('#clash-mode'); mo.value = mode; mo.dispatchEvent(new Event('change'));
+        document.querySelector(mode === 'hard' ? '#clash-tol' : '#clash-buffer').value = String(val);
+        document.querySelector('[data-action="clash-run"]').click();
+      }, [a, b, mode, val]);
+      await page2.waitForFunction(() => !document.querySelector('#clash-panel').hidden, null, { timeout: 120000 });
+      return page2.evaluate(() => { const summary = document.querySelector('#clash-summary').textContent; return { items: +(summary.match(/of ([\d,]+)/)?.[1] || '0').replace(/,/g, ''), summary }; });
+    };
+    const hard = await clashRun(['03-Earthworks.ifc', '05-Bridge.ifc'], ['03-Earthworks.ifc', '05-Bridge.ifc'], 'hard', 0);
+    const clear1 = await clashRun(['06-Overhead-line.ifc'], ['02-Track.ifc'], 'clearance', 2500);
+    // a status set by hand is kept when the test runs again; the others are active now
+    await page2.evaluate(() => { const g = document.querySelector('#clash-group'); g.checked = false; g.dispatchEvent(new Event('change')); const st = document.querySelector('.clash-item .clash-status'); st.value = 'reviewed'; st.dispatchEvent(new Event('change')); });
+    const clear2 = await clashRun(['06-Overhead-line.ifc'], ['02-Track.ifc'], 'clearance', 2500);
+    await page2.evaluate(() => { const g = document.querySelector('#clash-group'); g.checked = true; g.dispatchEvent(new Event('change')); });
+    const groupsShown = await page2.evaluate(() => document.querySelectorAll('.clash-group').length);
+    await page2.evaluate(() => { const g = document.querySelector('#clash-group'); g.checked = false; g.dispatchEvent(new Event('change')); });
+    const statuses = await page2.evaluate(() => { const f = document.querySelector('#clash-filter'); f.value = 'all'; f.dispatchEvent(new Event('change')); return [...document.querySelectorAll('.clash-item .clash-status')].map((x) => x.value); });
+    // a revision cloud round the first clash; the PDF report with a cross section per clash (the first five)
+    const clouds0 = await page2.evaluate(() => window.onlineIfc.notes.items.filter((x) => x.kind === 'cloud').length);
+    await page2.evaluate(() => document.querySelector('.clash-item .icon-btn[title*="cloud" i]').click());
+    await page2.waitForFunction((n) => window.onlineIfc.notes.items.filter((x) => x.kind === 'cloud').length === n + 1, clouds0, { timeout: 10000 });
+    await page2.evaluate(() => { const f = document.querySelector('#clash-filter'); f.value = 'reviewed'; f.dispatchEvent(new Event('change')); });
+    const [cpdf] = await Promise.all([page2.waitForEvent('download', { timeout: 120000 }), page2.evaluate(() => document.querySelector('[data-action="clash-pdf"]').click())]);
+    const cpdfText = fs.readFileSync(await cpdf.path(), 'latin1');
+    const saved = await page2.evaluate(() => window.onlineIfc.projects.ctx?.getExtra?.()?.clash?.results?.length ?? -1);
+    const clashRes = { groups: groupsShown, hard, clear1, clear2, statuses: [...new Set(statuses)].join(','), first: statuses[0], pdf: cpdfText.startsWith('%PDF') && /\/Count 1\b/.test(cpdfText), saved };
+    check('clash detection: hard and clearance tests, status kept on a new run, a revision cloud, a PDF with a cross section per clash',
+      hard.items > 0 && clear1.items > 0 && clear2.items === clear1.items && clashRes.first === 'reviewed' && /active/.test(clashRes.statuses) && clashRes.pdf && saved === clear1.items && clashRes.groups > 0 && clashRes.groups < 596, JSON.stringify(clashRes));
+    await page2.evaluate(() => { window.confirm = () => true; document.querySelector('[data-action="clash-clear"]').click(); document.querySelector('[data-action="clash-close"]').click(); window.onlineIfc.notes.clear(); });
     // contours on the terrain (#92)
     await page2.click('.tab[data-tab="models"]');
     await page2.evaluate(() => {

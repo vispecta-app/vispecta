@@ -690,6 +690,8 @@ export class Viewer extends EventTarget {
 
   /** Wheel zoom: moves towards the point under the cursor, so you can zoom all the way in. */
   #onWheel(e) {
+    // the section window and floating panels in the view have their own wheel (zoom, scrolling)
+    if (e.target.closest?.('.secview, .float')) return;
     e.preventDefault();
     e.stopPropagation();
     if (!this.controls.enabled) return;

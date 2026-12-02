@@ -34,6 +34,7 @@ import { getRegion, setRegion } from './app/region.js';
 import { CAD_FILE, drawings, drawingsAfterModels, openCadFiles, removeDrawing } from './app/cad.js';
 import { clearSight, openSightDialog, runSight } from './app/sight.js';
 import { openQcDialog, qcCsv, runQc } from './app/qc.js';
+import { clashActions, clashState, restoreClashes } from './app/clash.js';
 import { exportTrack, openTrackReport, renderTrackParams, toggleTrackParams, trackParamsShown } from './app/track.js';
 import { closeNotes, initNotes, notes, notesActions, notesCancel, notesClick, toggleNotes } from './app/notes.js';
 import { ContextMenu } from './contextmenu.js';
@@ -776,6 +777,7 @@ document.addEventListener('click', (e) => {
     clearance: () => openClearanceDialog(),
     'clr-show': () => showGauge(),
     sight: () => openSightDialog(),
+    ...clashActions,
     qc: () => openQcDialog(),
     'qc-run': () => runQc(),
     'qc-csv': () => qcCsv(),
@@ -1693,6 +1695,7 @@ export const projects = new ProjectManager({
     crsDefs: customDefs([viewer.projectCrs, ...viewer.models.map((m) => m.crs), ...viewer.clouds.map((c) => c.crs)].filter(Boolean)),
     corridor: corridor.def ? { path: corridor.def.al.name, drawn: !!corridor.def.al.drawn, offsets: corridor.def.offsets, from: corridor.def.from, to: corridor.def.to } : null, // (#26)
     annotations: notes.items.length ? notes.toJSON() : undefined, // notes and arrows in the view (#130)
+    clash: clashState(), // clash results with their status (#144)
     gauge: gaugeState() || undefined, // the structure gauge shown along a track (#127)
   }),
   setExtra: (x) => {
@@ -1728,6 +1731,7 @@ export const projects = new ProjectManager({
     const cd = x?.corridor, cal = cd && allAlignments().find((a) => a.name === cd.path && !!a.drawn === cd.drawn);
     if (cal) corridor.set({ al: cal, offsets: cd.offsets, from: cd.from, to: cd.to }); else corridor.clear();
     notes.fromJSON(x?.annotations || []);
+    restoreClashes(x?.clash || null);
     restoreGauge(x?.gauge || null);
     renderModels();
   },

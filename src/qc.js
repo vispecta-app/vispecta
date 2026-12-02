@@ -11,7 +11,7 @@ const GUID_RE = /^[0-3][0-9A-Za-z_$]{21}$/;
 const NO_GEOMETRY_OK = /^Ifc(Alignment|Referent|Annotation|VirtualElement|Grid|SpatialZone|DistributionPort|Port|OpeningElement|Group|System|Zone|ElementAssembly|Railway|Road|Bridge|Building|BuildingStorey|Site|Space|Facility|FacilityPart|RailwayPart|RoadPart|BridgePart|MarineFacility|Tunnel|TunnelPart|ExternalSpatialElement|Project|Linear.*|Positioning.*|Course|Pavement|TrackElement)$/i;
 
 /** Per element of a model: its box (world) and number of triangles, in one pass over the buckets. */
-function elementBoxes(model) {
+export function elementBoxes(model) {
   model.group.updateMatrixWorld(true);
   const M = model.group.matrixWorld, v = new THREE.Vector3();
   const out = new Map();
