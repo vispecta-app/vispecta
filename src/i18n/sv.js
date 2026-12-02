@@ -1560,4 +1560,5 @@ export default {
   'clash.group': "Visa eller dölj elementets kollisioner",
   'clash.groupCount': "Elementets kollisioner",
   'clash.crossing': "skär",
+  'notes.hint.stop': "Klicka på verktyget igen eller tryck Esc för att sluta.",
 };

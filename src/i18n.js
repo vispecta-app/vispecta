@@ -876,6 +876,7 @@ const en = {
   'trk.gMax': "Max. gradient (‰)",
   'trk.dMax': "Max. cant (mm)",
   'trk.limitsNote': "Empty: not checked. The limits are remembered in this browser and go with the Excel, CSV and PDF.",
+  'notes.hint.stop': "Click the tool again or press Esc to stop.",
   // clash detection (#144)
   'clash.crossing': "intersect",
   'clash.grouped': "Group by element A",

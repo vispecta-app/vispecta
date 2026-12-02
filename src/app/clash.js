@@ -62,12 +62,30 @@ function renderSets() {
     const s = settings()[`models${k}`] || [];
     const models = viewer.models.filter((m) => m.visible && m.elementIds.size);
     const n = sel ? [...sel.values()].reduce((a, x) => a + x.size, 0) : 0;
-    const modelRows = models.map((m) => {
-      const cb = h('input', { type: 'checkbox', 'data-uid': String(m.uid), checked: prev.has(String(m.uid)) ? prev.get(String(m.uid)) : (s.length ? s.includes(m.name) : true) });
+    const isOn = (m) => (prev.has(String(m.uid)) ? prev.get(String(m.uid)) : (s.length ? s.includes(m.name) : true));
+    const modelRow = (m) => {
+      const cb = h('input', { type: 'checkbox', 'data-uid': String(m.uid), checked: isOn(m) });
       cb.addEventListener('change', () => renderSets());
       return h('label', { class: 'chk' }, cb, h('span', { text: m.alias || m.name }));
-    });
-    const on = new Set(models.filter((m) => (prev.has(String(m.uid)) ? prev.get(String(m.uid)) : (s.length ? s.includes(m.name) : true))).map((m) => m));
+    };
+    // the model browser's groups (#24): a box for the whole group, its models under it
+    const groupRows = (name, ms) => {
+      if (!ms.length) return [];
+      const all = ms.every(isOn), some = ms.some(isOn);
+      const cb = h('input', { type: 'checkbox', checked: all });
+      cb.indeterminate = some && !all;
+      cb.addEventListener('change', () => {
+        for (const i of box.querySelectorAll('input[data-uid]')) if (ms.some((m) => String(m.uid) === i.dataset.uid)) i.checked = cb.checked;
+        renderSets();
+      });
+      return [h('label', { class: 'chk clash-mgroup' }, cb, h('b', { text: name }), h('span', { class: 'muted small', text: ` ${ms.length}` })),
+        h('div', { class: 'clash-mgroup-models' }, ms.map(modelRow))];
+    };
+    const modelRows = state.modelGroups.length
+      ? [...state.modelGroups.flatMap((g) => groupRows(g.name, models.filter((m) => m.groupId === g.id))),
+        ...groupRows(t('mg.loose'), models.filter((m) => !state.modelGroups.some((g) => g.id === m.groupId)))]
+      : models.map(modelRow);
+    const on = new Set(models.filter(isOn));
     const count = new Map();
     for (const m of on) for (const [cls, ids] of m.classes || []) count.set(cls, (count.get(cls) || 0) + ids.length);
     const classes = [...count].sort((p, q) => p[0].localeCompare(q[0])).map(([cls, c]) => {

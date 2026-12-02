@@ -1560,4 +1560,5 @@ export default {
   'clash.group': "Afficher ou masquer les conflits de cet élément",
   'clash.groupCount': "Conflits de cet élément",
   'clash.crossing': "se coupent",
+  'notes.hint.stop': "Cliquez à nouveau sur l’outil ou appuyez sur Échap pour arrêter.",
 };
