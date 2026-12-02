@@ -1078,3 +1078,4 @@ body.model-dragging .mgroup.drop { outline: 2px dashed var(--accent); }
 .clash-row2 { display: flex; align-items: flex-start; gap: 6px; margin-top: 2px; }
 .clash-row2 .clash-status { flex: none; }
 .clash-row2 .clash-names { margin-top: 0; flex: 1; min-width: 0; }
+#loading-stop { margin-top: 10px; }

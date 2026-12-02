@@ -58,13 +58,17 @@ export const state = {
   lastTreeKey: null, // anchor for Shift+click range selection
 };
 
-export async function withLoading(fn) {
-  const loading = $('#loading');
+/** Runs fn(progress, job) behind the loading box; with {stoppable}, a Cancel button sets job.stopped. */
+export async function withLoading(fn, { stoppable = false } = {}) {
+  const loading = $('#loading'), stop = $('#loading-stop');
+  const job = { stopped: false };
   loading.hidden = false;
+  stop.hidden = !stoppable;
+  stop.onclick = () => { job.stopped = true; stop.disabled = true; };
   try { return await fn((msg, frac) => {
     $('#loading-text').textContent = msg;
     $('#loading-bar').style.width = `${Math.round(frac * 100)}%`;
-  }); } finally { loading.hidden = true; viewer.invalidate(600); }
+  }, job); } finally { loading.hidden = true; stop.hidden = true; stop.disabled = false; stop.onclick = null; viewer.invalidate(600); }
 }
 
 export function download(name, data, type = 'application/octet-stream') {

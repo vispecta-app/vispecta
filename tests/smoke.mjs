@@ -1011,6 +1011,21 @@ async function main() {
     const clouds0 = await page2.evaluate(() => window.onlineIfc.notes.items.filter((x) => x.kind === 'cloud').length);
     await page2.evaluate(() => document.querySelector('.clash-item .icon-btn[title*="cloud" i]').click());
     await page2.waitForFunction((n) => window.onlineIfc.notes.items.filter((x) => x.kind === 'cloud').length === n + 1, clouds0, { timeout: 10000 });
+    // clouds for all shown (here 100): Cancel stops the job, the clouds made so far stay
+    const cloudsStop = await page2.evaluate(async () => {
+      const { notes } = window.onlineIfc, n0 = notes.items.filter((x) => x.kind === 'cloud').length;
+      const f = document.querySelector('#clash-filter'); f.value = 'all'; f.dispatchEvent(new Event('change'));
+      document.querySelector('[data-action="clash-clouds"]').click();
+      const stop = document.querySelector('#loading-stop');
+      for (let i = 0; i < 200 && (stop.hidden || notes.items.filter((x) => x.kind === 'cloud').length < n0 + 2); i++) await new Promise((r) => setTimeout(r, 50));
+      const shown = !stop.hidden;
+      stop.click();
+      for (let i = 0; i < 200 && !document.querySelector('#loading').hidden; i++) await new Promise((r) => setTimeout(r, 50));
+      const made = notes.items.filter((x) => x.kind === 'cloud').length - n0;
+      for (const it of notes.items.filter((x) => x.kind === 'cloud').slice(n0)) notes.remove(it.id);
+      return { shown, made, closed: document.querySelector('#loading').hidden, stopHidden: stop.hidden };
+    });
+    check('clash: a cloud job for all shown clashes can be cancelled (the clouds made stay)', cloudsStop.shown && cloudsStop.made >= 2 && cloudsStop.made < 100 && cloudsStop.closed && cloudsStop.stopHidden, JSON.stringify(cloudsStop));
     await page2.evaluate(() => { const f = document.querySelector('#clash-filter'); f.value = 'reviewed'; f.dispatchEvent(new Event('change')); });
     const [cpdf] = await Promise.all([page2.waitForEvent('download', { timeout: 120000 }), page2.evaluate(() => document.querySelector('[data-action="clash-pdf"]').click())]);
     const cpdfText = fs.readFileSync(await cpdf.path(), 'latin1');

@@ -300,11 +300,15 @@ function cloud(c, i) {
 export async function cloudsForShown() {
   const list = shown().filter((c) => c.a?.model).slice(0, 100);
   if (!list.length) return toast(t('clash.noneShown'));
-  await withLoading(async (progress) => {
-    for (const [k, c] of list.entries()) { progress(t('clash.clouds'), k / list.length); await show(c); cloud(c, results.indexOf(c) + 1); }
-  });
+  let n = 0;
+  await withLoading(async (progress, job) => {
+    for (const [k, c] of list.entries()) {
+      if (job.stopped) break; // the clouds made so far stay
+      progress(t('clash.clouds'), k / list.length); await show(c); cloud(c, results.indexOf(c) + 1); n++;
+    }
+  }, { stoppable: true });
   colourPair(null);
-  toast(t('clash.cloudsDone', { n: list.length }), true);
+  toast(t('clash.cloudsDone', { n }), true);
 }
 
 // ------------------------------------------------------------------ reports
