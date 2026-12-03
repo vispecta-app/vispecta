@@ -42,7 +42,7 @@ function render() {
   for (const b of $$('[data-action="notes"]')) b.classList.toggle('on', !!notes.mode);
   for (const b of $$('#notes-modes [data-notes]')) b.classList.toggle('on', b.dataset.notes === notes.mode);
   $('#notes-hint').textContent = t(notes.mode === 'arrow' ? (notes.pending ? 'notes.hint.arrow2' : 'notes.hint.arrow') : notes.mode === 'note' ? 'notes.hint.note' : SHAPES.includes(notes.mode) ? `notes.hint.${notes.mode}` : 'notes.hint.off')
-    + (notes.items.length && notes.mode ? ` ${t('notes.hint.move')}` : '');
+    + (notes.items.length && notes.mode ? ` ${t('notes.hint.move')}` : '') + (notes.mode ? ` ${t('notes.hint.stop')}` : '');
   $('#notes-colors').replaceChildren(...ANNOT_COLORS.map((c) => h('button', {
     class: `notes-color${c === notes.color ? ' on' : ''}`, style: `--c:${c}`, title: c, type: 'button',
     onclick: () => { notes.color = c; render(); },
@@ -92,7 +92,7 @@ export function initNotes() {
   notes.addEventListener('edit', ({ item }) => { focusId = item.id; render(); });
   notes.addEventListener('created', ({ item }) => { focusId = item.id; render(); projects.touch?.(); }); // a shape: its text box
   $('#notes-width').addEventListener('change', (e) => { notes.width = +e.target.value || 4; });
-  for (const b of $$('#notes-modes [data-notes]')) b.addEventListener('click', () => notes.setMode(b.dataset.notes));
+  for (const b of $$('#notes-modes [data-notes]')) b.addEventListener('click', () => notes.setMode(notes.mode === b.dataset.notes ? null : b.dataset.notes)); // the active tool again: stop drawing
   $('#notes-show').addEventListener('change', (e) => notes.setVisible(e.target.checked));
   render();
 }

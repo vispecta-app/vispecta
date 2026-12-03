@@ -714,6 +714,10 @@ async function main() {
     await page2.waitForFunction(() => document.activeElement?.matches('#notes-list textarea'));
     await page2.keyboard.type('Ret her');
     await page2.waitForFunction(() => window.onlineIfc.notes.items.some((x) => x.kind === 'cloud' && x.text === 'Ret her'));
+    // clicking the active tool again stops drawing clouds (Esc does too)
+    await page2.click('#notes-modes [data-notes="cloud"]');
+    const cloudOff = await page2.evaluate(() => ({ mode: window.onlineIfc.notes.mode, on: !!document.querySelector('#notes-modes .on') }));
+    check('annotations: clicking the active cloud tool again stops drawing', cloudOff.mode === null && !cloudOff.on, JSON.stringify(cloudOff));
     await page2.click('#notes-modes [data-notes="pen"]');
     await page2.mouse.move(cx, cy + 120);
     await page2.mouse.down();
@@ -841,6 +845,7 @@ async function main() {
     }, dxfMap.first);
     check('DWG and DXF drawings: layers, lines and texts; a DXF in map coordinates lies on the alignment', cad.place === 'map' && cad.off < 0.01 && cad.layers.includes('Tavolo 3') && cad.lines > 1000 && cad.texts >= 10 && cad.layerOff && cad.card, JSON.stringify(cad));
     // measuring snaps to the corners of a drawing (the models hidden, so only the drawing is there)
+    await page2.bringToFront(); // a page in the background gets no animation frames: the camera would not fly
     const snapAt = await page2.evaluate(async () => {
       const { viewer, measure } = window.onlineIfc, dx = viewer.drawings[0];
       for (const m of viewer.models) m.setVisible(false);
@@ -849,27 +854,26 @@ async function main() {
       const q = new V3(pos.getX(k), pos.getY(k), pos.getZ(k)).applyMatrix4(dx.group.matrixWorld);
       // close in on it from above: the axis has a corner every 4 m, a few pixels apart from afar, and on
       // top of each other when looking along it (the view the steps before left)
-      viewer.flyTo(q.clone().add(new V3(0, 25, 0.01)), q);
-      // until the camera's flight has ended (it takes longer on a busy machine)
-      let last = null;
-      for (let i = 0; i < 40; i++) {
-        await new Promise((r) => setTimeout(r, 150));
-        const now = viewer.camera.position.toArray().join(',');
-        if (i > 4 && now === last) break;
-        last = now;
-      }
+      const to = q.clone().add(new V3(0, 25, 0.01));
+      viewer.flyTo(to, q);
+      // until the camera is there (its flight runs on animation frames, which a busy or background page
+      // can hold up: the camera standing still for a moment is not the end of the flight)
+      for (let i = 0; i < 80 && viewer.camera.position.distanceTo(to) > 1e-3; i++) await new Promise((r) => setTimeout(r, 100));
+      // and turned to it: its direction follows on the next frame (OrbitControls.update), so here at once
+      viewer.controls.update();
+      viewer.camera.updateMatrixWorld();
       const sc = viewer.toScreen(q), r = viewer.renderer.domElement.getBoundingClientRect();
       measure.setMode('distance');
       return { x: r.left + sc.x + 3, y: r.top + sc.y + 2, p: q.toArray() };
     });
     await page2.mouse.move(snapAt.x, snapAt.y);
     await page2.waitForTimeout(250);
-    const cadSnap = await page2.evaluate((p) => {
-      const { measure, viewer } = window.onlineIfc, s = measure.hover;
+    const cadSnap = await page2.evaluate((snap) => {
+      const p = snap.p, { measure, viewer } = window.onlineIfc, s = measure.hover;
       measure.setMode(null);
       for (const m of viewer.models) m.setVisible(true);
       return s && { kind: s.kind, off: Math.hypot(s.point.x - p[0], s.point.y - p[1], s.point.z - p[2]) };
-    }, snapAt.p);
+    }, snapAt);
     check('measuring snaps to the corners of a DWG/DXF drawing', cadSnap?.kind === 'vertex' && cadSnap.off < 1e-6, JSON.stringify(cadSnap));
     // the drawings are kept in the project: closed and opened again, with a layer still off
     const projDw = await page2.evaluate(async () => {
@@ -1007,6 +1011,21 @@ async function main() {
     const clouds0 = await page2.evaluate(() => window.onlineIfc.notes.items.filter((x) => x.kind === 'cloud').length);
     await page2.evaluate(() => document.querySelector('.clash-item .icon-btn[title*="cloud" i]').click());
     await page2.waitForFunction((n) => window.onlineIfc.notes.items.filter((x) => x.kind === 'cloud').length === n + 1, clouds0, { timeout: 10000 });
+    // clouds for all shown (here 100): Cancel stops the job, the clouds made so far stay
+    const cloudsStop = await page2.evaluate(async () => {
+      const { notes } = window.onlineIfc, n0 = notes.items.filter((x) => x.kind === 'cloud').length;
+      const f = document.querySelector('#clash-filter'); f.value = 'all'; f.dispatchEvent(new Event('change'));
+      document.querySelector('[data-action="clash-clouds"]').click();
+      const stop = document.querySelector('#loading-stop');
+      for (let i = 0; i < 200 && (stop.hidden || notes.items.filter((x) => x.kind === 'cloud').length < n0 + 2); i++) await new Promise((r) => setTimeout(r, 50));
+      const shown = !stop.hidden;
+      stop.click();
+      for (let i = 0; i < 200 && !document.querySelector('#loading').hidden; i++) await new Promise((r) => setTimeout(r, 50));
+      const made = notes.items.filter((x) => x.kind === 'cloud').length - n0;
+      for (const it of notes.items.filter((x) => x.kind === 'cloud').slice(n0)) notes.remove(it.id);
+      return { shown, made, closed: document.querySelector('#loading').hidden, stopHidden: stop.hidden };
+    });
+    check('clash: a cloud job for all shown clashes can be cancelled (the clouds made stay)', cloudsStop.shown && cloudsStop.made >= 2 && cloudsStop.made < 100 && cloudsStop.closed && cloudsStop.stopHidden, JSON.stringify(cloudsStop));
     await page2.evaluate(() => { const f = document.querySelector('#clash-filter'); f.value = 'reviewed'; f.dispatchEvent(new Event('change')); });
     const [cpdf] = await Promise.all([page2.waitForEvent('download', { timeout: 120000 }), page2.evaluate(() => document.querySelector('[data-action="clash-pdf"]').click())]);
     const cpdfText = fs.readFileSync(await cpdf.path(), 'latin1');
@@ -1015,6 +1034,29 @@ async function main() {
     check('clash detection: hard and clearance tests, status kept on a new run, a revision cloud, a PDF with a cross section per clash',
       hard.items > 0 && clear1.items > 0 && clear2.items === clear1.items && clashRes.first === 'reviewed' && /active/.test(clashRes.statuses) && clashRes.pdf && saved === clear1.items && clashRes.groups > 0 && clashRes.groups < 596, JSON.stringify(clashRes));
     await page2.evaluate(() => { window.confirm = () => true; document.querySelector('[data-action="clash-clear"]').click(); document.querySelector('[data-action="clash-close"]').click(); window.onlineIfc.notes.clear(); });
+    // the model browser's groups in the clash dialog: one box ticks or unticks the whole group
+    const clashGroups = await page2.evaluate(async () => {
+      const { viewer, state } = window.onlineIfc;
+      const g = { id: 'gtest', name: 'Catenary', visible: true, open: true };
+      state.modelGroups.push(g);
+      const ms = viewer.models.filter((m) => /Overhead|Track/.test(m.name)), was = ms.map((m) => m.groupId);
+      for (const m of ms) m.groupId = g.id;
+      document.querySelector('[data-action="clash"]').click();
+      const head = [...document.querySelectorAll('#clash-set-a .clash-mgroup')].find((x) => x.textContent.includes('Catenary'));
+      const box = head.querySelector('input');
+      box.checked = false; box.dispatchEvent(new Event('change'));
+      const uids = new Set(ms.map((m) => String(m.uid)));
+      const off = [...document.querySelectorAll('#clash-set-a input[data-uid]')].filter((i) => uids.has(i.dataset.uid)).every((i) => !i.checked);
+      const box2 = [...document.querySelectorAll('#clash-set-a .clash-mgroup')].find((x) => x.textContent.includes('Catenary')).querySelector('input');
+      box2.checked = true; box2.dispatchEvent(new Event('change'));
+      const others = [...document.querySelectorAll('#clash-set-a input[data-uid]')].filter((i) => uids.has(i.dataset.uid)).every((i) => i.checked);
+      const heads = document.querySelectorAll('#clash-set-a .clash-mgroup').length;
+      document.querySelector('#clash-dialog').close();
+      ms.forEach((m, i) => { m.groupId = was[i]; });
+      state.modelGroups.splice(state.modelGroups.indexOf(g), 1);
+      return { heads, off, others };
+    });
+    check('clash dialog: models listed under the model groups, a group ticked off and on as a whole', clashGroups.heads >= 2 && clashGroups.off && clashGroups.others, JSON.stringify(clashGroups));
     // contours on the terrain (#92)
     await page2.click('.tab[data-tab="models"]');
     await page2.evaluate(() => {

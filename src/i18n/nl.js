@@ -1560,4 +1560,5 @@ export default {
   'clash.group': "Botsingen van dit element tonen of verbergen",
   'clash.groupCount': "Botsingen van dit element",
   'clash.crossing': "snijden",
+  'notes.hint.stop': "Klik nogmaals op het gereedschap of druk op Esc om te stoppen.",
 };

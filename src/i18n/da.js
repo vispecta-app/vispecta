@@ -1107,4 +1107,5 @@ export default {
   'clash.group': "Vis eller skjul elementets kollisioner",
   'clash.groupCount': "Elementets kollisioner",
   'clash.crossing': "skærer",
+  'notes.hint.stop': "Klik på værktøjet igen eller tryk Esc for at stoppe.",
 };

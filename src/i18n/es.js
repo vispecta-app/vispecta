@@ -1560,4 +1560,5 @@ export default {
   'clash.group': "Mostrar u ocultar las colisiones de este elemento",
   'clash.groupCount': "Colisiones de este elemento",
   'clash.crossing': "se cortan",
+  'notes.hint.stop': "Haga clic de nuevo en la herramienta o pulse Esc para parar.",
 };

@@ -1107,4 +1107,5 @@ export default {
   'clash.group': "Kollisionen dieses Elements zeigen oder verbergen",
   'clash.groupCount': "Kollisionen dieses Elements",
   'clash.crossing': "durchdringen",
+  'notes.hint.stop': "Klicken Sie erneut auf das Werkzeug oder drücken Sie Esc, um aufzuhören.",
 };
