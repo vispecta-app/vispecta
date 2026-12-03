@@ -93,9 +93,11 @@ export class MeasureTool extends EventTarget {
       if (!this.mode || e.target.closest?.('input, textarea, select, .cm-editor')) return;
       if (e.key === 'Enter' && this.current) { this.#finishCurrent(); e.preventDefault(); }
       if (e.key === 'Backspace' && this.current?.points.length) {
-        this.current.points.pop();
-        if (!this.current.points.length) this.#discard(this.current);
-        this.#redraw(this.current);
+        const m = this.current;
+        m.points.pop();
+        if (!m.points.length) this.#discard(m); // also ends this.current
+        else this.#redraw(m);
+        this.#emit();
         e.preventDefault();
       }
     });

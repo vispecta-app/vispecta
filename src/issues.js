@@ -104,7 +104,13 @@ export class IssuesPanel {
       name: m.name,
       project: fmtValue(m.api.GetLine(m.modelID, m.tree.expressID, false)?.GlobalId) || '',
     }));
-    const zip = exportBcf(this.topics, files, this.version, this.ctx.viewer.models[0]?.name || 'Vispecta', { kindName: (k) => t(`notes.${k}`) });
+    let zip;
+    try {
+      zip = exportBcf(this.topics, files, this.version, this.ctx.viewer.models[0]?.name || 'Vispecta', { kindName: (k) => t(`notes.${k}`) });
+    } catch (e) {
+      console.error(e);
+      return this.ctx.toast(t('msg.exportFailed', { error: e.message || e }));
+    }
     const stamp = new Date().toISOString().slice(0, 10);
     this.ctx.download(`issues-${stamp}.bcfzip`, zip, 'application/octet-stream');
     this.dirty = false;

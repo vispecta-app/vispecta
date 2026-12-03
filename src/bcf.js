@@ -178,7 +178,8 @@ export function applyViewpoint(vp, ctx) {
 // ---------------------------------------------------------------------- XML
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const el = (name, value) => (value === undefined || value === null || value === '' ? '' : `<${name}>${esc(value)}</${name}>`);
-const xyz = (name, v) => `<${name}><X>${v[0]}</X><Y>${v[1]}</Y><Z>${v[2]}</Z></${name}>`;
+const vec3 = (v) => Array.isArray(v) && v.length >= 3 && [v[0], v[1], v[2]].every(Number.isFinite);
+const xyz = (name, v) => (vec3(v) ? `<${name}><X>${v[0]}</X><Y>${v[1]}</Y><Z>${v[2]}</Z></${name}>` : '');
 const XML_HEAD = '<?xml version="1.0" encoding="UTF-8"?>\n';
 
 function viewpointXml(vp, version) {
@@ -192,13 +193,17 @@ function viewpointXml(vp, version) {
     ? `<Color Color="${c.color}"><Components>${comps(c.guids)}</Components></Color>`
     : `<Color Color="FF${c.color}">${comps(c.guids)}</Color>`)).join('')}</Coloring>` : '';
   const components = version === '3.0' ? `<Components>${sel}${vis}${col}</Components>` : `<Components>${hints}${sel}${vis}${col}</Components>`;
+  // BCF allows a viewpoint without a camera (components only): it is then left out, not guessed
   const c = vp.camera;
-  const camBody = `${xyz('CameraViewPoint', c.pos)}${xyz('CameraDirection', c.dir)}${xyz('CameraUpVector', c.up)}`;
-  const aspect = version === '3.0' ? `<AspectRatio>${c.aspect || 1.5}</AspectRatio>` : '';
-  const camera = c.ortho
-    ? `<OrthogonalCamera>${camBody}<ViewToWorldScale>${c.scale}</ViewToWorldScale>${aspect}</OrthogonalCamera>`
-    : `<PerspectiveCamera>${camBody}<FieldOfView>${c.fov}</FieldOfView>${aspect}</PerspectiveCamera>`;
-  const clipping = vp.clipping.filter((p) => p.cut3d !== false);
+  let camera = '';
+  if (c && vec3(c.pos) && vec3(c.dir)) {
+    const camBody = `${xyz('CameraViewPoint', c.pos)}${xyz('CameraDirection', c.dir)}${xyz('CameraUpVector', vec3(c.up) ? c.up : [0, 0, 1])}`;
+    const aspect = version === '3.0' ? `<AspectRatio>${c.aspect || 1.5}</AspectRatio>` : '';
+    camera = c.ortho
+      ? `<OrthogonalCamera>${camBody}<ViewToWorldScale>${Number.isFinite(c.scale) ? c.scale : 1}</ViewToWorldScale>${aspect}</OrthogonalCamera>`
+      : `<PerspectiveCamera>${camBody}<FieldOfView>${Number.isFinite(c.fov) ? c.fov : 60}</FieldOfView>${aspect}</PerspectiveCamera>`;
+  }
+  const clipping = (vp.clipping || []).filter((p) => p.cut3d !== false && vec3(p.loc) && vec3(p.dir));
   // lines (arrows, #130): numbers only – a view may come from a workspace file
   const num3 = (v) => (Array.isArray(v) && v.length >= 3 ? v.slice(0, 3).map(Number) : null);
   const okLines = (Array.isArray(vp.lines) ? vp.lines : []).map((l) => [num3(l?.start), num3(l?.end)]).filter(([a, b]) => a && b && [...a, ...b].every(Number.isFinite));

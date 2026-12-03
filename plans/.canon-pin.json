@@ -1,0 +1,748 @@
+{
+  "schemaVersion": 1,
+  "kind": "unslop-routed-audit",
+  "transport": {
+    "endpoint": "https://oleg.design/unslop/mcp",
+    "localStore": false,
+    "note": "remote"
+  },
+  "canon": {
+    "version": "public-2026.11.06-1",
+    "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+    "publishedAt": "2026-11-06T00:00:00Z"
+  },
+  "routing": {
+    "projectFiles": 109,
+    "requestedTopics": [
+      "copy",
+      "interface",
+      "process"
+    ],
+    "notRequested": [],
+    "routes": {
+      "copy": [
+        "DEC-5",
+        "KR-20",
+        "LK-01",
+        "US-009",
+        "XP-22a",
+        "XP-22b",
+        "XP-23",
+        "XP-33",
+        "XP-34"
+      ],
+      "interface": [
+        "C-11",
+        "DEC-1",
+        "DEC-2",
+        "DEC-3",
+        "DEC-4",
+        "DEC-6",
+        "DEC-7",
+        "DEC-8",
+        "DEC-9",
+        "J-12",
+        "KR-1",
+        "KR-10",
+        "KR-11",
+        "KR-13",
+        "KR-15",
+        "KR-16",
+        "KR-18",
+        "KR-19",
+        "KR-21",
+        "KR-3",
+        "KR-3d",
+        "KR-4",
+        "KR-5",
+        "KR-7",
+        "KR-8",
+        "KR-9",
+        "NR-02",
+        "ST-1",
+        "ST-11",
+        "ST-13",
+        "ST-2",
+        "ST-3",
+        "ST-4",
+        "ST-5",
+        "TY-1",
+        "XP-18",
+        "XP-31"
+      ],
+      "process": [
+        "UR-1",
+        "US-001",
+        "US-002",
+        "US-003",
+        "US-004",
+        "US-005",
+        "US-006",
+        "US-007",
+        "US-008",
+        "US-010"
+      ]
+    }
+  },
+  "bytes": {
+    "received": 62724,
+    "fullCanon": 62724
+  },
+  "topics": [
+    {
+      "topic": "copy",
+      "checksum": "eec7da27ed58b98e34c2b6c975091e99637d303d751d80d37bc904c9f7be0d5a",
+      "bytes": 7018,
+      "ruleIds": [
+        "DEC-5",
+        "KR-20",
+        "LK-01",
+        "US-009",
+        "XP-22a",
+        "XP-22b",
+        "XP-23",
+        "XP-33",
+        "XP-34"
+      ]
+    },
+    {
+      "topic": "interface",
+      "checksum": "602ce866c9eb622cd5c559ad77c2ce512b63154c82d917509062a7e7faf0eb76",
+      "bytes": 41109,
+      "ruleIds": [
+        "C-11",
+        "DEC-1",
+        "DEC-2",
+        "DEC-3",
+        "DEC-4",
+        "DEC-6",
+        "DEC-7",
+        "DEC-8",
+        "DEC-9",
+        "J-12",
+        "KR-1",
+        "KR-10",
+        "KR-11",
+        "KR-13",
+        "KR-15",
+        "KR-16",
+        "KR-18",
+        "KR-19",
+        "KR-21",
+        "KR-3",
+        "KR-3d",
+        "KR-4",
+        "KR-5",
+        "KR-7",
+        "KR-8",
+        "KR-9",
+        "NR-02",
+        "ST-1",
+        "ST-11",
+        "ST-13",
+        "ST-2",
+        "ST-3",
+        "ST-4",
+        "ST-5",
+        "TY-1",
+        "XP-18",
+        "XP-31"
+      ]
+    },
+    {
+      "topic": "process",
+      "checksum": "157b327696a694fe1b7d7b4c2be5893f70cfe0a41fa9e9c36b9fb719cc9198a9",
+      "bytes": 7977,
+      "ruleIds": [
+        "UR-1",
+        "US-001",
+        "US-002",
+        "US-003",
+        "US-004",
+        "US-005",
+        "US-006",
+        "US-007",
+        "US-008",
+        "US-010"
+      ]
+    }
+  ],
+  "notes": [],
+  "hints": [],
+  "audit": {
+    "status": "needs-review",
+    "provenance": {
+      "version": "public-2026.11.06-1",
+      "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+      "endpoint": "https://oleg.design/unslop/mcp",
+      "origin": "remote",
+      "localStore": false
+    },
+    "coverage": [
+      {
+        "ruleId": "DEC-5",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "soft",
+        "coverage": "judgement",
+        "topic": "copy",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-20",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "copy",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "LK-01",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "soft",
+        "coverage": "judgement",
+        "topic": "copy",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "US-009",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "copy",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "XP-22a",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "copy",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "XP-22b",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "soft",
+        "coverage": "judgement",
+        "topic": "copy",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "XP-23",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "copy",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "XP-33",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "copy",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "XP-34",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "copy",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "C-11",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "soft",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "DEC-1",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "DEC-2",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "DEC-3",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "DEC-4",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "DEC-6",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "DEC-7",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "DEC-8",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "DEC-9",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "J-12",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-1",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-10",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-11",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-13",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-15",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-16",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-18",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-19",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-21",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-3",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-3d",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "soft",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-4",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-5",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-7",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-8",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "soft",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "KR-9",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "NR-02",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "ST-1",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "ST-11",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "ST-13",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "ST-2",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "ST-3",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "ST-4",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "ST-5",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "soft",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "TY-1",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "XP-18",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "XP-31",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "interface",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "UR-1",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "process",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "US-001",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "process",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "US-002",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "soft",
+        "coverage": "judgement",
+        "topic": "process",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "US-003",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "process",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "US-004",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "process",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "US-005",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "soft",
+        "coverage": "judgement",
+        "topic": "process",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "US-006",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "soft",
+        "coverage": "judgement",
+        "topic": "process",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "US-007",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "process",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "US-008",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "process",
+        "detectorVersion": null
+      },
+      {
+        "ruleId": "US-010",
+        "version": "public-2026.11.06-1",
+        "checksum": "2ff9cedd3abd8868acb8ea7c4fffa3b32cd6ed6971788ad3aca4a1a8d19ab78f",
+        "source": "UNSLOP",
+        "strength": "hard",
+        "coverage": "judgement",
+        "topic": "process",
+        "detectorVersion": null
+      }
+    ],
+    "findings": [],
+    "scanned": 0,
+    "rulesRun": 0,
+    "ownerAccepted": false
+  }
+}
