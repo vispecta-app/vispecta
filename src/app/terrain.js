@@ -2,7 +2,7 @@
 // contour lines and cut and fill (#92).
 import * as THREE from 'three';
 import { loadIfcFile } from '../ifc.js';
-import { t, fmtNum } from '../i18n.js';
+import { t, fmtNum, decimalSign } from '../i18n.js';
 import { BUILD } from '../version.js';
 import { readAlignments, formatStation, parseStation } from '../alignment.js';
 import { crsName, normalizeCrs, customDefs } from '../crs.js';
@@ -249,7 +249,7 @@ export function renderVolumes() {
 export function volumeCsv() {
   const r = volResult;
   if (!r) return toast(t('vol.hint'));
-  const q = (v) => (typeof v === 'number' ? v.toFixed(3) : `"${String(v).replace(/"/g, '""')}"`);
+  const q = (v) => (typeof v === 'number' ? v.toFixed(3).replace('.', decimalSign()) : `"${String(v).replace(/"/g, '""')}"`);
   const rows = [['station_from', 'station_to', 'area_m2', 'cut_m3', 'fill_m3', 'net_m3', 'cum_cut_m3', 'cum_fill_m3']];
   let cc = 0, cf = 0;
   for (const b of r.bins) { cc += b.cut; cf += b.fill; rows.push([formatStation(r.al.station0 + b.from), formatStation(r.al.station0 + b.to), b.area, b.cut, b.fill, b.fill - b.cut, cc, cf]); }

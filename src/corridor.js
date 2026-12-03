@@ -12,6 +12,14 @@ import { OVERLAY_ORDER } from './cutlines.js';
 
 export const OFFSET_COLOR = '#8E44AD';
 
+/** The part of a convex polygon where sign * coordinate[axis] >= sign * at. */
+const clip = (poly, axis, at, sign) => poly.flatMap((a, i) => {
+  const b = poly[(i + 1) % poly.length], da = sign * (a[axis] - at), db = sign * (b[axis] - at);
+  const out = da >= 0 ? [a] : [];
+  if (da * db < 0) { const f = da / (da - db); out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); }
+  return out;
+});
+
 export class Corridor {
   constructor(viewer, container) {
     this.viewer = viewer;
@@ -108,7 +116,7 @@ export class Corridor {
    * The elements of the visible models inside the band between the outermost offsets, or crossing
    * it, within the station range. Every vertex is projected onto the path. An element is "inside"
    * when all its vertices in the range lie in the band, "crosses" when some do or when it reaches
-   * across the band (vertices on both sides). Returns [{model, id, status, s, offset}], s and offset
+   * across the band (vertices on both sides, or a long triangle over it). Returns [{model, id, status, s, offset}], s and offset
    * of the vertex nearest the middle of the band.
    */
   find() {
@@ -144,6 +152,34 @@ export class Corridor {
     const inv = v.referenceMatrix ? v.referenceMatrix.clone().invert() : new THREE.Matrix4();
     const q = new THREE.Vector3();
     const out = [];
+    // a long element can cross the band without a vertex in it: its triangles clipped to the path's segments
+    const allSegs = segs.map((_, si) => si);
+    const longStatus = (P, I, it, M, n) => {
+      let best = null, inside = n === 0;
+      for (let k = it.start; k < it.start + it.count; k += 3) {
+        const tri = [0, 1, 2].map((c) => { const vi = I[k + c] * 3; q.set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(M); return [q.x, -q.z]; });
+        const x0 = Math.min(tri[0][0], tri[1][0], tri[2][0]), x1 = Math.max(tri[0][0], tri[1][0], tri[2][0]);
+        const y0 = Math.min(tri[0][1], tri[1][1], tri[2][1]), y1 = Math.max(tri[0][1], tri[1][1], tri[2][1]);
+        if (x1 < gx0 || x0 > gx1 || y1 < gy0 || y0 > gy1) continue;
+        const i = Math.floor((x0 - gx0) / cell), j = Math.floor((y0 - gy0) / cell);
+        const near = i === Math.floor((x1 - gx0) / cell) && j === Math.floor((y1 - gy0) / cell) ? grid.get(key(i, j)) || [] : allSegs;
+        for (const si of near) {
+          const g = segs[si];
+          if (x1 < g.minX || x0 > g.maxX || y1 < g.minY || y0 > g.maxY) continue;
+          // most triangles are before or after the segment: skipped before anything is clipped
+          const t0 = (x0 - g.a[0]) * g.ux, t1 = (x1 - g.a[0]) * g.ux, t2 = (y0 - g.a[1]) * g.uy, t3 = (y1 - g.a[1]) * g.uy;
+          if (Math.max(t0, t1) + Math.max(t2, t3) < 0 || Math.min(t0, t1) + Math.min(t2, t3) > g.L) continue;
+          const local = tri.map(([x, y]) => [(x - g.a[0]) * g.ux + (y - g.a[1]) * g.uy, (x - g.a[0]) * g.uy - (y - g.a[1]) * g.ux]);
+          const part = clip(clip(local, 0, Math.max(0, s0 - g.c0), 1), 0, Math.min(g.L, s1 - g.c0), -1);
+          const band = clip(clip(part, 1, lo, 1), 1, hi, -1);
+          if (part.some((p) => (p[1] < lo || p[1] > hi) && Math.abs(p[1]) < reach)) inside = false;
+          if (!band.length) continue;
+          const at = { s: g.c0 + band.reduce((a, p) => a + p[0], 0) / band.length, offset: band.reduce((a, p) => a + p[1], 0) / band.length };
+          if (!best || Math.abs(at.offset - mid) < Math.abs(best.offset - mid)) best = at;
+        }
+      }
+      return best && { status: inside ? 'inside' : 'crosses', ...best };
+    };
     for (const m of v.models) {
       if (!m.visible) continue;
       m.group.updateMatrixWorld(true);
@@ -176,9 +212,9 @@ export class Corridor {
             if (bd > maxD) maxD = bd;
             if (!best || Math.abs(bd - mid) < Math.abs(best.offset - mid)) best = { s: bs, offset: bd };
           }
-          if (!n) continue;
-          const status = inBand === n ? 'inside' : inBand > 0 || (minD < lo && maxD > hi) ? 'crosses' : null;
-          if (status) out.push({ model: m, id: it.id, status, s: best.s, offset: best.offset });
+          const status = !n ? null : inBand === n ? 'inside' : inBand > 0 || (minD < lo && maxD > hi) ? 'crosses' : null;
+          const hit = status ? { status, ...best } : longStatus(P, I, it, M, n);
+          if (hit) out.push({ model: m, id: it.id, ...hit });
         }
       }
     }

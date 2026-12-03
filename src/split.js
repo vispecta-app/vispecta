@@ -41,14 +41,17 @@ const refsIn = (s) => { const out = []; outside(s, (part) => { for (const m of p
 const isList = (a) => /^\(\s*#/.test(a);
 
 /**
- * keep: Set of entity ids (the elements to keep). Returns {blob, kept (entities written), products}.
+ * keep: Set of entity ids (the elements to keep). hidden: Set of ids that are not brought along as
+ * parts of these; where the structure above needs one, it is written without its geometry.
+ * Returns {blob, kept (entities written), products}.
  */
-export async function splitIfcBlob(blob, keep, onProgress = () => {}) {
+export async function splitIfcBlob(blob, keep, onProgress = () => {}, hidden = new Set()) {
   // ---- pass 1: the graph
   const type = new Map(); // id -> TYPE
   const refs = new Map(); // id -> [ids] (forward references)
   const rooted = new Set(); // ids with a GlobalId
   const rels = new Map(); // id -> {type, args: [string]} (relations and layer assignments: lists may be filtered)
+  const hiddenArgs = new Map(); // id -> [string]
   for await (const [rec, f] of records(blob)) {
     const m = HEAD_RE.exec(rec);
     if (!m) continue;
@@ -58,6 +61,7 @@ export async function splitIfcBlob(blob, keep, onProgress = () => {}) {
     refs.set(id, refsIn(body));
     if (GUID_RE.test(rec)) rooted.add(id);
     if (tp.startsWith('IFCREL') || LAYER.test(tp)) rels.set(id, { type: tp, args: splitArgs(rec).args });
+    if (hidden.has(id)) hiddenArgs.set(id, splitArgs(rec).args);
     onProgress(f * 0.45);
   }
   // relation structure: parents (containment, aggregation, nesting) and children (aggregation, nesting)
@@ -83,21 +87,26 @@ export async function splitIfcBlob(blob, keep, onProgress = () => {}) {
     const id = stack.pop();
     if (kept.has(id)) continue;
     kept.add(id);
-    for (const c of children.get(id) || []) stack.push(c);
+    for (const c of children.get(id) || []) if (!hidden.has(c)) stack.push(c);
     for (const o of voids.get(id) || []) stack.push(o);
-    if (SPATIAL.has(type.get(id))) for (const [x, p] of parent) if (p === id) stack.push(x);
+    if (SPATIAL.has(type.get(id))) for (const [x, p] of parent) if (p === id && !hidden.has(x)) stack.push(x);
   }
+  const rewrite = new Map(); // id -> new args (a list was filtered, or the geometry left out)
   // up: the structure above, to the project
   for (const id of [...kept]) {
     let p = parent.get(id), guard = 0;
-    while (p !== undefined && guard++ < 1000) { kept.add(p); p = parent.get(p); }
+    while (p !== undefined && guard++ < 1000) {
+      const args = hiddenArgs.get(p);
+      if (args && !kept.has(p)) { args[6] = '$'; rewrite.set(p, args); } // IfcProduct.Representation
+      kept.add(p);
+      p = parent.get(p);
+    }
   }
   for (const [id, tp] of type) if (tp === 'IFCPROJECT') kept.add(id);
   // ---- relations. Structural ones (containment, aggregation, nesting) need their relating object
   // kept; the definitions (properties, types, materials, classifications, groups, declarations)
   // are kept with their list of objects filtered to what is written (so a type keeps its material);
   // the others (voids, fills, connections …) only when all their objects are kept.
-  const rewrite = new Map(); // id -> new args (a list was filtered)
   const keptRels = new Set();
   const out = new Set();
   const walk = (start) => {

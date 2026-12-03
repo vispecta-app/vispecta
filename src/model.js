@@ -1529,10 +1529,10 @@ export class IfcModel {
         const psets = await this.api.properties.getPropertySets(this.modelID, id, true, true);
         for (const ps of psets) {
           const sec = this.#psetSection(ps, '', true);
-          for (const [k, v] of sec.rows) {
+          for (const [k, v, meta] of sec.rows) {
             const col = `${sec.title}.${k}`;
             cols.add(col);
-            row[col] = v;
+            row[col] = meta && !STRING_TYPES.has(meta.valueType) && v !== '' && Number.isFinite(+v) ? +v : v; // a number without a unit
           }
         }
       } catch { /* ignore */ }

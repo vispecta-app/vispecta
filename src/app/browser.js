@@ -1,6 +1,6 @@
 // The model browser (#63, moved out of main.js): model cards, groups, names and aliases.
 import * as THREE from 'three';
-import { t, fmtNum } from '../i18n.js';
+import { t, fmtNum, decimalSign } from '../i18n.js';
 import { $, $$, download, fmtBytes, h, state, toast, viewer, withLoading } from './core.js';
 import { alignmentRow, drawnLineRow, drawnPaths } from './lines.js';
 import { afterModelsChanged, causeText, projects, refreshVisibilityUi, renderStatus } from '../main.js';
@@ -316,7 +316,7 @@ async function exportCsv(model) {
       progress(t('csv.collecting', { name: model.name }), 0);
       const { cols, rows } = await model.exportRows((f) => progress(t('csv.collecting', { name: model.name }), f));
       const esc = (v) => {
-        const s = v === undefined || v === null ? '' : String(v);
+        const s = v === undefined || v === null ? '' : typeof v === 'number' ? String(v).replace('.', decimalSign()) : String(v);
         return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
       };
       const csv = '﻿' + [cols.map(esc).join(';'), ...rows.map((r) => cols.map((c) => esc(r[c])).join(';'))].join('\r\n');

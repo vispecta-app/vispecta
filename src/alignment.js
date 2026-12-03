@@ -229,14 +229,17 @@ export async function readAlignments(model) {
     for (const child of nests.get(aid) || []) {
       if (typeName(child) !== 'IFCREFERENT') continue;
       const ref = api.GetLine(mid, child, false);
-      let along = null;
+      let along = null, beside = false;
       try {
         const pl = api.GetLine(mid, ref.ObjectPlacement?.value, false);
         const rp = pl?.RelativePlacement?.value ? api.GetLine(mid, pl.RelativePlacement.value, false) : null;
         const loc = rp?.Location?.value ? api.GetLine(mid, rp.Location.value, false) : null;
         along = num(loc?.DistanceAlong);
         // placed by a point (IfcCartesianPoint, e.g. ProVI): its distance along the alignment
-        if (along === null && loc?.Coordinates?.length >= 2) along = alongPoly(poly, cum, num(loc.Coordinates[0]) * scale, num(loc.Coordinates[1]) * scale, 1) / scale;
+        if (along === null && loc?.Coordinates?.length >= 2) {
+          const d = alongPoly(poly, cum, num(loc.Coordinates[0]) * scale, num(loc.Coordinates[1]) * scale, 1);
+          if (d === null) beside = true; else along = d / scale;
+        }
       } catch { /* not placed along the alignment */ }
       let station = null;
       try {
@@ -246,10 +249,11 @@ export async function readAlignments(model) {
           for (const p of ps.HasProperties || []) if (fmtValue(p.Name) === 'Station') station = num(p.NominalValue);
         }
       } catch { /* optional */ }
-      referents.push({ id: child, name: fmtValue(ref.Name), type: ref.PredefinedType?.value, along: along === null ? null : along * scale, station: station === null ? null : station * scale });
+      referents.push({ id: child, name: fmtValue(ref.Name), type: ref.PredefinedType?.value, along: along === null ? null : along * scale, station: station === null ? null : station * scale, beside });
     }
     const st = referents.filter((x) => x.station !== null && x.along !== null).sort((a, b) => a.along - b.along);
-    const station0 = st.length ? st[0].station - st[0].along : 0;
+    // only marks beside the axis: the first one is taken as the start
+    const station0 = st.length ? st[0].station - st[0].along : referents.find((x) => x.beside && x.station !== null)?.station ?? 0;
     out.push({ id: aid, model, name: fmtValue(line?.Name) || `Alignment #${aid}`, poly, cum, length: cum[cum.length - 1], vertical, horizontal, cant, referents, station0 });
   }
   return out;
