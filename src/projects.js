@@ -34,6 +34,8 @@ export class ProjectManager extends EventTarget {
     this.drawings = new Map(); // CadDrawing -> { name, key } (DWG/DXF, stored like the IFC files)
     this.pendingStores = new Set(); // point cloud files being stored
     this.saved = new Map(); // IfcModel -> model.version that is stored
+    this.stale = new WeakSet(); // models whose last edits could not be stored (no room)
+    this.readOnly = false; // the project is open in another tab, which saves it
     this.fpCache = new WeakMap(); // File/Blob -> fingerprint
     this.timer = null;
     this.restoring = false;
@@ -92,17 +94,36 @@ export class ProjectManager extends EventTarget {
     } catch (e) { console.warn('geometry cache', e); }
   }
 
+  #create(name) {
+    const now = Date.now();
+    this.current = { id: crypto.randomUUID?.() || `${now}-${Math.random().toString(36).slice(2)}`, name, created: now, modified: now, files: [] };
+    this.#own(this.current.id);
+  }
+
+  /** Only the tab that opened a project first saves it; else two tabs overwrite each other's work. */
+  async #own(id) {
+    if (id && this.owned === id && !this.readOnly) return; // already ours
+    this.release?.();
+    this.release = null;
+    this.readOnly = false;
+    this.owned = id;
+    if (!id || !navigator.locks) return;
+    await new Promise((done) => {
+      navigator.locks.request(`vispecta.project.${id}`, { ifAvailable: true }, (lock) => {
+        this.readOnly = !lock;
+        done();
+        return lock && new Promise((release) => { this.release = release; }); // held until released or the tab closes
+      }).catch(done);
+    });
+  }
+
   // ----------------------------------------------------------- model events
   /** A model was opened (file = its File/Blob, key = fingerprint). */
   async modelAdded(model, file, key) {
     this.keys.set(model, key);
     this.saved.set(model, model.version);
     if (!this.enabled || this.restoring) return;
-    if (!this.current) {
-      const now = Date.now();
-      const base = model.name.replace(/\.ifc$/i, '');
-      this.current = { id: crypto.randomUUID?.() || `${now}-${Math.random().toString(36).slice(2)}`, name: base, created: now, modified: now, files: [] };
-    }
+    if (!this.current) this.#create(model.name.replace(/\.ifc$/i, ''));
     await this.#storeFile(key, model.name, file);
     this.touch(true);
   }
@@ -117,10 +138,7 @@ export class ProjectManager extends EventTarget {
     this.missingClouds = (this.missingClouds || []).filter((m) => m.name !== cloud.name);
     this.clouds.set(cloud, ref);
     if (!this.enabled || this.restoring) { if (this.restoring && file.__key) ref.key = file.__key; return; }
-    if (!this.current) {
-      const now = Date.now();
-      this.current = { id: crypto.randomUUID?.() || `${now}-${Math.random().toString(36).slice(2)}`, name: cloud.name.replace(/\.[^.]+$/, ''), created: now, modified: now, files: [] };
-    }
+    if (!this.current) this.#create(cloud.name.replace(/\.[^.]+$/, ''));
     if (file.size <= CLOUD_STORE_MAX) {
       // a save that comes while the file is still being stored waits for it (else the project
       // would be saved without the cloud's key, and it would be missing when opened again)
@@ -140,10 +158,7 @@ export class ProjectManager extends EventTarget {
     const ref = { name: d.name, key: file.__key || null };
     this.drawings.set(d, ref);
     if (!this.enabled || this.restoring) return;
-    if (!this.current) {
-      const now = Date.now();
-      this.current = { id: crypto.randomUUID?.() || `${now}-${Math.random().toString(36).slice(2)}`, name: d.name.replace(/\.[^.]+$/, ''), created: now, modified: now, files: [] };
-    }
+    if (!this.current) this.#create(d.name.replace(/\.[^.]+$/, ''));
     const job = (async () => { const key = await this.keyOf(file); await this.#storeFile(key, d.name, file); ref.key = key; })();
     this.pendingStores.add(job);
     try { await job; } finally { this.pendingStores.delete(job); }
@@ -168,17 +183,20 @@ export class ProjectManager extends EventTarget {
     await this.modelAdded(model, file, key);
   }
 
+  /** True when the file is stored (now or before). */
   async #storeFile(key, name, blob) {
     try {
       const have = await store.get('files', key).catch(() => null);
-      if (have) return;
+      if (have) return true;
       const est = await store.estimate();
-      if (est?.quota && est.usage + blob.size > est.quota * 0.9) { this.ctx.toast(t('proj.noSpace', { name })); return; }
+      if (est?.quota && est.usage + blob.size > est.quota * 0.9) { this.ctx.toast(t('proj.noSpace', { name })); return false; }
       await store.put('files', { key, name, size: blob.size, blob, added: Date.now() });
       store.persist();
+      return true;
     } catch (e) {
       console.warn('store file', e);
       this.ctx.toast(t('proj.storeFailed', { error: e.message || e }));
+      return false;
     }
   }
 
@@ -198,23 +216,38 @@ export class ProjectManager extends EventTarget {
     clearTimeout(this.timer);
     this.pendingSince = 0;
     this.timer = null;
-    if (!this.enabled || this.restoring || !this.current) return;
+    if (!this.enabled || this.restoring || !this.current || this.readOnly) return;
     if (this.saving) { this.again = true; return; }
-    this.saving = true;
+    this.saving = this.#save();
+    await this.saving;
+    this.saving = null;
+    if (this.again) { this.again = false; this.touch(); }
+  }
+
+  /** Saves everything, also when a save was already running: before the project is switched or closed. */
+  async #flush() {
+    while (this.saving) await this.saving;
+    await this.saveNow();
+  }
+
+  async #save() {
     try {
       if (this.pendingStores.size) await Promise.allSettled([...this.pendingStores]); // point clouds still being stored
       const { viewer, views, issues, state } = this.ctx;
       // edited models: store the edited file as a new version
       for (const m of viewer.models) {
         if (m.changes.length && this.saved.get(m) !== m.version) {
+          const version = m.version; // an edit made while this one is stored is taken next time
           const blob = new Blob([await m.getBytes()]);
           const key = await this.keyOf(blob);
-          await this.#storeFile(key, m.name, blob);
-          this.keys.set(m, key);
-          this.saved.set(m, m.version);
+          // not stored: the project keeps the file it has, and it is tried again after the next edit
+          if (await this.#storeFile(key, m.name, blob)) { this.keys.set(m, key); this.stale.delete(m); } else this.stale.add(m);
+          this.saved.set(m, version);
         }
       }
-      const files = viewer.models.filter((m) => this.keys.has(m)).map((m) => ({ key: this.keys.get(m), name: m.name, unitFix: m.unitFix, changes: m.changes.slice(-200).map((c) => ({ time: c.time, description: c.description })) }));
+      // the change log that belongs to the stored file
+      const log = (m) => (this.stale.has(m) ? this.current.files.find((f) => f.key === this.keys.get(m))?.changes || [] : m.changes.slice(-200));
+      const files = viewer.models.filter((m) => this.keys.has(m)).map((m) => ({ key: this.keys.get(m), name: m.name, unitFix: m.unitFix, changes: log(m).map((c) => ({ time: c.time, description: c.description })) }));
       // a new picture for the project list at most once a minute, and not while the page is hidden or
       // closing: it renders the whole scene once more, which made autosaves of large models stutter
       const fresh = document.visibilityState === 'visible' && (!this.current.thumb || !(this.thumbAt > Date.now() - 60000));
@@ -250,9 +283,6 @@ export class ProjectManager extends EventTarget {
       this.#emit();
     } catch (e) {
       console.warn('save project', e);
-    } finally {
-      this.saving = false;
-      if (this.again) { this.again = false; this.touch(); }
     }
   }
 
@@ -279,12 +309,13 @@ export class ProjectManager extends EventTarget {
   // ------------------------------------------------------------ open / close
   async open(id) {
     const { viewer, views, issues, state } = this.ctx;
-    if (this.current?.id === id && (viewer.models.length || viewer.clouds.length)) return;
+    if (this.current?.id === id && !this.readOnly && (viewer.models.length || viewer.clouds.length)) return;
     const rec = await store.get('projects', id);
     if (!rec) return;
-    await this.saveNow(); // keep what is open now
+    await this.#flush(); // keep what is open now
     this.restoring = true;
     try {
+      await this.#own(id);
       this.ctx.clearModels();
       this.keys.clear();
       this.saved.clear();
@@ -359,6 +390,7 @@ export class ProjectManager extends EventTarget {
       issues.render();
       this.ctx.afterRestore();
       this.ctx.toast(t('proj.opened', { name: rec.name }), true);
+      if (this.readOnly) this.ctx.toast(t('proj.otherTab'));
     } finally {
       this.restoring = false;
       this.#emit();
@@ -367,9 +399,10 @@ export class ProjectManager extends EventTarget {
 
   /** Closes the current project (it stays saved) and starts with an empty view. */
   async close() {
-    await this.saveNow();
+    await this.#flush();
     this.restoring = true;
     try {
+      await this.#own(null);
       this.ctx.clearModels();
       this.keys.clear();
       this.saved.clear();
@@ -449,6 +482,7 @@ export class ProjectManager extends EventTarget {
   statusText() {
     if (!this.enabled) return t('proj.off');
     if (!this.current) return t('proj.none');
+    if (this.readOnly) return t('proj.otherTab');
     return this.lastSaved ? t('proj.savedAt', { time: new Date(this.lastSaved).toLocaleTimeString(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' }) }) : t('proj.notSavedYet');
   }
 

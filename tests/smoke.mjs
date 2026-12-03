@@ -358,7 +358,7 @@ async function main() {
     check('Python override: http: and odd package names ignored, an override shown', /ignored \(pyodideBase, packages\)/.test(pyBad) && /another source.*mirror\.example\.com/.test(pyOk) && !/override/i.test(pyNone), `${pyBad.slice(-120)} | ${pyOk.slice(-80)}`);
 
     // ---------------------------------------------------------------- BCF and workspace files from others (code review)
-    const { zipSync, strToU8 } = await import('fflate');
+    const { zipSync, strToU8, strFromU8 } = await import('fflate');
     const markup = (title) => strToU8(`<?xml version="1.0" encoding="UTF-8"?><Markup><Topic Guid="0b6c8e7a-0000-4000-8000-00000000000${title.length % 10}" TopicType="Issue" TopicStatus="Open"><Title>${title}</Title><CreationDate>2026-01-01T00:00:00Z</CreationDate><CreationAuthor>smoke</CreationAuthor></Topic></Markup>`);
     const version = strToU8('<?xml version="1.0"?><Version VersionId="2.1"/>');
     const zeros = (mb) => new Uint8Array(mb * 1024 * 1024);
@@ -373,6 +373,13 @@ async function main() {
     const bcfTopics = await page.evaluate(() => window.onlineIfc.views.ctx.issues.topics.map((x) => x.title));
     check('BCF: other files in the archive are not unpacked', bcfTopics.includes('Smoke BCF'), bcfTopics.join(', '));
     check('BCF: an entry that unpacks to too much is refused', !bcfTopics.includes('Bomb') && bcfMsgs.some((m) => /too large/i.test(m)), bcfMsgs.at(-1) || 'no message');
+    // the same issue comes back with an answer
+    const reply = strToU8(strFromU8(markup('Smoke BCF')).replace('TopicStatus="Open"', 'TopicStatus="Closed"').replace('</CreationAuthor>', '</CreationAuthor><ModifiedDate>2026-02-01T00:00:00Z</ModifiedDate>')
+      .replace('</Topic>', '</Topic><Comment Guid="0b6c8e7a-0000-4000-8000-0000000000aa"><Date>2026-02-01T00:00:00Z</Date><Author>other</Author><Comment>Answer</Comment></Comment>'));
+    const bcfReply = { name: 'reply.bcfzip', mimeType: 'application/zip', buffer: Buffer.from(zipSync({ 'bcf.version': version, 'a/markup.bcf': reply })) };
+    for (let i = 0; i < 2; i++) { await page.setInputFiles('#file-input', bcfReply); await page.waitForTimeout(800); }
+    const answered = await page.evaluate(() => window.onlineIfc.issues.topics.filter((x) => x.title === 'Smoke BCF').map((x) => `${x.status}: ${x.comments.map((c) => c.text)}`).join(' | '));
+    check('BCF: an answer to a known issue is taken in, once', answered === 'Closed: Answer', answered);
     const wsBad = {
       app: 'Vispecta', format: 'workspace', version: 1,
       views: [{ id: 'smoke-v1', name: 'From a file', viewpoint: {}, thumb: 'javascript:alert(1)' }, { id: 5 }, 'junk', { id: 'smoke-v2', name: 'No viewpoint' }],
@@ -765,7 +772,7 @@ async function main() {
     });
     const [bcfDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => window.onlineIfc.issues.export())]);
     const bcfBytes = fs.readFileSync(await bcfDl.path());
-    const { unzipSync, zipSync: zip2, strFromU8 } = await import('fflate');
+    const { unzipSync, zipSync: zip2 } = await import('fflate');
     const bz = unzipSync(new Uint8Array(bcfBytes));
     const names = Object.keys(bz);
     const markupFile = names.find((n) => n.endsWith('markup.bcf')), jsonFile = names.find((n) => n.endsWith('.vispecta.json')), bcfv = names.find((n) => n.endsWith('.bcfv'));
@@ -817,6 +824,23 @@ async function main() {
       return m && { ids: window.__splitIds.every((id) => m.elementIds.has(id)), n: m.elementIds.size, of: src.elementIds.size, schema: m.schema };
     });
     check('split: the selected elements saved as a new IFC file that opens again', split?.ids && split.n >= 5 && split.n < split.of, JSON.stringify(split));
+    {
+      const { splitIfcBlob } = await import('../src/split.js');
+      const step = `DATA;
+#1=IFCPROJECT('0000000000000000000001',$,'P',$,$,$,$,$,$);
+#2=IFCSITE('0000000000000000000002',$,'Site',$,$,$,#9,$,.ELEMENT.,$,$,$,$,$);
+#3=IFCWALL('0000000000000000000003',$,'Shown',$,$,$,$,$,$);
+#4=IFCWALL('0000000000000000000004',$,'Hidden',$,$,$,$,$,$);
+#5=IFCRELAGGREGATES('0000000000000000000005',$,$,$,#1,(#2));
+#6=IFCRELCONTAINEDINSPATIALSTRUCTURE('0000000000000000000006',$,$,$,(#3,#4),#2);
+#9=IFCPRODUCTDEFINITIONSHAPE($,$,());
+ENDSEC;
+`;
+      const write = async (keep, hidden) => (await splitIfcBlob(new Blob([step]), new Set(keep), () => {}, new Set(hidden))).blob.text();
+      const siteShown = await write([2, 3], [4]), siteHidden = await write([3], [2, 4]);
+      check('split: hidden elements stay out of "visible", also when the site itself is shown or hidden',
+        /Shown/.test(siteShown) && !/Hidden/.test(siteShown) && /#9=/.test(siteShown) && /Shown/.test(siteHidden) && /'Site'/.test(siteHidden) && !/Hidden|#9/.test(siteHidden));
+    }
     await page2.evaluate(() => { const { viewer } = window.onlineIfc; viewer.removeModel(viewer.models.find((x) => x.name === '06-Overhead-line-split.ifc')); window.onlineIfc.state.selection.clear(); });
     // ---------------------------------------------------------------- DWG / DXF drawings (#135)
     const dxfMap = await page2.evaluate(() => {
@@ -889,6 +913,68 @@ async function main() {
     await idle(page2);
     check('drawings are saved in the project and come back with their layers', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 9 && projDw.layerOff, JSON.stringify(projDw));
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; while (v.drawings.length) { const d = v.drawings.pop(); d.dispose(); } });
+    // no room for an edited model, an issue made while a save is running, and the project open in another tab
+    const projSafe = await page2.evaluate(async () => {
+      const { projects, viewer, issues } = window.onlineIfc;
+      const has = () => issues.topics.some((x) => x.title === 'Made while saving');
+      const id = projects.current.id, n = viewer.models.length;
+      navigator.storage.estimate = async () => ({ usage: 95, quota: 100 });
+      const m = viewer.models.find((x) => x.name === '06-Overhead-line.ifc');
+      m.changes.push({ time: new Date(), description: 'smoke' });
+      m.version++;
+      projects.saveNow();
+      await new Promise((r) => setTimeout(r, 0));
+      issues.create({ title: 'Made while saving', type: 'Issue' });
+      issues.topics[0].viewpoints.length = 0; // no picture: it would still be loading when the project closes
+      await projects.close();
+      delete navigator.storage.estimate;
+      let release;
+      await new Promise((got) => { navigator.locks.request(`vispecta.project.${id}`, () => { got(); return new Promise((r) => { release = r; }); }); });
+      await projects.open(id);
+      const res = { models: viewer.models.length === n, issue: has(), readOnly: projects.readOnly };
+      issues.topics.length = 0;
+      await projects.saveNow();
+      release();
+      await projects.open(id); // the other tab is closed: this one takes over
+      Object.assign(res, { notOverwritten: has(), own: !projects.readOnly });
+      issues.topics = issues.topics.filter((x) => x.title !== 'Made while saving');
+      return res;
+    });
+    await idle(page2);
+    check('projects: nothing lost with a full disk, a change during a save, or a second tab', Object.values(projSafe).every(Boolean), JSON.stringify(projSafe));
+    // a km mark that is not on the axis does not move the stationing
+    const alnText = fs.readFileSync(path.join(DIST, 'samples/double-track-railway/01-Alignment.ifc'), 'utf8')
+      .replace('#580=IFCPOINTBYDISTANCEEXPRESSION(IFCLENGTHMEASURE(0.)', '#580=IFCPOINTBYDISTANCEEXPRESSION(IFCLENGTHMEASURE(100.)')
+      .replace("IFCLENGTHMEASURE(12000.)", 'IFCLENGTHMEASURE(12100.)')
+      .replace(/(#591=IFCRELNESTS\([^;]*)\(#587\)\);/, `$1(#587,#90004));
+#90001=IFCCARTESIANPOINT((99999.,99999.,0.));
+#90002=IFCAXIS2PLACEMENT3D(#90001,$,$);
+#90003=IFCLOCALPLACEMENT($,#90002);
+#90004=IFCREFERENT('0000000000000000000009',$,'beside',$,$,#90003,$,.STATION.);
+#90005=IFCPROPERTYSINGLEVALUE('Station',$,IFCLENGTHMEASURE(15000.),$);
+#90006=IFCPROPERTYSET('0000000000000000000008',$,'Pset_Stationing',$,(#90005));
+#90007=IFCRELDEFINESBYPROPERTIES('0000000000000000000007',$,$,$,(#90004),#90006);`);
+    await page2.setInputFiles('#file-input', { name: 'beside.ifc', mimeType: 'application/x-step', buffer: Buffer.from(alnText) });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.find((m) => m.name === 'beside.ifc')?.alignments?.length, null, { timeout: 60000 });
+    await idle(page2);
+    const beside = await page2.evaluate(() => { const v = window.onlineIfc.viewer, m = v.models.find((x) => x.name === 'beside.ifc'); const a = m.alignments.find((x) => x.referents.length > 1); v.removeModel(m); return a && { station0: a.station0, marks: a.referents.length }; });
+    check('alignment: a km mark beside the axis does not move the stationing', beside?.marks === 2 && Math.abs(beside.station0 - 12000) < 1e-6, JSON.stringify(beside));
+    // a 0.2 m long corridor: the rails run through it without a vertex in it. The CSV has the decimal sign of the language
+    const setLang = (l) => page2.evaluate((v) => { const s = document.querySelector('#lang-select'); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, l);
+    await setLang('da');
+    await page2.waitForFunction(() => document.documentElement.lang === 'da');
+    await page2.evaluate(() => document.querySelector('[data-action="corridor"]').click());
+    for (const [id, v] of [['left', '1'], ['right', '1'], ['from', '12+103.3'], ['to', '12+103.5']]) await page2.fill(`#cor-${id}`, v);
+    await page2.click('[data-action="cor-find"]');
+    await page2.waitForSelector('#cor-results button');
+    await idle(page2);
+    const [corDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => [...document.querySelectorAll('#cor-results button')].find((b) => b.textContent === 'CSV').click())]);
+    const corCsv = fs.readFileSync(await corDl.path(), 'utf8').split('\r\n');
+    await page2.evaluate(() => { document.querySelector('[data-action="cor-clear"]').click(); document.querySelector('#corridor-dialog').close(); });
+    await setLang('en');
+    await page2.waitForFunction(() => document.documentElement.lang === 'en');
+    const rails = corCsv.filter((l) => /"IFCRAIL"/i.test(l));
+    check('corridor: long elements without a vertex in it are found; Danish CSV with decimal comma', rails.length > 0 && rails.every((l) => /;"-?\d+,\d{3}"$/.test(l)), `${corCsv.length - 1} elements, ${rails[0]}`);
     // ---------------------------------------------------------------- quick quality check (#138): the bridge loaded twice
     await page2.setInputFiles('#file-input', { name: 'bridge-again.ifc', mimeType: 'application/x-step', buffer: fs.readFileSync(path.join(DIST, 'samples/double-track-railway/05-Bridge.ifc')) });
     await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'bridge-again.ifc'), null, { timeout: 60000 });

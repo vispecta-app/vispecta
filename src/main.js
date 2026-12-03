@@ -2026,7 +2026,7 @@ async function runSplit() {
       for (const [m, ids] of sets) {
         // as merge: the original file unless properties were edited in the viewer
         const blob = m.changes?.length || !m.sourceBlob ? new Blob([await m.getBytes()]) : m.sourceBlob;
-        const res = await splitIfcBlob(blob, ids, (f) => progress(t('split.progress', { name: modelTitle(m) }), (i + f) / sets.size));
+        const res = await splitIfcBlob(blob, ids, (f) => progress(t('split.progress', { name: modelTitle(m) }), (i + f) / sets.size), what === 'visible' ? m.hidden : undefined);
         results.push({ name: `${m.name.replace(/\.ifc$/i, '')}${suffix}.ifc`, ...res });
         i++;
       }

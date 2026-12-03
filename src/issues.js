@@ -84,13 +84,31 @@ export class IssuesPanel {
     this.dirty = true;
   }
 
+  /** A known issue that comes back: its new comments and views, and its fields when they were changed later. */
+  #mergeTopic(have, tp) {
+    let changed = false;
+    for (const k of ['comments', 'viewpoints']) {
+      const fresh = tp[k].filter((x) => !have[k].some((y) => y.guid === x.guid));
+      if (fresh.length) { have[k].push(...fresh); changed = true; }
+    }
+    if (Date.parse(tp.modified) > Date.parse(have.modified || have.created)) {
+      const { guid, comments, viewpoints, created, author, ...fields } = tp;
+      Object.assign(have, fields);
+      changed = true;
+    }
+    return changed;
+  }
+
   async importFile(file) {
     try {
       const { version, topics } = importBcf(new Uint8Array(await file.arrayBuffer()));
-      const known = new Set(this.topics.map((x) => x.guid));
-      let added = 0;
-      for (const tp of topics) if (!known.has(tp.guid)) { this.topics.push(tp); added++; }
-      this.ctx.toast(t('bcf.imported', { n: added, version }), true);
+      const known = new Map(this.topics.map((x) => [x.guid, x]));
+      let added = 0, updated = 0;
+      for (const tp of topics) {
+        const have = known.get(tp.guid);
+        if (!have) { this.topics.push(tp); added++; } else if (this.#mergeTopic(have, tp)) updated++;
+      }
+      this.ctx.toast(t('bcf.imported', { n: added, version }) + (updated ? ` ${t('bcf.updated', { n: updated })}` : ''), true);
       this.render();
     } catch (e) {
       console.error(e);

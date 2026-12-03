@@ -1,7 +1,7 @@
 // Sight check of a signal or sign (#136): the dialog, the strip of where the target is seen, the
 // blockers, sight lines in 3D, CSV and BCF issues. The rays are in ../sight.js.
 import * as THREE from 'three';
-import { t, fmtNum } from '../i18n.js';
+import { t, fmtNum, decimalSign } from '../i18n.js';
 import { formatStation } from '../alignment.js';
 import { SIGHT_EXCLUDE, sightCheck } from '../sight.js';
 import { guidOf } from '../bcf.js';
@@ -155,7 +155,7 @@ function csv() {
   const rows = [['distance_m', 'station', 'seen_percent', 'blocker_class', 'blocker_name', 'blocker_guid'].join(';')];
   for (const x of r.samples) {
     const b = x.blocker;
-    rows.push([x.dist, formatStation(x.station), Math.round(x.seen * 100), b ? q(b.model.typeName(b.id)) : '', b ? q(b.model.label(b.id)) : '', b ? q(guidOf(b.model, b.id) || '') : ''].join(';'));
+    rows.push([String(x.dist).replace('.', decimalSign()), formatStation(x.station), Math.round(x.seen * 100), b ? q(b.model.typeName(b.id)) : '', b ? q(b.model.label(b.id)) : '', b ? q(guidOf(b.model, b.id) || '') : ''].join(';'));
   }
   download(`sight-${formatStation(r.station).replace(/[^\w.+-]/g, '_')}.csv`, `${rows.join('\n')}\n`, 'text/csv');
 }

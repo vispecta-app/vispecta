@@ -1,6 +1,6 @@
 // Offset lines and corridors (#26; #63 moved out of main.js): the dialog, finding the elements
 // in the corridor and their list.
-import { t, fmtNum } from '../i18n.js';
+import { t, fmtNum, decimalSign } from '../i18n.js';
 import { pointAt, formatStation, parseStation } from '../alignment.js';
 import { Corridor } from '../corridor.js';
 import { $, download, h, state, toast, viewer, withLoading } from './core.js';
@@ -143,7 +143,7 @@ function corridorCsv() {
   for (const r of corridorHits || []) {
     let guid = '';
     try { guid = r.model.api.GetLine(r.model.modelID, r.id, false)?.GlobalId?.value || ''; } catch { /* ignore */ }
-    rows.push([r.model.name, guid, r.model.typeName(r.id), r.model.nameOf?.(r.id) || r.model.label(r.id), r.status, formatStation(al.station0 + r.s), r.offset.toFixed(3)].map(q).join(';'));
+    rows.push([r.model.name, guid, r.model.typeName(r.id), r.model.nameOf?.(r.id) || r.model.label(r.id), r.status, formatStation(al.station0 + r.s), r.offset.toFixed(3).replace('.', decimalSign())].map(q).join(';'));
   }
   download(`corridor-${al.name.replace(/[^\w.-]+/g, '_')}.csv`, `﻿${rows.join('\r\n')}`, 'text/csv');
 }

@@ -2,7 +2,7 @@
 // (status, show, section, revision cloud) and the reports (PDF with a cross section per clash, Excel,
 // CSV, BCF). The geometry is in ../clash.js.
 import * as THREE from 'three';
-import { t, fmtNum } from '../i18n.js';
+import { t, fmtNum, decimalSign } from '../i18n.js';
 import { formatStation, project } from '../alignment.js';
 import { CLASH_EXCLUDE, CLASH_STATUSES, mergeRuns, runClash } from '../clash.js';
 import { computeSection, layout, toPdfPages } from '../drawing.js';
@@ -325,7 +325,7 @@ export function clashExcel() {
   download(`clashes-${new Date().toISOString().slice(0, 10)}.xlsx`, writeXlsx([{ name: t('clash.title'), rows: [header(), ...rowsOf(list)] }], { title: t('clash.title') }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 export function clashCsv() {
-  const q = (v) => (v === null || v === undefined ? '' : /[;"\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+  const q = (v) => (v === null || v === undefined ? '' : typeof v === 'number' ? String(v).replace('.', decimalSign()) : /[;"\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
   const L = [header(), ...rowsOf(shown())].map((r) => r.map(q).join(';'));
   download(`clashes-${new Date().toISOString().slice(0, 10)}.csv`, `﻿${L.join('\r\n')}\r\n`, 'text/csv');
 }
