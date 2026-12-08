@@ -375,11 +375,11 @@ async function main() {
     check('BCF: an entry that unpacks to too much is refused', !bcfTopics.includes('Bomb') && bcfMsgs.some((m) => /too large/i.test(m)), bcfMsgs.at(-1) || 'no message');
     // the same issue comes back with an answer
     const reply = strToU8(strFromU8(markup('Smoke BCF')).replace('TopicStatus="Open"', 'TopicStatus="Closed"').replace('</CreationAuthor>', '</CreationAuthor><ModifiedDate>2026-02-01T00:00:00Z</ModifiedDate>')
-      .replace('</Topic>', '</Topic><Comment Guid="0b6c8e7a-0000-4000-8000-0000000000aa"><Date>2026-02-01T00:00:00Z</Date><Author>other</Author><Comment>Answer</Comment></Comment>'));
+      .replace('</Topic>', '</Topic><Comment Guid="0b6c8e7a-0000-4000-8000-0000000000aa"><Date>2026-02-01T00:00:00Z</Date><Author>other</Author><Comment>Answer</Comment></Comment><Comment><Date>2026-02-02T00:00:00Z</Date><Author>other</Author><Comment>No Guid</Comment></Comment>'));
     const bcfReply = { name: 'reply.bcfzip', mimeType: 'application/zip', buffer: Buffer.from(zipSync({ 'bcf.version': version, 'a/markup.bcf': reply })) };
     for (let i = 0; i < 2; i++) { await page.setInputFiles('#file-input', bcfReply); await page.waitForTimeout(800); }
     const answered = await page.evaluate(() => window.onlineIfc.issues.topics.filter((x) => x.title === 'Smoke BCF').map((x) => `${x.status}: ${x.comments.map((c) => c.text)}`).join(' | '));
-    check('BCF: an answer to a known issue is taken in, once', answered === 'Closed: Answer', answered);
+    check('BCF: an answer to a known issue is taken in, once (also a comment without a Guid)', answered === 'Closed: Answer,No Guid', answered);
     const wsBad = {
       app: 'Vispecta', format: 'workspace', version: 1,
       views: [{ id: 'smoke-v1', name: 'From a file', viewpoint: {}, thumb: 'javascript:alert(1)' }, { id: 5 }, 'junk', { id: 'smoke-v2', name: 'No viewpoint' }],
