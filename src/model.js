@@ -1231,7 +1231,7 @@ export class IfcModel {
       if (ut && this.units[ut]) unit = this.units[ut];
     }
     const meta = editableSet && 'NominalValue' in prop
-      ? { propId: prop.expressID, raw: rawValue(prop.NominalValue), valueType: prop.NominalValue?.name || 'IFCLABEL' }
+      ? { propId: prop.expressID, raw: rawValue(prop.NominalValue), valueType: prop.NominalValue?.name || 'IFCLABEL', unit }
       : null;
     rows.push([name, value + (unit && value !== '' ? ` ${unit}` : ''), meta]);
   }
@@ -1530,9 +1530,11 @@ export class IfcModel {
         for (const ps of psets) {
           const sec = this.#psetSection(ps, '', true);
           for (const [k, v, meta] of sec.rows) {
-            const col = `${sec.title}.${k}`;
+            // a number: its unit in the column name, so the cell is a number in the decimal sign of the language
+            const num = meta && !STRING_TYPES.has(meta.valueType) && meta.raw !== '' && Number.isFinite(+meta.raw);
+            const col = `${sec.title}.${k}${num && meta.unit ? ` (${meta.unit})` : ''}`;
             cols.add(col);
-            row[col] = meta && !STRING_TYPES.has(meta.valueType) && v !== '' && Number.isFinite(+v) ? +v : v; // a number without a unit
+            row[col] = num ? +meta.raw : v;
           }
         }
       } catch { /* ignore */ }

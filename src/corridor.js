@@ -161,8 +161,14 @@ export class Corridor {
         const x0 = Math.min(tri[0][0], tri[1][0], tri[2][0]), x1 = Math.max(tri[0][0], tri[1][0], tri[2][0]);
         const y0 = Math.min(tri[0][1], tri[1][1], tri[2][1]), y1 = Math.max(tri[0][1], tri[1][1], tri[2][1]);
         if (x1 < gx0 || x0 > gx1 || y1 < gy0 || y0 > gy1) continue;
-        const i = Math.floor((x0 - gx0) / cell), j = Math.floor((y0 - gy0) / cell);
-        const near = i === Math.floor((x1 - gx0) / cell) && j === Math.floor((y1 - gy0) / cell) ? grid.get(key(i, j)) || [] : allSegs;
+        // the segments of the cells the triangle's box covers (all of them for a very large triangle)
+        const i0 = Math.floor((Math.max(x0, gx0) - gx0) / cell), i1 = Math.floor((Math.min(x1, gx1) - gx0) / cell);
+        const j0 = Math.floor((Math.max(y0, gy0) - gy0) / cell), j1 = Math.floor((Math.min(y1, gy1) - gy0) / cell);
+        let near = allSegs;
+        if ((i1 - i0 + 1) * (j1 - j0 + 1) < segs.length) {
+          near = new Set();
+          for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const si of grid.get(key(i, j)) || []) near.add(si);
+        }
         for (const si of near) {
           const g = segs[si];
           if (x1 < g.minX || x0 > g.maxX || y1 < g.minY || y0 > g.maxY) continue;
@@ -172,7 +178,8 @@ export class Corridor {
           const local = tri.map(([x, y]) => [(x - g.a[0]) * g.ux + (y - g.a[1]) * g.uy, (x - g.a[0]) * g.uy - (y - g.a[1]) * g.ux]);
           const part = clip(clip(local, 0, Math.max(0, s0 - g.c0), 1), 0, Math.min(g.L, s1 - g.c0), -1);
           const band = clip(clip(part, 1, lo, 1), 1, hi, -1);
-          if (part.some((p) => (p[1] < lo || p[1] > hi) && Math.abs(p[1]) < reach)) inside = false;
+          // outside the band: near the path, or in the same triangle as a part in the band (it crosses it)
+          if (part.some((p) => (p[1] < lo || p[1] > hi) && (band.length || Math.abs(p[1]) < reach))) inside = false;
           if (!band.length) continue;
           const at = { s: g.c0 + band.reduce((a, p) => a + p[0], 0) / band.length, offset: band.reduce((a, p) => a + p[1], 0) / band.length };
           if (!best || Math.abs(at.offset - mid) < Math.abs(best.offset - mid)) best = at;
