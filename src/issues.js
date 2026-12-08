@@ -87,8 +87,10 @@ export class IssuesPanel {
   /** A known issue that comes back: its new comments and views, and its fields when they were changed later. */
   #mergeTopic(have, tp) {
     let changed = false;
+    // a comment without a Guid gets a new one on every import: then the same date, author and text
+    const same = (k, x, y) => y.guid === x.guid || (k === 'comments' && y.date === x.date && y.author === x.author && y.text === x.text);
     for (const k of ['comments', 'viewpoints']) {
-      const fresh = tp[k].filter((x) => !have[k].some((y) => y.guid === x.guid));
+      const fresh = tp[k].filter((x) => !have[k].some((y) => same(k, x, y)));
       if (fresh.length) { have[k].push(...fresh); changed = true; }
     }
     if (Date.parse(tp.modified) > Date.parse(have.modified || have.created)) {

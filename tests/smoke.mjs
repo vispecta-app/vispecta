@@ -375,11 +375,11 @@ async function main() {
     check('BCF: an entry that unpacks to too much is refused', !bcfTopics.includes('Bomb') && bcfMsgs.some((m) => /too large/i.test(m)), bcfMsgs.at(-1) || 'no message');
     // the same issue comes back with an answer
     const reply = strToU8(strFromU8(markup('Smoke BCF')).replace('TopicStatus="Open"', 'TopicStatus="Closed"').replace('</CreationAuthor>', '</CreationAuthor><ModifiedDate>2026-02-01T00:00:00Z</ModifiedDate>')
-      .replace('</Topic>', '</Topic><Comment Guid="0b6c8e7a-0000-4000-8000-0000000000aa"><Date>2026-02-01T00:00:00Z</Date><Author>other</Author><Comment>Answer</Comment></Comment>'));
+      .replace('</Topic>', '</Topic><Comment Guid="0b6c8e7a-0000-4000-8000-0000000000aa"><Date>2026-02-01T00:00:00Z</Date><Author>other</Author><Comment>Answer</Comment></Comment><Comment><Date>2026-02-02T00:00:00Z</Date><Author>other</Author><Comment>No Guid</Comment></Comment>'));
     const bcfReply = { name: 'reply.bcfzip', mimeType: 'application/zip', buffer: Buffer.from(zipSync({ 'bcf.version': version, 'a/markup.bcf': reply })) };
     for (let i = 0; i < 2; i++) { await page.setInputFiles('#file-input', bcfReply); await page.waitForTimeout(800); }
     const answered = await page.evaluate(() => window.onlineIfc.issues.topics.filter((x) => x.title === 'Smoke BCF').map((x) => `${x.status}: ${x.comments.map((c) => c.text)}`).join(' | '));
-    check('BCF: an answer to a known issue is taken in, once', answered === 'Closed: Answer', answered);
+    check('BCF: an answer to a known issue is taken in, once (also a comment without a Guid)', answered === 'Closed: Answer,No Guid', answered);
     const wsBad = {
       app: 'Vispecta', format: 'workspace', version: 1,
       views: [{ id: 'smoke-v1', name: 'From a file', viewpoint: {}, thumb: 'javascript:alert(1)' }, { id: 5 }, 'junk', { id: 'smoke-v2', name: 'No viewpoint' }],
@@ -975,6 +975,37 @@ ENDSEC;
     await page2.waitForFunction(() => document.documentElement.lang === 'en');
     const rails = corCsv.filter((l) => /"IFCRAIL"/i.test(l));
     check('corridor: long elements without a vertex in it are found; Danish CSV with decimal comma', rails.length > 0 && rails.every((l) => /;"-?\d+,\d{3}"$/.test(l)), `${corCsv.length - 1} elements, ${rails[0]}`);
+    // flat boxes on a straight path: one across the band with its ends far away, one along it, one beside it
+    const corLong = await page2.evaluate(() => {
+      const poly = [], cum = [];
+      for (let x = 0; x <= 1000; x += 10) { poly.push([x, 0]); cum.push(x); }
+      const box = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].flatMap(([x, y]) => [x, 0, -y]); // IFC plan -> three
+      const names = ['across', 'along', 'beside'], positions = [], index = [], items = [];
+      [box(499.5, -300, 500.5, 300), box(-100, -0.5, 1100, 0.5), box(400, 200, 600, 210)].forEach((P, n) => {
+        const b = positions.length / 3;
+        positions.push(...P);
+        items.push({ id: n, start: index.length, count: 6 });
+        index.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      });
+      const group = { updateMatrixWorld() {}, matrixWorld: window.onlineIfc.viewer.models[0].group.matrixWorld.clone().identity() };
+      const model = { visible: true, hidden: new Set(), group, buckets: [{ positions: new Float32Array(positions), index: new Uint32Array(index), items }] };
+      const hits = window.onlineIfc.viewer.corridor.find.call({ def: { al: { poly, cum, length: 1000 }, offsets: [-1, 1], from: 0, to: 1000 }, viewer: { models: [model] } });
+      return Object.fromEntries(hits.map((x) => [names[x.id], x.status]));
+    });
+    // property CSV: a measured value is a number, its unit in the column name (so it gets the decimal sign of the language)
+    const unitText = fs.readFileSync(path.join(DIST, 'samples/double-track-railway/02-Track.ifc'), 'utf8').replaceAll("'Hoejde_ved_skinneleje',$,IFCREAL(", "'Hoejde_ved_skinneleje',$,IFCLENGTHMEASURE(");
+    await page2.setInputFiles('#file-input', { name: 'units.ifc', mimeType: 'application/x-step', buffer: Buffer.from(unitText) });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'units.ifc'), null, { timeout: 60000 });
+    await idle(page2);
+    const csvUnits = await page2.evaluate(async () => {
+      const v = window.onlineIfc.viewer, m = v.models.find((x) => x.name === 'units.ifc');
+      const { cols, rows } = await m.exportRows();
+      v.removeModel(m);
+      const col = [...cols].find((c) => c.includes('Hoejde_ved_skinneleje'));
+      return { col, values: [...new Set(rows.map((r) => r[col]).filter((x) => x !== undefined))] };
+    });
+    check('property CSV: a measured value is a number with its unit in the column name', / \(m\)$/.test(csvUnits.col || '') && csvUnits.values.length > 0 && csvUnits.values.every((x) => typeof x === 'number'), JSON.stringify(csvUnits));
+    check('corridor: an element across the band with its ends far away crosses it', corLong.across === 'crosses' && corLong.along === 'inside' && !corLong.beside, JSON.stringify(corLong));
     // ---------------------------------------------------------------- quick quality check (#138): the bridge loaded twice
     await page2.setInputFiles('#file-input', { name: 'bridge-again.ifc', mimeType: 'application/x-step', buffer: fs.readFileSync(path.join(DIST, 'samples/double-track-railway/05-Bridge.ifc')) });
     await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'bridge-again.ifc'), null, { timeout: 60000 });
