@@ -238,6 +238,15 @@ async function main() {
     const kb = await page.evaluate(() => ({ menu: document.querySelector('.menu-btn[data-menu="view"]').getAttribute('aria-expanded'), tab: document.activeElement.dataset.tab, sel: document.activeElement.getAttribute('aria-selected') }));
     check('menus and tabs work with the keyboard', kb.menu === 'false' && kb.tab === 'tree' && kb.sel === 'true', JSON.stringify(kb));
     await page.click('.tab[data-tab="models"]');
+    // a toolbar too narrow for its buttons fades at the edge: the fade must not clip an open menu (#162)
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.waitForSelector('header.toolbar.more-right');
+    await page.click('.menu-btn[data-menu="tools"]');
+    const mask = await page.evaluate(() => getComputedStyle(document.querySelector('header.toolbar')).maskImage);
+    check('an open menu is not clipped by the toolbar fade', mask === 'none', mask);
+    await page.keyboard.press('Escape');
+    await page.setViewportSize(size);
 
     // ---------------------------------------------------------------- bad files (#54)
     const bridge = fs.readFileSync(path.join(DIST, 'samples/simple-scene/Infra-Bridge.ifc'));
