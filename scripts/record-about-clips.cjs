@@ -110,9 +110,9 @@ async function recordCut(browser, base, tmp) {
     document.querySelector('[data-action="toggle-left"]')?.click();
     document.querySelector('[data-action="toggle-right"]')?.click();
     window.onlineIfc.secViewer?.close?.();
-    // the planes panel and the status bar stay out of the picture (the panel is still used, hidden)
+    // the planes panel, the status bar and messages (e.g. "points shown" while a cloud loads) stay out of the picture
     const st = document.createElement('style');
-    st.textContent = '#planes-panel, #statusbar { visibility: hidden !important; }';
+    st.textContent = '#planes-panel, #statusbar, .toast { visibility: hidden !important; }';
     document.head.append(st);
   });
   await page.waitForTimeout(500);
