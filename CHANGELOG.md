@@ -7,7 +7,7 @@ This file is updated when a release is made, from the pull requests merged since
 
 ## Unreleased
 
-## v0.0.5 – 21.11.2026
+## v0.0.5 – 09.12.2026
 
 ### Added
 - **Terrain from a height model or a survey, and earthworks** ([#92](https://github.com/vispecta-app/vispecta/issues/92)):
@@ -52,6 +52,100 @@ This file is updated when a release is made, from the pull requests merged since
     and IDS filters;
   - axe-core checks accessibility;
   - `npm run test` runs the same locally.
+- **Clash detection** ([#144](https://github.com/vispecta-app/vispecta/pull/144),
+  [#145](https://github.com/vispecta-app/vispecta/pull/145)), in *Tools*:
+  - **Set A against set B.** A set is models with their classes, or the current selection. In the dialog the
+    models are listed under the model browser's groups, and a group can be ticked as a whole.
+  - **Hard** (elements that intersect or lie inside each other, with the depth) and **clearance** (closer than a
+    buffer, with the distance). Hidden elements are not tested.
+  - **Status** New, Active, Reviewed, Approved and Resolved. A rerun keeps the status of a clash found again, and
+    one no longer found becomes Resolved. Results and status are saved in the project.
+  - **A panel beside the 3D view:** clashes grouped by element, filtered by status; *Show* (A red, B blue),
+    a station section or a vertical section at the clash, and a revision cloud round it. *Clouds* makes one for
+    every clash shown, and the job can be cancelled.
+  - **Reports:** a PDF with one page per clash and its cross section, Excel, CSV and BCF issues.
+- **Structure gauge along the track, BN1-166-1** ([#127](https://github.com/vispecta-app/vispecta/issues/127),
+  [#131](https://github.com/vispecta-app/vispecta/pull/131), [#132](https://github.com/vispecta-app/vispecta/pull/132)),
+  in the *Alignment* menu:
+  - the profiles D, D-GC, SD, R, A, SA and UT, and the profiles above the top of the structure (EA, EBa1–3, SB,
+    SB with a conductor rail);
+  - the norm's allowances: curve widening, vertical curves, maintenance and cant (from `IfcAlignmentCant`, or
+    typed in); a warning where the norm requires a dispensation;
+  - **own profiles** from points, saved in the browser and exported or imported as JSON;
+  - the result lists class, name, station, side and intrusion; a click goes to the element and its station
+    section. It can colour, select and isolate the elements, and be exported as CSV or BCF issues;
+  - the gauge is drawn in 3D, in sections and in drawings (DXF layer `STRUCTURE_GAUGE`), and saved in the project;
+  - **the gauge as an IFC model:** *Open as IFC model* or *Download IFC* (IFC4X3, one proxy per 100 m with the
+    property set `Vispecta_StructureGauge`);
+  - **a list of classes to leave out**, with a count per class.
+  - It is a tool for checking, not an approval. The profiles are not yet checked by a railway engineer
+    ([#157](https://github.com/vispecta-app/vispecta/issues/157)).
+- **National rules** (*Settings*): Denmark, all countries or none (own profiles only). The BN1-166-1 profiles are
+  offered only with Denmark or all. The default is Denmark when the app or the browser is Danish.
+- **Distance between objects** ([#128](https://github.com/vispecta-app/vispecta/issues/128)), *Measure → Objects*:
+  the shortest distance between the geometry of two elements (0 when they touch) and centre to centre.
+- **Save a part as IFC** ([#129](https://github.com/vispecta-app/vispecta/issues/129)), *Tools*: the chosen or
+  visible elements are written as a new IFC file per model, with their parts and openings, the spatial structure,
+  placement, geometry, property sets, types, materials, classifications, styles and layers. Entity numbers and
+  GlobalIds are kept.
+- **Annotate and markup** ([#130](https://github.com/vispecta-app/vispecta/issues/130),
+  [#132](https://github.com/vispecta-app/vispecta/pull/132), [#133](https://github.com/vispecta-app/vispecta/pull/133)),
+  a pencil in the toolbar (`N`):
+  - notes and arrows in the 3D view, drawn in WebGL so they are in screenshots and BCF snapshots;
+  - **revision clouds** with a text box, **rectangles**, **ellipses** and **freehand lines**, in three line widths,
+    each with an optional text. They lie in a plane across the view, at the depth where the drag began;
+  - they can be moved by dragging their outline or text, and are saved in projects and saved views;
+  - **BCF round trip:** the annotations of every viewpoint are written to `viewpoint-<guid>.vispecta.json` in the
+    BCF file, and come back exactly. Their texts are added as a comment. BCF from other programs: lines that join
+    become one freehand line, and a single line becomes an arrow;
+  - **issue report:** *Issues → Report* makes a zip with `report.md` (Markdown, pictures in `images/`) and a
+    `report.html` that can be printed as PDF. Per issue: status, priority, assignee, labels, location (station and
+    distance from the nearest alignment), elements, annotation texts, screenshots and comments.
+- **DWG and DXF drawings as 2D base maps** ([#135](https://github.com/vispecta-app/vispecta/issues/135),
+  [#143](https://github.com/vispecta-app/vispecta/pull/143)):
+  - read with LibreDWG (WebAssembly, in a worker, fetched only when a drawing is opened): layers with their colour,
+    texts, arcs, circles, ellipses, polylines with bulges, splines and blocks. Hatches, images and 3D solids are not
+    drawn;
+  - placed in map coordinates or in the models' own, whichever lands nearer the models; a layer list, unit and
+    height on the card;
+  - **measuring snaps** to corners and lines of visible drawings;
+  - **drawings are saved in projects** with their unit, height, layers and visibility.
+- **Sight check for signals and signs** ([#136](https://github.com/vispecta-app/vispecta/issues/136)), *Alignment*
+  menu: rays from the driver's eye towards five points on the target, every few metres along the approach. The
+  result is the uninterrupted sight against a requirement, a strip in green, orange and red, a list of what blocks
+  the view with distances and stations, sight lines in 3D, CSV and a BCF issue with the camera at the driver's eye.
+  It is not yet checked by a railway engineer ([#157](https://github.com/vispecta-app/vispecta/issues/157)).
+- **Track parameters and track report** ([#137](https://github.com/vispecta-app/vispecta/issues/137),
+  [#143](https://github.com/vispecta-app/vispecta/pull/143)), *Alignment* menu: labels in 3D where radius, gradient
+  and cant change, and a report with the horizontal and vertical elements (radius, direction, clothoid parameter A,
+  gradient, Rv), cant, and a station list with E/N, height, radius, gradient and cant. Export as Excel, CSV (the
+  language's decimal sign) or PDF. **Optional limits** (minimum radius, transition length, Rv, maximum gradient and
+  cant) add a check column and mark the rows. It is not yet checked by a railway engineer
+  ([#157](https://github.com/vispecta-app/vispecta/issues/157)).
+- **More measuring tools** ([#139](https://github.com/vispecta-app/vispecta/issues/139),
+  [#140](https://github.com/vispecta-app/vispecta/pull/140)): angle (3D and in plan), area (3D, in plan, with the
+  perimeter) and element (volume, surface and size). Gradients also show in ‰, 1:n and degrees. A perpendicular
+  snap from the last point to an edge (the foot point). Measuring snaps to the corners of a cut and onto the cut
+  face.
+- **Quick quality check** ([#138](https://github.com/vispecta-app/vispecta/issues/138)), *Tools*, a supplement to
+  IDS: GlobalId missing, invalid or used twice (also across files), duplicates, outside the spatial structure,
+  without a name, almost no geometry, far from the rest, empty entries in the structure, proxies, not georeferenced
+  and a length unit that is not metres. Per check: a list of elements (select and zoom), a BCF issue and CSV.
+- **Settings (⚙)** in the toolbar: what is set once is in one place – station format and interval, section outline
+  and hatching, measuring unit and spot labels, language, theme, view cube, depth shading and the point budget of
+  point clouds. The Alignment menu, the Sections panel and the Measure panel have a ⚙ that opens their part.
+- **Five more languages:** Swedish, Norwegian (bokmål), Dutch, French and Spanish, so the app, the about page and
+  its 3D view are in nine languages with Hindi. Each language is a file of its own, fetched only when chosen.
+- **Model groups by drag and drop:** a grip on every model card, a drop zone "Drop here to make a new group", and
+  touch and pen support.
+- **Copy a property set** to other objects ([#123](https://github.com/vispecta-app/vispecta/pull/123)): in edit mode,
+  from one object to the project, a site, other spatial elements or the selection, also in another model. A set of
+  the same name on a target is filled in; standard `Pset_`/`Qto_` sets copied to another class are flagged.
+- **Filters tab:** the selection bar (count, Hide, Show, Isolate, Show all, opacity) and a labelled *Clear* button in
+  every selection bar.
+- **The section window's key plan** shows the visible models from above, not just their boxes.
+- **The about page** has a live 3D hero: the double-track sample cut along the track, with the cross section drawn
+  beside it ([#122](https://github.com/vispecta-app/vispecta/pull/122)).
 
 ### Changed
 - **The page stays responsive with large models:**
@@ -102,6 +196,49 @@ This file is updated when a release is made, from the pull requests merged since
 - **Code:**
   - `main.js` is split into modules in `src/app/` ([#63](https://github.com/vispecta-app/vispecta/issues/63));
   - CHANGELOG is written per release.
+- **Smoother navigation** ([#126](https://github.com/vispecta-app/vispecta/pull/126)). The view was drawn without end
+  at rest: damping left the camera moving by billionths of a metre, so the whole model was drawn 60–120 times a
+  second and the next movement lagged. A camera now counts as moved only by more than 1e-5 of its distance to the
+  target; at rest, 0 frames in 3 s instead of 14–17. **Changed behaviour:** at most about 60 frames a second, also
+  on 120 Hz screens.
+- **Changed behaviour: *Show planes* is off by default.** Section planes as see-through sheets and the section box
+  wireframe show only when *Show planes* is ticked in the settings. The plane pointed at in the list is still shown,
+  and the section window's plane is no longer shown when planes are off.
+- **Changed behaviour: projects also save drawings.** DWG/DXF drawings no longer have to be opened again.
+- **Changed behaviour: saved views and BCF issues made now keep the annotations.** Opening such a view replaces the
+  current annotations, also with none. Older views leave them alone. An imported BCF with `Lines` makes arrows.
+  A BCF export has an extra file and a generated comment per viewpoint.
+- **Changed behaviour: while a shape tool is selected,** the left mouse button draws instead of panning (right
+  button turns). Arrows are thicker. Clicking the active annotation tool again switches it off.
+- **Changed behaviour: `.dwg` and `.dxf` files open** (also by drag and drop). They used to give "unknown file".
+- **Changed behaviour: Swedish and Norwegian browsers** get their own language on the about page (before: Danish);
+  `nn` and `no` show bokmål. The decimal comma in drawings and storey heights follows every language that writes
+  one, not only Danish and German. `setLang()` is now `async`.
+- **Changed behaviour: CSV files have the decimal sign of the app language** (properties, cut and fill, corridor,
+  clashes, sight). Scripts that read these files may need a change. In the property CSV, measured values are
+  numbers with the unit in the column name (e.g. `Hoejde (m)`), not text like `12.5 m`.
+- **Changed behaviour: the same project in two tabs.** The second tab does not save, and says so. Close the first
+  tab and open the project again to take over.
+- **Changed behaviour: *Save visible as IFC*** writes hidden terrain and spaces without geometry where the spatial
+  structure needs them.
+- **Changed behaviour: the corridor search** lists more elements (long ones without a vertex in the band) and is
+  slower: 3.8 s instead of 1.6 s for 1 million triangles close to the track.
+- **Changed behaviour: the Measure panel** has seven tools in two even rows. Esc ends an area measurement with at
+  least 3 points. A transition curve is labelled with its length in 3D, and the track report leaves its radius
+  columns empty.
+- **Changed behaviour: the Alignment menu** has Track parameters, Track report, Sight check and Structure gauge;
+  the *Tools* menu has Clash detection, Quick quality check and Save part as IFC. The station format and other
+  one-off settings moved to *Settings* (⚙).
+- **The language select is 20 px wider.** Status colours come from one set of tokens, and green status text passes
+  contrast on white (5.3:1).
+- **Code:** a new dependency, `@mlightcad/libredwg-web` 0.9.4 (GPL-3.0, combinable with AGPL-3.0; `npm audit`: 0
+  vulnerabilities). `CLAUDE.md` describes the rules, commands and code map.
+- **SECURITY:** DWG and DXF files are parsed in a worker with limits (3 million line segments, 5,000 texts, blocks
+  8 levels deep, arrays 100×100) and their texts are never inserted as HTML. Annotations, structure gauges, own
+  profiles and clashes from project, view, workspace or BCF files are validated (kinds, counts, finite numbers,
+  colours, text lengths). A `.vispecta.json` in a BCF file is read only when its name fits and it is at most 5 MB.
+  The issue report escapes all text (issues can come from imported BCF files), and XLSX and CSV output escapes text.
+  BCF `Lines` are written only as numbers. The language file is chosen from a fixed list.
 
 ### Fixed
 - **Cross sections show the axes of all alignments they cross**, not only the one they follow (e.g. both tracks of
@@ -122,6 +259,29 @@ This file is updated when a release is made, from the pull requests merged since
 - **A file that fails to load** no longer keeps its memory in the IFC library until the page is reloaded.
 - **A COPC cloud no longer waits for ever** when its worker stops (e.g. out of memory).
 - **A click right after a coordinate conversion** could select in the wrong place.
+- **Data loss in projects** ([#147](https://github.com/vispecta-app/vispecta/pull/147)): with a full disk, a project
+  that could not store an edited model pointed at a file that did not exist; it now keeps the last stored file.
+  Switching or closing a project during an autosave waits for the save. Two tabs with the same project no longer
+  overwrite each other.
+- **Stationing:** a km mark more than 1 m beside the axis no longer shifts the stationing.
+- **Save part as IFC** with the visible elements leaves the hidden ones out.
+- **The corridor search** finds long elements (pipes, cables, rails) that have no vertex inside the band, and an
+  element that crosses the band with both ends far away is `crosses`, not `inside`
+  ([#163](https://github.com/vispecta-app/vispecta/pull/163)). A triangle is tested only against the path segments
+  of the cells it covers.
+- **CSV numbers** use the decimal sign of the app language, and measured property values are numbers, so Excel
+  reads them as numbers.
+- **BCF import** takes in new comments and views on known issues, and their fields when the file is newer. A comment
+  without a Guid is no longer added again on every import.
+- **Hangs and crashes** ([#146](https://github.com/vispecta-app/vispecta/pull/146)): BCF export with a viewpoint
+  without a camera, very tall point clouds, huge nested CAD blocks, and Backspace on the last Measure point.
+- **Structure gauge check:** the model table showed `[object HTMLTableRowElement]`, so no models were checked.
+- **Annotations on high-resolution screens** (Retina) were drawn twice as large and clipped. Before the BCF round
+  trip, a cloud came back as about 170 arrows.
+- **The scroll wheel zooms the section window** and floating panels again, not the 3D view behind them.
+- **Measuring** snaps to the drawing corner nearest in pixels; before, far corners along the line of sight won.
+- **The menus open above the view cube.** The Danish name for the view cube is "Navigationsterning".
+- **Green status text** (IDS rows, sight check, clearance, quality check) was 2.7:1 on white in the light theme.
 
 ## v0.0.4 – 18.11.2026
 
