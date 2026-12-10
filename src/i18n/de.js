@@ -887,6 +887,7 @@ export default {
   'trk.height': "Höhe",
   'trk.highRail': "Hohe Schiene",
   'trk.stations': "Stationen",
+  'trk.cut': "Die Stationsliste ist nach {n} Zeilen abgeschnitten (bis {to}). Wählen Sie einen größeren Abstand, um die ganze Achse zu erhalten.",
   'trk.h.LINE': "Gerade",
   'trk.h.CIRCULARARC': "Kreisbogen",
   'trk.h.CLOTHOID': "Übergangsbogen",

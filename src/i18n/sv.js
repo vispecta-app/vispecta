@@ -1340,6 +1340,7 @@ export default {
   'trk.height': "Höjd",
   'trk.highRail': "Hög räl",
   'trk.stations': "Sektioner",
+  'trk.cut': "Listan med sektioner är avkortad vid {n} rader (till {to}). Använd ett större intervall för att få med hela linjeföringen.",
   'trk.h.LINE': "Rakspår",
   'trk.h.CIRCULARARC': "Cirkelbåge",
   'trk.h.CLOTHOID': "Övergångskurva",

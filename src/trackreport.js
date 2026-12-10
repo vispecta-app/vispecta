@@ -66,9 +66,14 @@ export function signedRadiusAt(al, s) {
   return sign * R;
 }
 
+/** The station list of the track report stops after this many rows (#152). */
+export const MAX_STATIONS = 20000;
+
 /**
- * The tables of the report. ctx: {t, fmt (station -> text), toMap (IFC {x,y,z} -> {x,y,z}) | null, step}
- * Returns [{key, name, header, rows, numeric: [bool]}].
+ * The tables of the report. ctx: {t, fmt (station -> text), toMap (IFC {x,y,z} -> {x,y,z}) | null, step,
+ * num (number -> text, optional)}
+ * Returns [{key, name, header, rows, numeric: [bool]}]; a station list cut at MAX_STATIONS rows also has
+ * cut: {rows, to} and note (the text that says so).
  */
 export function trackTables(al, ctx) {
   const { t, fmt } = ctx;
@@ -131,20 +136,28 @@ export function trackTables(al, ctx) {
       tb.failures = tb.rows.filter((row) => row.at(-1)).length;
     }
   }
-  // stations every step metres (and the end)
+  // stations every step metres (and the end), at most MAX_STATIONS of them
   const step = Math.max(1, ctx.step || 10);
   const rows = [];
   const ss = [];
   for (let s = 0; s < al.length - 1e-6; s += step) ss.push(s);
   ss.push(al.length);
-  for (const s of ss.slice(0, 20000)) {
+  const kept = ss.slice(0, MAX_STATIONS);
+  for (const s of kept) {
     const p = pointAt(al, s), z = heightAt(al, s);
     const m = ctx.toMap ? ctx.toMap({ x: p.x, y: p.y, z: z ?? 0 }) : { x: p.x, y: p.y };
     const R = signedRadiusAt(al, s), g = gradientAt(al, s);
     const c = al.cant?.segs?.length ? cantAt(al, s) : null;
     rows.push([st(s), r(m.x, 3), r(m.y, 3), z === null ? null : r(z, 3), Number.isFinite(R) ? r(Math.abs(R), 1) : null, Number.isFinite(R) ? side(R) : '', g === null ? null : r(g, 2), c ? r(Math.abs(c.left - c.right) * 1000, 1) : null]);
   }
-  out.push({ key: 'stations', name: t('trk.stations'), header: [t('aln.station'), ctx.toMap ? 'E (m)' : 'X (m)', ctx.toMap ? 'N (m)' : 'Y (m)', `${t('trk.height')} (m)`, 'R (m)', t('trk.turn'), 'i (‰)', 'D (mm)'], rows });
+  const stations = { key: 'stations', name: t('trk.stations'), header: [t('aln.station'), ctx.toMap ? 'E (m)' : 'X (m)', ctx.toMap ? 'N (m)' : 'Y (m)', `${t('trk.height')} (m)`, 'R (m)', t('trk.turn'), 'i (‰)', 'D (mm)'], rows };
+  // a cut list must not look complete (#152): the report and every export say where it ends
+  if (ss.length > kept.length) {
+    const to = st(kept[kept.length - 1]);
+    stations.cut = { rows: kept.length, to };
+    stations.note = t('trk.cut', { n: (ctx.num || String)(kept.length), to });
+  }
+  out.push(stations);
   return out;
 }
 
@@ -159,13 +172,14 @@ export function tablesToCsv(tables, { dec = '.', title = '' } = {}) {
   const L = [];
   if (title) L.push(q(title), '');
   for (const tb of tables) {
-    L.push(q(tb.name), tb.header.map(q).join(';'), ...tb.rows.map((row) => row.map(q).join(';')), '');
+    L.push(q(tb.name), ...(tb.note ? [q(tb.note)] : []), tb.header.map(q).join(';'), ...tb.rows.map((row) => row.map(q).join(';')), '');
   }
   return `﻿${L.join('\r\n')}`; // BOM: Excel reads UTF-8 (æ, ø, å, ‰)
 }
 
 export function tablesToXlsx(tables, { title = '' } = {}) {
-  return writeXlsx(tables.map((tb) => ({ name: tb.name, rows: [tb.header, ...tb.rows] })), { title });
+  // a note (a cut list, #152) at the end of the header row: in sight at the top of the sheet
+  return writeXlsx(tables.map((tb) => ({ name: tb.name, rows: [tb.note ? [...tb.header, tb.note] : tb.header, ...tb.rows] })), { title });
 }
 
 /** PDF: A4 landscape, one table after the other, the header row repeated on every page. */
@@ -192,6 +206,7 @@ export function tablesToPdf(tables, { title = '', subtitle = '', dec = '.' } = {
     const numeric = tb.header.map((_, ci) => tb.rows.some((row) => typeof row[ci] === 'number'));
     const head = () => {
       text(m, y, tb.name, true, 10); y += 6;
+      if (tb.note) { text(m, y, tb.note, true, fs); y += rowH + 0.6; } // a cut list (#152), on every page of the table
       tb.header.forEach((hd, ci) => text(numeric[ci] ? X[ci] + widths[ci] * sc - 1.5 : X[ci], y, hd, true, fs, numeric[ci]));
       line(m, y + 1.2, m + total * sc, y + 1.2, 0.3); y += rowH + 0.6;
     };

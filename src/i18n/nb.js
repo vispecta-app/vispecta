@@ -1340,6 +1340,7 @@ export default {
   'trk.height': "Høyde",
   'trk.highRail': "Høy skinne",
   'trk.stations': "Stasjoner",
+  'trk.cut': "Listen over stasjoner er kuttet ved {n} rader (til {to}). Bruk et større intervall for å få med hele linjeføringen.",
   'trk.h.LINE': "Rettlinje",
   'trk.h.CIRCULARARC': "Sirkelbue",
   'trk.h.CLOTHOID': "Overgangskurve",

@@ -1340,6 +1340,7 @@ export default {
   'trk.height': "Altitude",
   'trk.highRail': "Rail haut",
   'trk.stations': "PK",
+  'trk.cut': "La liste des PK est coupée à {n} lignes (jusqu'à {to}). Choisissez un intervalle plus grand pour obtenir tout l'axe.",
   'trk.h.LINE': "Alignement droit",
   'trk.h.CIRCULARARC': "Arc de cercle",
   'trk.h.CLOTHOID': "Raccordement progressif",

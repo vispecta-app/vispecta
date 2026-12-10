@@ -1340,6 +1340,7 @@ export default {
   'trk.height': "Cota",
   'trk.highRail': "Carril alto",
   'trk.stations': "PK",
+  'trk.cut': "La lista de PK está cortada en {n} filas (hasta {to}). Use un intervalo mayor para obtener todo el eje.",
   'trk.h.LINE': "Recta",
   'trk.h.CIRCULARARC': "Arco circular",
   'trk.h.CLOTHOID': "Curva de transición",

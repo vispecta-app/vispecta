@@ -809,6 +809,7 @@ const en = {
   'trk.height': "Height",
   'trk.highRail': "High rail",
   'trk.stations': "Stations",
+  'trk.cut': "The list of stations is cut at {n} rows (up to {to}). Use a larger interval to get the whole alignment.",
   'trk.h.LINE': "Straight",
   'trk.h.CIRCULARARC': "Circular arc",
   'trk.h.CLOTHOID': "Transition",

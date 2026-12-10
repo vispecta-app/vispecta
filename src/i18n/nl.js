@@ -1340,6 +1340,7 @@ export default {
   'trk.height': "Hoogte",
   'trk.highRail': "Hoge spoorstaaf",
   'trk.stations': "Stations",
+  'trk.cut': "De lijst met stations is afgekapt bij {n} rijen (tot {to}). Gebruik een grotere afstand om het hele alignement te krijgen.",
   'trk.h.LINE': "Recht",
   'trk.h.CIRCULARARC': "Cirkelboog",
   'trk.h.CLOTHOID': "Overgangsboog",

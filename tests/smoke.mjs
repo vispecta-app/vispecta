@@ -1092,7 +1092,37 @@ ENDSEC;
     const sheets = Object.keys(xz).filter((n) => /worksheets\/sheet\d+\.xml$/.test(n)).length;
     const wb = strFromU8(xz['xl/workbook.xml']), sh1 = strFromU8(xz['xl/worksheets/sheet1.xml']);
     const trk = { labels: trkLabels, heads: trkHeads, sheets, wb: /Horizontal/.test(wb) && /Stations/.test(wb), radius: /<v>2000<\/v>/.test(sh1), csv: /Horizontal/.test(csvText) && csvText.includes(';'), pdf: pdfText.startsWith('%PDF') && /\/Count [1-9]/.test(pdfText) };
-    check('track parameters in 3D, and the track report as Excel, CSV and PDF', trk.labels.shown > 0 && /Horizontal \(\d+\)/.test(trk.heads) && /Cant \(\d+\)/.test(trk.heads) && sheets === 4 && trk.wb && trk.radius && trk.csv && trk.pdf, JSON.stringify(trk));
+    // a 25 km alignment every metre (#152): the station list stops at 20,000 rows and says so, in the
+    // report and in the exports (a straight stand-in alignment, removed again)
+    await page2.evaluate(() => {
+      const m = window.onlineIfc.viewer.models.find((x) => x.visible && x.alignments?.length);
+      m.alignments.push({ id: 'smoke-long', model: m, name: 'Smoke long', poly: [[0, 0], [25000, 0]], cum: [0, 25000], length: 25000, vertical: [], horizontal: null, cant: null, referents: [], station0: 0 });
+      document.querySelector('[data-action="trackreport"]').click();
+      const sel = document.querySelector('#trk-path');
+      sel.value = [...sel.options].find((o) => o.textContent === 'Smoke long').value;
+      sel.dispatchEvent(new Event('change'));
+      const step = document.querySelector('#trk-step');
+      step.value = '1';
+      step.dispatchEvent(new Event('change'));
+    });
+    const cutNote = await page2.evaluate(() => document.querySelector('#trk-preview .trk-cut')?.textContent || '');
+    const [cutCsvDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="trk-csv"]').click())]);
+    const cutCsv = fs.readFileSync(await cutCsvDl.path(), 'utf8').split('\r\n');
+    const [cutXlDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="trk-xlsx"]').click())]);
+    const cutXz = unzipSync(new Uint8Array(fs.readFileSync(await cutXlDl.path())));
+    const cutSheet = strFromU8(cutXz[Object.keys(cutXz).filter((n) => /worksheets\/sheet\d+\.xml$/.test(n)).sort().at(-1)]);
+    await page2.evaluate(() => {
+      const step = document.querySelector('#trk-step');
+      step.value = '10';
+      step.dispatchEvent(new Event('change'));
+      document.querySelector('#trackreport-dialog').close();
+      for (const m of window.onlineIfc.viewer.models) if (m.alignments) m.alignments = m.alignments.filter((a) => a.id !== 'smoke-long');
+    });
+    const cutAt = cutCsv.indexOf('Stations'), cutRows = cutCsv.slice(cutAt + 3).findIndex((l) => l === '');
+    const cut = { note: cutNote, csvNote: cutCsv[cutAt + 1], csvRows: cutRows, xlsx: /cut at 20,000 rows/.test(cutSheet) && (cutSheet.match(/<row /g) || []).length === 20001 };
+    check('track report: a station list cut at 20,000 rows says so in the report, the CSV and Excel (#152)',
+      /cut at 20,000 rows \(up to 19\+999/.test(cut.note) && cut.csvNote === cut.note && cut.csvRows === 20000 && cut.xlsx, JSON.stringify(cut));
+    check('track parameters in 3D, and the track report as Excel, CSV and PDF',trk.labels.shown > 0 && /Horizontal \(\d+\)/.test(trk.heads) && /Cant \(\d+\)/.test(trk.heads) && sheets === 4 && trk.wb && trk.radius && trk.csv && trk.pdf, JSON.stringify(trk));
     // ---------------------------------------------------------------- sight check (#136): a mast seen; a buried drain hidden by the ground
     const sight = async (model, cls) => {
       await page2.evaluate(([mn, c]) => {
