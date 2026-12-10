@@ -222,6 +222,20 @@ This file is updated when a release is made, from the pull requests merged since
   BCF `Lines` are written only as numbers. The language file is chosen from a fixed list.
 
 ### Fixed
+- **SECURITY: saved views stay with their project** ([#148](https://github.com/vispecta-app/vispecta/issues/148)). They could follow along into another project and
+  its workspace file after a reload, with their pictures.
+- **Merge with "Replace the source models" no longer loses edits** ([#149](https://github.com/vispecta-app/vispecta/issues/149)). The merged model is opened first; if
+  that fails, the sources stay in the view and the merged file is downloaded.
+- **Python never runs a script against another model after a failed load** ([#150](https://github.com/vispecta-app/vispecta/issues/150)).
+- **Jumps in the kilometre stationing are warned about** ([#151](https://github.com/vispecta-app/vispecta/issues/151)): a km mark that differs by more than 1 m from the
+  computed station gives a message and a ⚠ on the alignment. Stations are computed as before.
+- **The track report says when its station list is cut** at 20,000 rows ([#152](https://github.com/vispecta-app/vispecta/issues/152)), in the dialog, CSV, Excel and PDF.
+- **Old copies of edited models are deleted from the browser storage** ([#153](https://github.com/vispecta-app/vispecta/issues/153)) after each save, unless a project
+  still uses them.
+- **Ctrl/Cmd + a letter is left to the browser** ([#155](https://github.com/vispecta-app/vispecta/issues/155)): Ctrl+H no longer hides the selection, Ctrl+F no longer
+  zooms.
+- **Menus could be hidden behind the 3D view** ([#162](https://github.com/vispecta-app/vispecta/issues/162)) when the toolbar scrolled (1280 px wide and narrower).
+- **The IDS result icons have enough contrast** in the dark and colour-blind themes.
 - **Cross sections show the axes of all alignments they cross**, not only the one they follow (e.g. both tracks of
   a double-track line). Each axis is named with its alignment and station.
 - **Top of rail is annotated in cross sections:** the rail head is always a point, with its offset and height.
