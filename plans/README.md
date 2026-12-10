@@ -25,6 +25,8 @@ Design-system plans come first, because instances pull from them.
 | 011 | [About/404: turquoise glow](011-about-coloured-glow.md) | DEC-9, DEC-4 | medium | **REQUIRES-APPROVAL**, TOUCHES-DS (route B) | waiting on decision |
 | 012 | [About/404: font smoothing](012-about-font-smoothing.md) | KR-8 (soft) | low | — | open |
 | 013 | [About: a label above every heading](013-about-eyebrows-and-tags.md) | DEC-7, ST-5, DEC-6 | medium | **REQUIRES-APPROVAL** | waiting on decision |
+| 014 | [Left panel tabs cut off in da/de/nl/fr/es](014-left-tabs-clipped.md) | ST-3, US-003 | high | — | open (new, 2026-12-10) |
+| 015 | [Toolbar overflows at 1280 px](015-toolbar-overflow-1280.md) | US-003, ST-3 | high | **REQUIRES-APPROVAL** | waiting on decision (new, 2026-12-10) |
 
 Plan 006 uses `#167a50`, the same value plan 001 gives `--ok`. Plan 013 relies on the contrast measured after plan 005.
 
@@ -53,3 +55,9 @@ Plan 006 uses `#167a50`, the same value plan 001 gives `--ok`. Plan 013 relies o
 - Rendered-state checks. No browser pass was run in this audit, so contrast was computed from the source values, not from computed styles. Each plan's Verification section lists the rendered checks.
 - `public/about/about.css` type scale (J-10, 13 literal sizes). The marketing page uses a fluid scale; not planned.
 - Hindi, German and Danish copy was not reviewed for sentence case (ST-5).
+
+## Re-audit 2026-12-10 (at `efff501`)
+
+Same canon snapshot. Plans 002-013 were reconciled against the current code: all still open, 001 merged. **Line numbers in 002-013 have drifted** (`src/style.css` grew by ~11 lines; for example the BCF chips are now at 397-401, `.changes summary` at 328, `details.batch` at 469). Executors must find the code by the quoted text, not by line number. The detector now reports 283 hits (DS-2a 155, J-3a 50, B-1 27, J-5 25, E-8 15), the same classes as before; no new class.
+
+New in this run, from a rendered pass (light theme, nine languages, 1280/1440/1920 px, start screen only): plans 014 and 015. No clipped text in any language on the start screen apart from the tab strip. Not rendered: dialogs, panels with a loaded model, the 3D/2D viewers, dark theme, touch layouts.
