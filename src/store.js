@@ -202,3 +202,11 @@ export async function trimIndexes(keep = null) {
   for (const x of drop) await del('pindex', x.key);
   return list.length - drop.length;
 }
+
+/** Removes a stored file with its geometry cache and property indexes. */
+export async function dropFile(fileKey) {
+  await del('files', fileKey);
+  await del('geom', fileKey).catch(() => {});
+  const keys = await tx('pindex', 'readonly', (st) => req2p(st.getAllKeys())).catch(() => []);
+  for (const k of keys) if (String(k).split('|')[0] === fileKey) await del('pindex', k).catch(() => {});
+}

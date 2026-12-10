@@ -1294,6 +1294,34 @@ ENDSEC;
       return { name: b.name, d: Math.max(A.min.distanceTo(B.min), A.max.distanceTo(B.max)) };
     });
     check('LandXML in UTM 33N converted onto the terrain', lxd.d < 0.01, `${lxd.name}: box within ${(lxd.d * 1000).toFixed(1)} mm`);
+    // #153: autosave of an edited model keeps one copy: the copy it replaces is deleted once no
+    // project uses it; a copy that another project still uses is kept
+    const copies = await page2.evaluate(async () => {
+      const { projects, viewer } = window.onlineIfc;
+      const flush = async () => { while (projects.saving) await projects.saving; await projects.saveNow(); while (projects.saving) await projects.saving; };
+      const db = await new Promise((res, rej) => { const q = indexedDB.open('onlineifc'); q.onsuccess = () => res(q.result); q.onerror = rej; });
+      const req = (store, mode, fn) => new Promise((res, rej) => { const q = fn(db.transaction(store, mode).objectStore(store)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+      const stored = () => req('files', 'readonly', (s) => s.getAllKeys());
+      await flush();
+      const m = viewer.models.find((x) => x.name === '07-Cables.ifc');
+      const k0 = projects.keys.get(m);
+      // another project that uses the file as it was opened
+      await req('projects', 'readwrite', (s) => s.put({ id: 'smoke-153', name: 'smoke-153', created: 0, modified: 0, files: [{ key: k0, name: m.name }] }));
+      const id = [...m.elementIds][0];
+      const before = new Set(await stored());
+      m.setAttribute(id, 'Name', 'smoke 153 a');
+      await flush();
+      const k1 = projects.keys.get(m);
+      m.setAttribute(id, 'Name', 'smoke 153 bb');
+      await flush();
+      const k2 = projects.keys.get(m);
+      const after = new Set(await stored());
+      await req('projects', 'readwrite', (s) => s.delete('smoke-153'));
+      db.close();
+      const added = [...after].filter((k) => !before.has(k));
+      return { distinct: new Set([k0, k1, k2]).size === 3, added: added.length, newest: after.has(k2), between: after.has(k1), original: after.has(k0) };
+    });
+    check('autosave keeps one copy of an edited model; a copy another project uses stays (#153)', copies.distinct && copies.added === 1 && copies.newest && !copies.between && copies.original, JSON.stringify(copies));
     // #149: merge with "replace the source models": when the merged model cannot be opened, the
     // source models stay and the merged file is downloaded; when it opens, they are replaced
     const mergeRun = async (fileName, fail) => {
