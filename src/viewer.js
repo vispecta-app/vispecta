@@ -544,20 +544,31 @@ export class Viewer extends EventTarget {
   /** Animates the camera to a position looking at a target. */
   flyTo(pos, target) { this.#animateTo(pos, target); }
 
+  /** True while a camera flight is running. */
+  flying = false;
+
   #animateTo(pos, target) {
     const p0 = this.camera.position.clone();
     const t0 = this.controls.target.clone();
     const start = performance.now();
     const dur = 450;
+    const id = ++this.#flight; // a newer flight or user input makes this one stop
+    this.flying = true;
     const step = (now) => {
+      if (id !== this.#flight) return;
       const k = Math.min(1, (now - start) / dur);
       const e = 1 - Math.pow(1 - k, 3);
       this.camera.position.lerpVectors(p0, pos, e);
       this.controls.target.lerpVectors(t0, target, e);
       if (k < 1) requestAnimationFrame(step);
+      else this.flying = false;
     };
     requestAnimationFrame(step);
   }
+
+  #flight = 0;
+
+  #cancelFlight() { this.#flight++; this.flying = false; }
 
   // ------------------------------------------------------------ picking
   /**
@@ -694,6 +705,7 @@ export class Viewer extends EventTarget {
     if (e.target.closest?.('.secview, .float')) return;
     e.preventDefault();
     e.stopPropagation();
+    this.#cancelFlight();
     if (!this.controls.enabled) return;
     let dy = e.deltaY;
     if (e.deltaMode === 1) dy *= 16;
@@ -748,6 +760,7 @@ export class Viewer extends EventTarget {
     let down = null;
     // Capture-phase listeners on the container run before OrbitControls' own listeners.
     this.container.addEventListener('wheel', (e) => this.#onWheel(e), { capture: true, passive: false });
+    this.controls.addEventListener('start', () => this.#cancelFlight());
     this.container.addEventListener('pointerdown', (e) => {
       if (e.target !== el || e.pointerType === 'touch') return;
       const hit = this.pick(e.clientX, e.clientY);
