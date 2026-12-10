@@ -19,7 +19,7 @@ The owner is a Danish railway engineer: answer in **Danish, short and direct**.
 ## Code map
 - `src/main.js` – start-up, toolbar actions (`actions` object), projects, undo.
 - `src/app/*.js` – UI per feature (dialogs, panels, model browser `browser.js`).
-- `src/*.js` – logic without UI where possible (testable in Node): `clearance.js`, `sight.js`,
+- `src/*.js` – logic without UI where possible (testable in Node): `sight.js`,
   `trackreport.js`, `qc.js`, `split.js`, `merge.js`, `bcf.js`, `alignment.js` …
 - Workers: `ifc-worker.js`, `cad-worker.js` (DWG/DXF via LibreDWG wasm), point clouds, terrain.
 - Coordinates: IFC (Z up) ↔ viewer (Y up) via `viewer.toIfc` / `viewer.fromIfc`; map coordinates via
@@ -29,6 +29,3 @@ The owner is a Danish railway engineer: answer in **Danish, short and direct**.
 - English inline in `src/i18n.js`; `src/i18n/{da,de,sv,nb,nl,fr,es,hi}.js` loaded on demand.
 - Every new key in **en, da, de, sv, nb, nl, fr, es** (hi optional) with the same `{placeholders}` –
   the smoke test checks it. Use `data-i18n`, `data-i18n-title`, `data-i18n-aria-label` in HTML.
-
-## Danish rules in the app
-- Structure gauges after BN1-166-1 are only offered with "National rules: Denmark" (or all).

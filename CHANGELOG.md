@@ -7,7 +7,7 @@ This file is updated when a release is made, from the pull requests merged since
 
 ## Unreleased
 
-## v0.0.5 – 09.12.2026
+## 2026.12.01 – 10.12.2026
 
 ### Added
 - **Terrain from a height model or a survey, and earthworks** ([#92](https://github.com/vispecta-app/vispecta/issues/92)):
@@ -64,24 +64,6 @@ This file is updated when a release is made, from the pull requests merged since
     a station section or a vertical section at the clash, and a revision cloud round it. *Clouds* makes one for
     every clash shown, and the job can be cancelled.
   - **Reports:** a PDF with one page per clash and its cross section, Excel, CSV and BCF issues.
-- **Structure gauge along the track, BN1-166-1** ([#127](https://github.com/vispecta-app/vispecta/issues/127),
-  [#131](https://github.com/vispecta-app/vispecta/pull/131), [#132](https://github.com/vispecta-app/vispecta/pull/132)),
-  in the *Alignment* menu:
-  - the profiles D, D-GC, SD, R, A, SA and UT, and the profiles above the top of the structure (EA, EBa1–3, SB,
-    SB with a conductor rail);
-  - the norm's allowances: curve widening, vertical curves, maintenance and cant (from `IfcAlignmentCant`, or
-    typed in); a warning where the norm requires a dispensation;
-  - **own profiles** from points, saved in the browser and exported or imported as JSON;
-  - the result lists class, name, station, side and intrusion; a click goes to the element and its station
-    section. It can colour, select and isolate the elements, and be exported as CSV or BCF issues;
-  - the gauge is drawn in 3D, in sections and in drawings (DXF layer `STRUCTURE_GAUGE`), and saved in the project;
-  - **the gauge as an IFC model:** *Open as IFC model* or *Download IFC* (IFC4X3, one proxy per 100 m with the
-    property set `Vispecta_StructureGauge`);
-  - **a list of classes to leave out**, with a count per class.
-  - It is a tool for checking, not an approval. The profiles are not yet checked by a railway engineer
-    ([#157](https://github.com/vispecta-app/vispecta/issues/157)).
-- **National rules** (*Settings*): Denmark, all countries or none (own profiles only). The BN1-166-1 profiles are
-  offered only with Denmark or all. The default is Denmark when the app or the browser is Danish.
 - **Distance between objects** ([#128](https://github.com/vispecta-app/vispecta/issues/128)), *Measure → Objects*:
   the shortest distance between the geometry of two elements (0 when they touch) and centre to centre.
 - **Save a part as IFC** ([#129](https://github.com/vispecta-app/vispecta/issues/129)), *Tools*: the chosen or
@@ -226,7 +208,7 @@ This file is updated when a release is made, from the pull requests merged since
 - **Changed behaviour: the Measure panel** has seven tools in two even rows. Esc ends an area measurement with at
   least 3 points. A transition curve is labelled with its length in 3D, and the track report leaves its radius
   columns empty.
-- **Changed behaviour: the Alignment menu** has Track parameters, Track report, Sight check and Structure gauge;
+- **Changed behaviour: the Alignment menu** has Track parameters, Track report and Sight check;
   the *Tools* menu has Clash detection, Quick quality check and Save part as IFC. The station format and other
   one-off settings moved to *Settings* (⚙).
 - **The language select is 20 px wider.** Status colours come from one set of tokens, and green status text passes
@@ -234,8 +216,7 @@ This file is updated when a release is made, from the pull requests merged since
 - **Code:** a new dependency, `@mlightcad/libredwg-web` 0.9.4 (GPL-3.0, combinable with AGPL-3.0; `npm audit`: 0
   vulnerabilities). `CLAUDE.md` describes the rules, commands and code map.
 - **SECURITY:** DWG and DXF files are parsed in a worker with limits (3 million line segments, 5,000 texts, blocks
-  8 levels deep, arrays 100×100) and their texts are never inserted as HTML. Annotations, structure gauges, own
-  profiles and clashes from project, view, workspace or BCF files are validated (kinds, counts, finite numbers,
+  8 levels deep, arrays 100×100) and their texts are never inserted as HTML. Annotations and clashes from project, view, workspace or BCF files are validated (kinds, counts, finite numbers,
   colours, text lengths). A `.vispecta.json` in a BCF file is read only when its name fits and it is at most 5 MB.
   The issue report escapes all text (issues can come from imported BCF files), and XLSX and CSV output escapes text.
   BCF `Lines` are written only as numbers. The language file is chosen from a fixed list.
@@ -275,13 +256,12 @@ This file is updated when a release is made, from the pull requests merged since
   without a Guid is no longer added again on every import.
 - **Hangs and crashes** ([#146](https://github.com/vispecta-app/vispecta/pull/146)): BCF export with a viewpoint
   without a camera, very tall point clouds, huge nested CAD blocks, and Backspace on the last Measure point.
-- **Structure gauge check:** the model table showed `[object HTMLTableRowElement]`, so no models were checked.
 - **Annotations on high-resolution screens** (Retina) were drawn twice as large and clipped. Before the BCF round
   trip, a cloud came back as about 170 arrows.
 - **The scroll wheel zooms the section window** and floating panels again, not the 3D view behind them.
 - **Measuring** snaps to the drawing corner nearest in pixels; before, far corners along the line of sight won.
 - **The menus open above the view cube.** The Danish name for the view cube is "Navigationsterning".
-- **Green status text** (IDS rows, sight check, clearance, quality check) was 2.7:1 on white in the light theme.
+- **Green status text** (IDS rows, sight check, quality check) was 2.7:1 on white in the light theme.
 
 ## v0.0.4 – 18.11.2026
 

@@ -30,7 +30,6 @@ import { ViewsPanel } from './views.js';
 import { QtoTable } from './qto.js';
 import { mergeIfcBlobs } from './merge.js';
 import { splitIfcBlob } from './split.js';
-import { getRegion, setRegion } from './app/region.js';
 import { CAD_FILE, drawings, drawingsAfterModels, openCadFiles, removeDrawing } from './app/cad.js';
 import { clearSight, openSightDialog, runSight } from './app/sight.js';
 import { openQcDialog, qcCsv, runQc } from './app/qc.js';
@@ -61,7 +60,6 @@ import { crsChanged, projectCrsChosen, setProjectCrsChosen } from './app/crs.js'
 import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, volumeCsv } from './app/terrain.js';
 import { CLOUD_FILE, cloudSettings, cloudsChanged, fileHandles, fileId, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
 import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCorridorHits, showCorridor } from './app/corridor.js';
-import { clearGauge, gaugeAsIfc, gaugeState, openClearanceDialog, restoreGauge, runClearance, showGauge } from './app/clearance.js';
 import { openCopyPset } from './app/copypset.js';
 
 
@@ -774,8 +772,6 @@ document.addEventListener('click', (e) => {
     'reset-all': () => resetView({ all: true }),
     'open-samples': () => openSamples(btn.dataset.sample),
     corridor: () => openCorridorDialog(),
-    clearance: () => openClearanceDialog(),
-    'clr-show': () => showGauge(),
     sight: () => openSightDialog(),
     ...clashActions,
     qc: () => openQcDialog(),
@@ -788,10 +784,6 @@ document.addEventListener('click', (e) => {
     'trk-pdf': () => exportTrack('pdf'),
     'sight-run': () => runSight(),
     'sight-clear': () => clearSight(),
-    'clr-ifc': () => gaugeAsIfc(),
-    'clr-ifc-dl': () => gaugeAsIfc({ download: true }),
-    'clr-run': () => runClearance(),
-    'clr-clear': () => clearGauge(),
     'cor-show': () => showCorridor(),
     'cor-find': () => findInCorridor(),
     'cor-clear': () => { corridor.clear(); setCorridorHits(null); renderCorridorHits(); secViewer?.planesChanged?.(); projects.touch?.(); },
@@ -1573,7 +1565,6 @@ for (const cb of $$('[data-spot-show]')) {
 const BUDGET_KEY = 'vispecta.pointBudget';
 function openSettings(section = null) {
   $('#settings-lang').value = getLang();
-  $('#settings-region').value = getRegion();
   let theme = null;
   try { theme = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
   $('#settings-theme').value = theme === 'dark' || theme === 'light' ? theme : 'auto';
@@ -1601,7 +1592,6 @@ $('#settings-theme').addEventListener('change', (e) => {
   applyTheme();
 });
 $('#settings-viewcube').addEventListener('change', (e) => setViewCube(e.target.checked));
-$('#settings-region').addEventListener('change', (e) => setRegion(e.target.value)); // national rules: read when a dialog opens
 $('#settings-edl').addEventListener('change', (e) => { setEdl(e.target.checked); renderModels(); });
 $('#settings-budget').addEventListener('change', (e) => {
   try { localStorage.setItem(BUDGET_KEY, e.target.value === 'auto' ? '' : e.target.value); } catch { /* ignore */ }
@@ -1696,7 +1686,6 @@ export const projects = new ProjectManager({
     corridor: corridor.def ? { path: corridor.def.al.name, drawn: !!corridor.def.al.drawn, offsets: corridor.def.offsets, from: corridor.def.from, to: corridor.def.to } : null, // (#26)
     annotations: notes.items.length ? notes.toJSON() : undefined, // notes and arrows in the view (#130)
     clash: clashState(), // clash results with their status (#144)
-    gauge: gaugeState() || undefined, // the structure gauge shown along a track (#127)
   }),
   setExtra: (x) => {
     // drawing presets of the project join the ones in this browser (#51)
@@ -1732,7 +1721,6 @@ export const projects = new ProjectManager({
     if (cal) corridor.set({ al: cal, offsets: cd.offsets, from: cd.from, to: cd.to }); else corridor.clear();
     notes.fromJSON(x?.annotations || []);
     restoreClashes(x?.clash || null);
-    restoreGauge(x?.gauge || null);
     renderModels();
   },
 });

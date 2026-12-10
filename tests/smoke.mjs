@@ -473,24 +473,6 @@ async function main() {
     await page.click('.tab[data-tab="models"]');
     await page.context().close();
 
-
-    // ---------------------------------------------------------------- structure gauge maths (#127), in Node
-    {
-      const g = await import('../src/clearance.js');
-      const e = [g.curveWidening(200), g.curveWidening(275), g.curveWidening(400)];
-      const dh = g.roundingDelta(2000);
-      const D = g.profileAt({ id: 'D' }, { e: 0, R: Infinity, dh: 0 });
-      const Dw = g.profileAt({ id: 'D' }, { e: 75, R: 200, dh: 0 });
-      const width = (pr, h) => Math.max(...pr.polys.flatMap((q) => q.filter(([, y]) => Math.abs(y - h) < 1e-6).map(([b]) => b)));
-      // a mast 1.9 m from the track centre, 0.2 m wide: reaches 100 mm into profile D (profiles in m)
-      const mast = [[1.9, 0], [2.1, 0], [2.1, 4], [1.9, 4]]; // m
-      const hit = g.intrusion(D.polys[0], mast);
-      const custom = g.profileAt({ id: 'custom', custom: { points: [[0, 0], [1500, 0], [1500, 4000], [0, 4000]], symmetric: true, widen: 100, raise: 0, curveRules: false } }, { e: 75, R: 200, dh: 0 });
-      check('structure gauge: BN1-166-1 curve widening, vertical allowance, profile D and an own profile',
-        Math.abs(e[0] - 75) < 1e-9 && Math.abs(e[1] - 3750 / 275) < 1e-9 && e[2] === 0 && Math.abs(dh - 25) < 1e-9
-          && Math.abs(width(D, 3.3) - 2) < 1e-9 && Math.abs(width(Dw, 3.3) - 2.075) < 1e-9 && hit && Math.abs(hit.depth - 0.1) < 1e-3 && Math.abs(width(custom, 4) - 1.6) < 1e-9,
-        `e ${e.map((x) => x.toFixed(1)).join('/')} mm, Δh ${dh} mm, D at 3.3 m: ${width(D, 3.3)} → ${width(Dw, 3.3)} m, mast ${hit?.depth?.toFixed(3)} m, own ${width(custom, 4)} m`);
-    }
     // ---------------------------------------------------------------- railway sample: 9 discipline models and a LAZ survey
     const page2 = await newPage(browser, base, errors);
     await page2.click('[data-sample="rail"]');
@@ -614,61 +596,6 @@ async function main() {
     check('measuring snaps perpendicular from the last point onto an edge', feet.length > 0 && perp === feet.length, `${perp} of ${feet.length} feet`);
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; window.onlineIfc.measure.cancel(); window.onlineIfc.measure.setMode(null); v.removePlane(window.__snapPlane); v.fitAll?.(); });
 
-    // structure gauge along the track (#127): the dialog checks the railway sample and draws the profile
-    // national rules (settings): without Denmark only own profiles; with it the profiles of BN1-166-1
-    const region = await page2.evaluate(() => {
-      const sel = document.querySelector('#settings-region'), d = document.querySelector('#clearance-dialog');
-      sel.value = 'none'; sel.dispatchEvent(new Event('change'));
-      document.querySelector('[data-action="clearance"]').click();
-      const none = [...document.querySelectorAll('#clr-profile option')].map((o) => o.value);
-      d.close();
-      sel.value = 'dk'; sel.dispatchEvent(new Event('change'));
-      document.querySelector('[data-action="clearance"]').click();
-      const dk = [...document.querySelectorAll('#clr-profile option')].map((o) => o.value);
-      return { none: none.join(','), dk: dk.length, D: dk.includes('D'), stored: localStorage.getItem('vispecta.region') };
-    });
-    check('national rules: the Danish profiles only with Denmark (or all countries) chosen', region.none === 'new' && region.D && region.dk >= 8 && region.stored === 'dk', JSON.stringify(region));
-    await page2.waitForSelector('#clearance-dialog[open]');
-    const clrTable = await page2.evaluate(() => ({
-      models: document.querySelectorAll('#clr-models tr[data-uid]').length, text: document.querySelector('#clr-models').textContent.includes('[object'),
-      classes: document.querySelectorAll('#clr-classes input').length, ticked: [...document.querySelectorAll('#clr-classes label')].filter((l) => l.querySelector('input').checked).map((l) => l.querySelector('span').textContent),
-    }));
-    check('structure gauge: a row per model, the classes of the models as a list to tick', clrTable.models >= 8 && !clrTable.text && clrTable.classes > 10 && clrTable.ticked.includes('IfcRail'), JSON.stringify(clrTable));
-    await page2.evaluate(() => { const s = document.querySelector('#clr-profile'); s.value = 'D'; s.dispatchEvent(new Event('change')); document.querySelector('[data-action="clr-run"]').click(); });
-    await page2.waitForFunction(() => document.querySelector('#clr-results table, #clr-results .clr-ok'), null, { timeout: 120000 });
-    const gaugeRes = await page2.evaluate(() => ({
-      rows: document.querySelectorAll('#clr-results .clr-row').length, ok: !!document.querySelector('#clr-results .clr-ok'),
-      drawn: window.onlineIfc.viewer.clearance.group.children.length, text: document.querySelector('#clr-results p')?.textContent,
-    }));
-    check('structure gauge: the railway sample is checked along the track and the profile drawn', (gaugeRes.rows > 0 || gaugeRes.ok) && gaugeRes.drawn > 0, `${gaugeRes.text} · ${gaugeRes.drawn} objects drawn`);
-    // an own profile, 4 m to each side and 7 m high: the masts of the overhead line reach into it
-    await page2.evaluate(() => {
-      const sel = document.querySelector('#clr-profile'); sel.value = 'new'; sel.dispatchEvent(new Event('change'));
-      document.querySelector('#clr-c-name').value = 'Wide';
-      document.querySelector('#clr-c-points').value = '0 0\n4000 0\n4000 7000\n0 7000';
-      document.querySelector('#clr-c-save').click();
-      document.querySelector('[data-action="clr-run"]').click();
-    });
-    await page2.waitForFunction(() => document.querySelector('#clr-results table, #clr-results .clr-ok') && !document.querySelector('#loading:not([hidden])'), null, { timeout: 120000 });
-    await idle(page2);
-    const wide = await page2.evaluate(() => ({ rows: document.querySelectorAll('#clr-results .clr-row').length, text: document.querySelector('#clr-results p')?.textContent, cls: [...new Set([...document.querySelectorAll('#clr-results .clr-row td:first-child')].map((td) => td.textContent))].join(',') }));
-    check('structure gauge: an own wide profile finds the elements beside the track', wide.rows > 0, `${wide.text} · ${wide.cls}`);
-    await page2.evaluate(() => { const sel = document.querySelector('#clr-profile'); sel.value = 'D'; sel.dispatchEvent(new Event('change')); });
-    // the gauge as an IFC model, opened in the view (and not checked against itself)
-    const nGauge = await page2.evaluate(() => window.onlineIfc.viewer.models.length);
-    await page2.evaluate(() => document.querySelector('[data-action="clr-ifc"]').click());
-    await page2.waitForFunction((n) => window.onlineIfc.viewer.models.length === n + 1, nGauge, { timeout: 120000 });
-    await idle(page2);
-    const gIfc = await page2.evaluate(() => {
-      const m = window.onlineIfc.viewer.models.at(-1);
-      document.querySelector('[data-action="clearance"]').click();
-      const row = document.querySelector(`#clr-models tr[data-uid="${m.uid}"] .clr-on`);
-      const out = { name: m.name, elements: m.elementIds.size, cls: [...m.classes.keys()].join(','), checked: row?.checked };
-      window.onlineIfc.viewer.removeModel(m);
-      return out;
-    });
-    check('structure gauge as an IFC model: one element per 100 m, opened in the view', /^gauge_D_/.test(gIfc.name) && gIfc.elements > 3 && gIfc.cls === 'IfcBuildingElementProxy' && gIfc.checked === false, JSON.stringify(gIfc));
-    await page2.evaluate(() => { document.querySelector('[data-action="clr-clear"]').click(); document.querySelector('#clearance-dialog').close(); });
     // two elements under the mouse: for the object distance and the annotations
     await page2.evaluate(() => window.onlineIfc.viewer.fitAll?.());
     await page2.waitForTimeout(1500); // the camera's flight

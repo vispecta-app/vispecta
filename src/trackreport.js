@@ -2,9 +2,47 @@
 // vertical (gradients and roundings) and cant – and a list of stations every few metres with
 // coordinates, height, radius, gradient and cant. As CSV, Excel (.xlsx) and PDF.
 import { heightAt, pointAt } from './alignment.js';
-import { cantAt, radiusAt } from './clearance.js';
 import { pdfBytes, pdfStr } from './drawing.js';
 import { writeXlsx } from './xlsx.js';
+
+// ------------------------------------------------------------------ along the alignment
+/** Radius (m, positive) of the horizontal alignment at distance s: from its segments, or estimated from the line. */
+export function radiusAt(al, s) {
+  const H = al.horizontal;
+  if (H?.length) {
+    const seg = segAt(H, s);
+    if (!seg) return Infinity;
+    if (seg.type === 'CIRCULARARC') return seg.r0 || Infinity;
+    if (seg.type === 'LINE') return Infinity;
+    // transition: the radius changes along it (curvature linear)
+    const k0 = seg.r0 ? 1 / seg.r0 : 0, k1 = seg.r1 ? 1 / seg.r1 : 0;
+    const k = k0 + ((k1 - k0) * (s - seg.s0)) / (seg.L || 1);
+    return k > 1e-9 ? 1 / k : Infinity;
+  }
+  // a line without design parameters: the circle through points 10 m before and after
+  const a = pointAt(al, s - 10), b = pointAt(al, s), c = pointAt(al, s + 10);
+  const ab = Math.hypot(b.x - a.x, b.y - a.y), bc = Math.hypot(c.x - b.x, c.y - b.y), ca = Math.hypot(a.x - c.x, a.y - c.y);
+  const area2 = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+  return area2 < 1e-6 ? Infinity : (ab * bc * ca) / (2 * area2);
+}
+
+function segAt(list, s) {
+  let seg = null;
+  for (const x of list) if (s >= x.s0 - 1e-9) seg = x;
+  return seg && s <= seg.s0 + seg.L + 1e-9 ? seg : null;
+}
+
+/** Heights (m) of the left and right rail above the alignment's profile at s, and the rail head distance. */
+export function cantAt(al, s, manual = null) {
+  const c = al.cant;
+  if (c?.segs?.length) {
+    const g = segAt(c.segs, s) || (s < c.segs[0].s0 ? c.segs[0] : c.segs[c.segs.length - 1]);
+    const f = g.L ? Math.min(1, Math.max(0, (s - g.s0) / g.L)) : 0;
+    return { left: g.cl0 + (g.cl1 - g.cl0) * f, right: g.cr0 + (g.cr1 - g.cr0) * f, railHead: c.railHead || 1.5 };
+  }
+  if (manual) return { left: manual.left || 0, right: manual.right || 0, railHead: 1.5 };
+  return { left: 0, right: 0, railHead: 1.5 };
+}
 
 const r = (x, d) => (Number.isFinite(x) ? Math.round(x * 10 ** d) / 10 ** d : null);
 

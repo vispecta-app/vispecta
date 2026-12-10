@@ -143,6 +143,7 @@ async function recordCut(browser, base, tmp) {
 /** The section window stepping 12+120 … 12+260 every 10 m next to the 3D view. */
 async function recordSecview(browser, base, tmp) {
   const page = await openRail(browser, base, { width: 1280, height: 788 });
+  await page.addStyleTag({ content: '.toast { visibility: hidden !important; }' }); // no "points shown" message in the first frame
   await page.evaluate(() => {
     document.querySelector('[data-action="toggle-right"]')?.click();
     document.querySelector('[data-action="toggle-left"]')?.click();

@@ -153,7 +153,6 @@
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="plane-station"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12M12 5v14M9 12h6"/></svg></span><span class="mi-text"><b data-i18n="st.menu"></b><small data-i18n="st.menuDesc"></small></span></button>
           <button class="menu-item" data-action="corridor"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20C8 14 12 10 20 4" stroke-dasharray="3 2"/><path d="M8 20c3-4 7-8 12-12M4 16C7 11 10 8 16 4"/></svg></span><span class="mi-text"><b data-i18n="cor.menu"></b><small data-i18n="cor.menuDesc"></small></span></button>
-          <button class="menu-item" data-action="clearance"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 21V9l3-5h6l3 5v12"/><path d="M3 21h18" /><path d="M9 21v-3h6v3" stroke-dasharray="2 2"/></svg></span><span class="mi-text"><b data-i18n="clr.menu"></b><small data-i18n="clr.menuDesc"></small></span></button>
           <button class="menu-item" data-action="sight"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M19 3v5M17 5h4"/></svg></span><span class="mi-text"><b data-i18n="sight.menu"></b><small data-i18n="sight.menuDesc"></small></span></button>
           <button class="menu-item" data-action="profile"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 4-7 5 5M3 21h18"/></svg></span><span class="mi-text"><b data-i18n="prof.menu"></b><small data-i18n="prof.menuDesc"></small></span></button>
           <button class="menu-item" data-action="drive"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 21l3-18M18 21l-3-18M7.5 12h9M8.5 6h7M6.8 17h10.4"/></svg></span><span class="mi-text"><b data-i18n="drive.menu"></b><small data-i18n="drive.menuDesc"></small></span></button>
@@ -676,76 +675,6 @@
       </div>
     </dialog>
 
-    <dialog id="clearance-dialog" class="xwide">
-      <h2 data-i18n="clr.title"></h2>
-      <p class="muted small" data-i18n="clr.intro"></p>
-      <div class="clr-cols">
-        <div>
-          <label class="field"><span data-i18n="clr.track"></span><select id="clr-path"></select></label>
-          <div class="grid2">
-            <label class="field"><span data-i18n="prof.from"></span><input id="clr-from" type="text" inputmode="decimal" /></label>
-            <label class="field"><span data-i18n="prof.to"></span><input id="clr-to" type="text" inputmode="decimal" /></label>
-          </div>
-          <label class="field"><span data-i18n="clr.profile"></span><select id="clr-profile"></select></label>
-          <p class="muted small" id="clr-region-hint" data-i18n="clr.regionHint" hidden></p>
-          <label class="field" id="clr-sides-row" hidden><span data-i18n="clr.sides"></span><select id="clr-sides">
-            <option value="both" data-i18n="clr.sidesBoth"></option><option value="right" data-i18n="clr.sideRight"></option><option value="left" data-i18n="clr.sideLeft"></option></select></label>
-          <label class="chk" id="clr-p1-row" hidden><input type="checkbox" id="clr-p1" /> <span data-i18n="clr.p1f1"></span></label>
-          <div id="clr-norm-opts">
-            <label class="field"><span data-i18n="clr.over"></span><select id="clr-over">
-              <option value="" data-i18n="clr.overNone"></option>
-              <option value="EA">EA – 7000 / 1700</option><option value="EBa1">EBa1 – 5390 / 2000</option><option value="EBa2">EBa2 – 5700 / 2000</option>
-              <option value="EBa3">EBa3 – 6790 / 2000</option><option value="SB">SB – 5200 / 2000</option><option value="SBrail" data-i18n="clr.overSBrail"></option></select></label>
-            <label class="chk"><input type="checkbox" id="clr-tunnel" /> <span data-i18n="clr.tunnel"></span></label>
-          </div>
-          <label class="field"><span data-i18n="clr.maint"></span><select id="clr-maint">
-            <option value="none" data-i18n="clr.maintNone"></option><option value="ballast" data-i18n="clr.maintBallast"></option><option value="slab" data-i18n="clr.maintSlab"></option></select></label>
-          <p class="muted small" id="clr-cant-file" hidden></p>
-          <div class="grid2" id="clr-cant-manual" hidden>
-            <label class="field"><span data-i18n="clr.cant"></span><input id="clr-cant" type="number" min="0" max="180" step="5" value="0" data-i18n-title="clr.cantTitle" /></label>
-            <label class="field"><span data-i18n="clr.cantSide"></span><select id="clr-cant-side"><option value="right" data-i18n="clr.sideRight"></option><option value="left" data-i18n="clr.sideLeft"></option></select></label>
-          </div>
-        </div>
-        <div>
-          <div id="clr-custom" class="clr-custom" hidden>
-            <h3 data-i18n="clr.own"></h3>
-            <label class="field"><span data-i18n="clr.cName"></span><input id="clr-c-name" type="text" maxlength="80" /></label>
-            <label class="field"><span data-i18n="clr.cPoints"></span><textarea id="clr-c-points" rows="6" spellcheck="false" data-i18n-placeholder="clr.cPointsPh"></textarea></label>
-            <label class="chk"><input type="checkbox" id="clr-c-sym" checked /> <span data-i18n="clr.cSym"></span></label>
-            <div class="grid2">
-              <label class="field"><span data-i18n="clr.cWiden"></span><input id="clr-c-widen" type="number" step="5" value="0" /></label>
-              <label class="field"><span data-i18n="clr.cRaise"></span><input id="clr-c-raise" type="number" step="5" value="0" /></label>
-            </div>
-            <label class="chk"><input type="checkbox" id="clr-c-rules" checked /> <span data-i18n="clr.cRules"></span></label>
-            <div class="card-btns">
-              <button class="btn sm" id="clr-c-save" data-i18n="clr.cSave"></button>
-              <button class="btn sm" id="clr-c-delete" data-i18n="preset.delete"></button>
-              <button class="btn sm" id="clr-c-export" data-i18n="preset.export"></button>
-              <button class="btn sm" id="clr-c-import" data-i18n="preset.import"></button>
-              <input type="file" id="clr-c-file" accept=".json,application/json" hidden />
-            </div>
-          </div>
-          <p class="muted small" data-i18n="clr.modelsHint"></p>
-          <table class="cor-table clr-models" id="clr-models"></table>
-          <div class="field"><span data-i18n="clr.exclude"></span><span class="muted small" data-i18n="clr.excludeTitle"></span>
-            <div id="clr-classes" class="clr-classes"></div></div>
-          <div class="card-btns">
-            <button class="btn xs" id="clr-reset-exclude" data-i18n="clr.excludeReset"></button>
-            <button class="btn xs" id="clr-none-exclude" data-i18n="clr.excludeNone"></button>
-          </div>
-        </div>
-      </div>
-      <div id="clr-results"></div>
-      <p class="muted small" data-i18n="clr.note"></p>
-      <div class="dialog-btns">
-        <button class="btn" data-action="clr-clear" data-i18n="clr.clear"></button>
-        <button class="btn" data-action="clr-ifc-dl" data-i18n="clr.ifcDownload" data-i18n-title="clr.ifcTitle"></button>
-        <button class="btn" data-action="clr-ifc" data-i18n="clr.ifc" data-i18n-title="clr.ifcTitle"></button>
-        <button class="btn" data-action="clr-show" data-i18n="clr.show"></button>
-        <button class="btn primary" data-action="clr-run" data-i18n="clr.run"></button>
-      </div>
-    </dialog>
-
     <dialog id="clash-dialog" class="xwide">
       <h2 data-i18n="clash.title"></h2>
       <p class="muted small" data-i18n="clash.intro"></p>
@@ -960,12 +889,6 @@
             <label class="chk"><input type="checkbox" data-spot-show="z" /> Z</label>
           </div>
         </div>
-      </section>
-      <section class="set-section" data-settings-section="region">
-        <h3 data-i18n="set.region"></h3>
-        <label class="field"><span data-i18n="set.regionRules"></span>
-          <select id="settings-region"><option value="dk" data-i18n="set.regionDk"></option><option value="all" data-i18n="set.regionAll"></option><option value="none" data-i18n="set.regionNone"></option></select></label>
-        <p class="muted small" data-i18n="set.regionNote"></p>
       </section>
       <section class="set-section" data-settings-section="view">
         <h3 data-i18n="set.view"></h3>

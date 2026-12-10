@@ -173,7 +173,7 @@ export async function readAlignments(model) {
     if (place) for (const p of poly) { v3.set(p[0], p[1], 0).applyMatrix4(place); p[0] = v3.x; p[1] = v3.y; }
     const cum = [0];
     for (let k = 1; k < poly.length; k++) cum.push(cum[k - 1] + Math.hypot(poly[k][0] - poly[k - 1][0], poly[k][1] - poly[k - 1][1]));
-    // the horizontal segments with their radii (structure gauge, #127): kept when they add up to the
+    // the horizontal segments with their radii (for the track report): kept when they add up to the
     // length of the line (else the radius is estimated from the line itself, see radiusAt)
     let horizontal = null;
     {
@@ -205,7 +205,7 @@ export async function readAlignments(model) {
     }
     vertical.sort((a, b) => a.s0 - b.s0);
     if (place) { const dz = place.elements[14]; if (dz) for (const vs of vertical) vs.h0 += dz; }
-    // cant (#127): the heights of the left and right rail above the profile, along the alignment
+    // cant (for the track report): the heights of the left and right rail above the profile, along the alignment
     let cant = null;
     for (const child of nests.get(aid) || []) {
       if (typeName(child) !== 'IFCALIGNMENTCANT') continue;
