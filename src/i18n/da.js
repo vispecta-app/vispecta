@@ -514,6 +514,7 @@ export default {
   'merge.progress': 'Fletter {name} …',
   'merge.failed': 'Fletningen mislykkedes: {error}',
   'merge.doneMsg': '{n} modeller flettet ({entities} entiteter, {combined} fælles rumlige elementer samlet).',
+  'merge.openFailed': 'Den flettede model {name} kunne ikke åbnes ({error}). Den ligger i dine overførsler, og kildemodellerne er stadig åbne.',
   'drw.colors': 'Farver',
   'drw.colClass': 'En farve pr. IFC-klasse',
   'drw.colShown': 'Modelfarver som vist (inkl. valgte farver)',

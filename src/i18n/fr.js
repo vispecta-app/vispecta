@@ -859,6 +859,7 @@ export default {
   'merge.progress': 'Fusion de {name} …',
   'merge.failed': 'Échec de la fusion : {error}',
   'merge.doneMsg': '{n} modèles fusionnés ({entities} entités, {combined} éléments spatiaux communs combinés).',
+  'merge.openFailed': 'Le modèle fusionné {name} n’a pas pu être ouvert ({error}). Il se trouve dans vos téléchargements, et les modèles sources restent ouverts.',
   'drw.colors': 'Couleurs',
   'drw.colClass': 'Une couleur par classe IFC',
   'drw.colShown': 'Couleurs du modèle telles qu\'affichées (y compris les couleurs choisies)',

@@ -463,6 +463,7 @@ export default {
   'merge.progress': '{name} मिलाया जा रहा है …',
   'merge.failed': 'मर्ज विफल: {error}',
   'merge.doneMsg': '{n} मॉडल मिलाए गए ({entities} एंटिटी, {combined} साझा स्थानिक तत्व एक किए गए)।',
+  'merge.openFailed': 'मर्ज किया गया मॉडल {name} नहीं खुल सका ({error})। यह आपके डाउनलोड में है, और स्रोत मॉडल अभी भी खुले हैं।',
   'drw.colors': 'रंग',
   'drw.colClass': 'हर IFC क्लास के लिए एक रंग',
   'drw.colShown': 'दिखाए गए मॉडल रंग (चुने गए रंग सहित)',

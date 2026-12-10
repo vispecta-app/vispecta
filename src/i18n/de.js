@@ -514,6 +514,7 @@ export default {
   'merge.progress': 'Führe {name} zusammen …',
   'merge.failed': 'Zusammenführen fehlgeschlagen: {error}',
   'merge.doneMsg': '{n} Modelle zusammengeführt ({entities} Entitäten, {combined} gemeinsame räumliche Elemente zusammengelegt).',
+  'merge.openFailed': 'Das zusammengeführte Modell {name} konnte nicht geöffnet werden ({error}). Es liegt in Ihren Downloads, und die Quellmodelle sind weiterhin geöffnet.',
   'drw.colors': 'Farben',
   'drw.colClass': 'Eine Farbe je IFC-Klasse',
   'drw.colShown': 'Modellfarben wie angezeigt (inkl. gewählter Farben)',

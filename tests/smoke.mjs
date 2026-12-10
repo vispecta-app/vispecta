@@ -1294,6 +1294,42 @@ ENDSEC;
       return { name: b.name, d: Math.max(A.min.distanceTo(B.min), A.max.distanceTo(B.max)) };
     });
     check('LandXML in UTM 33N converted onto the terrain', lxd.d < 0.01, `${lxd.name}: box within ${(lxd.d * 1000).toFixed(1)} mm`);
+    // #149: merge with "replace the source models": when the merged model cannot be opened, the
+    // source models stay and the merged file is downloaded; when it opens, they are replaced
+    const mergeRun = async (fileName, fail) => {
+      const picked = await page2.evaluate(({ fileName, fail }) => {
+        const { viewer, projects } = window.onlineIfc;
+        const a = viewer.models.find((x) => x.name === '07-Cables.ifc');
+        const b = viewer.models.find((x) => x !== a && x.getBytes && +x.shownLengthScale.toPrecision(6) === +a.shownLengthScale.toPrecision(6) && x.schema === a.schema && !x.terrain);
+        if (fail) {
+          // the merged model fails to open (as when memory runs out)
+          projects.geometryCacheFor = () => { delete projects.geometryCacheFor; window.__mergeFailed = true; throw new Error('simulated: out of memory'); };
+        }
+        document.querySelector('[data-action="merge"]').click();
+        for (const i of document.querySelectorAll('#merge-models input')) i.checked = +i.value === a.uid || +i.value === b.uid;
+        document.querySelector('#merge-name').value = fileName;
+        document.querySelector('#merge-replace').checked = true;
+        document.querySelector('#merge-download').checked = false;
+        return { a: a.uid, b: b.uid, n: viewer.models.length };
+      }, { fileName, fail });
+      return picked;
+    };
+    const mFail = await mergeRun('merge-fail.ifc', true);
+    const [mergeDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="merge-run"]').click())]);
+    await page2.waitForFunction(() => window.__toasts.some((x) => /merge-fail\.ifc could not be opened/.test(x)));
+    await idle(page2);
+    const afterFail = await page2.evaluate(({ a, b }) => {
+      const { viewer, projects } = window.onlineIfc;
+      return { simulated: !!window.__mergeFailed, sources: [a, b].every((u) => viewer.models.some((m) => m.uid === u)), merged: viewer.models.some((m) => m.name === 'merge-fail.ifc'), keys: [a, b].every((u) => projects.keys.has(viewer.models.find((m) => m.uid === u))), n: viewer.models.length };
+    }, mFail);
+    const mOk = await mergeRun('merge-ok.ifc', false);
+    await page2.evaluate(() => document.querySelector('[data-action="merge-run"]').click());
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'merge-ok.ifc'), null, { timeout: 60000 });
+    await idle(page2);
+    const afterOk = await page2.evaluate(({ a, b }) => ({ sources: [a, b].filter((u) => window.onlineIfc.viewer.models.some((m) => m.uid === u)).length, n: window.onlineIfc.viewer.models.length }), mOk);
+    check('merge "replace": a merged model that fails to open keeps the source models and is downloaded; one that opens replaces them (#149)',
+      afterFail.simulated && afterFail.sources && afterFail.keys && !afterFail.merged && afterFail.n === mFail.n && mergeDl.suggestedFilename() === 'merge-fail.ifc' && afterOk.sources === 0 && afterOk.n === mOk.n - 1,
+      JSON.stringify({ afterFail, afterOk, download: mergeDl.suggestedFilename() }));
     // #162: the menus open on top of the 3D view, also when the toolbar scrolls sideways (its fade
     // was a mask, which hid the menus below the bar); at a laptop width and a phone width
     const menusOnTop = [];
@@ -1378,7 +1414,7 @@ ENDSEC;
     server.close();
   }
   // errors that are expected: the bad files (IFC, the BCF "zip bomb") are logged by the loaders on purpose
-  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large/i.test(e));
+  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large|simulated: out of memory/i.test(e));
   check('no page errors and no console errors', unexpected.length === 0, unexpected.slice(0, 5).join(' | '));
   console.log(`\n${failed ? 'FAILED' : 'OK'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   process.exit(failed ? 1 : 0);
