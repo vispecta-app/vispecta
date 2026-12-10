@@ -473,6 +473,50 @@ async function main() {
     await page.click('.tab[data-tab="models"]');
     await page.context().close();
 
+    // ---------------------------------------------------------------- saved views stay with their project (#148)
+    {
+      const pv = await newPage(browser, base, errors);
+      const sample = (f) => ({ name: f, mimeType: 'application/x-step', buffer: fs.readFileSync(path.join(DIST, 'samples/double-track-railway', f)) });
+      const openIfc = async (f) => {
+        await pv.setInputFiles('#file-input', sample(f));
+        await pv.waitForFunction((n) => window.onlineIfc.viewer.models.some((m) => m.name === n) && window.onlineIfc.projects.current, f, { timeout: 60000 });
+        await idle(pv);
+      };
+      // a list left in the browser-wide store (as before the fix): another client's view with its picture
+      await pv.evaluate(() => localStorage.setItem('onlineifc.views', JSON.stringify([{ id: 'other-client', name: 'Other client', created: new Date().toISOString(), thumb: 'data:image/jpeg;base64,AAAA', viewpoint: {}, models: [] }])));
+      await pv.reload();
+      await pv.waitForFunction(() => window.onlineIfc?.viewer);
+      const atStart = await pv.evaluate(() => ({ views: window.onlineIfc.views.views.length, stored: localStorage.getItem('onlineifc.views') }));
+      await openIfc('05-Bridge.ifc');
+      const fresh = await pv.evaluate(async () => {
+        const { views, projects } = window.onlineIfc;
+        await projects.saveNow();
+        const rec = (await projects.list()).find((p) => p.id === projects.current.id);
+        const ws = JSON.parse(views.workspaceJson()).views.length;
+        views.add('Mine');
+        await projects.saveNow();
+        return { id: projects.current.id, views: rec.views, ws, stored: localStorage.getItem('onlineifc.views') };
+      });
+      // reload, a new project: none of the first project's views; the first project still has its own
+      await pv.reload();
+      await pv.waitForFunction(() => window.onlineIfc?.viewer);
+      const reloaded = await pv.evaluate(() => window.onlineIfc.views.views.map((v) => v.name));
+      await openIfc('01-Alignment.ifc');
+      const second = await pv.evaluate(async (id) => {
+        const { views, projects } = window.onlineIfc;
+        await projects.saveNow();
+        const out = { other: projects.current.id !== id, views: views.views.map((v) => v.name), ws: JSON.parse(views.workspaceJson()).views.length };
+        await projects.open(id);
+        out.back = views.views.map((v) => v.name);
+        return out;
+      }, fresh.id);
+      check('saved views stay with their project: none from an old browser-wide list or another project after a reload (#148)',
+        atStart.views === 0 && atStart.stored === null && fresh.views === 0 && fresh.ws === 0 && fresh.stored === null && reloaded.length === 0
+        && second.other && second.views.length === 0 && second.ws === 0 && second.back.join() === 'Mine',
+        JSON.stringify({ atStart, fresh, reloaded, second }));
+      await pv.context().close();
+    }
+
     // ---------------------------------------------------------------- railway sample: 9 discipline models and a LAZ survey
     const page2 = await newPage(browser, base, errors);
     await page2.click('[data-sample="rail"]');

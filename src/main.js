@@ -1724,6 +1724,8 @@ export const projects = new ProjectManager({
     renderModels();
   },
 });
+// saved views: in the open project when project storage is on, else in one list for this browser (#148)
+views.useBrowserList(!projects.enabled, { load: true });
 viewer.addEventListener('modelremoved', ({ model }) => projects.modelRemoved(model));
 projects.addEventListener('change', () => { renderProjectBar(); if (!viewer.models.length) renderRecentProjects(); if ($('#projects-dialog').open) renderProjectsDialog(); });
 
@@ -1759,6 +1761,7 @@ function openProjectsDialog() {
 $('#proj-enabled').addEventListener('change', (e) => {
   if (!e.target.checked && !confirm(t('proj.disableConfirm'))) { e.target.checked = true; return; }
   projects.setEnabled(e.target.checked);
+  views.useBrowserList(!projects.enabled); // the views follow the project storage (#148)
 });
 renderRecentProjects();
 { let on = true; try { on = localStorage.getItem(VIEWCUBE_KEY) !== '0'; } catch { /* ignore */ } setViewCube(on); }
