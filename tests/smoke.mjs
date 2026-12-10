@@ -975,6 +975,37 @@ ENDSEC;
     await idle(page2);
     const beside = await page2.evaluate(() => { const v = window.onlineIfc.viewer, m = v.models.find((x) => x.name === 'beside.ifc'); const a = m.alignments.find((x) => x.referents.length > 1); v.removeModel(m); return a && { station0: a.station0, marks: a.referents.length }; });
     check('alignment: a km mark beside the axis does not move the stationing', beside?.marks === 2 && Math.abs(beside.station0 - 12000) < 1e-6, JSON.stringify(beside));
+    // a jump in the km marks (#151): a second mark on the axis at 500 m says 12+550; the stationing is
+    // not changed, but loading the model says so, and the alignment in the model browser shows it
+    const jumpText = fs.readFileSync(path.join(DIST, 'samples/double-track-railway/01-Alignment.ifc'), 'utf8')
+      .replace(/(#591=IFCRELNESTS\([^;]*)\(#587\)\);/, `$1(#587,#90014));
+#90011=IFCPOINTBYDISTANCEEXPRESSION(IFCLENGTHMEASURE(500.),$,$,$,#79);
+#90012=IFCAXIS2PLACEMENTLINEAR(#90011,$,$);
+#90013=IFCLINEARPLACEMENT($,#90012,$);
+#90014=IFCREFERENT('0000000000000000000019',$,'12+500',$,$,#90013,$,.STATION.);
+#90015=IFCPROPERTYSINGLEVALUE('Station',$,IFCLENGTHMEASURE(12550.),$);
+#90016=IFCPROPERTYSET('0000000000000000000018',$,'Pset_Stationing',$,(#90015));
+#90017=IFCRELDEFINESBYPROPERTIES('0000000000000000000017',$,$,$,(#90014),#90016);`);
+    const toastsBefore = (await toasts(page2)).length;
+    await page2.setInputFiles('#file-input', { name: 'jump.ifc', mimeType: 'application/x-step', buffer: Buffer.from(jumpText) });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.find((m) => m.name === 'jump.ifc')?.alignments?.length, null, { timeout: 60000 });
+    await idle(page2);
+    const jump = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer, m = v.models.find((x) => x.name === 'jump.ifc');
+      const card = [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-title')?.textContent.includes('jump.ifc'));
+      if (card && !card.classList.contains('open')) card.querySelector('.mg-caret').click();
+      const after = [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-title')?.textContent.includes('jump.ifc'));
+      const marks = [...(after?.querySelectorAll('.aln-row') || [])].map((r) => r.querySelector('.aln-warn')?.getAttribute('aria-label') || '');
+      const out = { station0: m.alignments[0].station0, marks };
+      v.removeModel(m);
+      return out;
+    });
+    const allToasts = await toasts(page2);
+    const jumpToasts = allToasts.slice(toastsBefore).filter((x) => /Jump in the stationing/.test(x));
+    jump.before = allToasts.slice(0, toastsBefore).filter((x) => /Jump in the stationing/.test(x)).length; // the sample and the mark beside the axis: none
+    check('alignment: a jump in the km marks gives a warning with the alignment, the mark and the difference; the stationing is unchanged (#151)',
+      jump.station0 === 12000 && jump.before === 0 && jumpToasts.length === 1 && /Spor 1.*12\+500.*12\+550.*12\+500.*\+50 m/.test(jumpToasts[0]) && jump.marks.filter(Boolean).length === 1 && /\+50 m/.test(jump.marks.find(Boolean) || ''),
+      JSON.stringify({ jump, toast: jumpToasts }));
     // a 0.2 m long corridor: the rails run through it without a vertex in it. The CSV has the decimal sign of the language
     const setLang = (l) => page2.evaluate((v) => { const s = document.querySelector('#lang-select'); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, l);
     await setLang('da');

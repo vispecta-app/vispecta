@@ -567,6 +567,8 @@ export default {
   'aln.stationFromTo': 'Profilnummer',
   'aln.dStation': 'Δ profilnummer',
   'aln.none': 'De innlastede modellene har ingen linjeføringer (IfcAlignment, IFC4x3).',
+  'aln.stationJump': 'Sprang i profilnummereringen for {name}: km-merket {mark} angir {station}, men profilnummereringen gir {computed} der ({diff} m). Bare det første km-merket bestemmer profilnummereringen, så profilene etter spranget er feil med denne forskjellen.',
+  'aln.stationJumpMore': '{n} km-merker avviker mer enn 1 m.',
   'aln.formatTitle': 'Format for profilnummer',
   'ter.title': 'Terreng (TIN) fra punktsky',
   'ter.intro': 'Bygger en terrengflate av bakkepunktene: tynnet ut i et rutenett i plan, triangulert og åpnet som en IFC-modell (IfcGeographicElement). Den vises som terrenglinje i snitt, tegninger og profiler, og kan lastes ned som IFC.',

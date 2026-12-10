@@ -394,6 +394,8 @@ export default {
   'aln.stationFromTo': 'Station',
   'aln.dStation': 'Δ Station',
   'aln.none': 'Die geladenen Modelle haben keine Achsen (IfcAlignment, IFC4x3).',
+  'aln.stationJump': 'Sprung in der Stationierung von {name}: Der Kilometerpunkt {mark} gibt {station} an, die Stationierung ergibt dort {computed} ({diff} m). Nur der erste Kilometerpunkt legt die Stationierung fest, daher sind die Stationen nach dem Sprung um diese Differenz falsch.',
+  'aln.stationJumpMore': '{n} Kilometerpunkte weichen um mehr als 1 m ab.',
   'aln.formatTitle': 'Stationsformat',
   'ter.title': 'Gelände (TIN) aus Punktwolke',
   'ter.intro': 'Erzeugt eine Geländefläche aus den Bodenpunkten: im Grundriss auf einem Raster ausgedünnt, trianguliert und als IFC-Modell (IfcGeographicElement) geöffnet. Sie erscheint als Geländelinie in Schnitten, Zeichnungen und Längsprofilen und kann als IFC heruntergeladen werden.',

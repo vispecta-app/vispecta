@@ -956,6 +956,7 @@ fieldset.annot .annot-row .chk { margin-bottom: 6px; color: var(--text); }
 .aln-list { margin: 6px 0 4px; display: flex; flex-direction: column; gap: 2px; }
 .aln-list .aln-head { font-size: var(--fs-sm); margin-bottom: 2px; }
 .aln-row .line-len { font-variant-numeric: tabular-nums; }
+.aln-warn { color: var(--warn); cursor: help; } /* a jump in the km marks (#151) */
 /* cut and fill (#92): settings left, results right; only the table scrolls */
 .vol-cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 20px; align-items: start; }
 .vol-col { min-width: 0; }

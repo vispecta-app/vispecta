@@ -14,6 +14,7 @@ import { modelTitle, renderModels } from './browser.js';
 import { crsChanged } from './crs.js';
 import { afterModelsChanged, checkCoordinates, checkUnits, projects } from '../main.js';
 import { hasScene } from './clouds.js';
+import { stationJumpText } from './lines.js';
 
 // ------------------------------------------------------------- terrain (TIN), #45
 // The colour a terrain opens in (#90); *Colour by height* on its card shows the heights instead.
@@ -447,6 +448,8 @@ export async function openIfcFiles(list, keys = null, { fit = true } = {}) {
         if (key) projects.modelAdded(model, file, key);
         try { model.alignments = await readAlignments(model); } catch (e) { console.warn('alignments', e); model.alignments = []; }
         for (const a of model.alignments) a.ifcName = a.name; // the name in the file; an alias replaces `name` (#89)
+        // a jump in the km marks: the stations after it are off, say so (#151)
+        for (const a of model.alignments) { const jump = stationJumpText(a); if (jump) toast(jump); }
         // tell when the file is cut off or has nothing to show, instead of silently showing less
         if (model.truncated) toast(t('msg.truncated', { name: file.name, n: fmtNum(model.elementIds.size) }));
         else if (!model.elementIds.size && !model.alignments.length) toast(t('msg.noGeometry', { name: file.name }));

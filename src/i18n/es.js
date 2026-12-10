@@ -567,6 +567,8 @@ export default {
   'aln.stationFromTo': 'PK',
   'aln.dStation': 'Δ PK',
   'aln.none': 'Los modelos cargados no tienen ejes (IfcAlignment, IFC4x3).',
+  'aln.stationJump': 'Salto en el estacionamiento de {name}: el hito kilométrico {mark} indica {station}, pero el estacionamiento da {computed} en ese punto ({diff} m). Solo el primer hito fija el estacionamiento, así que los PK después del salto están desplazados en esta diferencia.',
+  'aln.stationJumpMore': '{n} hitos kilométricos difieren en más de 1 m.',
   'aln.formatTitle': 'Formato del PK',
   'ter.title': 'Terreno (TIN) a partir de una nube de puntos',
   'ter.intro': 'Crea una superficie de terreno a partir de los puntos de suelo: aclarados en una malla en planta, triangulados y abiertos como modelo IFC (IfcGeographicElement). Aparece como línea de terreno en secciones, planos y perfiles, y se puede descargar como IFC.',

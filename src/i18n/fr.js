@@ -567,6 +567,8 @@ export default {
   'aln.stationFromTo': 'PK',
   'aln.dStation': 'Δ PK',
   'aln.none': 'Les modèles chargés n\'ont pas d\'axes (IfcAlignment, IFC4x3).',
+  'aln.stationJump': 'Saut dans le chaînage de {name} : le repère kilométrique {mark} indique {station}, mais le chaînage donne {computed} à cet endroit ({diff} m). Seul le premier repère fixe le chaînage : les PK après le saut sont décalés de cette différence.',
+  'aln.stationJumpMore': '{n} repères kilométriques diffèrent de plus de 1 m.',
   'aln.formatTitle': 'Format des PK',
   'ter.title': 'Terrain (TIN) à partir d\'un nuage de points',
   'ter.intro': 'Construit une surface de terrain à partir des points du sol : éclaircis sur une grille en plan, triangulés et ouverts comme modèle IFC (IfcGeographicElement). Elle apparaît comme ligne de terrain dans les coupes, les dessins et les profils, et peut être téléchargée en IFC.',

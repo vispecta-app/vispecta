@@ -405,6 +405,8 @@ const en = {
   'aln.stationFromTo': 'Station',
   'aln.dStation': 'Δ station',
   'aln.none': 'The loaded models have no alignments (IfcAlignment, IFC4x3).',
+  'aln.stationJump': 'Jump in the stationing of {name}: the km mark {mark} says {station}, but the stationing gives {computed} there ({diff} m). Only the first km mark sets the stationing, so the stations after the jump are off by this difference.',
+  'aln.stationJumpMore': '{n} km marks differ by more than 1 m.',
   'aln.formatTitle': 'Station format',
   'ter.title': 'Terrain (TIN) from point cloud',
   'ter.intro': 'Builds a terrain surface from the ground points: thinned on a grid in plan, triangulated, and opened as an IFC model (IfcGeographicElement). It shows as a terrain line in sections, drawings and profiles, and can be downloaded as IFC.',

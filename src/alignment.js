@@ -259,6 +259,23 @@ export async function readAlignments(model) {
   return out;
 }
 
+/**
+ * Km marks on the axis whose station differs by more than tol (m) from the station computed for
+ * where they lie (#151). Only the first mark sets the stationing (station0), so after a jump in the
+ * chainage every station is off by the jump; this only finds such marks, it does not change the
+ * stationing (full support: #160). Marks beside the axis or without a station are left out.
+ * Returns [{name, station, computed, diff}] along the alignment.
+ */
+export function stationJumps(al, tol = 1) {
+  const out = [];
+  for (const r of al.referents || []) {
+    if (r.beside || r.station === null || r.station === undefined || r.along === null || r.along === undefined) continue;
+    const computed = al.station0 + r.along, diff = r.station - computed;
+    if (Math.abs(diff) > tol) out.push({ name: r.name || null, station: r.station, computed, diff });
+  }
+  return out.sort((a, b) => a.computed - b.computed);
+}
+
 export { heightAt, pointAt } from './alignment-math.js';
 import { heightAt, pointAt } from './alignment-math.js';
 
