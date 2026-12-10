@@ -590,6 +590,29 @@ async function main() {
     await page2.keyboard.press('Shift+H'); // show all again
     await page2.evaluate(() => window.onlineIfc.state.selection.clear());
     check('shortcuts: Ctrl+H and Ctrl+F leave the selection and the camera alone, H hides (#155)', !k1.hidden && Math.hypot(...k1.cam.map((x, i) => x - k0.cam[i])) < 0.5 && k2.hidden, JSON.stringify({ k0, k1, k2 }));
+    // IDS result icons: the symbol on its status fill, from the computed colours, in the light, dark and
+    // colour-blind themes (≥ 3:1 is required for non-text UI; the tokens aim at 4.5:1)
+    const idsContrast = await page2.evaluate(() => {
+      const root = document.documentElement, theme = root.getAttribute('data-theme'), cvd = root.hasAttribute('data-cvd');
+      const box = document.createElement('div');
+      document.body.append(box);
+      const kinds = ['ok', 'bad', 'na'];
+      const icons = kinds.map((k) => Object.assign(document.createElement('span'), { className: `ids-icon ${k}`, textContent: '✓' }));
+      box.append(...icons);
+      const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => Number(v) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+      const out = {};
+      for (const th of ['light', 'dark']) for (const cv of [false, true]) {
+        root.setAttribute('data-theme', th);
+        root.toggleAttribute('data-cvd', cv);
+        kinds.forEach((k, i) => { const cs = getComputedStyle(icons[i]); out[`${th}${cv ? '+cvd' : ''} ${k}`] = Math.round(ratio(cs.color, cs.backgroundColor) * 100) / 100; });
+      }
+      if (theme === null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', theme);
+      root.toggleAttribute('data-cvd', cvd);
+      box.remove();
+      return out;
+    });
+    check('IDS result icons: the symbol has ≥ 4.5:1 contrast on its fill in the light, dark and colour-blind themes', Object.keys(idsContrast).length === 12 && Object.values(idsContrast).every((v) => v >= 4.5), JSON.stringify(idsContrast));
     // long models are split in plan into cells (#60): more buckets than colours, every element still there
     const cells = await page2.evaluate(() => {
       const m = window.onlineIfc.viewer.models.find((x) => x.name === '02-Track.ifc');
