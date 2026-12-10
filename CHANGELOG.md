@@ -96,14 +96,13 @@ This file is updated when a release is made, from the pull requests merged since
   menu: rays from the driver's eye towards five points on the target, every few metres along the approach. The
   result is the uninterrupted sight against a requirement, a strip in green, orange and red, a list of what blocks
   the view with distances and stations, sight lines in 3D, CSV and a BCF issue with the camera at the driver's eye.
-  It is not yet checked by a railway engineer ([#157](https://github.com/vispecta-app/vispecta/issues/157)).
+  It is not yet checked by a railway engineer.
 - **Track parameters and track report** ([#137](https://github.com/vispecta-app/vispecta/issues/137),
   [#143](https://github.com/vispecta-app/vispecta/pull/143)), *Alignment* menu: labels in 3D where radius, gradient
   and cant change, and a report with the horizontal and vertical elements (radius, direction, clothoid parameter A,
   gradient, Rv), cant, and a station list with E/N, height, radius, gradient and cant. Export as Excel, CSV (the
   language's decimal sign) or PDF. **Optional limits** (minimum radius, transition length, Rv, maximum gradient and
-  cant) add a check column and mark the rows. It is not yet checked by a railway engineer
-  ([#157](https://github.com/vispecta-app/vispecta/issues/157)).
+  cant) add a check column and mark the rows. It is not yet checked by a railway engineer.
 - **More measuring tools** ([#139](https://github.com/vispecta-app/vispecta/issues/139),
   [#140](https://github.com/vispecta-app/vispecta/pull/140)): angle (3D and in plan), area (3D, in plan, with the
   perimeter) and element (volume, surface and size). Gradients also show in ‰, 1:n and degrees. A perpendicular
