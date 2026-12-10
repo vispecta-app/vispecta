@@ -7,7 +7,7 @@ This file is updated when a release is made, from the pull requests merged since
 
 ## Unreleased
 
-## v0.0.5 – 09.12.2026
+## 2026.12.01 – 10.12.2026
 
 ### Added
 - **Terrain from a height model or a survey, and earthworks** ([#92](https://github.com/vispecta-app/vispecta/issues/92)):
