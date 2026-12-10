@@ -624,7 +624,19 @@ async function main() {
       objD ? `${objD.dist.toFixed(3)} m nearest, ${objD.cdist.toFixed(3)} m between centres` : `${twoHits.length} elements found`);
     // annotations in the view (#130): a note typed in the panel, an arrow; kept in a saved view and as BCF lines
     await page2.keyboard.press('n');
-    await page2.mouse.click(twoHits[0].x, twoHits[0].y);
+    // a point on the model that the mouse can reach: the measure panel (with the rows just added) may cover the first one
+    const notePt = await page2.evaluate((first) => {
+      const v = window.onlineIfc.viewer, c = v.renderer.domElement, rect = c.getBoundingClientRect();
+      if (document.elementFromPoint(first.x, first.y) === c) return first;
+      for (let j = 2; j < 18; j++) {
+        for (let i = 2; i < 18; i++) {
+          const x = rect.left + rect.width * i / 20, y = rect.top + rect.height * j / 20;
+          if (document.elementFromPoint(x, y) === c && v.pick(x, y)) return { x, y };
+        }
+      }
+      return first;
+    }, twoHits[0]);
+    await page2.mouse.click(notePt.x, notePt.y);
     await page2.waitForFunction(() => document.activeElement?.matches('#notes-list textarea'));
     await page2.keyboard.type('Mast 12: check');
     await page2.waitForFunction(() => window.onlineIfc.notes.items[0]?.text === 'Mast 12: check');
@@ -1282,6 +1294,93 @@ ENDSEC;
       return { name: b.name, d: Math.max(A.min.distanceTo(B.min), A.max.distanceTo(B.max)) };
     });
     check('LandXML in UTM 33N converted onto the terrain', lxd.d < 0.01, `${lxd.name}: box within ${(lxd.d * 1000).toFixed(1)} mm`);
+    // #153: autosave of an edited model keeps one copy: the copy it replaces is deleted once no
+    // project uses it; a copy that another project still uses is kept
+    const copies = await page2.evaluate(async () => {
+      const { projects, viewer } = window.onlineIfc;
+      const flush = async () => { while (projects.saving) await projects.saving; await projects.saveNow(); while (projects.saving) await projects.saving; };
+      const db = await new Promise((res, rej) => { const q = indexedDB.open('onlineifc'); q.onsuccess = () => res(q.result); q.onerror = rej; });
+      const req = (store, mode, fn) => new Promise((res, rej) => { const q = fn(db.transaction(store, mode).objectStore(store)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+      const stored = () => req('files', 'readonly', (s) => s.getAllKeys());
+      await flush();
+      const m = viewer.models.find((x) => x.name === '07-Cables.ifc');
+      const k0 = projects.keys.get(m);
+      // another project that uses the file as it was opened
+      await req('projects', 'readwrite', (s) => s.put({ id: 'smoke-153', name: 'smoke-153', created: 0, modified: 0, files: [{ key: k0, name: m.name }] }));
+      const id = [...m.elementIds][0];
+      const before = new Set(await stored());
+      m.setAttribute(id, 'Name', 'smoke 153 a');
+      await flush();
+      const k1 = projects.keys.get(m);
+      m.setAttribute(id, 'Name', 'smoke 153 bb');
+      await flush();
+      const k2 = projects.keys.get(m);
+      const after = new Set(await stored());
+      await req('projects', 'readwrite', (s) => s.delete('smoke-153'));
+      db.close();
+      const added = [...after].filter((k) => !before.has(k));
+      return { distinct: new Set([k0, k1, k2]).size === 3, added: added.length, newest: after.has(k2), between: after.has(k1), original: after.has(k0) };
+    });
+    check('autosave keeps one copy of an edited model; a copy another project uses stays (#153)', copies.distinct && copies.added === 1 && copies.newest && !copies.between && copies.original, JSON.stringify(copies));
+    // #149: merge with "replace the source models": when the merged model cannot be opened, the
+    // source models stay and the merged file is downloaded; when it opens, they are replaced
+    const mergeRun = async (fileName, fail) => {
+      const picked = await page2.evaluate(({ fileName, fail }) => {
+        const { viewer, projects } = window.onlineIfc;
+        const a = viewer.models.find((x) => x.name === '07-Cables.ifc');
+        const b = viewer.models.find((x) => x !== a && x.getBytes && +x.shownLengthScale.toPrecision(6) === +a.shownLengthScale.toPrecision(6) && x.schema === a.schema && !x.terrain);
+        if (fail) {
+          // the merged model fails to open (as when memory runs out)
+          projects.geometryCacheFor = () => { delete projects.geometryCacheFor; window.__mergeFailed = true; throw new Error('simulated: out of memory'); };
+        }
+        document.querySelector('[data-action="merge"]').click();
+        for (const i of document.querySelectorAll('#merge-models input')) i.checked = +i.value === a.uid || +i.value === b.uid;
+        document.querySelector('#merge-name').value = fileName;
+        document.querySelector('#merge-replace').checked = true;
+        document.querySelector('#merge-download').checked = false;
+        return { a: a.uid, b: b.uid, n: viewer.models.length };
+      }, { fileName, fail });
+      return picked;
+    };
+    const mFail = await mergeRun('merge-fail.ifc', true);
+    const [mergeDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="merge-run"]').click())]);
+    await page2.waitForFunction(() => window.__toasts.some((x) => /merge-fail\.ifc could not be opened/.test(x)));
+    await idle(page2);
+    const afterFail = await page2.evaluate(({ a, b }) => {
+      const { viewer, projects } = window.onlineIfc;
+      return { simulated: !!window.__mergeFailed, sources: [a, b].every((u) => viewer.models.some((m) => m.uid === u)), merged: viewer.models.some((m) => m.name === 'merge-fail.ifc'), keys: [a, b].every((u) => projects.keys.has(viewer.models.find((m) => m.uid === u))), n: viewer.models.length };
+    }, mFail);
+    const mOk = await mergeRun('merge-ok.ifc', false);
+    await page2.evaluate(() => document.querySelector('[data-action="merge-run"]').click());
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'merge-ok.ifc'), null, { timeout: 60000 });
+    await idle(page2);
+    const afterOk = await page2.evaluate(({ a, b }) => ({ sources: [a, b].filter((u) => window.onlineIfc.viewer.models.some((m) => m.uid === u)).length, n: window.onlineIfc.viewer.models.length }), mOk);
+    check('merge "replace": a merged model that fails to open keeps the source models and is downloaded; one that opens replaces them (#149)',
+      afterFail.simulated && afterFail.sources && afterFail.keys && !afterFail.merged && afterFail.n === mFail.n && mergeDl.suggestedFilename() === 'merge-fail.ifc' && afterOk.sources === 0 && afterOk.n === mOk.n - 1,
+      JSON.stringify({ afterFail, afterOk, download: mergeDl.suggestedFilename() }));
+    // #162: the menus open on top of the 3D view, also when the toolbar scrolls sideways (its fade
+    // was a mask, which hid the menus below the bar); at a laptop width and a phone width
+    const menusOnTop = [];
+    for (const [width, height] of [[1280, 800], [390, 800]]) {
+      await page2.setViewportSize({ width, height });
+      await page2.waitForFunction(() => document.querySelector('header.toolbar').classList.contains('more-right'));
+      for (const name of await page2.$$eval('.menu-btn', (bs) => bs.filter((b) => b.offsetParent).map((b) => b.dataset.menu))) {
+        await page2.evaluate((n) => document.querySelector(`.menu-btn[data-menu="${n}"]`).scrollIntoView({ inline: 'nearest' }), name);
+        await page2.click(`.menu-btn[data-menu="${name}"]`);
+        const hit = await page2.evaluate((n) => {
+          const p = document.querySelector(`.menu-pop[data-pop="${n}"]`);
+          if (p.hidden) return 'closed';
+          const r = p.getBoundingClientRect(), i = 16;
+          const pts = [[r.left + r.width / 2, r.top + r.height / 2], [r.left + i, r.top + i], [r.right - i, r.top + i], [r.left + i, r.bottom - i], [r.right - i, r.bottom - i]];
+          for (const el of document.querySelectorAll('.toast')) el.remove(); // messages may lie over the menu on purpose
+          const off = pts.map(([x, y]) => document.elementFromPoint(x, y)).find((e) => !p.contains(e));
+          return off === undefined ? 'ok' : `under ${off?.tagName}.${off?.className}`;
+        }, name);
+        menusOnTop.push(`${width}:${name}:${hit}`);
+        await page2.evaluate(() => { for (const p of document.querySelectorAll('.menu-pop')) p.hidden = true; for (const b of document.querySelectorAll('.menu-btn.open')) b.classList.remove('open'); });
+      }
+    }
+    check('every toolbar menu opens on top of the 3D view, also when the toolbar scrolls (#162)', menusOnTop.length >= 8 && menusOnTop.every((x) => x.endsWith(':ok')), menusOnTop.filter((x) => !x.endsWith(':ok')).join(', ') || `${menusOnTop.length} menus`);
     await page2.context().close();
 
     // ---------------------------------------------------------------- the about page's live 3D hero
@@ -1343,7 +1442,7 @@ ENDSEC;
     server.close();
   }
   // errors that are expected: the bad files (IFC, the BCF "zip bomb") are logged by the loaders on purpose
-  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large/i.test(e));
+  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large|simulated: out of memory/i.test(e));
   check('no page errors and no console errors', unexpected.length === 0, unexpected.slice(0, 5).join(' | '));
   console.log(`\n${failed ? 'FAILED' : 'OK'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   process.exit(failed ? 1 : 0);

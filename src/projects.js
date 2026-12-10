@@ -35,6 +35,7 @@ export class ProjectManager extends EventTarget {
     this.pendingStores = new Set(); // point cloud files being stored
     this.saved = new Map(); // IfcModel -> model.version that is stored
     this.stale = new WeakSet(); // models whose last edits could not be stored (no room)
+    this.superseded = new Set(); // file keys replaced by a newer copy: deleted once nothing uses them (#153)
     this.readOnly = false; // the project is open in another tab, which saves it
     this.fpCache = new WeakMap(); // File/Blob -> fingerprint
     this.timer = null;
@@ -47,6 +48,8 @@ export class ProjectManager extends EventTarget {
     for (const ev of ['pointerup', 'wheel', 'keyup']) window.addEventListener(ev, mark, { passive: true });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.saveNow(); });
     window.addEventListener('pagehide', () => this.saveNow());
+    // copies left behind by earlier versions (#153): cleaned up once, when no tab has a project open
+    if (this.enabled) setTimeout(() => this.#cleanUpAtStart(), 0);
   }
 
   setEnabled(on) {
@@ -178,6 +181,8 @@ export class ProjectManager extends EventTarget {
 
   /** A model was replaced by a new version (Python script, merge "replace"). */
   async modelReplaced(oldModel, model, file, key) {
+    const old = this.keys.get(oldModel);
+    if (old && old !== key) this.superseded.add(old);
     this.keys.delete(oldModel);
     this.saved.delete(oldModel);
     await this.modelAdded(model, file, key);
@@ -240,8 +245,13 @@ export class ProjectManager extends EventTarget {
           const version = m.version; // an edit made while this one is stored is taken next time
           const blob = new Blob([await m.getBytes()]);
           const key = await this.keyOf(blob);
+          const old = this.keys.get(m);
           // not stored: the project keeps the file it has, and it is tried again after the next edit
-          if (await this.#storeFile(key, m.name, blob)) { this.keys.set(m, key); this.stale.delete(m); } else this.stale.add(m);
+          if (await this.#storeFile(key, m.name, blob)) {
+            this.keys.set(m, key);
+            this.stale.delete(m);
+            if (old && old !== key) this.superseded.add(old); // the previous copy goes once the project no longer uses it
+          } else this.stale.add(m);
           this.saved.set(m, version);
         }
       }
@@ -281,9 +291,69 @@ export class ProjectManager extends EventTarget {
       this.current = meta;
       this.lastSaved = Date.now();
       this.#emit();
+      // only now, with the new copy stored and the project pointing to it, can the old one go
+      await this.#dropSuperseded();
     } catch (e) {
       console.warn('save project', e);
     }
+  }
+
+  /**
+   * Every stored file something may still need: the files, point clouds and drawings of all saved
+   * projects, and what is open in this tab (it may not be saved yet).
+   */
+  async #usedKeys() {
+    const used = new Set();
+    for (const p of await store.all('projects')) for (const f of [...(p.files || []), ...(p.clouds || []), ...(p.drawings || [])]) if (f.key) used.add(f.key);
+    for (const r of [...this.clouds.values(), ...this.drawings.values()]) if (r.key) used.add(r.key);
+    for (const k of this.keys.values()) used.add(k);
+    return used;
+  }
+
+  /** Open in this tab now (checked again right before a file is deleted: a model may open meanwhile). */
+  #openNow(key) {
+    for (const k of this.keys.values()) if (k === key) return true;
+    for (const r of [...this.clouds.values(), ...this.drawings.values()]) if (r.key === key) return true;
+    return false;
+  }
+
+  /**
+   * True when another tab has a project open: it may use a stored file it has not saved in its
+   * project yet (it takes the project's lock before it stores a file). Unknown → busy.
+   */
+  async #otherTabsBusy() {
+    if (!navigator.locks?.query) return true;
+    try {
+      const { held = [], pending = [] } = await navigator.locks.query();
+      const mine = this.owned && !this.readOnly ? `vispecta.project.${this.owned}` : null;
+      return [...held, ...pending].some((l) => l.name?.startsWith('vispecta.project.') && l.name !== mine);
+    } catch { return true; }
+  }
+
+  /**
+   * Deletes the copies of edited (or replaced) models that a save made obsolete (#153). Autosave
+   * stores every edited version as a new file; without this, 20 saves of a 100 MB model took
+   * about 2 GB. A copy still used by a project or this tab is kept; when another tab has a project
+   * open, the copies wait for a later save.
+   */
+  async #dropSuperseded() {
+    if (!this.superseded.size || await this.#otherTabsBusy()) return;
+    try {
+      const used = await this.#usedKeys();
+      for (const k of [...this.superseded]) {
+        this.superseded.delete(k);
+        if (!used.has(k) && !this.#openNow(k)) await store.dropFile(k);
+      }
+    } catch (e) { console.warn('cleanup', e); }
+  }
+
+  /** At start: deletes the stored files no project uses (left by earlier versions), when it is clearly safe. */
+  async #cleanUpAtStart() {
+    try {
+      if (await this.#otherTabsBusy()) return;
+      if (this.current || this.restoring || this.pendingStores.size || this.keys.size || this.clouds.size || this.drawings.size) return;
+      await this.collectGarbage();
+    } catch (e) { console.warn('cleanup', e); }
   }
 
   // ----------------------------------------------------------------- listing
@@ -439,11 +509,10 @@ export class ProjectManager extends EventTarget {
   /** Deletes stored files that no project uses any more (and their geometry caches). */
   async collectGarbage() {
     try {
-      const used = new Set();
-      for (const p of await store.all('projects')) for (const f of [...(p.files || []), ...(p.clouds || []), ...(p.drawings || [])]) if (f.key) used.add(f.key);
-      for (const r of [...this.clouds.values(), ...this.drawings.values()]) if (r.key) used.add(r.key);
-      for (const k of this.keys.values()) used.add(k);
-      for (const f of await store.allMeta('files')) if (!used.has(f.key)) { await store.del('files', f.key); await store.del('geom', f.key).catch(() => {}); }
+      // the stored files first: a file stored while this runs is not in the list, so it stays
+      const files = await store.allMeta('files');
+      const used = await this.#usedKeys();
+      for (const f of files) if (!used.has(f.key) && !this.#openNow(f.key)) { await store.del('files', f.key); await store.del('geom', f.key).catch(() => {}); }
       await store.trimIndexes(used).catch(() => {});
     } catch (e) { console.warn('cleanup', e); }
   }

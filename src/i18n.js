@@ -525,6 +525,7 @@ const en = {
   'merge.progress': 'Merging {name} …',
   'merge.failed': 'Merge failed: {error}',
   'merge.doneMsg': 'Merged {n} models ({entities} entities, {combined} shared spatial elements combined).',
+  'merge.openFailed': 'The merged model {name} could not be opened ({error}). It is in your downloads, and the source models are still open.',
   'drw.colors': 'Colours',
   'drw.colClass': 'A colour per IFC class',
   'drw.colShown': 'Model colours as shown (incl. chosen colours)',

@@ -859,6 +859,7 @@ export default {
   'merge.progress': 'Combinando {name} …',
   'merge.failed': 'La combinación falló: {error}',
   'merge.doneMsg': '{n} modelos combinados ({entities} entidades, {combined} elementos espaciales comunes combinados).',
+  'merge.openFailed': 'No se pudo abrir el modelo combinado {name} ({error}). Está en tus descargas y los modelos de origen siguen abiertos.',
   'drw.colors': 'Colores',
   'drw.colClass': 'Un color por clase IFC',
   'drw.colShown': 'Colores del modelo tal como se muestran (incl. colores elegidos)',

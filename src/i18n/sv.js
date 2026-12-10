@@ -859,6 +859,7 @@ export default {
   'merge.progress': 'Slår ihop {name} …',
   'merge.failed': 'Sammanslagningen misslyckades: {error}',
   'merge.doneMsg': 'Slog ihop {n} modeller ({entities} entiteter, {combined} gemensamma rumsliga element sammanslagna).',
+  'merge.openFailed': 'Den sammanslagna modellen {name} kunde inte öppnas ({error}). Den finns bland dina hämtade filer, och källmodellerna är fortfarande öppna.',
   'drw.colors': 'Färger',
   'drw.colClass': 'En färg per IFC-klass',
   'drw.colShown': 'Modellfärger som de visas (inkl. valda färger)',

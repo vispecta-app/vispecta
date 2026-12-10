@@ -859,6 +859,7 @@ export default {
   'merge.progress': '{name} samenvoegen …',
   'merge.failed': 'Samenvoegen mislukt: {error}',
   'merge.doneMsg': '{n} modellen samengevoegd ({entities} entiteiten, {combined} gedeelde ruimtelijke elementen gecombineerd).',
+  'merge.openFailed': 'Het samengevoegde model {name} kon niet worden geopend ({error}). Het staat in je downloads en de bronmodellen zijn nog geopend.',
   'drw.colors': 'Kleuren',
   'drw.colClass': 'Een kleur per IFC-klasse',
   'drw.colShown': 'Modelkleuren zoals getoond (incl. gekozen kleuren)',

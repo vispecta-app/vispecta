@@ -1953,7 +1953,17 @@ async function runMerge() {
     return;
   }
   if (dl) download(name, res.blob, 'application/x-step');
-  // remove the source models first, so their memory is free before the merged model is loaded
+  // The source models are removed only once the merged model is open (#149): removed first, a
+  // merged model that could not be opened (e.g. out of memory) took the sources and their edits
+  // with it. The merged file is then not lost either: it is downloaded, unless it already was.
+  try {
+    await loadBytes(name, res.blob);
+  } catch (e) {
+    console.error(e);
+    if (!dl) download(name, res.blob, 'application/x-step');
+    toast(t('merge.openFailed', { name, error: e.message || e }));
+    return;
+  }
   if (replace) {
     for (const m of models) {
       state.selection.delete(m);
@@ -1962,14 +1972,8 @@ async function runMerge() {
     }
     afterModelsChanged();
   }
-  try {
-    await loadBytes(name, res.blob);
-    viewer.fitAll();
-    toast(t('merge.doneMsg', { n: models.length, entities: fmtNum(res.entities), combined: res.combined }), true);
-  } catch (e) {
-    console.error(e);
-    toast(t('msg.loadFailed', { name, error: e.message || e }));
-  }
+  viewer.fitAll();
+  toast(t('merge.doneMsg', { n: models.length, entities: fmtNum(res.entities), combined: res.combined }), true);
 }
 
 // ======================================================================== split (#129)
