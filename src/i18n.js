@@ -1129,5 +1129,4 @@ export function applyStaticTranslations(root = document) {
   for (const el of root.querySelectorAll('[data-i18n-aria-label]')) el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel)); // icon buttons
 }
 
-export const LANGUAGES = Object.keys(LOCALES);
 export const _dicts = DICTS; // for tests: the languages loaded so far

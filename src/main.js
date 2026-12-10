@@ -931,6 +931,9 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape' && drive.playing) { setDrivePlaying(false); return; }
   if (e.target.closest('input, textarea, select, .cm-editor')) return;
+  // with Ctrl or Cmd held a letter is the browser's (Ctrl+F find, Ctrl+H history ...): no letter
+  // shortcut then, only Ctrl+O to open a file (#155)
+  if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key) && e.key.toLowerCase() !== 'o') return;
   if (e.key === 'Escape') {
     if ($$('.menu-pop').some((p) => !p.hidden)) closeMenus();
     else if (state.pickPlaneMode) setPickPlaneMode(false);

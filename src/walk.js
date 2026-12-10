@@ -98,6 +98,7 @@ export class WalkMode extends EventTarget {
       return;
     }
     if (!MOVE_KEYS.has(k)) return;
+    if ((e.ctrlKey || e.metaKey) && k.length === 1) return; // Ctrl/Cmd + a letter is the browser's (Ctrl+S, Ctrl+D ...) (#155)
     e.preventDefault(); e.stopPropagation(); // keep the viewer's own shortcuts (E, Page Up …) out of the way
     this.keys.add(k);
   }

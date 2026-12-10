@@ -556,6 +556,40 @@ async function main() {
     });
     check('Python: after a failed load the models are sent again, and the chosen model stays `model` (#150)',
       pyFail.r?.join() === 'false,true,true' && pyFail.sent[0] === pyFail.both && pyFail.sent[1] === pyFail.both && pyFail.sent[2] === '' && pyFail.active.every(Boolean), JSON.stringify(pyFail));
+    // Ctrl+H and Ctrl+F are the browser's (#155): they neither hide the selection nor zoom to it; H still hides
+    const selectOne = () => page2.evaluate(() => {
+      const { viewer, state } = window.onlineIfc, m = viewer.models.find((x) => x.name === '05-Bridge.ifc');
+      const id = [...m.elementIds][0];
+      state.selection.clear(); state.selection.set(m, new Set([id]));
+      document.activeElement?.blur?.();
+      return id;
+    });
+    const keyState = (id) => page2.evaluate((i) => {
+      const { viewer } = window.onlineIfc, m = viewer.models.find((x) => x.name === '05-Bridge.ifc');
+      return { hidden: m.hidden.has(i), cam: viewer.camera.position.toArray() };
+    }, id);
+    const kid = await selectOne();
+    // the camera at rest first: a flight from opening the models only goes on while frames are drawn
+    await page2.evaluate(async () => {
+      const { viewer } = window.onlineIfc;
+      for (let i = 0, last = ''; i < 50; i++) {
+        viewer.invalidate();
+        await new Promise((r) => setTimeout(r, 100));
+        const now = viewer.camera.position.toArray().map((x) => x.toFixed(3)).join();
+        if (now === last) break;
+        last = now;
+      }
+    });
+    const k0 = await keyState(kid);
+    await page2.keyboard.press('Control+h');
+    await page2.keyboard.press('Control+f');
+    await page2.waitForTimeout(600);
+    const k1 = await keyState(kid);
+    await page2.keyboard.press('h');
+    const k2 = await keyState(kid);
+    await page2.keyboard.press('Shift+H'); // show all again
+    await page2.evaluate(() => window.onlineIfc.state.selection.clear());
+    check('shortcuts: Ctrl+H and Ctrl+F leave the selection and the camera alone, H hides (#155)', !k1.hidden && Math.hypot(...k1.cam.map((x, i) => x - k0.cam[i])) < 0.5 && k2.hidden, JSON.stringify({ k0, k1, k2 }));
     // long models are split in plan into cells (#60): more buckets than colours, every element still there
     const cells = await page2.evaluate(() => {
       const m = window.onlineIfc.viewer.models.find((x) => x.name === '02-Track.ifc');
@@ -700,7 +734,12 @@ async function main() {
     check('distance between two objects: nearest points and centre to centre', twoHits.length === 2 && objD?.type === 'objects' && objD.dist >= 0 && objD.dist <= objD.cdist + 1e-9,
       objD ? `${objD.dist.toFixed(3)} m nearest, ${objD.cdist.toFixed(3)} m between centres` : `${twoHits.length} elements found`);
     // annotations in the view (#130): a note typed in the panel, an arrow; kept in a saved view and as BCF lines
+    // the floating panels (the measurement's result, the notes) can lie over the point the note is placed
+    // at and dragged from: the measurement is done, remove it; the notes panel goes to the left edge
+    await page2.evaluate(() => window.onlineIfc.measure.clear());
     await page2.keyboard.press('n');
+    await page2.waitForFunction(() => window.onlineIfc.notes.mode === 'note');
+    await page2.evaluate(() => Object.assign(document.querySelector('#notes-list').closest('.float').style, { left: '8px', top: '8px', right: 'auto', bottom: 'auto', transform: 'none' }));
     // a point on the model that the mouse can reach: the measure panel (with the rows just added) may cover the first one
     const notePt = await page2.evaluate((first) => {
       const v = window.onlineIfc.viewer, c = v.renderer.domElement, rect = c.getBoundingClientRect();

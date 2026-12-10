@@ -80,7 +80,7 @@ export class SectionViewer {
       if (e.target.closest?.('input, select, textarea')) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); this.step(1); }
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); this.step(-1); }
-      else if (e.key === 'f' || e.key === 'F') { this.fit(); this.render(); }
+      else if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey) { this.fit(); this.render(); } // Ctrl+F is the browser's (#155)
       else if (e.key === '+' || e.key === '=') { e.preventDefault(); this.zoom(1 / 1.4); }
       else if (e.key === '-' || e.key === '_') { e.preventDefault(); this.zoom(1.4); }
     };
