@@ -624,7 +624,19 @@ async function main() {
       objD ? `${objD.dist.toFixed(3)} m nearest, ${objD.cdist.toFixed(3)} m between centres` : `${twoHits.length} elements found`);
     // annotations in the view (#130): a note typed in the panel, an arrow; kept in a saved view and as BCF lines
     await page2.keyboard.press('n');
-    await page2.mouse.click(twoHits[0].x, twoHits[0].y);
+    // a point on the model that the mouse can reach: the measure panel (with the rows just added) may cover the first one
+    const notePt = await page2.evaluate((first) => {
+      const v = window.onlineIfc.viewer, c = v.renderer.domElement, rect = c.getBoundingClientRect();
+      if (document.elementFromPoint(first.x, first.y) === c) return first;
+      for (let j = 2; j < 18; j++) {
+        for (let i = 2; i < 18; i++) {
+          const x = rect.left + rect.width * i / 20, y = rect.top + rect.height * j / 20;
+          if (document.elementFromPoint(x, y) === c && v.pick(x, y)) return { x, y };
+        }
+      }
+      return first;
+    }, twoHits[0]);
+    await page2.mouse.click(notePt.x, notePt.y);
     await page2.waitForFunction(() => document.activeElement?.matches('#notes-list textarea'));
     await page2.keyboard.type('Mast 12: check');
     await page2.waitForFunction(() => window.onlineIfc.notes.items[0]?.text === 'Mast 12: check');
@@ -1282,6 +1294,29 @@ ENDSEC;
       return { name: b.name, d: Math.max(A.min.distanceTo(B.min), A.max.distanceTo(B.max)) };
     });
     check('LandXML in UTM 33N converted onto the terrain', lxd.d < 0.01, `${lxd.name}: box within ${(lxd.d * 1000).toFixed(1)} mm`);
+    // #162: the menus open on top of the 3D view, also when the toolbar scrolls sideways (its fade
+    // was a mask, which hid the menus below the bar); at a laptop width and a phone width
+    const menusOnTop = [];
+    for (const [width, height] of [[1280, 800], [390, 800]]) {
+      await page2.setViewportSize({ width, height });
+      await page2.waitForFunction(() => document.querySelector('header.toolbar').classList.contains('more-right'));
+      for (const name of await page2.$$eval('.menu-btn', (bs) => bs.filter((b) => b.offsetParent).map((b) => b.dataset.menu))) {
+        await page2.evaluate((n) => document.querySelector(`.menu-btn[data-menu="${n}"]`).scrollIntoView({ inline: 'nearest' }), name);
+        await page2.click(`.menu-btn[data-menu="${name}"]`);
+        const hit = await page2.evaluate((n) => {
+          const p = document.querySelector(`.menu-pop[data-pop="${n}"]`);
+          if (p.hidden) return 'closed';
+          const r = p.getBoundingClientRect(), i = 16;
+          const pts = [[r.left + r.width / 2, r.top + r.height / 2], [r.left + i, r.top + i], [r.right - i, r.top + i], [r.left + i, r.bottom - i], [r.right - i, r.bottom - i]];
+          for (const el of document.querySelectorAll('.toast')) el.remove(); // messages may lie over the menu on purpose
+          const off = pts.map(([x, y]) => document.elementFromPoint(x, y)).find((e) => !p.contains(e));
+          return off === undefined ? 'ok' : `under ${off?.tagName}.${off?.className}`;
+        }, name);
+        menusOnTop.push(`${width}:${name}:${hit}`);
+        await page2.evaluate(() => { for (const p of document.querySelectorAll('.menu-pop')) p.hidden = true; for (const b of document.querySelectorAll('.menu-btn.open')) b.classList.remove('open'); });
+      }
+    }
+    check('every toolbar menu opens on top of the 3D view, also when the toolbar scrolls (#162)', menusOnTop.length >= 8 && menusOnTop.every((x) => x.endsWith(':ok')), menusOnTop.filter((x) => !x.endsWith(':ok')).join(', ') || `${menusOnTop.length} menus`);
     await page2.context().close();
 
     // ---------------------------------------------------------------- the about page's live 3D hero
