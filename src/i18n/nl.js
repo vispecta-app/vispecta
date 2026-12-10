@@ -857,7 +857,7 @@ export default {
   'drop.hint': 'Laat de bestanden los om ze te openen',
   'msg.unknownFiles': 'Deze bestanden kunnen hier niet worden geopend: {names}',
   'merge.text': 'Modellen samenvoegen tot één IFC-bestand. Het eerste model behoudt zijn project, eenheden en coördinatenstelsel. Locaties, gebouwen en verdiepingen met dezelfde GlobalId worden samengevoegd.',
-  'merge.note': 'De modellen moeten hetzelfde IFC-schema gebruiken. Het samenvoegen gebeurt direct op de bestanden, dus ook grote modellen (enkele honderden MB) kunnen worden samengevoegd. Tip: vink bij zeer grote modellen ‘De bronmodellen vervangen’ aan om geheugen te sparen.',
+  'merge.note': 'De modellen moeten hetzelfde IFC-schema gebruiken. Het samenvoegen gebeurt direct op de bestanden, dus ook grote modellen (enkele honderden MB) kunnen worden samengevoegd. ‘De bronmodellen vervangen’ houdt alleen het samengevoegde model in beeld; de bronmodellen worden pas verwijderd als het geopend is, zodat er niets verloren gaat als het openen mislukt.',
   'merge.progress': '{name} samenvoegen …',
   'merge.failed': 'Samenvoegen mislukt: {error}',
   'merge.doneMsg': '{n} modellen samengevoegd ({entities} entiteiten, {combined} gedeelde ruimtelijke elementen gecombineerd).',

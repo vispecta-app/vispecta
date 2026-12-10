@@ -523,7 +523,7 @@ const en = {
   'drop.hint': 'Drop the files to open them',
   'msg.unknownFiles': 'These files cannot be opened here: {names}',
   'merge.text': 'Combine models into a single IFC file. The first model keeps its project, units and coordinate system. Sites, buildings and storeys with the same GlobalId are combined.',
-  'merge.note': 'The models must use the same IFC schema. The merge runs directly on the files, so large models (several hundred MB) can be merged too. Tip: tick “Replace the source models” for very large models to save memory.',
+  'merge.note': 'The models must use the same IFC schema. The merge runs directly on the files, so large models (several hundred MB) can be merged too. “Replace the source models” keeps only the merged model in the view; the sources are removed only once it has opened, so nothing is lost if opening fails.',
   'merge.progress': 'Merging {name} …',
   'merge.failed': 'Merge failed: {error}',
   'merge.doneMsg': 'Merged {n} models ({entities} entities, {combined} shared spatial elements combined).',

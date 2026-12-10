@@ -512,7 +512,7 @@ export default {
   'drop.hint': 'Dateien ablegen, um sie zu öffnen',
   'msg.unknownFiles': 'Diese Dateien können hier nicht geöffnet werden: {names}',
   'merge.text': 'Modelle zu einer IFC-Datei zusammenführen. Das erste Modell behält Projekt, Einheiten und Koordinatensystem. Grundstücke, Gebäude und Geschosse mit derselben GlobalId werden zusammengelegt.',
-  'merge.note': 'Die Modelle müssen dasselbe IFC-Schema verwenden. Das Zusammenführen erfolgt direkt auf den Dateien, daher sind auch große Modelle (mehrere hundert MB) möglich. Tipp: Bei sehr großen Modellen „Quellmodelle ersetzen“ wählen, um Speicher zu sparen.',
+  'merge.note': 'Die Modelle müssen dasselbe IFC-Schema verwenden. Das Zusammenführen erfolgt direkt auf den Dateien, daher sind auch große Modelle (mehrere hundert MB) möglich. „Quellmodelle ersetzen“ behält nur das zusammengeführte Modell in der Ansicht; die Quellmodelle werden erst entfernt, wenn es geöffnet ist, sodass nichts verloren geht, falls das Öffnen fehlschlägt.',
   'merge.progress': 'Führe {name} zusammen …',
   'merge.failed': 'Zusammenführen fehlgeschlagen: {error}',
   'merge.doneMsg': '{n} Modelle zusammengeführt ({entities} Entitäten, {combined} gemeinsame räumliche Elemente zusammengelegt).',
