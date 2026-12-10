@@ -9,7 +9,7 @@
 
 :root {
   --ink: #0C2A30; --ink-2: #11353C; --bg: #F6FAF9; --paper: #fff; --line: #D3E2E1;
-  --text: #0C2A30; --muted: #4D6B6E; --accent: #0E8C84; --accent-2: #2CC8BC; --accent-soft: #DDF3F1;
+  --text: #0C2A30; --muted: #4D6B6E; --accent: #0A7A73; --accent-2: #2CC8BC; --accent-soft: #DDF3F1;
   --trace: #F08A24; --axis: #C8372D;
   --font: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --display: 'Space Grotesk', Inter, system-ui, sans-serif;
@@ -39,6 +39,7 @@ h1, h2, h3 { font-family: var(--display); letter-spacing: -0.02em; line-height: 
 /* buttons */
 .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 10px; font-weight: 600; text-decoration: none; border: 1.5px solid transparent; transition: transform .15s, background .15s, box-shadow .15s; }
 .btn:hover { transform: translateY(-1px); }
+.btn:active { transform: scale(0.96); }
 .btn.primary { background: var(--accent-2); color: #062226; box-shadow: 0 8px 24px -10px rgba(44, 200, 188, 0.8); }
 .btn.primary:hover { background: #4fd6cb; }
 .btn.ghost { color: #E6F1F0; border-color: rgba(230, 241, 240, 0.35); }
@@ -103,7 +104,7 @@ h1, h2, h3 { font-family: var(--display); letter-spacing: -0.02em; line-height: 
 .sec-card { left: -26px; bottom: -22px; width: min(330px, 54%); background: #fff; color: var(--ink); border-radius: 12px; padding: 9px 12px 6px; box-shadow: 0 30px 60px -24px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(12, 42, 48, 0.08); }
 .sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 12px var(--font); }
 .sec-head b { font-weight: 600; color: var(--ink); }
-.sec-st { font: 700 13px var(--display); color: #0E8C84; }
+.sec-st { font: 700 13px var(--display); color: var(--accent); }
 .sec-card canvas { display: block; width: 100%; aspect-ratio: 2 / 1; }
 .frame.clip { cursor: default; }
 .frame video { display: block; width: 100%; height: auto; }

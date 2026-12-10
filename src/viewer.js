@@ -957,9 +957,9 @@ export class Viewer extends EventTarget {
     }
     const h = entry.helper;
     const hi = entry === this.highlightPlane;
-    h.material.color.setHex(hi ? 0x0e8c84 : 0x3aa0ff);
+    h.material.color.setHex(hi ? 0x0a7a73 : 0x3aa0ff);
     h.material.opacity = hi ? 0.16 : 0.08;
-    h.children[0].material.color.setHex(hi ? 0x0e8c84 : 0x3aa0ff);
+    h.children[0].material.color.setHex(hi ? 0x0a7a73 : 0x3aa0ff);
     h.children[0].material.opacity = hi ? 1 : 0.6;
     // only with the planes on (settings); the one of the section window is coloured (its cut outline shows where it is)
     h.visible = this.showPlaneHelpers && entry.enabled && entry.cut3d !== false && !entry.boxPart;

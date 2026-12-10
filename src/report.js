@@ -114,7 +114,7 @@ export function buildReport(topics, ctx) {
   H.push(`<!doctype html><html lang="${html(document.documentElement.lang || 'en')}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`,
     `<title>${html(ctx.title || t('rep.title'))}</title><style>
 body{font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1d2327;max-width:960px;margin:24px auto;padding:0 16px}
-h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px;padding-top:12px;border-top:2px solid #0e8c84;break-after:avoid}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px;padding-top:12px;border-top:2px solid #0a7a73;break-after:avoid}
 table{border-collapse:collapse;margin:6px 0 10px}td,th{border:1px solid #d5dbe0;padding:3px 8px;text-align:left;vertical-align:top}th{background:#eef3f3}
 .meta td:first-child{color:#5b6670;white-space:nowrap}.muted{color:#5b6670}img{max-width:100%;border:1px solid #d5dbe0;margin:6px 0}
 code{font-size:12px;color:#5b6670}.topic{break-inside:avoid-page}.st{display:inline-block;padding:0 6px;border-radius:8px;background:#eef3f3}

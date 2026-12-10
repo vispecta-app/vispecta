@@ -137,8 +137,7 @@ export function initA11y({ t, canvas, closeMenus }) {
 
   // ------------------------------------------------ the toolbar scrolls sideways on phones
   // a fade at the edge that has more buttons, so it is clear the bar scrolls
-  const bar = document.querySelector('header.toolbar');
-  if (bar) {
+  const fadeEdges = (bar) => {
     const edges = () => {
       bar.classList.toggle('more-left', bar.scrollLeft > 4);
       bar.classList.toggle('more-right', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 4);
@@ -147,6 +146,9 @@ export function initA11y({ t, canvas, closeMenus }) {
     window.addEventListener('resize', edges);
     new ResizeObserver(edges).observe(bar);
     edges();
-  }
+  };
+  for (const bar of document.querySelectorAll('header.toolbar, .tabs')) fadeEdges(bar);
+  // keep the active left tab out from under the sticky collapse button
+  document.querySelector('.tabs')?.addEventListener('click', (ev) => ev.target.closest?.('.tab')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
   return { relabel: () => { relabel(); fix(document); } };
 }
