@@ -857,7 +857,7 @@ export default {
   'drop.hint': 'Suelta los archivos para abrirlos',
   'msg.unknownFiles': 'Estos archivos no se pueden abrir aquí: {names}',
   'merge.text': 'Combinar modelos en un solo archivo IFC. El primer modelo conserva su proyecto, sus unidades y su sistema de coordenadas. Los emplazamientos, edificios y plantas con el mismo GlobalId se combinan.',
-  'merge.note': 'Los modelos deben usar el mismo esquema IFC. La combinación se hace directamente sobre los archivos, así que también se pueden combinar modelos grandes (varios cientos de MB). Consejo: marca “Sustituir los modelos de origen” con modelos muy grandes para ahorrar memoria.',
+  'merge.note': 'Los modelos deben usar el mismo esquema IFC. La combinación se hace directamente sobre los archivos, así que también se pueden combinar modelos grandes (varios cientos de MB). “Sustituir los modelos de origen” deja solo el modelo combinado en la vista; los modelos de origen se quitan solo cuando este se ha abierto, así que no se pierde nada si falla la apertura.',
   'merge.progress': 'Combinando {name} …',
   'merge.failed': 'La combinación falló: {error}',
   'merge.doneMsg': '{n} modelos combinados ({entities} entidades, {combined} elementos espaciales comunes combinados).',

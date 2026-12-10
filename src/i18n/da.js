@@ -512,7 +512,7 @@ export default {
   'drop.hint': 'Slip filerne for at åbne dem',
   'msg.unknownFiles': 'Disse filer kan ikke åbnes her: {names}',
   'merge.text': 'Saml modeller i én IFC-fil. Den første model beholder sit projekt, sine enheder og sit koordinatsystem. Grunde, bygninger og etager med samme GlobalId samles.',
-  'merge.note': 'Modellerne skal bruge samme IFC-skema. Fletningen sker direkte på filerne, så også store modeller (flere hundrede MB) kan flettes. Tip: sæt flueben i “Erstat kildemodellerne” ved meget store modeller for at spare hukommelse.',
+  'merge.note': 'Modellerne skal bruge samme IFC-skema. Fletningen sker direkte på filerne, så også store modeller (flere hundrede MB) kan flettes. “Erstat kildemodellerne” beholder kun den flettede model i visningen; kildemodellerne fjernes først, når den er åbnet, så intet går tabt, hvis åbningen fejler.',
   'merge.progress': 'Fletter {name} …',
   'merge.failed': 'Fletningen mislykkedes: {error}',
   'merge.doneMsg': '{n} modeller flettet ({entities} entiteter, {combined} fælles rumlige elementer samlet).',

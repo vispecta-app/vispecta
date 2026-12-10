@@ -857,7 +857,7 @@ export default {
   'drop.hint': 'Déposez les fichiers pour les ouvrir',
   'msg.unknownFiles': 'Ces fichiers ne peuvent pas être ouverts ici : {names}',
   'merge.text': 'Fusionner des modèles en un seul fichier IFC. Le premier modèle garde son projet, ses unités et son système de coordonnées. Les sites, bâtiments et étages ayant le même GlobalId sont fusionnés.',
-  'merge.note': 'Les modèles doivent utiliser le même schéma IFC. La fusion se fait directement sur les fichiers, donc même de gros modèles (plusieurs centaines de Mo) peuvent être fusionnés. Astuce : cochez « Remplacer les modèles sources » pour les très gros modèles afin d\'économiser la mémoire.',
+  'merge.note': 'Les modèles doivent utiliser le même schéma IFC. La fusion se fait directement sur les fichiers, donc même de gros modèles (plusieurs centaines de Mo) peuvent être fusionnés. « Remplacer les modèles sources » ne garde que le modèle fusionné dans la vue ; les sources ne sont retirées qu\'une fois celui-ci ouvert, donc rien n\'est perdu si l\'ouverture échoue.',
   'merge.progress': 'Fusion de {name} …',
   'merge.failed': 'Échec de la fusion : {error}',
   'merge.doneMsg': '{n} modèles fusionnés ({entities} entités, {combined} éléments spatiaux communs combinés).',

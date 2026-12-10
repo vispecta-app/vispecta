@@ -857,7 +857,7 @@ export default {
   'drop.hint': 'Släpp filerna för att öppna dem',
   'msg.unknownFiles': 'De här filerna kan inte öppnas här: {names}',
   'merge.text': 'Slå ihop modeller till en enda IFC-fil. Den första modellen behåller sitt projekt, sina enheter och sitt koordinatsystem. Platser, byggnader och våningsplan med samma GlobalId slås ihop.',
-  'merge.note': 'Modellerna måste använda samma IFC-schema. Sammanslagningen görs direkt på filerna, så även stora modeller (flera hundra MB) kan slås ihop. Tips: kryssa i ”Ersätt källmodellerna” för mycket stora modeller för att spara minne.',
+  'merge.note': 'Modellerna måste använda samma IFC-schema. Sammanslagningen görs direkt på filerna, så även stora modeller (flera hundra MB) kan slås ihop. ”Ersätt källmodellerna” behåller bara den sammanslagna modellen i vyn; källmodellerna tas bort först när den har öppnats, så inget går förlorat om öppningen misslyckas.',
   'merge.progress': 'Slår ihop {name} …',
   'merge.failed': 'Sammanslagningen misslyckades: {error}',
   'merge.doneMsg': 'Slog ihop {n} modeller ({entities} entiteter, {combined} gemensamma rumsliga element sammanslagna).',

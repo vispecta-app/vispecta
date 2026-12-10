@@ -857,7 +857,7 @@ export default {
   'drop.hint': 'Slipp filene for å åpne dem',
   'msg.unknownFiles': 'Disse filene kan ikke åpnes her: {names}',
   'merge.text': 'Slå sammen modeller til én IFC-fil. Den første modellen beholder prosjektet, enhetene og koordinatsystemet sitt. Tomter, bygninger og etasjer med samme GlobalId slås sammen.',
-  'merge.note': 'Modellene må bruke samme IFC-skjema. Sammenslåingen skjer direkte på filene, så også store modeller (flere hundre MB) kan slås sammen. Tips: kryss av for «Erstatt kildemodellene» ved svært store modeller for å spare minne.',
+  'merge.note': 'Modellene må bruke samme IFC-skjema. Sammenslåingen skjer direkte på filene, så også store modeller (flere hundre MB) kan slås sammen. «Erstatt kildemodellene» beholder bare den sammenslåtte modellen i visningen; kildemodellene fjernes først når den er åpnet, så ingenting går tapt hvis åpningen mislykkes.',
   'merge.progress': 'Slår sammen {name} …',
   'merge.failed': 'Sammenslåingen mislyktes: {error}',
   'merge.doneMsg': 'Slo sammen {n} modeller ({entities} entiteter, {combined} felles romlige elementer slått sammen).',
