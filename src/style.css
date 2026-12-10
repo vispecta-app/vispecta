@@ -23,6 +23,10 @@
   --bad: var(--danger);
   --ok: #167a50; /* 5.3:1 on white */
   --warn: #a8600a;
+  /* glyphs on a status fill (IDS result icons): ≥ 4.5:1 on --ok, --bad and --muted in every theme */
+  --on-ok: #ffffff; /* 5.3:1 */
+  --on-bad: #ffffff; /* 4.6:1 */
+  --on-muted: #ffffff; /* 5.8:1 */
   --axis: #C8372D;
   --trace: #F08A24;
   --mark-line: var(--ink);
@@ -57,11 +61,15 @@
   --danger: #ef6a63;
   --ok: #4fd1a1;
   --warn: #f2b25c;
+  --on-ok: #062226; /* 8.7:1 (white: 1.9:1) */
+  --on-bad: #062226; /* 5.5:1 */
+  --on-muted: #062226; /* 7.3:1 */
   --viewport: linear-gradient(180deg, #12343A 0%, #081C20 100%);
   --shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
   color-scheme: dark;
 }
-:root[data-cvd] { --ok: #0072B2; --bad: #D55E00; }
+/* colour-blind mode, light and dark alike (after the dark block: it wins there) */
+:root[data-cvd] { --ok: #0072B2; --bad: #D55E00; --on-ok: #ffffff; /* 5.2:1 */ --on-bad: #000000; /* 5.4:1 */ }
 
 /* ============================================================ 2 base & controls */
 * { box-sizing: border-box; }
@@ -675,9 +683,9 @@ body.sv-popup { margin: 0; height: 100vh; background: var(--bg); }
 /* status tint: 12% of the status colour; text pulled 25% toward --text so it stays above 5:1 on the tint */
 .ids-model.ok { background: color-mix(in srgb, var(--ok) 12%, var(--panel)); color: color-mix(in srgb, var(--ok) 75%, var(--text)); }
 .ids-model.bad { background: color-mix(in srgb, var(--bad) 12%, var(--panel)); color: color-mix(in srgb, var(--bad) 75%, var(--text)); }
-.ids-icon { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-xs); font-weight: 700; color: #fff; flex-shrink: 0; }
-.ids-icon.ok { background: var(--ok); }
-.ids-icon.bad { background: var(--bad); }
+.ids-icon { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-xs); font-weight: 700; color: var(--on-muted); flex-shrink: 0; }
+.ids-icon.ok { background: var(--ok); color: var(--on-ok); }
+.ids-icon.bad { background: var(--bad); color: var(--on-bad); }
 .noscript-info { max-width: 640px; margin: 24px auto; line-height: 1.5; }
 .noscript-info h2 { font-family: var(--display); }
 .noscript-info ul { text-align: left; display: inline-block; margin: 0 auto; }
@@ -956,6 +964,7 @@ fieldset.annot .annot-row .chk { margin-bottom: 6px; color: var(--text); }
 .aln-list { margin: 6px 0 4px; display: flex; flex-direction: column; gap: 2px; }
 .aln-list .aln-head { font-size: var(--fs-sm); margin-bottom: 2px; }
 .aln-row .line-len { font-variant-numeric: tabular-nums; }
+.aln-warn { color: var(--warn); cursor: help; } /* a jump in the km marks (#151) */
 /* cut and fill (#92): settings left, results right; only the table scrolls */
 .vol-cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 20px; align-items: start; }
 .vol-col { min-width: 0; }

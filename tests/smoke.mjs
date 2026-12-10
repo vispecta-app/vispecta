@@ -473,12 +473,146 @@ async function main() {
     await page.click('.tab[data-tab="models"]');
     await page.context().close();
 
+    // ---------------------------------------------------------------- saved views stay with their project (#148)
+    {
+      const pv = await newPage(browser, base, errors);
+      const sample = (f) => ({ name: f, mimeType: 'application/x-step', buffer: fs.readFileSync(path.join(DIST, 'samples/double-track-railway', f)) });
+      const openIfc = async (f) => {
+        await pv.setInputFiles('#file-input', sample(f));
+        await pv.waitForFunction((n) => window.onlineIfc.viewer.models.some((m) => m.name === n) && window.onlineIfc.projects.current, f, { timeout: 60000 });
+        await idle(pv);
+      };
+      // a list left in the browser-wide store (as before the fix): another client's view with its picture
+      await pv.evaluate(() => localStorage.setItem('onlineifc.views', JSON.stringify([{ id: 'other-client', name: 'Other client', created: new Date().toISOString(), thumb: 'data:image/jpeg;base64,AAAA', viewpoint: {}, models: [] }])));
+      await pv.reload();
+      await pv.waitForFunction(() => window.onlineIfc?.viewer);
+      const atStart = await pv.evaluate(() => ({ views: window.onlineIfc.views.views.length, stored: localStorage.getItem('onlineifc.views') }));
+      await openIfc('05-Bridge.ifc');
+      const fresh = await pv.evaluate(async () => {
+        const { views, projects } = window.onlineIfc;
+        await projects.saveNow();
+        const rec = (await projects.list()).find((p) => p.id === projects.current.id);
+        const ws = JSON.parse(views.workspaceJson()).views.length;
+        views.add('Mine');
+        await projects.saveNow();
+        return { id: projects.current.id, views: rec.views, ws, stored: localStorage.getItem('onlineifc.views') };
+      });
+      // reload, a new project: none of the first project's views; the first project still has its own
+      await pv.reload();
+      await pv.waitForFunction(() => window.onlineIfc?.viewer);
+      const reloaded = await pv.evaluate(() => window.onlineIfc.views.views.map((v) => v.name));
+      await openIfc('01-Alignment.ifc');
+      const second = await pv.evaluate(async (id) => {
+        const { views, projects } = window.onlineIfc;
+        await projects.saveNow();
+        const out = { other: projects.current.id !== id, views: views.views.map((v) => v.name), ws: JSON.parse(views.workspaceJson()).views.length };
+        await projects.open(id);
+        out.back = views.views.map((v) => v.name);
+        return out;
+      }, fresh.id);
+      check('saved views stay with their project: none from an old browser-wide list or another project after a reload (#148)',
+        atStart.views === 0 && atStart.stored === null && fresh.views === 0 && fresh.ws === 0 && fresh.stored === null && reloaded.length === 0
+        && second.other && second.views.length === 0 && second.ws === 0 && second.back.join() === 'Mine',
+        JSON.stringify({ atStart, fresh, reloaded, second }));
+      await pv.context().close();
+    }
+
     // ---------------------------------------------------------------- railway sample: 9 discipline models and a LAZ survey
     const page2 = await newPage(browser, base, errors);
     await page2.click('[data-sample="rail"]');
     await page2.waitForFunction(() => window.onlineIfc.viewer.models.length === 9 && window.onlineIfc.viewer.clouds.length === 1, null, { timeout: 180000 });
     await idle(page2);
     const rail = await page2.evaluate(() => ({ cloud: window.onlineIfc.viewer.clouds[0].placement, terrain: window.onlineIfc.viewer.models.filter((m) => m.terrain).length }));
+    // Python (#150): a model whose load failed in the worker is sent again with the next run, and the
+    // chosen model stays the active one (the build has no Python runtime: a stand-in worker answers)
+    const pyFail = await page2.evaluate(async () => {
+      const engine = window.onlineIfc.python.engine, { viewer } = window.onlineIfc;
+      if (engine.worker) return { started: true };
+      const RealWorker = window.Worker, posted = [];
+      let runs = 0;
+      window.Worker = class {
+        // only the Python worker is stood in for: other workers started meanwhile (picking, terrain ...) are real
+        constructor(url, opts) { if (!/python-worker/.test(String(url))) return new RealWorker(url, opts); }
+        postMessage(msg) {
+          posted.push(msg);
+          const reply = (data) => setTimeout(() => this.onmessage?.({ data }), 0);
+          if (msg.type === 'init') reply({ type: 'ready', version: 'stand-in', python: '3' });
+          // the first run: reading the models fails; then every model sent is read
+          else if (msg.type === 'run') reply(runs++ ? { type: 'done', id: msg.id, ok: true, actions: [], released: [], loaded: msg.models.filter((m) => m.bytes).map((m) => m.key) } : { type: 'done', id: msg.id, ok: false, released: [], loaded: [], error: 'cannot read' });
+        }
+        terminate() {}
+      };
+      try {
+        const [a, b] = [...viewer.models].sort((x, y) => x.fileSize - y.fileSize);
+        const r1 = await engine.run('pass', { models: [a, b], active: b });
+        const r2 = await engine.run('pass', { models: [a, b], active: b });
+        const r3 = await engine.run('pass', { models: [a, b], active: b });
+        const sent = posted.filter((m) => m.type === 'run').map((m) => m.models.filter((x) => x.bytes).map((x) => x.key).sort().join());
+        return { r: [r1.ok, r2.ok, r3.ok], sent, both: [String(a.uid), String(b.uid)].sort().join(), active: posted.filter((m) => m.type === 'run').map((m) => m.active === String(b.uid)) };
+      } finally {
+        engine.stop();
+        window.Worker = RealWorker;
+      }
+    });
+    check('Python: after a failed load the models are sent again, and the chosen model stays `model` (#150)',
+      pyFail.r?.join() === 'false,true,true' && pyFail.sent[0] === pyFail.both && pyFail.sent[1] === pyFail.both && pyFail.sent[2] === '' && pyFail.active.every(Boolean), JSON.stringify(pyFail));
+    // Ctrl+H and Ctrl+F are the browser's (#155): they neither hide the selection nor zoom to it; H still hides
+    const selectOne = () => page2.evaluate(() => {
+      const { viewer, state } = window.onlineIfc, m = viewer.models.find((x) => x.name === '05-Bridge.ifc');
+      const id = [...m.elementIds][0];
+      state.selection.clear(); state.selection.set(m, new Set([id]));
+      document.activeElement?.blur?.();
+      return id;
+    });
+    const keyState = (id) => page2.evaluate((i) => {
+      const { viewer } = window.onlineIfc, m = viewer.models.find((x) => x.name === '05-Bridge.ifc');
+      return { hidden: m.hidden.has(i), cam: viewer.camera.position.toArray() };
+    }, id);
+    const kid = await selectOne();
+    // the camera at rest first: a flight from opening the models only goes on while frames are drawn
+    await page2.evaluate(async () => {
+      const { viewer } = window.onlineIfc;
+      for (let i = 0, last = ''; i < 50; i++) {
+        viewer.invalidate();
+        await new Promise((r) => setTimeout(r, 100));
+        const now = viewer.camera.position.toArray().map((x) => x.toFixed(3)).join();
+        if (now === last) break;
+        last = now;
+      }
+    });
+    const k0 = await keyState(kid);
+    await page2.keyboard.press('Control+h');
+    await page2.keyboard.press('Control+f');
+    await page2.waitForTimeout(600);
+    const k1 = await keyState(kid);
+    await page2.keyboard.press('h');
+    const k2 = await keyState(kid);
+    await page2.keyboard.press('Shift+H'); // show all again
+    await page2.evaluate(() => window.onlineIfc.state.selection.clear());
+    check('shortcuts: Ctrl+H and Ctrl+F leave the selection and the camera alone, H hides (#155)', !k1.hidden && Math.hypot(...k1.cam.map((x, i) => x - k0.cam[i])) < 0.5 && k2.hidden, JSON.stringify({ k0, k1, k2 }));
+    // IDS result icons: the symbol on its status fill, from the computed colours, in the light, dark and
+    // colour-blind themes (≥ 3:1 is required for non-text UI; the tokens aim at 4.5:1)
+    const idsContrast = await page2.evaluate(() => {
+      const root = document.documentElement, theme = root.getAttribute('data-theme'), cvd = root.hasAttribute('data-cvd');
+      const box = document.createElement('div');
+      document.body.append(box);
+      const kinds = ['ok', 'bad', 'na'];
+      const icons = kinds.map((k) => Object.assign(document.createElement('span'), { className: `ids-icon ${k}`, textContent: '✓' }));
+      box.append(...icons);
+      const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => Number(v) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+      const out = {};
+      for (const th of ['light', 'dark']) for (const cv of [false, true]) {
+        root.setAttribute('data-theme', th);
+        root.toggleAttribute('data-cvd', cv);
+        kinds.forEach((k, i) => { const cs = getComputedStyle(icons[i]); out[`${th}${cv ? '+cvd' : ''} ${k}`] = Math.round(ratio(cs.color, cs.backgroundColor) * 100) / 100; });
+      }
+      if (theme === null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', theme);
+      root.toggleAttribute('data-cvd', cvd);
+      box.remove();
+      return out;
+    });
+    check('IDS result icons: the symbol has ≥ 4.5:1 contrast on its fill in the light, dark and colour-blind themes', Object.keys(idsContrast).length === 12 && Object.values(idsContrast).every((v) => v >= 4.5), JSON.stringify(idsContrast));
     // long models are split in plan into cells (#60): more buckets than colours, every element still there
     const cells = await page2.evaluate(() => {
       const m = window.onlineIfc.viewer.models.find((x) => x.name === '02-Track.ifc');
@@ -623,7 +757,12 @@ async function main() {
     check('distance between two objects: nearest points and centre to centre', twoHits.length === 2 && objD?.type === 'objects' && objD.dist >= 0 && objD.dist <= objD.cdist + 1e-9,
       objD ? `${objD.dist.toFixed(3)} m nearest, ${objD.cdist.toFixed(3)} m between centres` : `${twoHits.length} elements found`);
     // annotations in the view (#130): a note typed in the panel, an arrow; kept in a saved view and as BCF lines
+    // the floating panels (the measurement's result, the notes) can lie over the point the note is placed
+    // at and dragged from: the measurement is done, remove it; the notes panel goes to the left edge
+    await page2.evaluate(() => window.onlineIfc.measure.clear());
     await page2.keyboard.press('n');
+    await page2.waitForFunction(() => window.onlineIfc.notes.mode === 'note');
+    await page2.evaluate(() => Object.assign(document.querySelector('#notes-list').closest('.float').style, { left: '8px', top: '8px', right: 'auto', bottom: 'auto', transform: 'none' }));
     // a point on the model that the mouse can reach: the measure panel (with the rows just added) may cover the first one
     const notePt = await page2.evaluate((first) => {
       const v = window.onlineIfc.viewer, c = v.renderer.domElement, rect = c.getBoundingClientRect();
@@ -898,6 +1037,37 @@ ENDSEC;
     await idle(page2);
     const beside = await page2.evaluate(() => { const v = window.onlineIfc.viewer, m = v.models.find((x) => x.name === 'beside.ifc'); const a = m.alignments.find((x) => x.referents.length > 1); v.removeModel(m); return a && { station0: a.station0, marks: a.referents.length }; });
     check('alignment: a km mark beside the axis does not move the stationing', beside?.marks === 2 && Math.abs(beside.station0 - 12000) < 1e-6, JSON.stringify(beside));
+    // a jump in the km marks (#151): a second mark on the axis at 500 m says 12+550; the stationing is
+    // not changed, but loading the model says so, and the alignment in the model browser shows it
+    const jumpText = fs.readFileSync(path.join(DIST, 'samples/double-track-railway/01-Alignment.ifc'), 'utf8')
+      .replace(/(#591=IFCRELNESTS\([^;]*)\(#587\)\);/, `$1(#587,#90014));
+#90011=IFCPOINTBYDISTANCEEXPRESSION(IFCLENGTHMEASURE(500.),$,$,$,#79);
+#90012=IFCAXIS2PLACEMENTLINEAR(#90011,$,$);
+#90013=IFCLINEARPLACEMENT($,#90012,$);
+#90014=IFCREFERENT('0000000000000000000019',$,'12+500',$,$,#90013,$,.STATION.);
+#90015=IFCPROPERTYSINGLEVALUE('Station',$,IFCLENGTHMEASURE(12550.),$);
+#90016=IFCPROPERTYSET('0000000000000000000018',$,'Pset_Stationing',$,(#90015));
+#90017=IFCRELDEFINESBYPROPERTIES('0000000000000000000017',$,$,$,(#90014),#90016);`);
+    const toastsBefore = (await toasts(page2)).length;
+    await page2.setInputFiles('#file-input', { name: 'jump.ifc', mimeType: 'application/x-step', buffer: Buffer.from(jumpText) });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.find((m) => m.name === 'jump.ifc')?.alignments?.length, null, { timeout: 60000 });
+    await idle(page2);
+    const jump = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer, m = v.models.find((x) => x.name === 'jump.ifc');
+      const card = [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-title')?.textContent.includes('jump.ifc'));
+      if (card && !card.classList.contains('open')) card.querySelector('.mg-caret').click();
+      const after = [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-title')?.textContent.includes('jump.ifc'));
+      const marks = [...(after?.querySelectorAll('.aln-row') || [])].map((r) => r.querySelector('.aln-warn')?.getAttribute('aria-label') || '');
+      const out = { station0: m.alignments[0].station0, marks };
+      v.removeModel(m);
+      return out;
+    });
+    const allToasts = await toasts(page2);
+    const jumpToasts = allToasts.slice(toastsBefore).filter((x) => /Jump in the stationing/.test(x));
+    jump.before = allToasts.slice(0, toastsBefore).filter((x) => /Jump in the stationing/.test(x)).length; // the sample and the mark beside the axis: none
+    check('alignment: a jump in the km marks gives a warning with the alignment, the mark and the difference; the stationing is unchanged (#151)',
+      jump.station0 === 12000 && jump.before === 0 && jumpToasts.length === 1 && /Spor 1.*12\+500.*12\+550.*12\+500.*\+50 m/.test(jumpToasts[0]) && jump.marks.filter(Boolean).length === 1 && /\+50 m/.test(jump.marks.find(Boolean) || ''),
+      JSON.stringify({ jump, toast: jumpToasts }));
     // a 0.2 m long corridor: the rails run through it without a vertex in it. The CSV has the decimal sign of the language
     const setLang = (l) => page2.evaluate((v) => { const s = document.querySelector('#lang-select'); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, l);
     await setLang('da');
@@ -984,7 +1154,37 @@ ENDSEC;
     const sheets = Object.keys(xz).filter((n) => /worksheets\/sheet\d+\.xml$/.test(n)).length;
     const wb = strFromU8(xz['xl/workbook.xml']), sh1 = strFromU8(xz['xl/worksheets/sheet1.xml']);
     const trk = { labels: trkLabels, heads: trkHeads, sheets, wb: /Horizontal/.test(wb) && /Stations/.test(wb), radius: /<v>2000<\/v>/.test(sh1), csv: /Horizontal/.test(csvText) && csvText.includes(';'), pdf: pdfText.startsWith('%PDF') && /\/Count [1-9]/.test(pdfText) };
-    check('track parameters in 3D, and the track report as Excel, CSV and PDF', trk.labels.shown > 0 && /Horizontal \(\d+\)/.test(trk.heads) && /Cant \(\d+\)/.test(trk.heads) && sheets === 4 && trk.wb && trk.radius && trk.csv && trk.pdf, JSON.stringify(trk));
+    // a 25 km alignment every metre (#152): the station list stops at 20,000 rows and says so, in the
+    // report and in the exports (a straight stand-in alignment, removed again)
+    await page2.evaluate(() => {
+      const m = window.onlineIfc.viewer.models.find((x) => x.visible && x.alignments?.length);
+      m.alignments.push({ id: 'smoke-long', model: m, name: 'Smoke long', poly: [[0, 0], [25000, 0]], cum: [0, 25000], length: 25000, vertical: [], horizontal: null, cant: null, referents: [], station0: 0 });
+      document.querySelector('[data-action="trackreport"]').click();
+      const sel = document.querySelector('#trk-path');
+      sel.value = [...sel.options].find((o) => o.textContent === 'Smoke long').value;
+      sel.dispatchEvent(new Event('change'));
+      const step = document.querySelector('#trk-step');
+      step.value = '1';
+      step.dispatchEvent(new Event('change'));
+    });
+    const cutNote = await page2.evaluate(() => document.querySelector('#trk-preview .trk-cut')?.textContent || '');
+    const [cutCsvDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="trk-csv"]').click())]);
+    const cutCsv = fs.readFileSync(await cutCsvDl.path(), 'utf8').split('\r\n');
+    const [cutXlDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="trk-xlsx"]').click())]);
+    const cutXz = unzipSync(new Uint8Array(fs.readFileSync(await cutXlDl.path())));
+    const cutSheet = strFromU8(cutXz[Object.keys(cutXz).filter((n) => /worksheets\/sheet\d+\.xml$/.test(n)).sort().at(-1)]);
+    await page2.evaluate(() => {
+      const step = document.querySelector('#trk-step');
+      step.value = '10';
+      step.dispatchEvent(new Event('change'));
+      document.querySelector('#trackreport-dialog').close();
+      for (const m of window.onlineIfc.viewer.models) if (m.alignments) m.alignments = m.alignments.filter((a) => a.id !== 'smoke-long');
+    });
+    const cutAt = cutCsv.indexOf('Stations'), cutRows = cutCsv.slice(cutAt + 3).findIndex((l) => l === '');
+    const cut = { note: cutNote, csvNote: cutCsv[cutAt + 1], csvRows: cutRows, xlsx: /cut at 20,000 rows/.test(cutSheet) && (cutSheet.match(/<row /g) || []).length === 20001 };
+    check('track report: a station list cut at 20,000 rows says so in the report, the CSV and Excel (#152)',
+      /cut at 20,000 rows \(up to 19\+999/.test(cut.note) && cut.csvNote === cut.note && cut.csvRows === 20000 && cut.xlsx, JSON.stringify(cut));
+    check('track parameters in 3D, and the track report as Excel, CSV and PDF',trk.labels.shown > 0 && /Horizontal \(\d+\)/.test(trk.heads) && /Cant \(\d+\)/.test(trk.heads) && sheets === 4 && trk.wb && trk.radius && trk.csv && trk.pdf, JSON.stringify(trk));
     // ---------------------------------------------------------------- sight check (#136): a mast seen; a buried drain hidden by the ground
     const sight = async (model, cls) => {
       await page2.evaluate(([mn, c]) => {

@@ -96,14 +96,13 @@ This file is updated when a release is made, from the pull requests merged since
   menu: rays from the driver's eye towards five points on the target, every few metres along the approach. The
   result is the uninterrupted sight against a requirement, a strip in green, orange and red, a list of what blocks
   the view with distances and stations, sight lines in 3D, CSV and a BCF issue with the camera at the driver's eye.
-  It is not yet checked by a railway engineer ([#157](https://github.com/vispecta-app/vispecta/issues/157)).
+  It is not yet checked by a railway engineer.
 - **Track parameters and track report** ([#137](https://github.com/vispecta-app/vispecta/issues/137),
   [#143](https://github.com/vispecta-app/vispecta/pull/143)), *Alignment* menu: labels in 3D where radius, gradient
   and cant change, and a report with the horizontal and vertical elements (radius, direction, clothoid parameter A,
   gradient, Rv), cant, and a station list with E/N, height, radius, gradient and cant. Export as Excel, CSV (the
   language's decimal sign) or PDF. **Optional limits** (minimum radius, transition length, Rv, maximum gradient and
-  cant) add a check column and mark the rows. It is not yet checked by a railway engineer
-  ([#157](https://github.com/vispecta-app/vispecta/issues/157)).
+  cant) add a check column and mark the rows. It is not yet checked by a railway engineer.
 - **More measuring tools** ([#139](https://github.com/vispecta-app/vispecta/issues/139),
   [#140](https://github.com/vispecta-app/vispecta/pull/140)): angle (3D and in plan), area (3D, in plan, with the
   perimeter) and element (volume, surface and size). Gradients also show in ‰, 1:n and degrees. A perpendicular
@@ -222,6 +221,20 @@ This file is updated when a release is made, from the pull requests merged since
   BCF `Lines` are written only as numbers. The language file is chosen from a fixed list.
 
 ### Fixed
+- **SECURITY: saved views stay with their project** ([#148](https://github.com/vispecta-app/vispecta/issues/148)). They could follow along into another project and
+  its workspace file after a reload, with their pictures.
+- **Merge with "Replace the source models" no longer loses edits** ([#149](https://github.com/vispecta-app/vispecta/issues/149)). The merged model is opened first; if
+  that fails, the sources stay in the view and the merged file is downloaded.
+- **Python never runs a script against another model after a failed load** ([#150](https://github.com/vispecta-app/vispecta/issues/150)).
+- **Jumps in the kilometre stationing are warned about** ([#151](https://github.com/vispecta-app/vispecta/issues/151)): a km mark that differs by more than 1 m from the
+  computed station gives a message and a ⚠ on the alignment. Stations are computed as before.
+- **The track report says when its station list is cut** at 20,000 rows ([#152](https://github.com/vispecta-app/vispecta/issues/152)), in the dialog, CSV, Excel and PDF.
+- **Old copies of edited models are deleted from the browser storage** ([#153](https://github.com/vispecta-app/vispecta/issues/153)) after each save, unless a project
+  still uses them.
+- **Ctrl/Cmd + a letter is left to the browser** ([#155](https://github.com/vispecta-app/vispecta/issues/155)): Ctrl+H no longer hides the selection, Ctrl+F no longer
+  zooms.
+- **Menus could be hidden behind the 3D view** ([#162](https://github.com/vispecta-app/vispecta/issues/162)) when the toolbar scrolled (1280 px wide and narrower).
+- **The IDS result icons have enough contrast** in the dark and colour-blind themes.
 - **Cross sections show the axes of all alignments they cross**, not only the one they follow (e.g. both tracks of
   a double-track line). Each axis is named with its alignment and station.
 - **Top of rail is annotated in cross sections:** the rail head is always a point, with its offset and height.

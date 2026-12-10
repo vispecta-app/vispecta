@@ -25,6 +25,7 @@ export class PythonEngine extends EventTarget {
     this.worker = new Worker(new URL('./python-worker.js', import.meta.url), { type: 'module' });
     this.worker.onmessage = ({ data }) => this.#onMessage(data);
     this.worker.onerror = (e) => {
+      this.sent.clear(); // what the worker holds is not known any more: send the models again (#150)
       this.#setState('error', { error: e.message || 'Worker error' });
       this.#rejectAll(new Error(e.message || 'Worker error'));
     };
@@ -49,6 +50,8 @@ export class PythonEngine extends EventTarget {
         // models the script released from Python's memory are sent again next time
         for (const k of msg.released || []) this.sent.delete(String(k));
         const p = this.pending.get(msg.id);
+        // a model sent with this run counts as sent only when Python has read it (#150)
+        this.#unconfirmed(p, msg.loaded);
         this.pending.delete(msg.id);
         this.#setState('ready');
         p?.resolve(msg);
@@ -56,6 +59,7 @@ export class PythonEngine extends EventTarget {
       }
       case 'error': {
         if (msg.id && this.pending.has(msg.id)) {
+          this.#unconfirmed(this.pending.get(msg.id), null); // nothing was read (#150)
           this.pending.get(msg.id).resolve({ ok: false, error: msg.error, actions: [] });
           this.pending.delete(msg.id);
           this.#setState(this.version ? 'ready' : 'error', { error: msg.error });
@@ -68,6 +72,16 @@ export class PythonEngine extends EventTarget {
       default:
         break;
     }
+  }
+
+  /**
+   * Forgets the models sent with a run that Python did not read (loaded: the keys it read; null: none),
+   * so they are sent again next time – else the next script would run without them, or with another
+   * model as `model` (#150).
+   */
+  #unconfirmed(p, loaded) {
+    const ok = new Set((loaded || []).map(String));
+    for (const [k, v] of p?.sent || []) if (!ok.has(k) && this.sent.get(k) === v) this.sent.delete(k);
   }
 
   #rejectAll(err) {
@@ -96,6 +110,7 @@ export class PythonEngine extends EventTarget {
     await this.ensure();
     const transfer = [];
     const payload = [];
+    const sentNow = new Map(); // key -> version sent with this run: confirmed by the worker (#150)
     for (const m of models) {
       const key = String(m.uid);
       const entry = { key, name: m.name };
@@ -104,6 +119,7 @@ export class PythonEngine extends EventTarget {
         entry.bytes = bytes.buffer;
         transfer.push(bytes.buffer);
         this.sent.set(key, m.version);
+        sentNow.set(key, m.version);
       }
       payload.push(entry);
     }
@@ -113,7 +129,7 @@ export class PythonEngine extends EventTarget {
     const id = this.seq++;
     this.#setState('running');
     return new Promise((resolve) => {
-      this.pending.set(id, { resolve });
+      this.pending.set(id, { resolve, sent: sentNow });
       this.worker.postMessage({ type: 'run', id, code, models: payload, active: active ? String(active.uid) : null, selection: sel, files, config: getPythonConfig() }, transfer);
     });
   }

@@ -102,14 +102,16 @@ function current() {
   const limits = {};
   for (const k of LIMITS) { const v = +String($(`#trk-${k}`).value).replace(',', '.'); if (v > 0) limits[k] = v; }
   try { localStorage.setItem('vispecta.trackLimits', JSON.stringify(limits)); } catch { /* ignore */ }
-  const tables = trackTables(al, { t, fmt: formatStation, toMap, step, limits });
+  const tables = trackTables(al, { t, fmt: formatStation, toMap, step, limits, num: fmtNum });
   return { al, tables, title: `${t('trk.title')} – ${al.name}`, sub: `${formatStation(al.station0)} – ${formatStation(al.station0 + al.length)} · ${num(al.length, 1)} m · ${new Date().toISOString().slice(0, 10)}` };
 }
 
 function renderPreview() {
   const { tables } = current();
   const bad = tables.reduce((n, tb) => n + (tb.failures || 0), 0);
+  const cut = tables.find((tb) => tb.note)?.note; // the station list stops at the limit (#152)
   $('#trk-preview').replaceChildren(
+    cut ? h('p', { class: 'warn trk-cut', role: 'status', text: cut }) : null,
     tables.some((tb) => tb.failures !== undefined) ? h('p', { class: `small ${bad ? 'sight-bad' : 'clr-ok'}`, text: bad ? t('trk.fails', { n: bad }) : t('trk.noFails') }) : null,
     ...tables.filter((tb) => tb.key !== 'stations').map((tb) => h('div', {},
     h('h3', { text: `${tb.name} (${tb.rows.length})` }),

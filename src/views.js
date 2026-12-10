@@ -22,10 +22,32 @@ export class ViewsPanel {
     this.ctx = ctx;
     this.views = [];
     this.editing = null;
-    try { this.views = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); } catch { this.views = []; }
+    // the browser-wide list is only used without project storage: see useBrowserList() (#148)
+    this.browserList = false;
+  }
+
+  /**
+   * Where the saved views are kept between sessions (#148). With project storage on, the views belong
+   * to the open project only (projects.js saves them with it): the browser-wide list is neither read
+   * nor written, and a list left from before is removed – else, after a reload, the views (with their
+   * pictures) of one client's project would turn up in the next project and its workspace file.
+   * Without project storage, the browser-wide list is the only place the views are kept.
+   * load: read the browser-wide list now (once, at start-up).
+   */
+  useBrowserList(on, { load = false } = {}) {
+    this.browserList = !!on;
+    if (!this.browserList) {
+      try { localStorage.removeItem(STORE_KEY); } catch { /* ignore */ }
+      return;
+    }
+    if (load) {
+      try { this.views = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); } catch { this.views = []; }
+      if (!Array.isArray(this.views)) this.views = [];
+    } else this.#persist();
   }
 
   #persist() {
+    if (!this.browserList) return; // kept with the project (projects.js)
     try { localStorage.setItem(STORE_KEY, JSON.stringify(this.views)); } catch { /* quota or private mode: views stay for this session */ }
   }
 

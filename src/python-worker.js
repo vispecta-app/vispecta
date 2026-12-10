@@ -2,6 +2,8 @@
 
 let pyodide = null;
 let loading = null;
+let loadedKeys = []; // models read into Python in the current run (#150): the viewer counts only these as sent
+let notLoaded = []; // models of the current run that are not in Python's memory (#150)
 
 const post = (msg, transfer) => self.postMessage(msg, transfer || []);
 
@@ -32,8 +34,15 @@ def _key_of(f):
 
 
 def _load(key, name, path):
+    # a new version that cannot be read must not leave the old one in its place (#150)
+    _files.pop(key, None)
+    _names.pop(key, None)
     _files[key] = ifcopenshell.open(path)
     _names[key] = name
+
+
+def _missing(keys):
+    return [k for k in keys if k not in _files]
 
 
 def _forget(keep):
@@ -259,7 +268,8 @@ def _prepare(active, selection):
         models[n] = f
     _ns["models"] = models
     _ns["_files"] = _files
-    _ns["model"] = _files.get(active) or (next(iter(_files.values())) if _files else None)
+    # the chosen model, never another one in its place (#150): run() checks that it is loaded
+    _ns["model"] = _files.get(active) if active is not None else None
     sel = []
     for k, ids in selection.items():
         f = _files.get(k)
@@ -326,12 +336,28 @@ async function run({ id, code, models, active, selection, files }) {
       post({ type: 'status', key: 'py.readingModel', vars: { name: m.name } });
       const path = `/tmp/model_${m.key}.ifc`;
       py.FS.writeFile(path, new Uint8Array(m.bytes));
-      py.globals.get('_load')(String(m.key), m.name, path);
-      py.FS.unlink(path);
+      try {
+        py.globals.get('_load')(String(m.key), m.name, path);
+      } finally {
+        try { py.FS.unlink(path); } catch { /* ignore */ }
+      }
+      loadedKeys.push(String(m.key));
     }
   }
   py.globals.get('_forget')(py.toPy(keep.map(String)));
-  py.globals.get('_prepare')(active == null ? null : String(active), py.toPy(selection || {}));
+  // every model of the run must be in Python's memory: one the viewer counts as sent that is not
+  // there (an earlier load failed) is an error – never silently replaced by another model (#150)
+  const missingProxy = py.globals.get('_missing')(py.toPy(keep.map(String)));
+  const missing = missingProxy.toJs();
+  missingProxy.destroy?.();
+  if (missing.length) {
+    notLoaded = [...missing];
+    const names = models.filter((m) => missing.includes(String(m.key))).map((m) => m.name);
+    throw new Error(`Not loaded in Python: ${names.join(', ')}. Run the script again to send it again.`);
+  }
+  // "model": the active model, else the first model of the viewer
+  const target = active ?? models[0]?.key ?? null;
+  py.globals.get('_prepare')(target == null ? null : String(target), py.toPy(selection || {}));
   post({ type: 'status', key: 'py.running' });
 
   try { await py.loadPackagesFromImports(code); } catch { /* the import error will surface when running */ }
@@ -364,7 +390,7 @@ async function run({ id, code, models, active, selection, files }) {
     a.bytes = byPath.get(a.path);
     delete a.path;
   }
-  post({ type: 'done', id, ok: true, actions, released, result: appResult ?? null }, transfer);
+  post({ type: 'done', id, ok: true, actions, released, loaded: loadedKeys, result: appResult ?? null }, transfer);
 }
 
 self.onmessage = async ({ data }) => {
@@ -373,13 +399,16 @@ self.onmessage = async ({ data }) => {
       await ensureLoaded(data.config);
     } else if (data.type === 'run') {
       await ensureLoaded(data.config);
+      loadedKeys = [];
+      notLoaded = [];
       try {
         await run(data);
       } catch (e) {
         let released = [];
         try { released = JSON.parse(pyodide.globals.get('_take_actions')()).released; } catch { /* ignore */ }
         try { pyodide.runPython('import glob, os\nfor _p in glob.glob("/tmp/out_*.ifc"): os.remove(_p)'); } catch { /* ignore */ }
-        post({ type: 'done', id: data.id, ok: false, released, error: String(e?.message || e) });
+        // a model that was not read (or is missing) is sent again next time (#150)
+        post({ type: 'done', id: data.id, ok: false, released: [...released, ...notLoaded], loaded: loadedKeys, error: String(e?.message || e) });
       }
     } else if (data.type === 'rekey') {
       pyodide?.globals.get('_rekey')(String(data.from), String(data.to), data.name);

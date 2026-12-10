@@ -451,4 +451,3 @@ export const clashActions = {
   'clash-bcf': () => clashIssues(),
   'clash-clear': () => clearClashes(),
 };
-export const clashResults = () => results;
