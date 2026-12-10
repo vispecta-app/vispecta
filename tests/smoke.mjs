@@ -523,6 +523,39 @@ async function main() {
     await page2.waitForFunction(() => window.onlineIfc.viewer.models.length === 9 && window.onlineIfc.viewer.clouds.length === 1, null, { timeout: 180000 });
     await idle(page2);
     const rail = await page2.evaluate(() => ({ cloud: window.onlineIfc.viewer.clouds[0].placement, terrain: window.onlineIfc.viewer.models.filter((m) => m.terrain).length }));
+    // Python (#150): a model whose load failed in the worker is sent again with the next run, and the
+    // chosen model stays the active one (the build has no Python runtime: a stand-in worker answers)
+    const pyFail = await page2.evaluate(async () => {
+      const engine = window.onlineIfc.python.engine, { viewer } = window.onlineIfc;
+      if (engine.worker) return { started: true };
+      const RealWorker = window.Worker, posted = [];
+      let runs = 0;
+      window.Worker = class {
+        // only the Python worker is stood in for: other workers started meanwhile (picking, terrain ...) are real
+        constructor(url, opts) { if (!/python-worker/.test(String(url))) return new RealWorker(url, opts); }
+        postMessage(msg) {
+          posted.push(msg);
+          const reply = (data) => setTimeout(() => this.onmessage?.({ data }), 0);
+          if (msg.type === 'init') reply({ type: 'ready', version: 'stand-in', python: '3' });
+          // the first run: reading the models fails; then every model sent is read
+          else if (msg.type === 'run') reply(runs++ ? { type: 'done', id: msg.id, ok: true, actions: [], released: [], loaded: msg.models.filter((m) => m.bytes).map((m) => m.key) } : { type: 'done', id: msg.id, ok: false, released: [], loaded: [], error: 'cannot read' });
+        }
+        terminate() {}
+      };
+      try {
+        const [a, b] = [...viewer.models].sort((x, y) => x.fileSize - y.fileSize);
+        const r1 = await engine.run('pass', { models: [a, b], active: b });
+        const r2 = await engine.run('pass', { models: [a, b], active: b });
+        const r3 = await engine.run('pass', { models: [a, b], active: b });
+        const sent = posted.filter((m) => m.type === 'run').map((m) => m.models.filter((x) => x.bytes).map((x) => x.key).sort().join());
+        return { r: [r1.ok, r2.ok, r3.ok], sent, both: [String(a.uid), String(b.uid)].sort().join(), active: posted.filter((m) => m.type === 'run').map((m) => m.active === String(b.uid)) };
+      } finally {
+        engine.stop();
+        window.Worker = RealWorker;
+      }
+    });
+    check('Python: after a failed load the models are sent again, and the chosen model stays `model` (#150)',
+      pyFail.r?.join() === 'false,true,true' && pyFail.sent[0] === pyFail.both && pyFail.sent[1] === pyFail.both && pyFail.sent[2] === '' && pyFail.active.every(Boolean), JSON.stringify(pyFail));
     // long models are split in plan into cells (#60): more buckets than colours, every element still there
     const cells = await page2.evaluate(() => {
       const m = window.onlineIfc.viewer.models.find((x) => x.name === '02-Track.ifc');
