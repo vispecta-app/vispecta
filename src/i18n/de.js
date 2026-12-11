@@ -3,6 +3,7 @@
 export default {
   'tb.open': 'IFC öffnen', 'tb.openTitle': 'Eine oder mehrere IFC-Dateien öffnen (Strg+O)',
   'tb.fitTitle': 'Alles einpassen (F)',
+  'tb.homeTitle': 'Meine Projekte',
   'tb.section': 'Schnitt', 'tb.showAllTitle': 'Alles einblenden (Umschalt+H)', 'tb.edit': 'Bearbeiten', 'tb.editTitle': 'Metadaten bearbeiten: Attribute und Eigenschaften (E)',
   'tb.merge': 'Zusammenführen', 'tb.mergeTitle': 'Mehrere Modelle zu einer IFC-Datei zusammenführen',
   'tb.pythonTitle': 'Python-Skripte mit IfcOpenShell',
