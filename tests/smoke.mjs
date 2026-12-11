@@ -107,6 +107,21 @@ async function main() {
     check('language: Swedish loaded when chosen (not before), and back to English',
       !startJs.some((n) => /^(da|de|hi|sv|nb|nl|fr|es)-/.test(n)) && svLang.open === 'Öppna IFC' && svLang.files.length === 1 && /^sv-/.test(svLang.files[0]) && backEn === 'Open IFC',
       JSON.stringify({ ...svLang, backEn }));
+    // widest language: the toolbar fits without scrolling, and the last left tab ends before the collapse button
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.selectOption('#lang-select', 'nl');
+    await page.waitForFunction(() => document.documentElement.lang === 'nl');
+    const nl = await page.evaluate(async () => {
+      const bar = document.querySelector('header.toolbar'), tabs = document.querySelector('.tabs');
+      tabs.scrollLeft = 9999;
+      await new Promise((r) => setTimeout(r, 100));
+      return { bar: bar.scrollWidth <= bar.clientWidth, fade: tabs.classList.contains('more-left') && !tabs.classList.contains('more-right'),
+        end: Math.round([...tabs.querySelectorAll('.tab')].at(-1).getBoundingClientRect().right) <= Math.round(tabs.querySelector('.panel-collapse').getBoundingClientRect().left) };
+    });
+    check('1280 px, Dutch: toolbar without sideways scroll; last tab readable after scrolling, edge fade follows', nl.bar && nl.fade && nl.end, JSON.stringify(nl));
+    await page.selectOption('#lang-select', 'en');
+    await page.waitForFunction(() => document.documentElement.lang === 'en');
+    await page.setViewportSize({ width: 1400, height: 900 });
     await page.click('[data-sample="scene"]');
     await page.waitForFunction(() => window.onlineIfc.viewer.models.length === 11, null, { timeout: 180000 });
     await idle(page);
@@ -1559,11 +1574,12 @@ ENDSEC;
       afterFail.simulated && afterFail.sources && afterFail.keys && !afterFail.merged && afterFail.n === mFail.n && mergeDl.suggestedFilename() === 'merge-fail.ifc' && afterOk.sources === 0 && afterOk.n === mOk.n - 1,
       JSON.stringify({ afterFail, afterOk, download: mergeDl.suggestedFilename() }));
     // #162: the menus open on top of the 3D view, also when the toolbar scrolls sideways (its fade
-    // was a mask, which hid the menus below the bar); at a laptop width and a phone width
+    // was a mask, which hid the menus below the bar); at a laptop width (no scrolling now) and a phone width
     const menusOnTop = [];
     for (const [width, height] of [[1280, 800], [390, 800]]) {
       await page2.setViewportSize({ width, height });
-      await page2.waitForFunction(() => document.querySelector('header.toolbar').classList.contains('more-right'));
+      // from 1500 px the bar is icon-only and fits at 1280 px; only the phone width scrolls
+      if (width < 900) await page2.waitForFunction(() => document.querySelector('header.toolbar').classList.contains('more-right'));
       for (const name of await page2.$$eval('.menu-btn', (bs) => bs.filter((b) => b.offsetParent).map((b) => b.dataset.menu))) {
         await page2.evaluate((n) => document.querySelector(`.menu-btn[data-menu="${n}"]`).scrollIntoView({ inline: 'nearest' }), name);
         await page2.click(`.menu-btn[data-menu="${name}"]`);
