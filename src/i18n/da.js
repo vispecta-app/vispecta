@@ -3,6 +3,7 @@
 export default {
   'tb.open': 'Åbn IFC', 'tb.openTitle': 'Åbn en eller flere IFC-filer (Ctrl+O)',
   'tb.fitTitle': 'Zoom til alt (F)',
+  'tb.homeTitle': 'Mine projekter',
   'tb.section': 'Snit', 'tb.showAllTitle': 'Vis alt (Shift+H)', 'tb.edit': 'Redigér', 'tb.editTitle': 'Redigér metadata: attributter og egenskaber (E)',
   'tb.merge': 'Flet', 'tb.mergeTitle': 'Flet flere modeller sammen til én IFC-fil',
   'tb.pythonTitle': 'Python-scripting med IfcOpenShell',

@@ -4,6 +4,7 @@ export default {
   'tb.open': 'IFC openen',
   'tb.openTitle': 'Een of meer IFC-bestanden openen (Ctrl+O)',
   'tb.fitTitle': 'Alles in beeld (F)',
+  'tb.homeTitle': 'Mijn projecten',
   'tb.section': 'Doorsnede',
   'tb.showAllTitle': 'Alles tonen (Shift+H)',
   'tb.edit': 'Bewerken',

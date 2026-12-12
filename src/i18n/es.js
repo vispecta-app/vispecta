@@ -4,6 +4,7 @@ export default {
   'tb.open': 'Abrir IFC',
   'tb.openTitle': 'Abrir uno o varios archivos IFC (Ctrl+O)',
   'tb.fitTitle': 'Encuadrar todo (F)',
+  'tb.homeTitle': 'Mis proyectos',
   'tb.section': 'Sección',
   'tb.showAllTitle': 'Mostrar todo (Mayús+H)',
   'tb.edit': 'Editar',

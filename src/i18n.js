@@ -6,6 +6,7 @@ const en = {
   // toolbar
   'tb.open': 'Open IFC', 'tb.openTitle': 'Open one or more IFC files (Ctrl+O)',
   'tb.fitTitle': 'Zoom to fit (F)',
+  'tb.homeTitle': 'My projects',
   'tb.section': 'Section', 'tb.showAllTitle': 'Show everything (Shift+H)', 'tb.edit': 'Edit', 'tb.editTitle': 'Edit metadata: attributes and properties (E)',
   'tb.merge': 'Merge', 'tb.mergeTitle': 'Merge several models into one IFC file',
   'tb.pythonTitle': 'Python scripting with IfcOpenShell',

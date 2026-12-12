@@ -58,7 +58,7 @@ async function newPage(browser, base, errors) {
   await page.waitForFunction(() => window.onlineIfc?.viewer);
   return page;
 }
-const idle = (page) => page.waitForFunction(() => document.querySelector('#loading')?.hidden !== false);
+const idle = (page) => page.waitForFunction(() => document.querySelector('#loading')?.hidden !== false && !window.onlineIfc?.viewer?.flying);
 const toasts = (page) => page.evaluate(() => window.__toasts.slice());
 
 async function main() {
@@ -121,6 +121,9 @@ async function main() {
     check('1280 px, Dutch: toolbar without sideways scroll; last tab readable after scrolling, edge fade follows', nl.bar && nl.fade && nl.end, JSON.stringify(nl));
     await page.selectOption('#lang-select', 'en');
     await page.waitForFunction(() => document.documentElement.lang === 'en');
+    await page.click('header.toolbar [data-action="projects"]');
+    const home = await page.evaluate(() => { const d = document.querySelector('#projects-dialog'), b = document.querySelector('header.toolbar [data-action="projects"]'); const r = { open: d.open, title: b.title, aria: b.getAttribute('aria-label') }; d.close(); return r; });
+    check('toolbar Home button opens My projects (title and aria-label set)', home.open && home.title === 'My projects' && home.aria === 'My projects', JSON.stringify(home));
     await page.setViewportSize({ width: 1400, height: 900 });
     await page.click('[data-sample="scene"]');
     await page.waitForFunction(() => window.onlineIfc.viewer.models.length === 11, null, { timeout: 180000 });
@@ -589,6 +592,7 @@ async function main() {
       const { viewer } = window.onlineIfc;
       for (let i = 0, last = ''; i < 50; i++) {
         viewer.invalidate();
+        if (viewer.flying) { last = ''; await new Promise((r) => setTimeout(r, 100)); continue; }
         await new Promise((r) => setTimeout(r, 100));
         const now = viewer.camera.position.toArray().map((x) => x.toFixed(3)).join();
         if (now === last) break;
