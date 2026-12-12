@@ -4,6 +4,7 @@
 import { heightAt, pointAt, stationAt } from './alignment.js';
 import { pdfBytes, pdfStr } from './drawing.js';
 import { writeXlsx } from './xlsx.js';
+import { csvField } from './csv.js';
 
 // ------------------------------------------------------------------ along the alignment
 /** Radius (m, positive) of the horizontal alignment at distance s: from its segments, or estimated from the line. */
@@ -163,12 +164,7 @@ export function trackTables(al, ctx) {
 
 /** CSV: one section per table, ';' between fields, the decimal sign of the language. */
 export function tablesToCsv(tables, { dec = '.', title = '' } = {}) {
-  const q = (v) => {
-    if (v === null || v === undefined) return '';
-    if (typeof v === 'number') return String(v).replace('.', dec);
-    const s = String(v);
-    return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
+  const q = (v) => csvField(v, dec);
   const L = [];
   if (title) L.push(q(title), '');
   for (const tb of tables) {

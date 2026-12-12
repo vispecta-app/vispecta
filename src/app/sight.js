@@ -8,6 +8,7 @@ import { guidOf } from '../bcf.js';
 import { $, download, h, state, toast, viewer, withLoading } from './core.js';
 import { allAlignments, alnLabel } from './sections.js';
 import { applySelection, fitSelection, issues } from '../main.js';
+import { csvField } from '../csv.js';
 
 const KEY = 'vispecta.sight';
 let target = null; // [{model, id}]
@@ -151,7 +152,7 @@ function renderResult() {
 
 function csv() {
   if (!result) return;
-  const r = result, q = (s) => `"${String(s).replace(/"/g, '""')}"`;
+  const r = result, q = csvField;
   const rows = [['distance_m', 'station', 'seen_percent', 'blocker_class', 'blocker_name', 'blocker_guid'].join(';')];
   for (const x of r.samples) {
     const b = x.blocker;

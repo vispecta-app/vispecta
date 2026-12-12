@@ -6,6 +6,7 @@ import { Corridor } from '../corridor.js';
 import { $, download, h, state, toast, viewer, withLoading } from './core.js';
 import { allAlignments, alnLabel, secViewer } from './sections.js';
 import { applySelection, isolateSelected, projects } from '../main.js';
+import { csvRow } from '../csv.js';
 
 // ------------------------------------------------------------- offset lines and corridors (#26)
 export const corridor = new Corridor(viewer, $('#viewport'));
@@ -138,12 +139,11 @@ function selectCorridorHits(isolate) {
 
 function corridorCsv() {
   const al = corridor.def.al;
-  const q = (x) => `"${String(x ?? '').replace(/"/g, '""')}"`;
-  const rows = [['Model', 'GlobalId', 'Class', 'Name', 'Status', 'Station', 'Offset (m)'].map(q).join(';')];
+  const rows = [csvRow(['Model', 'GlobalId', 'Class', 'Name', 'Status', 'Station', 'Offset (m)'])];
   for (const r of corridorHits || []) {
     let guid = '';
     try { guid = r.model.api.GetLine(r.model.modelID, r.id, false)?.GlobalId?.value || ''; } catch { /* ignore */ }
-    rows.push([r.model.name, guid, r.model.typeName(r.id), r.model.nameOf?.(r.id) || r.model.label(r.id), r.status, formatStation(stationAt(al, r.s)), r.offset.toFixed(3).replace('.', decimalSign())].map(q).join(';'));
+    rows.push(csvRow([r.model.name, guid, r.model.typeName(r.id), r.model.nameOf?.(r.id) || r.model.label(r.id), r.status, formatStation(stationAt(al, r.s)), r.offset.toFixed(3).replace('.', decimalSign())]));
   }
   download(`corridor-${al.name.replace(/[^\w.-]+/g, '_')}.csv`, `﻿${rows.join('\r\n')}`, 'text/csv');
 }

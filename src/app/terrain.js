@@ -17,6 +17,7 @@ import { hasScene } from './clouds.js';
 import { readLandXmlAlignments, transformAlignments } from '../landxml-alignment.js';
 import { writeIfcAlignments } from '../ifc-alignment-writer.js';
 import { stationJumpText } from './lines.js';
+import { csvField } from '../csv.js';
 
 // ------------------------------------------------------------- terrain (TIN), #45
 // The colour a terrain opens in (#90); *Colour by height* on its card shows the heights instead.
@@ -253,7 +254,7 @@ export function renderVolumes() {
 export function volumeCsv() {
   const r = volResult;
   if (!r) return toast(t('vol.hint'));
-  const q = (v) => (typeof v === 'number' ? v.toFixed(3).replace('.', decimalSign()) : `"${String(v).replace(/"/g, '""')}"`);
+  const q = (v) => (typeof v === 'number' ? v.toFixed(3).replace('.', decimalSign()) : csvField(v));
   const rows = [['station_from', 'station_to', 'area_m2', 'cut_m3', 'fill_m3', 'net_m3', 'cum_cut_m3', 'cum_fill_m3']];
   let cc = 0, cf = 0;
   for (const b of r.bins) { cc += b.cut; cf += b.fill; rows.push([formatStation(stationAt(r.al, b.from)), formatStation(stationAt(r.al, b.to)), b.area, b.cut, b.fill, b.fill - b.cut, cc, cf]); }

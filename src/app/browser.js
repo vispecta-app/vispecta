@@ -8,6 +8,7 @@ import { CONTOUR_INTERVALS, openVolumeDialog, setContours, terrainLandXml } from
 import { cloudCard } from './clouds.js';
 import { cadCard, drawings } from './cad.js';
 import { crsChanged, crsRow, projectCrsBar } from './crs.js';
+import { csvRow } from '../csv.js';
 
 // ======================================================================= models
 /** File name with line-break opportunities after _ - . (long names without spaces wrap nicely). */
@@ -315,11 +316,8 @@ async function exportCsv(model) {
     await withLoading(async (progress) => {
       progress(t('csv.collecting', { name: model.name }), 0);
       const { cols, rows } = await model.exportRows((f) => progress(t('csv.collecting', { name: model.name }), f));
-      const esc = (v) => {
-        const s = v === undefined || v === null ? '' : typeof v === 'number' ? String(v).replace('.', decimalSign()) : String(v);
-        return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-      };
-      const csv = '﻿' + [cols.map(esc).join(';'), ...rows.map((r) => cols.map((c) => esc(r[c])).join(';'))].join('\r\n');
+      const dec = decimalSign();
+      const csv = '﻿' + [csvRow(cols), ...rows.map((r) => csvRow(cols.map((c) => r[c]), dec))].join('\r\n');
       download(model.name.replace(/\.ifc$/i, '') + '-properties.csv', csv, 'text/csv;charset=utf-8');
     });
   } catch (e) {

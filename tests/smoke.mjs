@@ -13,6 +13,7 @@ import { writeArrayBuffer } from 'geotiff';
 import proj4 from 'proj4';
 import { stationAt, sAtStation, stationMarks, stationJumps } from '../src/alignment-math.js';
 import { readLandXmlAlignments } from '../src/landxml-alignment.js';
+import { csvRow } from '../src/csv.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -1121,8 +1122,8 @@ ENDSEC;
     await page2.evaluate(() => { document.querySelector('[data-action="cor-clear"]').click(); document.querySelector('#corridor-dialog').close(); });
     await setLang('en');
     await page2.waitForFunction(() => document.documentElement.lang === 'en');
-    const rails = corCsv.filter((l) => /"IFCRAIL"/i.test(l));
-    check('corridor: long elements without a vertex in it are found; Danish CSV with decimal comma', rails.length > 0 && rails.every((l) => /;"-?\d+,\d{3}"$/.test(l)), `${corCsv.length - 1} elements, ${rails[0]}`);
+    const rails = corCsv.filter((l) => /;IFCRAIL;/i.test(l));
+    check('corridor: long elements without a vertex in it are found; Danish CSV with decimal comma', rails.length > 0 && rails.every((l) => /;-?\d+,\d{3}$/.test(l)), `${corCsv.length - 1} elements, ${rails[0]}`);
     // flat boxes on a straight path: one across the band with its ends far away, one along it, one beside it
     const corLong = await page2.evaluate(() => {
       const poly = [], cum = [];
@@ -1457,6 +1458,11 @@ ENDSEC;
     check('project models opened from the geometry cache with their picking index', proj.models.n >= 9 && proj.models.cache === proj.models.n && proj.models.bvh === proj.models.n, JSON.stringify(proj.models));
 
     // ---------------------------------------------------------------- LandXML alignments (#174)
+    // one shared CSV helper (#154): quotes only where needed, decimal sign of the language, empty for null
+    {
+      const row = csvRow(['a;b', 'say "hi"', 'two\nlines', 1.5, null, undefined, 'plain'], ',');
+      check('CSV fields: quoting, decimal sign and empty values', row === '"a;b";"say ""hi""";"two\nlines";1,5;;;plain', row);
+    }
     // tests/fixtures/make_landxml.py: track 1 of the railway sample written as LandXML in UTM 32N, the same
     // mirrored in another exporter's style (no rot, grads, circular / unsymmetric profile curves, a
     // station equation, cant in metres about the centre, road superelevation) and a PI-only alignment;

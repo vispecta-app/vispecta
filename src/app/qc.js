@@ -5,6 +5,7 @@ import { quickCheck } from '../qc.js';
 import { guidOf } from '../bcf.js';
 import { $, download, h, state, toast, viewer, withLoading } from './core.js';
 import { applySelection, fitSelection, issues } from '../main.js';
+import { csvRow } from '../csv.js';
 
 let res = null;
 const open = new Set();
@@ -69,10 +70,9 @@ function render() {
 
 export function qcCsv() {
   if (!res) return;
-  const q = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
-  const rows = [['check', 'severity', 'model', 'class', 'name', 'guid', 'note'].join(';')];
+  const rows = [csvRow(['check', 'severity', 'model', 'class', 'name', 'guid', 'note'])];
   for (const c of res.checks) {
-    for (const x of c.items) rows.push([q(t(`qc.${c.key}`)), c.severity, q(x.model.name), q(x.id === null ? '' : x.model.typeName(x.id)), q(x.id === null ? '' : x.model.label(x.id)), q(x.id === null ? '' : guidOf(x.model, x.id)), q(x.note || '')].join(';'));
+    for (const x of c.items) rows.push(csvRow([t(`qc.${c.key}`), c.severity, x.model.name, x.id === null ? '' : x.model.typeName(x.id), x.id === null ? '' : x.model.label(x.id), x.id === null ? '' : guidOf(x.model, x.id), x.note || '']));
   }
   download(`quality-check-${new Date().toISOString().slice(0, 10)}.csv`, `﻿${rows.join('\r\n')}\r\n`, 'text/csv');
 }

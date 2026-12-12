@@ -3,6 +3,7 @@
 // quantities calculated from the 3D geometry).
 import { t, fmtNum } from './i18n.js';
 import { keyLabel } from './filters.js';
+import { csvRow } from './csv.js';
 
 const CALC = [['calc:volume', 'm³'], ['calc:area', 'm²'], ['calc:planArea', 'm²'], ['calc:length', 'm']];
 const NONE = '';
@@ -159,12 +160,11 @@ export class QtoTable {
 
   csv() {
     const r = this.result;
-    const esc = (v) => { const s = String(v ?? ''); return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const dec = (1.5).toLocaleString().charAt(1); // decimal separator of the user's locale (Excel reads it that way)
     const num = (g, c) => (g.has[c] ? String(Math.round(g.sums[c] * 1000) / 1000).replace('.', dec) : '');
     const header = [keyLabel(this.group1), ...(this.group2 ? [keyLabel(this.group2)] : []), t('qto.count'), ...r.cols.map((c) => keyLabel(c))];
     const lines = [header, ...this.#sorted().map((g) => [g.g1, ...(this.group2 ? [g.g2] : []), g.count, ...r.cols.map((c) => num(g, c))]),
       [t('qto.total'), ...(this.group2 ? [''] : []), r.total.count, ...r.cols.map((c) => num(r.total, c))]];
-    return '﻿' + lines.map((l) => l.map(esc).join(';')).join('\r\n');
+    return '﻿' + lines.map((l) => csvRow(l)).join('\r\n');
   }
 }
