@@ -138,7 +138,8 @@ export async function runClashTest() {
     return toast(t('clash.failed', { error: e.message || e }));
   }
   for (const c of res.clashes) c.names = [nameOf(c.a), nameOf(c.b)];
-  results = mergeRuns(results.filter((c) => c.mode === mode), res.clashes.map((c) => ({ ...c, mode })));
+  // the other mode's results stay as they are (#187)
+  results = [...mergeRuns(results.filter((c) => c.mode === mode), res.clashes.map((c) => ({ ...c, mode })), res.tested), ...results.filter((c) => c.mode !== mode)];
   lastRun = { ...res, mode, buffer: opts.buffer, tolerance: opts.tolerance, at: new Date().toISOString() };
   $('#clash-dialog').close();
   filter = 'open';

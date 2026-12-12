@@ -206,6 +206,17 @@ async function main() {
     await page.waitForFunction(() => window.onlineIfc.viewer.clouds.length === 1);
     await idle(page);
     check('point cloud (XYZ) loads', await page.evaluate(() => window.onlineIfc.viewer.clouds[0].count) === 2000);
+    {
+      // a long scan in time order, thinned: the grid's extent comes from the first rows; the points beyond it
+      // must still be kept, spread along the whole line (#186)
+      const { Sink } = await import('../src/pointsink.js');
+      const N = 1e6, len = 10000, sampled = (len * 20000) / N, pad = sampled * 0.5 + 1;
+      const sink = new Sink(1e5, N, [-pad, -2, -1, sampled + pad, 2, 1]);
+      for (let i = 0; i < N; i++) sink.add((i * len) / N, Math.sin(i), Math.cos(i * 0.7) * 0.2);
+      const r = sink.result('XYZ'), perKm = new Array(10).fill(0);
+      for (let i = 0; i < r.count; i++) perKm[Math.min(9, Math.floor((r.positions[i * 3] + r.origin[0]) / 1000))]++;
+      check('point cloud thinning: a 10 km scan keeps points along all of it, not only the sampled start', r.count === 1e5 && Math.min(...perKm) > 5000 && r.max[0] > 9900, perKm.join(' '));
+    }
 
     // ---------------------------------------------------------------- tabs
     for (const tab of ['tree', 'classes', 'filters', 'issues', 'views', 'models']) {
@@ -944,6 +955,25 @@ ENDSEC;
     }
     await page2.evaluate(() => { const { viewer } = window.onlineIfc; viewer.removeModel(viewer.models.find((x) => x.name === '06-Overhead-line-split.ifc')); window.onlineIfc.state.selection.clear(); });
     // ---------------------------------------------------------------- DWG / DXF drawings (#135)
+    {
+      // mirrored arc, circle and polyline (extrusion 0, 0, -1): their OCS has X negated (#188). Read by LibreDWG
+      // in Node, as in the worker
+      const { LibreDwg, Dwg_File_Type, createModule } = await import('@mlightcad/libredwg-web');
+      const { flatten } = await import('../src/cadflatten.js');
+      const lib = LibreDwg.createByWasmInstance(await createModule({ wasmBinary: fs.readFileSync(path.join(ROOT, 'node_modules/@mlightcad/libredwg-web/wasm/libredwg-web.wasm')) }));
+      const g = (c, x) => `${c}\n${x}\n`, mir = g(210, 0) + g(220, 0) + g(230, -1);
+      let d = g(0, 'SECTION') + g(2, 'HEADER') + g(9, '$INSUNITS') + g(70, 6) + g(0, 'ENDSEC') + g(0, 'SECTION') + g(2, 'TABLES') + g(0, 'TABLE') + g(2, 'LAYER') + g(70, 1);
+      d += g(0, 'LAYER') + g(2, 'M') + g(70, 0) + g(62, 1) + g(6, 'CONTINUOUS') + g(0, 'ENDTAB') + g(0, 'ENDSEC') + g(0, 'SECTION') + g(2, 'ENTITIES');
+      d += g(0, 'CIRCLE') + g(8, 'M') + g(10, -700000) + g(20, 6100000) + g(30, 0) + g(40, 5) + mir;
+      d += g(0, 'ARC') + g(8, 'M') + g(10, -700000) + g(20, 6100000) + g(30, 0) + g(40, 5) + g(50, 0) + g(51, 90) + mir;
+      d += g(0, 'LWPOLYLINE') + g(8, 'M') + g(90, 2) + g(70, 0) + g(10, -700000) + g(20, 6100000) + g(10, -700020) + g(20, 6100000) + mir;
+      const ptr = lib.dwg_read_data(new TextEncoder().encode(d + g(0, 'ENDSEC') + g(0, 'EOF')), Dwg_File_Type.DXF);
+      const res = flatten(lib.convert(ptr));
+      lib.dwg_free(ptr);
+      const segs = res.layers.find((l) => l.name === 'M')?.segs || [], xs = [];
+      for (let i = 0; i < segs.length; i += 3) xs.push(segs[i]);
+      check('DWG/DXF: mirrored arcs, circles and polylines (extrusion 0, 0, -1) in their place, not at -X', xs.length > 0 && Math.min(...xs) >= 699995 - 1e-6 && Math.max(...xs) <= 700020 + 1e-6, `${Math.min(...xs)}…${Math.max(...xs)}`);
+    }
     const dxfMap = await page2.evaluate(() => {
       const v = window.onlineIfc.viewer, m = v.models.find((x) => x.name === '01-Alignment.ifc'), al = m.alignments[0];
       const M = v.ifcToMapOf(m), V3 = v.camera.position.constructor;
@@ -1330,6 +1360,14 @@ ENDSEC;
     const clashRes = { groups: groupsShown, hard, clear1, clear2, statuses: [...new Set(statuses)].join(','), first: statuses[0], pdf: cpdfText.startsWith('%PDF') && /\/Count 1\b/.test(cpdfText), saved };
     check('clash detection: hard and clearance tests, status kept on a new run, a revision cloud, a PDF with a cross section per clash',
       hard.items > 0 && clear1.items > 0 && clear2.items === clear1.items && clashRes.first === 'reviewed' && /active/.test(clashRes.statuses) && clashRes.pdf && saved === clear1.items && clashRes.groups > 0 && clashRes.groups < 596, JSON.stringify(clashRes));
+    // a run of the other mode, or of other sets, leaves the earlier results as they were (#187)
+    const savedClashes = () => page2.evaluate(() => window.onlineIfc.projects.ctx?.getExtra?.()?.clash?.results || []);
+    const before187 = await savedClashes();
+    await clashRun(['06-Overhead-line.ifc'], ['02-Track.ifc'], 'hard', 0);
+    const after187 = new Map((await savedClashes()).map((c) => [c.key, c]));
+    const kept187 = before187.filter((c) => after187.get(c.key)?.status === c.status && after187.get(c.key)?.mode === c.mode);
+    const res187 = { before: before187.length, kept: kept187.length, modes: [...new Set(before187.map((c) => c.mode))].sort().join(','), reviewed: [...after187.values()].filter((c) => c.status === 'reviewed').length };
+    check('clash: a run with other sets keeps the other mode\'s results and does not resolve clashes it did not test', res187.before > 0 && res187.kept === res187.before && res187.modes === 'clearance,hard' && res187.reviewed === 1, JSON.stringify(res187));
     await page2.evaluate(() => { window.confirm = () => true; document.querySelector('[data-action="clash-clear"]').click(); document.querySelector('[data-action="clash-close"]').click(); window.onlineIfc.notes.clear(); });
     // the model browser's groups in the clash dialog: one box ticks or unticks the whole group
     const clashGroups = await page2.evaluate(async () => {
