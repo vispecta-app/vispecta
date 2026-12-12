@@ -2,6 +2,7 @@
 // a key that is missing here is shown in English.
 export default {
   'tb.open': 'IFC खोलें', 'tb.openTitle': 'एक या अधिक IFC फ़ाइलें खोलें (Ctrl+O)', 'tb.fitTitle': 'सब कुछ दिखाएँ (F)',
+  'tb.homeTitle': 'मेरे प्रोजेक्ट',
   'tb.section': 'सेक्शन', 'tb.showAllTitle': 'सब कुछ दिखाएँ (Shift+H)', 'tb.edit': 'संपादित करें',
   'tb.editTitle': 'मेटाडेटा संपादित करें: एट्रिब्यूट और प्रॉपर्टी (E)', 'tb.merge': 'मिलाएँ',
   'tb.mergeTitle': 'कई मॉडलों को एक IFC फ़ाइल में मिलाएँ', 'tb.pythonTitle': 'IfcOpenShell के साथ Python स्क्रिप्टिंग',

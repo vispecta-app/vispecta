@@ -4,6 +4,7 @@ export default {
   'tb.open': 'Öppna IFC',
   'tb.openTitle': 'Öppna en eller flera IFC-filer (Ctrl+O)',
   'tb.fitTitle': 'Zooma till allt (F)',
+  'tb.homeTitle': 'Mina projekt',
   'tb.section': 'Snitt',
   'tb.showAllTitle': 'Visa allt (Shift+H)',
   'tb.edit': 'Redigera',
