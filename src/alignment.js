@@ -259,25 +259,8 @@ export async function readAlignments(model) {
   return out;
 }
 
-/**
- * Km marks on the axis whose station differs by more than tol (m) from the station computed for
- * where they lie (#151). Only the first mark sets the stationing (station0), so after a jump in the
- * chainage every station is off by the jump; this only finds such marks, it does not change the
- * stationing (full support: #160). Marks beside the axis or without a station are left out.
- * Returns [{name, station, computed, diff}] along the alignment.
- */
-export function stationJumps(al, tol = 1) {
-  const out = [];
-  for (const r of al.referents || []) {
-    if (r.beside || r.station === null || r.station === undefined || r.along === null || r.along === undefined) continue;
-    const computed = al.station0 + r.along, diff = r.station - computed;
-    if (Math.abs(diff) > tol) out.push({ name: r.name || null, station: r.station, computed, diff });
-  }
-  return out.sort((a, b) => a.computed - b.computed);
-}
-
-export { heightAt, pointAt } from './alignment-math.js';
-import { heightAt, pointAt } from './alignment-math.js';
+export { heightAt, pointAt, stationAt, sAtStation, stationMarks, stationBreaks, stationJumps } from './alignment-math.js';
+import { heightAt, pointAt, stationAt, stationMarks } from './alignment-math.js';
 
 /**
  * Projects an IFC point (x, y[, z]) onto the alignment.
@@ -301,7 +284,7 @@ export function project(al, p) {
     }
   }
   const h = heightAt(al, best.s);
-  return { ...best, station: al.station0 + best.s, dz: h !== null && p.z !== undefined ? p.z - h : null, profile: h };
+  return { ...best, station: stationAt(al, best.s), dz: h !== null && p.z !== undefined ? p.z - h : null, profile: h };
 }
 
 /*
@@ -418,14 +401,12 @@ export class AlignmentLayer {
         : Number(this.interval);
       const ticks = [];
       if (step > 0) {
-      const first = Math.ceil((al.station0 - 1e-6) / step) * step;
-      const count = Math.floor((al.station0 + al.length + 1e-6 - first) / step) + 1;
+      const marks = stationMarks(al, 0, al.length, step); // both sides of a jump in the chainage (#160)
       // very many marks: keep every mark as a tick, but label only every n-th one
-      const labelEvery = Math.max(1, Math.ceil(count / 1500));
+      const labelEvery = Math.max(1, Math.ceil(marks.length / 1500));
       const half = Math.min(Math.max(0.25, step / 40), 25);
-      for (let i = 0; i < count && i < 20000; i++) {
-        const st = first + i * step;
-        const s = st - al.station0;
+      for (let i = 0; i < marks.length; i++) {
+        const { s, station: st } = marks[i];
         const p = pointAt(al, s);
         const z = zOf(s);
         const nx = -p.dy, ny = p.dx; // left normal

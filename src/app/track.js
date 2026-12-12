@@ -2,7 +2,7 @@
 // gradient, cant), and the track report – the elements and a list of stations – as CSV, Excel, PDF.
 import * as THREE from 'three';
 import { t, fmtNum, decimalSign } from '../i18n.js';
-import { formatStation, heightAt, pointAt } from '../alignment.js';
+import { formatStation, heightAt, pointAt, stationAt } from '../alignment.js';
 import { tablesToCsv, tablesToPdf, tablesToXlsx, trackTables } from '../trackreport.js';
 import { $, download, h, setCheck, toast, viewer } from './core.js';
 import { allAlignments, alnLabel } from './sections.js';
@@ -22,7 +22,7 @@ function labelsOf(al) {
   const out = [];
   const at = (s, row, text, title) => {
     const p = pointAt(al, s), z = heightAt(al, s) ?? 0;
-    out.push({ pos: viewer.fromIfc(p.x, p.y, z), row, text, title: `${al.name} · ${formatStation(al.station0 + s)}\n${title}` });
+    out.push({ pos: viewer.fromIfc(p.x, p.y, z), row, text, title: `${al.name} · ${formatStation(stationAt(al, s))}\n${title}` });
   };
   for (const hz of al.horizontal || []) {
     const type = /LINE/i.test(hz.type) ? t('trk.h.LINE') : /CIRCULAR/i.test(hz.type) ? `R ${num(hz.r0, 0)}` : `${t('trk.h.CLOTHOID')} L ${num(hz.L, 0)}` // a transition by its length;
@@ -103,7 +103,7 @@ function current() {
   for (const k of LIMITS) { const v = +String($(`#trk-${k}`).value).replace(',', '.'); if (v > 0) limits[k] = v; }
   try { localStorage.setItem('vispecta.trackLimits', JSON.stringify(limits)); } catch { /* ignore */ }
   const tables = trackTables(al, { t, fmt: formatStation, toMap, step, limits, num: fmtNum });
-  return { al, tables, title: `${t('trk.title')} – ${al.name}`, sub: `${formatStation(al.station0)} – ${formatStation(al.station0 + al.length)} · ${num(al.length, 1)} m · ${new Date().toISOString().slice(0, 10)}` };
+  return { al, tables, title: `${t('trk.title')} – ${al.name}`, sub: `${formatStation(stationAt(al, 0))} – ${formatStation(stationAt(al, al.length))} · ${num(al.length, 1)} m · ${new Date().toISOString().slice(0, 10)}` };
 }
 
 function renderPreview() {

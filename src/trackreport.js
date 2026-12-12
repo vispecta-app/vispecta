@@ -1,7 +1,7 @@
 // Track report (#137): the elements of an alignment – horizontal (lines, arcs, transition curves),
 // vertical (gradients and roundings) and cant – and a list of stations every few metres with
 // coordinates, height, radius, gradient and cant. As CSV, Excel (.xlsx) and PDF.
-import { heightAt, pointAt } from './alignment.js';
+import { heightAt, pointAt, stationAt } from './alignment.js';
 import { pdfBytes, pdfStr } from './drawing.js';
 import { writeXlsx } from './xlsx.js';
 
@@ -77,7 +77,7 @@ export const MAX_STATIONS = 20000;
  */
 export function trackTables(al, ctx) {
   const { t, fmt } = ctx;
-  const st = (s) => fmt(al.station0 + s);
+  const st = (s) => fmt(stationAt(al, s));
   const out = [];
   const typeName = (kind, type) => { const k = `trk.${kind}.${type}`, v = t(k); return v === k ? String(type || '').toLowerCase() : v; };
   const side = (v) => (v > 0 ? t('trk.left') : v < 0 ? t('trk.right') : '');

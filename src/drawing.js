@@ -1,6 +1,7 @@
 // 2D drawings from section planes: the cut through all visible elements is computed from the
 // triangles, stitched into outlines and written as SVG, PDF or DXF.
 import * as THREE from 'three';
+import { stationMarks } from './alignment-math.js';
 
 /** Drawing axes for a section plane: we look from the cut-away side towards the kept side. */
 export function planeAxes(entry) {
@@ -762,9 +763,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
       out.push({ line: [[s0, h * exag], [s1, h * exag]], color: GRID, w: 0.12, dash: 'dot', layer });
       out.push({ text: h.toFixed(dec), at: [s0, h * exag], dx: -1.5, dy: 0.9, size: 2.4, anchor: 'end', color: '#555555', layer });
     }
-    const st0 = path.station0 + s0, st1 = path.station0 + s1;
-    for (let st = Math.ceil(st0 / sStep - 1e-9) * sStep; st <= st1 + 1e-6; st += sStep) {
-      const s = st - path.station0;
+    for (const { s, station: st } of stationMarks(path, s0, s1, sStep)) { // both sides of a jump in the chainage (#160)
       out.push({ line: [[s, y0 - band], [s, y1]], color: GRID, w: 0.12, dash: 'dot', layer });
       out.push({ text: fmt(st), at: [s, y0 - band], dy: 3.2, size: 2.4, anchor: 'middle', color: '#333333', layer });
       const z = heightOf(s);

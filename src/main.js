@@ -42,7 +42,7 @@ import { ProjectManager } from './projects.js';
 import { History } from './history.js';
 import { FilterPanel } from './filters.js';
 import { IssuesPanel } from './issues.js';
-import { AlignmentLayer, pointAt, heightAt, formatStation, setStationFormat, stationFormat, STATION_FORMATS } from './alignment.js';
+import { AlignmentLayer, pointAt, heightAt, stationAt, sAtStation, formatStation, setStationFormat, stationFormat, STATION_FORMATS } from './alignment.js';
 import { customDefs, addDefs } from './crs.js';
 import { ViewCube } from './viewcube.js';
 import { initA11y } from './a11y.js';
@@ -248,8 +248,9 @@ async function openSamples(key = 'scene') {
   if (al) {
     // look at a point of the alignment from behind, to the side and above
     const { station, back, side, up } = set.focus;
-    const p = pointAt(al, station - al.station0);
-    const z = heightAt(al, station - al.station0) ?? 0;
+    const s = sAtStation(al, station);
+    const p = pointAt(al, s);
+    const z = heightAt(al, s) ?? 0;
     const at = viewer.fromIfc(p.x, p.y, z);
     const eye = viewer.fromIfc(p.x - p.dx * back - p.dy * side, p.y - p.dy * back + p.dx * side, z + up);
     viewer.flyTo(eye, at); // replaces the zoom to everything that loading started
@@ -1531,7 +1532,7 @@ $('#measure-unit').addEventListener('change', (e) => { measure.unit = e.target.v
 function applyStationFormat(fmt, { save = true } = {}) {
   if (save) setStationFormat(fmt); else stationFormat.value = fmt in STATION_FORMATS ? fmt : 'km';
   for (const sel of $$('.station-format')) sel.value = stationFormat.value;
-  for (const p of viewer.planes) if (p.station) p.stationLabel = `${t('st.axis')} ${formatStation(p.station.al.station0 + p.station.s)}`;
+  for (const p of viewer.planes) if (p.station) p.stationLabel = `${t('st.axis')} ${formatStation(stationAt(p.station.al, p.station.s))}`;
   alignmentLayer.rebuild();
   measure.refresh();
   renderPlanes();

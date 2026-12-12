@@ -1,7 +1,7 @@
 // Offset lines and corridors (#26; #63 moved out of main.js): the dialog, finding the elements
 // in the corridor and their list.
 import { t, fmtNum, decimalSign } from '../i18n.js';
-import { pointAt, formatStation, parseStation } from '../alignment.js';
+import { pointAt, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
 import { Corridor } from '../corridor.js';
 import { $, download, h, state, toast, viewer, withLoading } from './core.js';
 import { allAlignments, alnLabel, secViewer } from './sections.js';
@@ -26,7 +26,7 @@ viewer.sectionAxes = (entry) => {
       const x = a[0] + (b[0] - a[0]) * tt, y = a[1] + (b[1] - a[1]) * tt;
       if (Math.hypot(x - P.x, y - P.y) > 150) continue; // far away: not part of this cross section
       const sAt = al.cum[k - 1] + (al.cum[k] - al.cum[k - 1]) * tt;
-      out.push({ p: viewer.fromIfc(x, y, 0), label: `${al.name} ${formatStation(al.station0 + sAt)}` });
+      out.push({ p: viewer.fromIfc(x, y, 0), label: `${al.name} ${formatStation(stationAt(al, sAt))}` });
     }
   }
   return out;
@@ -43,8 +43,8 @@ export function openCorridorDialog() {
   sel.replaceChildren(...list.map((a, i) => h('option', { value: String(i), text: alnLabel(a), selected: a === cur })));
   const al = cur && list.includes(cur) ? cur : list[+sel.value];
   if (!corridor.def || corridor.def.al !== al) {
-    $('#cor-from').value = formatStation(al.station0);
-    $('#cor-to').value = formatStation(al.station0 + al.length);
+    $('#cor-from').value = formatStation(stationAt(al, 0));
+    $('#cor-to').value = formatStation(stationAt(al, al.length));
   }
   // the current corridor, split into left (negative) and right of the alignment
   if (corridor.def) {
@@ -57,7 +57,7 @@ export function openCorridorDialog() {
 }
 $('#cor-path').addEventListener('change', () => {
   const al = allAlignments()[+$('#cor-path').value];
-  if (al) { $('#cor-from').value = formatStation(al.station0); $('#cor-to').value = formatStation(al.station0 + al.length); }
+  if (al) { $('#cor-from').value = formatStation(stationAt(al, 0)); $('#cor-to').value = formatStation(stationAt(al, al.length)); }
 });
 
 /** The definition in the dialog, or null (with a message). */
@@ -70,7 +70,7 @@ function corridorFromDialog() {
   if (!offsets.length) { toast(t('cor.noOffsets')); return null; }
   const from = parseStation($('#cor-from').value), to = parseStation($('#cor-to').value);
   if (from === null || to === null) { toast(t('st.bad', { v: from === null ? $('#cor-from').value : $('#cor-to').value })); return null; }
-  return { al, offsets, from: from - al.station0, to: to - al.station0 };
+  return { al, offsets, from: sAtStation(al, from), to: sAtStation(al, to) };
 }
 
 export function showCorridor() {
@@ -143,7 +143,7 @@ function corridorCsv() {
   for (const r of corridorHits || []) {
     let guid = '';
     try { guid = r.model.api.GetLine(r.model.modelID, r.id, false)?.GlobalId?.value || ''; } catch { /* ignore */ }
-    rows.push([r.model.name, guid, r.model.typeName(r.id), r.model.nameOf?.(r.id) || r.model.label(r.id), r.status, formatStation(al.station0 + r.s), r.offset.toFixed(3).replace('.', decimalSign())].map(q).join(';'));
+    rows.push([r.model.name, guid, r.model.typeName(r.id), r.model.nameOf?.(r.id) || r.model.label(r.id), r.status, formatStation(stationAt(al, r.s)), r.offset.toFixed(3).replace('.', decimalSign())].map(q).join(';'));
   }
   download(`corridor-${al.name.replace(/[^\w.-]+/g, '_')}.csv`, `﻿${rows.join('\r\n')}`, 'text/csv');
 }

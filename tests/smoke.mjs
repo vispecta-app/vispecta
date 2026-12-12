@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { writeArrayBuffer } from 'geotiff';
 import proj4 from 'proj4';
+import { stationAt, sAtStation, stationMarks, stationJumps } from '../src/alignment-math.js';
 import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1057,8 +1058,8 @@ ENDSEC;
     await idle(page2);
     const beside = await page2.evaluate(() => { const v = window.onlineIfc.viewer, m = v.models.find((x) => x.name === 'beside.ifc'); const a = m.alignments.find((x) => x.referents.length > 1); v.removeModel(m); return a && { station0: a.station0, marks: a.referents.length }; });
     check('alignment: a km mark beside the axis does not move the stationing', beside?.marks === 2 && Math.abs(beside.station0 - 12000) < 1e-6, JSON.stringify(beside));
-    // a jump in the km marks (#151): a second mark on the axis at 500 m says 12+550; the stationing is
-    // not changed, but loading the model says so, and the alignment in the model browser shows it
+    // a jump in the km marks (#151, #160): a second mark on the axis at 500 m says 12+550; the stations
+    // after it follow that mark, loading the model says so, and the alignment in the model browser shows it
     const jumpText = fs.readFileSync(path.join(DIST, 'samples/double-track-railway/01-Alignment.ifc'), 'utf8')
       .replace(/(#591=IFCRELNESTS\([^;]*)\(#587\)\);/, `$1(#587,#90014));
 #90011=IFCPOINTBYDISTANCEEXPRESSION(IFCLENGTHMEASURE(500.),$,$,$,#79);
@@ -1078,16 +1079,34 @@ ENDSEC;
       if (card && !card.classList.contains('open')) card.querySelector('.mg-caret').click();
       const after = [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-title')?.textContent.includes('jump.ifc'));
       const marks = [...(after?.querySelectorAll('.aln-row') || [])].map((r) => r.querySelector('.aln-warn')?.getAttribute('aria-label') || '');
-      const out = { station0: m.alignments[0].station0, marks };
+      const a = m.alignments[0], row = [...(after?.querySelectorAll('.aln-row') || [])].find((r) => r.querySelector('.aln-warn'));
+      const out = { station0: a.station0, marks, length: a.length, range: row?.querySelector('.line-len')?.textContent };
       v.removeModel(m);
       return out;
     });
     const allToasts = await toasts(page2);
     const jumpToasts = allToasts.slice(toastsBefore).filter((x) => /Jump in the stationing/.test(x));
     jump.before = allToasts.slice(0, toastsBefore).filter((x) => /Jump in the stationing/.test(x)).length; // the sample and the mark beside the axis: none
-    check('alignment: a jump in the km marks gives a warning with the alignment, the mark and the difference; the stationing is unchanged (#151)',
-      jump.station0 === 12000 && jump.before === 0 && jumpToasts.length === 1 && /Spor 1.*12\+500.*12\+550.*12\+500.*\+50 m/.test(jumpToasts[0]) && jump.marks.filter(Boolean).length === 1 && /\+50 m/.test(jump.marks.find(Boolean) || ''),
+    const endSt = `${Math.floor((12050 + jump.length) / 1000)}+${((12050 + jump.length) % 1000).toFixed(3).padStart(7, '0')}`;
+    check('alignment: a jump in the km marks gives a note with the alignment, the mark and the difference; the stations after it follow the mark (#151, #160)',
+      jump.station0 === 12000 && jump.before === 0 && jumpToasts.length === 1 && /Spor 1.*12\+500.*12\+500.*12\+550.*\+50 m/.test(jumpToasts[0])
+      && jump.range?.endsWith(endSt) && jump.marks.filter(Boolean).length === 1 && /\+50 m/.test(jump.marks.find(Boolean) || ''),
       JSON.stringify({ jump, toast: jumpToasts }));
+    // stationing across jumps (#160): forward (12+500 -> 12+550) and back (12+500 -> 12+450, two marks at one place)
+    {
+      const mk = (refs) => ({ station0: 12000, length: 1000, referents: refs.map(([along, station, name]) => ({ along, station, name, beside: false })) });
+      const fwd = mk([[0, 12000], [500, 12550, 'J']]), back = mk([[0, 12000], [500, 12500, 'old'], [500, 12450, 'new']]);
+      const marks = (al) => stationMarks(al, 0, 1000, 100).map((x) => `${x.s}:${x.station}`).join(' ');
+      const r = {
+        fwd: [stationAt(fwd, 499), stationAt(fwd, 600), sAtStation(fwd, 12650), sAtStation(fwd, 12520), sAtStation(fwd, 13600)],
+        back: [stationAt(back, 600), sAtStation(back, 12470), sAtStation(back, 12470, 600), stationJumps(back).map((j) => j.diff).join()],
+        marksFwd: marks(fwd), marksBack: marks(back),
+      };
+      check('alignment: stations right on both sides of a jump forward and back, and station marks on both sides (#160)',
+        r.fwd.join() === '12499,12650,600,500,1550' && r.back.join() === '12550,470,520,-50'
+        && r.marksFwd === '0:12000 100:12100 200:12200 300:12300 400:12400 550:12600 650:12700 750:12800 850:12900 950:13000'
+        && r.marksBack === '0:12000 100:12100 200:12200 300:12300 400:12400 550:12500 650:12600 750:12700 850:12800 950:12900', JSON.stringify(r));
+    }
     // a 0.2 m long corridor: the rails run through it without a vertex in it. The CSV has the decimal sign of the language
     const setLang = (l) => page2.evaluate((v) => { const s = document.querySelector('#lang-select'); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, l);
     await setLang('da');

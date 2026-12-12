@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { loadIfcFile } from '../ifc.js';
 import { t, fmtNum, decimalSign } from '../i18n.js';
 import { BUILD } from '../version.js';
-import { readAlignments, formatStation, parseStation } from '../alignment.js';
+import { readAlignments, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
 import { crsName, normalizeCrs, customDefs } from '../crs.js';
 import { contourLines, planLength } from '../contours.js';
 import { SurfaceIndex, cutFill } from '../volumes.js';
@@ -169,7 +169,7 @@ export function openVolumeDialog(terrain) {
 }
 function volRange() {
   const al = allAlignments()[+$('#vol-path').value];
-  if (al) { $('#vol-from').value = formatStation(al.station0); $('#vol-to').value = formatStation(al.station0 + al.length); }
+  if (al) { $('#vol-from').value = formatStation(stationAt(al, 0)); $('#vol-to').value = formatStation(stationAt(al, al.length)); }
 }
 $('#vol-path').addEventListener('change', volRange);
 
@@ -183,7 +183,8 @@ export async function runVolumes() {
   if (from === null || to === null) return toast(t('st.bad', { v: from === null ? $('#vol-from').value : $('#vol-to').value }));
   const num = (id, d) => { const v = +String($(id).value).replace(',', '.'); return Number.isFinite(v) && v >= 0 ? v : d; };
   const grid = Math.max(0.1, num('#vol-grid', 0.5)), bin = Math.max(1, num('#vol-bin', 20));
-  const s0 = Math.max(0, Math.min(from, to) - al.station0), s1 = Math.min(al.length, Math.max(from, to) - al.station0);
+  const sf = sAtStation(al, from), stt = sAtStation(al, to);
+  const s0 = Math.max(0, Math.min(sf, stt)), s1 = Math.min(al.length, Math.max(sf, stt));
   if (!(s1 > s0)) return toast(t('vol.empty'));
   const res = await withLoading(async (progress) => {
     progress(t('vol.running'), 0.2); await new Promise((r) => setTimeout(r, 30));
@@ -241,7 +242,7 @@ export function renderVolumes() {
         r.bins.map((b) => {
           cc += b.cut; cf += b.fill;
           return h('tr', {},
-            h('td', { text: formatStation(r.al.station0 + b.from) }), h('td', { text: formatStation(r.al.station0 + b.to) }),
+            h('td', { text: formatStation(stationAt(r.al, b.from)) }), h('td', { text: formatStation(stationAt(r.al, b.to)) }),
             h('td', { text: m3(b.cut) }), h('td', { text: m3(b.fill) }), h('td', { text: m3(b.fill - b.cut) }), h('td', { text: m3(cc) }), h('td', { text: m3(cf) }));
         }),
         h('tr', { class: 'vol-total' }, h('td', { text: t('vol.total') }), h('td', { text: '' }),
@@ -255,7 +256,7 @@ export function volumeCsv() {
   const q = (v) => (typeof v === 'number' ? v.toFixed(3).replace('.', decimalSign()) : `"${String(v).replace(/"/g, '""')}"`);
   const rows = [['station_from', 'station_to', 'area_m2', 'cut_m3', 'fill_m3', 'net_m3', 'cum_cut_m3', 'cum_fill_m3']];
   let cc = 0, cf = 0;
-  for (const b of r.bins) { cc += b.cut; cf += b.fill; rows.push([formatStation(r.al.station0 + b.from), formatStation(r.al.station0 + b.to), b.area, b.cut, b.fill, b.fill - b.cut, cc, cf]); }
+  for (const b of r.bins) { cc += b.cut; cf += b.fill; rows.push([formatStation(stationAt(r.al, b.from)), formatStation(stationAt(r.al, b.to)), b.area, b.cut, b.fill, b.fill - b.cut, cc, cf]); }
   rows.push(['total', '', r.area, r.cut, r.fill, r.fill - r.cut, r.cut, r.fill]);
   download(`cut-fill-${r.al.name}.csv`, rows.map((x) => x.map(q).join(';')).join('\n'), 'text/csv');
 }
@@ -497,7 +498,7 @@ export async function openIfcFiles(list, keys = null, { fit = true } = {}) {
         if (key) projects.modelAdded(model, file, key);
         try { model.alignments = await readAlignments(model); } catch (e) { console.warn('alignments', e); model.alignments = []; }
         for (const a of model.alignments) a.ifcName = a.name; // the name in the file; an alias replaces `name` (#89)
-        // a jump in the km marks: the stations after it are off, say so (#151)
+        // a jump in the chainage: say so, the stations are not unique (#151, #160)
         for (const a of model.alignments) { const jump = stationJumpText(a); if (jump) toast(jump); }
         // tell when the file is cut off or has nothing to show, instead of silently showing less
         if (model.truncated) toast(t('msg.truncated', { name: file.name, n: fmtNum(model.elementIds.size) }));
