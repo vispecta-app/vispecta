@@ -21,7 +21,7 @@ The toolbar groups the functions: **View**, **Section**, **Visibility**, **Align
 
 
 ### Review
-- **Open files** (IFC2x3, IFC4, IFC4x3): drag and drop them anywhere in the window at any time, or click the drop area on the start screen / *Open IFC*. Dropped files are recognised by type: `.ifc` models are added to the view, `.bcf`/`.bcfzip` go to *Issues*, `.ids` opens the IDS check, and `.vispecta.json` opens a workspace.
+- **Open files** (IFC2x3, IFC4, IFC4x3): drag and drop them anywhere in the window at any time, or click the drop area on the start screen / *Open IFC*. Dropped files are recognised by type: `.ifc` models are added to the view, `.bcf`/`.bcfzip` go to *Issues*, `.ids` opens the IDS check, `.vispecta.json` opens a workspace, point clouds (LAS, LAZ, COPC, E57, XYZ, PLY) and DWG/DXF drawings are added next to the models, and a LandXML surface (`.xml`) or a height model (`.tif`) opens as a terrain.
 - **Try it without your own files:** the start screen offers samples, served by the site itself:
   - *Bridge, road, rail and a house* – buildingSMART's IFC 4.3 sample scene (ten models in two groups), plus alignments along its track and its road (6 MB);
   - *Chesapeake Bay Bridge-Tunnel* – a synthetic 31 km bridge–tunnel corridor with two alignments and 17,553 elements, from buildingSMART's community samples (26 MB, about 5 MB to download). It opens at Island #1. Its button is hidden for now (#95); the sample is still served and can be shown again in `index.html`.
@@ -49,7 +49,7 @@ The toolbar groups the functions: **View**, **Section**, **Visibility**, **Align
 ### Projects (remembered locally)
 
 - Vispecta remembers what you worked on, **only in this browser on this computer** (IndexedDB) – nothing is uploaded. A project is created automatically when you open a model and saved automatically: the IFC files (including metadata edits), the saved views, the issues and the last view (camera, sections, visibility, colours, transparency, X-ray).
-- The start screen shows the **recent projects**; click one to continue where you stopped. The *Models* tab shows the current project (rename it there); *Projects* lists all projects with their size, and can start a new project, delete projects, remove the prepared geometry to free space, or turn the saving off.
+- The start screen shows the **recent projects**; click one to continue where you stopped. **⌂ My projects** in the toolbar, next to undo (#172), opens the list of projects at any time. The *Models* tab shows the current project (rename it there); *Projects* lists all projects with their size, and can start a new project, delete projects, remove the prepared geometry to free space, or turn the saving off.
 - **Large models open faster the second time:** the prepared geometry and the spatial structure are stored with the file (in a test 93 MB / 240,000 elements: 15.5 s the first time, 5.2 s from the project). Files are recognised by a fingerprint of their content, so a changed file is prepared again.
 - The browser may remove the data when the disk is almost full; Vispecta asks it to keep the data (persistent storage). Clearing the browser's site data removes the projects.
 
@@ -288,11 +288,12 @@ npm run test     # lint, build and the smoke test (needs `npx playwright install
 - opens the sample scene (11 models, both alignments), adds a cross section on *Track*, checks the section window and exports an SVG drawing;
 - loads a point cloud and opens every tab;
 - loads an empty file, a text file and a cut-off IFC, and expects the right messages;
-- opens the railway sample (9 models and a LAZ survey in map coordinates).
+- opens the railway sample (9 models and a LAZ survey in map coordinates) and runs most feature checks on it (sections, drawings, alignments, terrain, clash, quality check, sight, track report, annotations, the language files …);
+- runs axe-core for accessibility.
 
-It fails on any page or console error. It takes about half a minute.
+It fails on any page or console error. It has about 100 checks and takes about 4 minutes. New features get a check there.
 
-Built with [three.js](https://threejs.org), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh), [web-ifc](https://github.com/ThatOpen/engine_web-ifc) (viewing and metadata editing), [Pyodide](https://pyodide.org) + [IfcOpenShell](https://ifcopenshell.org) (Python and IDS), [fflate](https://github.com/101arrowz/fflate), [Delaunator](https://github.com/mapbox/delaunator) (terrain) and [CodeMirror](https://codemirror.net). It is a static site with no backend.
+Built with [three.js](https://threejs.org), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh), [web-ifc](https://github.com/ThatOpen/engine_web-ifc) (viewing and metadata editing), [Pyodide](https://pyodide.org) + [IfcOpenShell](https://ifcopenshell.org) (Python and IDS), [fflate](https://github.com/101arrowz/fflate), [Delaunator](https://github.com/mapbox/delaunator) (terrain), [laz-perf](https://github.com/hobuinc/laz-perf) (LAZ), [geotiff.js](https://github.com/geotiffjs/geotiff.js) (height models), [proj4js](https://github.com/proj4js/proj4js) (coordinate systems), [LibreDWG](https://www.gnu.org/software/libredwg/) (DWG/DXF) and [CodeMirror](https://codemirror.net). It is a static site with no backend.
 
 | File | Purpose |
 | --- | --- |
@@ -305,6 +306,9 @@ Built with [three.js](https://threejs.org), [three-mesh-bvh](https://github.com/
 | `src/app/corridor.js`, `src/app/terrain.js` | offset lines and corridors; terrain, contours, cut and fill |
 | `src/app/clouds.js`, `src/app/crs.js` | point clouds and COPC streaming in the UI; coordinate systems |
 | `src/app/checks.js` | IDS check and comparison of versions |
+| `src/app/qc.js`, `src/app/clash.js` | quick quality check; clash detection |
+| `src/app/sight.js`, `src/app/track.js` | sight check of signals; track parameters and track report |
+| `src/app/cad.js`, `src/app/notes.js` | DWG/DXF drawings; annotations |
 | `src/viewer.js` | three.js scene, picking, sections |
 | `src/measure.js` | measuring tools and snapping |
 | `src/filters.js` | colour by property and rule-based filters |
@@ -324,6 +328,13 @@ Built with [three.js](https://threejs.org), [three-mesh-bvh](https://github.com/
 | `src/history.js` | undo / redo from snapshots of the state |
 | `src/cutlines.js` | outline along the cut faces in 3D |
 | `src/ifc.js`, `src/model.js` | loading IFC, metadata and metadata editing (web-ifc) |
+| `src/ifc-worker.js` | IFC geometry built in a worker |
+| `src/merge.js`, `src/split.js` | merge models; save part as IFC (both on the STEP text, streamed) |
+| `src/qc.js`, `src/clash.js` | quick quality check; clash detection |
+| `src/sight.js`, `src/trackreport.js` | sight of signals; track report (CSV, Excel, PDF) |
+| `src/cad.js`, `src/cad-worker.js` | DWG/DXF drawings (LibreDWG in a worker) |
+| `src/annotations.js`, `src/report.js` | annotations in the 3D view; the issue report |
+| `src/projects.js`, `src/qto.js` | projects in the browser; quantity takeoff |
 | `src/python.js`, `src/python-worker.js` | Pyodide/IfcOpenShell worker and merge logic |
 | `src/scripting.js`, `src/examples.js` | Python panel and example scripts |
 | `src/i18n.js`, `src/i18n/*.js` | translations: English in `i18n.js`; da/de/sv/nb/nl/fr/es/hi each in `src/i18n/<code>.js`, loaded only when chosen |
@@ -355,6 +366,7 @@ localStorage.setItem('onlineifc.python', JSON.stringify({
 
 `.github/workflows/deploy.yml` builds the site and deploys it to GitHub Pages on every push to `main`.
 Enable Pages once: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+The version in the About dialog is the latest release tag (calendar versions, e.g. `2026.12.01`; `package.json` has `2026.12.1`), read with `git describe` at build time. Publishing a release does not deploy, so run the *Deploy* workflow again afterwards (*Run workflow*).
 The `dist/` folder can also be put on any other static host (Netlify, Azure Static Web Apps, S3 …).
 
 ### Installable app (PWA)
@@ -371,8 +383,6 @@ Vispecta is a static website without a backend, cookies, analytics or tracking.
   - *Check for updates* in the About dialog asks the GitHub API for the latest release;
   - *Other EPSG code…* under coordinate systems asks epsg.io for the definition of that code (only the code is sent);
   - a Python script of your own that imports a package which is not hosted (e.g. pandas) fetches it from jsDelivr, and `micropip.install` in your script fetches from PyPI.
-
-  - *Other EPSG code…* under coordinate systems asks epsg.io for the definition of that code.
 
   No model data is sent in any of these cases.
 - **Enforced by the browser:** the pages carry a Content Security Policy (#64). The page may load only from vispecta.com itself (scripts, styles, fonts, images, WebAssembly), and the only other servers it may contact are the GitHub API (update check) and epsg.io. There are no inline scripts. The Python and point-cloud workers are not covered by the tag: GitHub Pages cannot send the header that would cover them.
