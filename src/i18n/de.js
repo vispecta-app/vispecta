@@ -343,6 +343,7 @@ export default {
   'bcf.withView': 'Aktuelle Ansicht anhängen',
   'bcf.addComment': 'Kommentieren',
   'bcf.showView': 'Ansicht zeigen',
+  'bcf.commentsTitle': 'Kommentare',
   'bcf.updateView': 'Ansicht durch aktuelle ersetzen',
   'bcf.delete': 'Löschen',
   'bcf.deleteConfirm': 'Das Thema „{title}“ löschen?',

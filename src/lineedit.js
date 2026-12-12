@@ -6,6 +6,7 @@
 // double-click on a handle removes the point (a line keeps at least two). ✓ (or Enter) keeps the
 // change, ✕ (or Esc) puts the line back as it was.
 import * as THREE from 'three';
+import { ICONS } from './icons.js';
 
 export class LineEditor {
   /**
@@ -40,11 +41,11 @@ export class LineEditor {
     this.orig = pts.map((p) => [...p]);
     const { t } = this.ctx;
     this.bar.replaceChildren();
-    const b = (text, title, cls, fn) => { const x = document.createElement('button'); x.className = cls; x.textContent = text; x.title = title; x.addEventListener('click', fn); return x; };
+    const b = (text, title, cls, fn) => { const x = document.createElement('button'); x.className = cls; if (text.startsWith('<')) x.innerHTML = text; else x.textContent = text; x.title = title; x.addEventListener('click', fn); return x; };
     const label = document.createElement('span');
     label.className = 'le-text';
     label.textContent = t('line.editHint', { name: path.name });
-    this.bar.append(label, b(`✓ ${t('line.editDone')}`, t('line.editDoneTitle'), 'btn sm primary', () => this.end(true)), b('✕', t('line.editUndo'), 'icon-btn', () => this.end(false)));
+    this.bar.append(label, b(`✓ ${t('line.editDone')}`, t('line.editDoneTitle'), 'btn sm primary', () => this.end(true)), b(ICONS.close, t('line.editUndo'), 'icon-btn', () => this.end(false)));
     this.bar.hidden = false;
     this.layer.hidden = false;
     document.addEventListener('keydown', this.onKey, true);

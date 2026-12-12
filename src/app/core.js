@@ -3,6 +3,9 @@
 // nothing of the app itself, so it can be loaded first.
 import { Viewer } from '../viewer.js';
 import { t } from '../i18n.js';
+import { ICONS } from '../icons.js';
+
+export { EYE, EYE_OFF, ICONS, setCheck } from '../icons.js';
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -15,7 +18,7 @@ export function addCloseX(d) {
   if (d.querySelector(':scope > .dlg-x')) return;
   const b = document.createElement('button');
   b.className = 'icon-btn';
-  b.textContent = '✕';
+  b.innerHTML = ICONS.close;
   b.dataset.i18nTitle = 'common.close';
   b.title = typeof t === 'function' ? t('common.close') : 'Close';
   b.setAttribute('aria-label', b.title);
@@ -31,6 +34,7 @@ export const h = (tag, props = {}, ...children) => {
     if (v === undefined || v === null || v === false) continue;
     if (k === 'class') el.className = v;
     else if (k === 'text') el.textContent = v;
+    else if (k === 'html') el.innerHTML = v; // only our own icon constants
     else if (k === 'value') el.value = v;
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? '' : v);
@@ -39,8 +43,6 @@ export const h = (tag, props = {}, ...children) => {
   return el;
 };
 
-export const EYE = '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-export const EYE_OFF = '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7c1.6 0 3-.4 4.3-1"/></svg>';
 export const PALETTE = ['#4e79a7', '#f28e2b', '#e15759', '#59a14f', '#b07aa1', '#edc948', '#76b7b2', '#ff9da7', '#9c755f', '#bab0ac'];
 
 export const viewer = new Viewer($('#viewport'));

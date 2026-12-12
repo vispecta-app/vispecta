@@ -5,7 +5,7 @@ import { t, fmtNum } from '../i18n.js';
 import { SectionViewer } from '../secview.js';
 import { SectionMarks, pointAt, heightAt, project, formatStation, parseStation } from '../alignment.js';
 import { computeSection, planeAxes, layout, toSvg, AXIS_COLOR } from '../drawing.js';
-import { $, h, toast, viewer } from './core.js';
+import { $, ICONS, h, toast, viewer } from './core.js';
 import { annotOptions, drawingOpts, editAnnotPoint, openDrawingDialog, planeLabel, renderAnnotClasses, resetAnnotPoints } from './drawing.js';
 import { planeStep } from './profile.js';
 import { drawnPaths } from './lines.js';
@@ -41,7 +41,7 @@ function planeRow(p, { name, slider, posInput, unit, step, cls = '' }) {
     class: 'btn xs step', text: dir > 0 ? '›' : '‹', title: t(dir > 0 ? 'planes.stepFwd' : 'planes.stepBack', { step: fmtNum(planeStep()) }),
     onclick: () => step(dir),
   });
-  const act = (text, title, fn) => h('button', { class: 'btn xs', text, title, onclick: fn });
+  const act = (text, title, fn) => h('button', { class: 'btn xs', [text.startsWith('<') ? 'html' : 'text']: text, title, onclick: fn });
   return h('div', { class: `plane-row ${cls}` },
     h('div', { class: 'pl-head' },
       enabled,
@@ -51,7 +51,7 @@ function planeRow(p, { name, slider, posInput, unit, step, cls = '' }) {
       p.station ? h('button', { class: `btn xs${p.cut3d !== false ? ' on' : ''}`, text: '✂', title: t('planes.cut3d'), 'aria-pressed': String(p.cut3d !== false), onclick: () => togglePlaneCut(p) }) : null,
       p.boxPart ? null : act('▣', t('sv.open'), () => openSecView(p)),
       p.boxPart ? null : act('2D', t('drw.title'), () => openDrawingDialog(p)),
-      act('✕', t('planes.remove'), () => { viewer.removePlane(p); renderPlanes(); })),
+      act(ICONS.close, t('planes.remove'), () => { viewer.removePlane(p); renderPlanes(); })),
     h('div', { class: 'pl-pos' }, stepBtn(-1), slider, stepBtn(1), h('span', { class: 'val' }, posInput, h('span', { text: unit }))));
 }
 

@@ -516,6 +516,7 @@ export default {
   'bcf.withView': 'Adjuntar la vista actual',
   'bcf.addComment': 'Comentar',
   'bcf.showView': 'Mostrar la vista',
+  'bcf.commentsTitle': 'Comentarios',
   'bcf.updateView': 'Sustituir la vista por la actual',
   'bcf.delete': 'Eliminar',
   'bcf.deleteConfirm': '¿Eliminar la incidencia “{title}”?',

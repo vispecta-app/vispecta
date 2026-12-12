@@ -354,6 +354,7 @@ const en = {
   'bcf.withView': 'Attach the current view',
   'bcf.addComment': 'Comment',
   'bcf.showView': 'Show view',
+  'bcf.commentsTitle': 'Comments',
   'bcf.updateView': 'Replace view with current',
   'bcf.delete': 'Delete',
   'bcf.deleteConfirm': 'Delete the issue “{title}”?',

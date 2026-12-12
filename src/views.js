@@ -4,6 +4,7 @@
 // The workspace file (.vispecta.json; older ones are .onlineifc.json) holds the saved views and the issues, but not the IFC files
 // or point clouds (only their names, and the settings of the clouds, #52).
 import { t, fmtNum } from './i18n.js';
+import { ICONS } from './icons.js';
 import { uuid, guidOf, guidIndex, captureViewpoint, applyViewpoint } from './bcf.js';
 
 const STORE_KEY = 'onlineifc.views';
@@ -243,7 +244,7 @@ export class ViewsPanel {
           h('button', { class: 'btn xs', text: t('views.update'), title: t('views.updateTitle'), onclick: (e) => { e.stopPropagation(); Object.assign(v, { ...this.capture(v.name), id: v.id }); this.#persist(); this.render(); } }),
           h('button', { class: 'btn xs', text: t('views.rename'), onclick: (e) => { e.stopPropagation(); this.editing = v.id; this.render(); } }),
           h('button', { class: 'btn xs', text: '↑', title: t('views.up'), onclick: (e) => { e.stopPropagation(); this.#move(v, -1); } }),
-          h('button', { class: 'btn xs danger', text: '✕', title: t('views.delete'), onclick: (e) => { e.stopPropagation(); this.views = this.views.filter((x) => x !== v); this.#persist(); this.render(); } }))));
+          h('button', { class: 'btn xs danger', html: ICONS.close, title: t('views.delete'), onclick: (e) => { e.stopPropagation(); this.views = this.views.filter((x) => x !== v); this.#persist(); this.render(); } }))));
     card.addEventListener('click', (e) => { if (e.target.closest('input')) return; this.apply(v); });
     return card;
   }

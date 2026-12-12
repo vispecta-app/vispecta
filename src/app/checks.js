@@ -4,7 +4,7 @@ import { t, fmtNum } from '../i18n.js';
 import { keyLabel } from '../filters.js';
 import { runIdsCheck, colorIdsResult, idsCsv, specSummary, IDS_EXAMPLES } from '../ids.js';
 import { compareModels, showComparison, clearComparison, comparisonCsv, geomText, summaryText, CMP_COLORS } from '../compare.js';
-import { $, $$, download, h, state, toast, viewer, withLoading } from './core.js';
+import { $, $$, download, ICONS, h, state, toast, viewer, withLoading } from './core.js';
 import { applySelection, python, refreshVisibilityUi, select } from '../main.js';
 import { modelTitle, renderModels } from './browser.js';
 
@@ -80,7 +80,7 @@ function renderIds() {
   if (!idsResults) { panel.replaceChildren(); return; }
   const parts = [
     h('div', { class: 'cmp-head' }, h('b', { text: t('ids.title') }), h('span', { class: 'spacer' }),
-      h('button', { class: 'icon-btn', title: t('common.close'), text: '✕', onclick: () => { idsResults = null; renderIds(); } })),
+      h('button', { class: 'icon-btn', title: t('common.close'), html: ICONS.close, onclick: () => { idsResults = null; renderIds(); } })),
     h('div', { class: 'muted small', text: idsName }),
   ];
   for (const entry of idsResults) {
@@ -216,7 +216,7 @@ export function renderComparison() {
   panel.replaceChildren(
     h('div', { class: 'cmp-head' },
       h('b', { text: t('cmp.title') }), h('span', { class: 'spacer' }),
-      h('button', { class: 'icon-btn', title: t('cmp.end'), text: '✕', onclick: endComparison })),
+      h('button', { class: 'icon-btn', title: t('cmp.end'), html: ICONS.close, onclick: endComparison })),
     h('div', { class: 'muted small', text: `${c.oldM.name} → ${c.newM.name}` }),
     h('div', { class: 'cmp-summary', text: summaryText(c) }),
     h('label', { class: 'chk' }, unchangedToggle, h('span', { text: t('cmp.showUnchanged') })),

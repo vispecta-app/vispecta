@@ -1,5 +1,6 @@
 // Issues tab: BCF topics with viewpoints and comments, created from the current view.
 import { t, fmtNum } from './i18n.js';
+import { EYE, ICONS } from './icons.js';
 import { buildReport } from './report.js';
 import { TOPIC_TYPES, TOPIC_STATUSES, PRIORITIES, uuid, captureViewpoint, applyViewpoint, exportBcf, importBcf, dataUrlBytes } from './bcf.js';
 import { fmtValue } from './ifc.js';
@@ -223,7 +224,7 @@ export class IssuesPanel {
         h('div', { class: 'bcf-meta' },
           h('span', { class: `bcf-status ${statusClass}`, text: t(`bcf.status.${tp.status}`) === `bcf.status.${tp.status}` ? tp.status : t(`bcf.status.${tp.status}`) }),
           tp.priority ? h('span', { text: t(`bcf.prio.${tp.priority}`) === `bcf.prio.${tp.priority}` ? tp.priority : t(`bcf.prio.${tp.priority}`) }) : null,
-          h('span', { text: `💬 ${tp.comments.length}` }),
+          h('span', { class: 'bcf-count', html: `${ICONS.comment}<span>${tp.comments.length}</span>`, title: t('bcf.commentsTitle') }),
           h('span', { class: 'muted', text: (tp.created || '').slice(0, 10) }))));
     head.addEventListener('click', () => {
       this.openGuid = open ? null : tp.guid;
@@ -257,7 +258,7 @@ export class IssuesPanel {
       h('label', { class: 'field' }, h('span', { text: t('bcf.assigned') }), assigned),
       h('div', { class: 'bcf-comments' }, tp.comments.map((c) => h('div', { class: 'bcf-comment' },
         h('div', { class: 'small muted' }, h('b', { text: c.author || '' }), ` · ${(c.date || '').replace('T', ' ').slice(0, 16)}`,
-          c.viewpoint ? h('button', { class: 'link small', text: ` 👁 ${t('bcf.showView')}`, onclick: () => this.show(tp, tp.viewpoints.find((v) => v.guid === c.viewpoint)) }) : null),
+          c.viewpoint ? h('button', { class: 'link small', html: `${EYE} <span>${t('bcf.showView')}</span>`, onclick: () => this.show(tp, tp.viewpoints.find((v) => v.guid === c.viewpoint)) }) : null),
         h('div', { text: c.text })))),
       commentBox,
       h('div', { class: 'flt-btns' },

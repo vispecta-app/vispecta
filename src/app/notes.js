@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { t } from '../i18n.js';
 import { ANNOT_COLORS, AnnotationLayer, SHAPES, kindOf } from '../annotations.js';
-import { $, $$, h, toast, viewer } from './core.js';
+import { $, $$, ICONS, h, toast, viewer } from './core.js';
 import { projects, setMeasureMode } from '../main.js';
 
 export const notes = new AnnotationLayer(viewer);
@@ -66,7 +66,7 @@ function render() {
           h('button', { class: 'm-swatch notes-swatch', type: 'button', title: t('notes.colour'), onclick: () => { notes.update(it.id, { color: ANNOT_COLORS[(ANNOT_COLORS.indexOf(it.color) + 1) % ANNOT_COLORS.length] }); projects.touch?.(); } }),
           h('a', { class: 'm-title', text: `${t(`notes.${kindOf(it)}`)} ${i + 1}`, title: t('measure.zoomTo'), onclick: () => zoomTo(it.id) }),
           h('span', { class: 'spacer' }),
-          h('button', { class: 'icon-btn', title: t('notes.delete'), text: '✕', onclick: () => { notes.remove(it.id); projects.touch?.(); } })),
+          h('button', { class: 'icon-btn', title: t('notes.delete'), html: ICONS.close, onclick: () => { notes.remove(it.id); projects.touch?.(); } })),
         ta);
     }));
   }

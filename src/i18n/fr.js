@@ -516,6 +516,7 @@ export default {
   'bcf.withView': 'Joindre la vue actuelle',
   'bcf.addComment': 'Commenter',
   'bcf.showView': 'Afficher la vue',
+  'bcf.commentsTitle': 'Commentaires',
   'bcf.updateView': 'Remplacer la vue par la vue actuelle',
   'bcf.delete': 'Supprimer',
   'bcf.deleteConfirm': 'Supprimer l\'observation « {title} » ?',

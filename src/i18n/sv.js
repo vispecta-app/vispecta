@@ -516,6 +516,7 @@ export default {
   'bcf.withView': 'Bifoga den aktuella vyn',
   'bcf.addComment': 'Kommentera',
   'bcf.showView': 'Visa vyn',
+  'bcf.commentsTitle': 'Kommentarer',
   'bcf.updateView': 'Ersätt vyn med den aktuella',
   'bcf.delete': 'Ta bort',
   'bcf.deleteConfirm': 'Ta bort ärendet ”{title}”?',
