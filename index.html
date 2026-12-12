@@ -232,7 +232,7 @@
         </nav>
         <section class="tab-body active" id="tab-models">
           <div class="project-bar" id="project-bar" hidden>
-            <span class="proj-ico">▤</span>
+            <span class="proj-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5V19h18V8.5h-9l-2-2z"/></svg></span>
             <span class="proj-text"><b id="project-name"></b><small class="muted" id="project-status"></small></span>
             <button class="btn xs" data-action="project-rename" data-i18n="views.rename"></button>
             <button class="btn xs" data-action="projects" data-i18n="proj.projects"></button>
@@ -324,9 +324,9 @@
             <div class="samples">
               <span class="muted small" data-i18n="samples.try">Try it with sample models</span>
               <div class="sample-btns">
-                <button class="btn sample" data-action="open-samples" data-sample="scene"><span class="sample-name"><span aria-hidden="true">▶</span> <span data-i18n="samples.scene">Bridge, road, rail and a house</span></span><small data-i18n="samples.sceneInfo">IFC 4.3 sample scene · 2 alignments · 6 MB</small></button>
-                <button class="btn sample" data-action="open-samples" data-sample="rail"><span class="sample-name"><span aria-hidden="true">▶</span> <span data-i18n="samples.rail">Double-track railway with a bridge</span></span><small data-i18n="samples.railInfo">Fictitious 1 km, after Banedanmark norms · 9 disciplines + point cloud · 5 MB</small></button>
-                <button class="btn sample" data-action="open-samples" data-sample="cbbt" hidden><span class="sample-name"><span aria-hidden="true">▶</span> Chesapeake Bay Bridge-Tunnel</span><small data-i18n="samples.cbbtInfo">Synthetic 31 km corridor · 2 alignments · 26 MB</small></button>
+                <button class="btn sample" data-action="open-samples" data-sample="scene"><span class="sample-name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg> <span data-i18n="samples.scene">Bridge, road, rail and a house</span></span><small data-i18n="samples.sceneInfo">IFC 4.3 sample scene · 2 alignments · 6 MB</small></button>
+                <button class="btn sample" data-action="open-samples" data-sample="rail"><span class="sample-name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg> <span data-i18n="samples.rail">Double-track railway with a bridge</span></span><small data-i18n="samples.railInfo">Fictitious 1 km, after Banedanmark norms · 9 disciplines + point cloud · 5 MB</small></button>
+                <button class="btn sample" data-action="open-samples" data-sample="cbbt" hidden><span class="sample-name"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg> Chesapeake Bay Bridge-Tunnel</span><small data-i18n="samples.cbbtInfo">Synthetic 31 km corridor · 2 alignments · 26 MB</small></button>
               </div>
               <span class="muted small samples-credit"><a href="https://github.com/buildingSMART/Sample-Test-Files" target="_blank" rel="noopener" data-i18n="samples.credit">IFC 4.3 sample scene © buildingSMART International</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span>
               <span class="muted small samples-credit" id="cbbt-credit" hidden><a href="https://github.com/buildingsmart-community/Community-Sample-Test-Files/tree/main/IFC%204.3.2.0%20(IFC%204.3)/Chesapeake%20Bay%20Bridge-Tunnel%20IFC%20Model" target="_blank" rel="noopener" data-i18n="samples.cbbtCredit">Chesapeake test model © buildingSMART Community Projects – synthetic, not by the CBBT District</a> · MIT · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></span>
@@ -344,8 +344,8 @@
             <b data-i18n="drive.title"></b>
             <select id="drive-path" data-i18n-title="st.alignment"></select>
             <input id="drive-station" class="station-input" type="text" inputmode="decimal" data-i18n-title="drive.stationTitle" />
-            <button class="btn sm primary" id="drive-play" data-action="drive-play" data-i18n-title="drive.play">▶</button>
-            <button class="btn sm" data-action="drive-dir" id="drive-dir" data-i18n-title="drive.dir">→</button>
+            <button class="btn sm primary" id="drive-play" data-action="drive-play" data-i18n-title="drive.play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+            <button class="btn sm" data-action="drive-dir" id="drive-dir" data-i18n-title="drive.dir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button>
             <label><select id="drive-speed"><option value="5">5</option><option value="20">20</option><option value="40">40</option><option value="80" selected>80</option><option value="120">120</option><option value="200">200</option></select> km/h</label>
             <label><span data-i18n="drive.eye"></span> <input id="drive-eye" type="number" step="0.5" value="3.5" /> m</label>
             <button class="icon-btn" data-action="drive-close" data-i18n-title="common.close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>

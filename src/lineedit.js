@@ -45,7 +45,9 @@ export class LineEditor {
     const label = document.createElement('span');
     label.className = 'le-text';
     label.textContent = t('line.editHint', { name: path.name });
-    this.bar.append(label, b(`✓ ${t('line.editDone')}`, t('line.editDoneTitle'), 'btn sm primary', () => this.end(true)), b(ICONS.close, t('line.editUndo'), 'icon-btn', () => this.end(false)));
+    const done = b(ICONS.check, t('line.editDoneTitle'), 'btn sm primary', () => this.end(true));
+    done.append(t('line.editDone'));
+    this.bar.append(label, done, b(ICONS.close, t('line.editUndo'), 'icon-btn', () => this.end(false)));
     this.bar.hidden = false;
     this.layer.hidden = false;
     document.addEventListener('keydown', this.onKey, true);

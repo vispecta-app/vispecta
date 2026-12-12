@@ -9,7 +9,7 @@ import { computeSection, layout, toPdfPages } from '../drawing.js';
 import { shapeOutline } from '../annotations.js';
 import { guidOf, guidIndex } from '../bcf.js';
 import { writeXlsx } from '../xlsx.js';
-import { $, download, h, state, toast, viewer, withLoading } from './core.js';
+import { $, ICONS, download, h, state, toast, viewer, withLoading } from './core.js';
 import { allAlignments, autoSecView, renderPlanes, setStationPlane } from './sections.js';
 import { notes } from './notes.js';
 import { applySelection, fitSelection, issues, projects } from '../main.js';
@@ -182,9 +182,9 @@ function renderPanel() {
         h('span', { class: 'clash-val', title: c.dist > 0 ? t('clash.distTitle') : t('clash.overlapTitle'), text: value }),
         loc ? h('span', { class: 'muted small', text: formatStation(loc.station) }) : null,
         h('span', { class: 'spacer' }),
-        c.a?.model ? h('button', { class: 'icon-btn', title: t('clash.show'), text: '◎', onclick: () => show(c) }) : null,
-        c.a?.model ? h('button', { class: 'icon-btn', title: t('clash.section'), text: '⫴', onclick: () => section(c) }) : null,
-        c.a?.model ? h('button', { class: 'icon-btn', title: t('clash.cloud'), text: '☁', onclick: async () => { await show(c); cloud(c, i); } }) : null),
+        c.a?.model ? h('button', { class: 'icon-btn', title: t('clash.show'), html: ICONS.zoom, onclick: () => show(c) }) : null,
+        c.a?.model ? h('button', { class: 'icon-btn', title: t('clash.section'), html: ICONS.section, onclick: () => section(c) }) : null,
+        c.a?.model ? h('button', { class: 'icon-btn', title: t('clash.cloud'), html: ICONS.cloud, onclick: async () => { await show(c); cloud(c, i); } }) : null),
       h('div', { class: 'clash-row2' }, st,
         h('div', { class: 'clash-names small' }, h('span', { class: 'clash-a', text: c.names?.[0] || '' }), h('span', { class: 'muted', text: ' × ' }), h('span', { class: 'clash-b', text: c.names?.[1] || '' }))));
   };
@@ -206,7 +206,7 @@ function renderPanel() {
           h('span', { class: 'clash-a clash-gname', text: first.names?.[0] || '' }),
           h('span', { class: 'mg-count', title: t('clash.groupCount'), text: String(cs.length) }),
           h('span', { class: 'clash-val', text: min > 0 ? mm(min) : '0 mm' }), st,
-          first.a?.model ? h('button', { class: 'icon-btn', title: t('clash.show'), text: '◎', onclick: () => showGroup(cs) }) : null),
+          first.a?.model ? h('button', { class: 'icon-btn', title: t('clash.show'), html: ICONS.zoom, onclick: () => showGroup(cs) }) : null),
         isOpenG ? h('div', { class: 'clash-gbody' }, cs.slice(0, 200).map(row)) : null);
     });
   }

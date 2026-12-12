@@ -46,10 +46,10 @@ function planeRow(p, { name, slider, posInput, unit, step, cls = '' }) {
     h('div', { class: 'pl-head' },
       enabled,
       typeof name === 'string' ? h('span', { class: 'pl-name', text: name, title: name }) : name,
-      act('⇄', t('planes.flip'), () => { viewer.flipPlane(p); renderPlanes(); }),
+      act(ICONS.flip, t('planes.flip'), () => { viewer.flipPlane(p); renderPlanes(); }),
       // station sections: cut the 3D view or show the whole model (the section stays, #39)
-      p.station ? h('button', { class: `btn xs${p.cut3d !== false ? ' on' : ''}`, text: '✂', title: t('planes.cut3d'), 'aria-pressed': String(p.cut3d !== false), onclick: () => togglePlaneCut(p) }) : null,
-      p.boxPart ? null : act('▣', t('sv.open'), () => openSecView(p)),
+      p.station ? h('button', { class: `btn xs${p.cut3d !== false ? ' on' : ''}`, html: ICONS.cut, title: t('planes.cut3d'), 'aria-pressed': String(p.cut3d !== false), onclick: () => togglePlaneCut(p) }) : null,
+      p.boxPart ? null : act(ICONS.section, t('sv.open'), () => openSecView(p)),
       p.boxPart ? null : act('2D', t('drw.title'), () => openDrawingDialog(p)),
       act(ICONS.close, t('planes.remove'), () => { viewer.removePlane(p); renderPlanes(); })),
     h('div', { class: 'pl-pos' }, stepBtn(-1), slider, stepBtn(1), h('span', { class: 'val' }, posInput, h('span', { text: unit }))));

@@ -4,7 +4,7 @@ import { t, fmtNum } from '../i18n.js';
 import { pointAt } from '../alignment.js';
 import { loadPointCloud, LAS_CLASSES, classColor as lasClassColor } from '../pointcloud.js';
 import { isCopc, openCopc } from '../copc.js';
-import { h, toast, viewer, withLoading } from './core.js';
+import { ICONS, h, toast, viewer, withLoading } from './core.js';
 import { secViewer } from './sections.js';
 import { breakableName, inlineEdit, renderModels } from './browser.js';
 import { crsChanged, crsRow, projectCrsChosen } from './crs.js';
@@ -177,9 +177,9 @@ export function cloudCard(c) {
   return h('div', { class: `card model-card cloud-card${open ? ' open' : ''}${c.visible ? '' : ' off'}`, 'data-uid': String(c.uid) },
     h('div', { class: 'card-head' },
       h('button', { class: `mg-caret${open ? ' open' : ''}`, 'aria-expanded': String(open), 'aria-label': t('models.details'), onclick: () => { c.cardOpen = !open; renderModels(); } }),
-      vis, h('span', { class: 'pc-icon', 'aria-hidden': 'true', text: '⁘' }),
+      vis, h('span', { class: 'pc-icon', 'aria-hidden': 'true', html: ICONS.pointCloud }),
       h('span', { class: 'card-title' }, label, sub),
-      h('button', { class: 'icon-btn', title: t('models.aliasTitle'), text: '✎', onclick: editAlias })),
+      h('button', { class: 'icon-btn', title: t('models.aliasTitle'), html: ICONS.edit, onclick: editAlias })),
     open ? h('div', { class: 'card-body' },
       c.stream ? h('div', { class: 'card-meta pc-stream', title: t('pc.streamTitle'), text: streamText(c, c.stream.busy) })
         : h('div', { class: 'card-meta', text: t('pc.meta', { kept: fmtNum(c.count), total: fmtNum(c.total), placement: t(`pc.place.${c.placement}`) }) }),

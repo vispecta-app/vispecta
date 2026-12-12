@@ -411,6 +411,8 @@ label.swatch-dot input { position: absolute; inset: 0; width: 100%; height: 100%
 .bcf-count svg, .bcf-comment .link svg { width: 12px; height: 12px; }
 .ctx-icon { display: inline-flex; justify-content: center; }
 .ctx-icon svg { width: 14px; height: 14px; }
+.mi-tick svg, .qc-icon svg, .aln-warn svg, .cloud-card .pc-icon svg, .project-bar .proj-ico svg, .viewcube .vc-btn svg { width: 14px; height: 14px; vertical-align: -2px; }
+.btn.sample .sample-name svg { width: 12px; height: 12px; vertical-align: -1px; }
 .bcf-status { padding: 0 6px; border-radius: 8px; font-weight: 600; color: #fff; }
 .bcf-status.open { background: #c2410c; }
 .bcf-status.progress { background: #1971c2; }
@@ -902,7 +904,7 @@ fieldset.annot .annot-row .chk { margin-bottom: 6px; color: var(--text); }
 .num-sm { width: 64px; }
 
 /* coordinates far apart (#28) */
-.coord-warn { color: #b25e00; font-size: var(--fs-lg); }
+.coord-warn { color: #b25e00; }
 .coord-warn-set { display: inline-flex; align-items: center; gap: 4px; }
 
 /* offset lines and corridors (#26) */
@@ -965,6 +967,7 @@ fieldset.annot .annot-row .chk { margin-bottom: 6px; color: var(--text); }
 .viewcube .vc-dir.hover { background: var(--vc-hover); color: #fff; }
 .viewcube .vc-btn {
   position: absolute; width: 22px; height: 22px; padding: 0; border-radius: 6px; font-size: var(--fs); line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
   border: 1px solid var(--vc-edge); background: var(--vc-face); color: var(--vc-text); cursor: pointer; opacity: .85;
 }
 .viewcube .vc-btn:hover { background: var(--vc-hover); color: #fff; opacity: 1; }

@@ -3,13 +3,13 @@
 import { t, fmtNum } from '../i18n.js';
 import { quickCheck } from '../qc.js';
 import { guidOf } from '../bcf.js';
-import { $, download, h, state, toast, viewer, withLoading } from './core.js';
+import { $, ICONS, download, h, state, toast, viewer, withLoading } from './core.js';
 import { applySelection, fitSelection, issues } from '../main.js';
 import { csvRow } from '../csv.js';
 
 let res = null;
 const open = new Set();
-const ICON = { error: '✗', warning: '⚠', info: 'ℹ' };
+const ICON = { error: ICONS.error, warning: ICONS.warn, info: ICONS.info };
 
 export async function openQcDialog() {
   if (!viewer.models.length) return toast(t('msg.loadFirst'));
@@ -51,7 +51,7 @@ function render() {
     h('div', { class: 'qc-list' }, res.checks.map((c) => {
       const n = c.items.length, isOpen = open.has(c.key) && n;
       const head = h('button', { class: `qc-head ${n ? c.severity : 'ok'}`, 'aria-expanded': String(!!isOpen), onclick: () => { if (open.has(c.key)) open.delete(c.key); else open.add(c.key); render(); } },
-        h('span', { class: 'qc-icon', text: n ? ICON[c.severity] : '✓' }),
+        h('span', { class: 'qc-icon', html: n ? ICON[c.severity] : ICONS.check }),
         h('span', { class: 'qc-name', text: t(`qc.${c.key}`) }),
         h('span', { class: 'qc-count', text: n ? fmtNum(n) : t('qc.none') }));
       const body = isOpen ? h('div', { class: 'qc-body' },

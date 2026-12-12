@@ -1,7 +1,7 @@
 // "Smart views": colour elements by a property (with legend) and select/isolate/hide/colour
 // elements that match rules such as "Pset_WallCommon.IsExternal = True".
 import { t, fmtNum } from './i18n.js';
-import { ICONS } from './icons.js';
+import { EYE, EYE_OFF, ICONS } from './icons.js';
 
 const CATEGORICAL = [0x4e79a7, 0xf28e2b, 0xe15759, 0x76b7b2, 0x59a14f, 0xedc948, 0xb07aa1, 0xff9da7, 0x9c755f, 0x2f9e44, 0x1c7ed6, 0xe8590c,
   0x845ef7, 0x0ca678, 0xd6336c, 0x868e96];
@@ -130,7 +130,7 @@ export class FilterPanel {
         // while the colour is dragged: at most once a frame
         color.addEventListener('input', () => { g.color = parseInt(color.value.slice(1), 16); this.#colorsSoon(); });
         const count = [...g.ids.values()].reduce((a, l) => a + l.length, 0);
-        const eye = h('button', { class: `eye${g.hidden ? ' off' : ''}`, title: t('tree.toggleVisibility'), text: g.hidden ? '◌' : '●' });
+        const eye = h('button', { class: `eye${g.hidden ? ' off' : ''}`, title: t('tree.toggleVisibility'), html: g.hidden ? EYE_OFF : EYE });
         eye.addEventListener('click', (e) => { e.stopPropagation(); g.hidden = !g.hidden; this.#applyLegendVisibility(); this.render(); });
         const row = h('div', { class: `legend-row${g.hidden ? ' dim' : ''}` }, color,
           h('span', { class: 'lbl', text: g.label, title: g.label }), h('span', { class: 'count', text: fmtNum(count) }), eye);
