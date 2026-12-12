@@ -23,7 +23,8 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { margin: 0; font: 17px/1.6 var(--font); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+body { margin: 0; font: 17px/1.6 var(--font); color: var(--text); background: var(--bg); }
+.top, .hero, .privacy, .contribute { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; } /* light text on dark */
 a { color: var(--accent); }
 img { max-width: 100%; height: auto; display: block; }
 .wrap { width: min(1180px, 100% - 40px); margin: 0 auto; }
@@ -131,8 +132,7 @@ blockquote footer b { color: var(--text); }
 .ticks li { padding-left: 26px; position: relative; }
 .ticks li::before { content: ''; position: absolute; left: 0; top: 7px; width: 14px; height: 8px; border-left: 2.5px solid var(--accent); border-bottom: 2.5px solid var(--accent); transform: rotate(-45deg); }
 .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 56px; }
-.card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: grid; gap: 6px; transition: transform .15s, box-shadow .15s; }
-.card:hover { transform: translateY(-2px); box-shadow: 0 12px 30px -18px rgba(7, 26, 30, 0.4); }
+.card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: grid; gap: 6px; }
 .card b { font: 700 17px var(--display); }
 .card span { color: var(--muted); font-size: 14.5px; line-height: 1.5; }
 
