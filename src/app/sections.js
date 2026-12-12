@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { t, fmtNum } from '../i18n.js';
 import { SectionViewer } from '../secview.js';
-import { SectionMarks, pointAt, heightAt, project, formatStation, parseStation } from '../alignment.js';
+import { SectionMarks, pointAt, heightAt, project, formatStation, parseStation, stationAt, sAtStation, stationMarks } from '../alignment.js';
 import { computeSection, planeAxes, layout, toSvg, AXIS_COLOR } from '../drawing.js';
 import { $, ICONS, h, toast, viewer } from './core.js';
 import { annotOptions, drawingOpts, editAnnotPoint, openDrawingDialog, planeLabel, renderAnnotClasses, resetAnnotPoints } from './drawing.js';
@@ -97,7 +97,7 @@ function stationFrame(al, s) {
 }
 
 /**
- * Makes `entry` the cross section of `al` at distance s (station = station0 + s). sign: +1 keeps
+ * Makes `entry` the cross section of `al` at distance s (station: stationAt(al, s)). sign: +1 keeps
  * what lies ahead (higher stations), -1 what lies behind; by default the plane keeps its side.
  */
 export function setStationPlane(entry, al, s, sign = null) {
@@ -152,7 +152,7 @@ export function sectionLetter(p) {
   const i = viewer.planes.filter((x) => x.station).indexOf(p);
   return i < 0 ? '' : i < 26 ? String.fromCharCode(65 + i) : `A${i - 25}`;
 }
-export const stationText = (p) => formatStation(p.station.al.station0 + p.station.s);
+export const stationText = (p) => formatStation(stationAt(p.station.al, p.station.s));
 
 /** Section mark of a station plane in IFC coordinates (line across the alignment, viewing direction). */
 function stationMark(p) {
@@ -203,7 +203,7 @@ function openSecView(p, { popOut = false } = {}) {
     setStation: (pl, text) => {
       const v = pl.station ? parseStation(text) : (String(text).trim() !== '' && Number.isFinite(+String(text).replace(',', '.')) ? +String(text).replace(',', '.') : null);
       if (v === null) { toast(t('st.bad', { v: text })); return false; }
-      if (pl.station) setStationPlane(pl, pl.station.al, v - pl.station.al.station0);
+      if (pl.station) setStationPlane(pl, pl.station.al, sAtStation(pl.station.al, v, pl.station.s));
       else viewer.setPlanePos(pl, v);
       renderPlanes();
       return true;
@@ -352,8 +352,8 @@ function planAlignmentMarks(box) {
       const s0 = r[0][1], s1 = r[r.length - 1][1];
       const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000].find((x) => (s1 - s0) / x <= 12) || 5000;
       const tick = Math.max(w, hgt, 1) / 100;
-      for (let st = Math.ceil((al.station0 + s0) / step) * step; st <= al.station0 + s1 + 1e-6; st += step) {
-        const q = pointAt(al, st - al.station0);
+      for (const { s, station: st } of stationMarks(al, s0, s1, step)) {
+        const q = pointAt(al, s);
         const L = [-q.dy, q.dx];
         out.push({ line: [[q.x + L[0] * tick, q.y + L[1] * tick], [q.x - L[0] * tick, q.y - L[1] * tick]], color: AXIS_COLOR, w: 0.25, layer: 'ALIGNMENT_AXIS' });
         out.push({ text: formatStation(st), at: [q.x + L[0] * tick, q.y + L[1] * tick], dx: L[0] * 2, dy: -L[1] * 2 + 0.8, size: 2.4, anchor: 'middle', color: AXIS_COLOR, layer: 'ALIGNMENT_AXIS' });
@@ -379,14 +379,14 @@ function stationRow(p) {
   const al = p.station.al;
   const slider = h('input', { type: 'range', min: '0', max: String(al.length), step: String(Math.max(0.01, al.length / 4000)), value: String(p.station.s), 'aria-label': t('st.title') });
   const posInput = h('input', { type: 'text', inputmode: 'decimal', title: t('st.title'), class: 'station-input' });
-  const upd = () => { posInput.value = formatStation(al.station0 + p.station.s); slider.value = String(p.station.s); };
+  const upd = () => { posInput.value = formatStation(stationAt(al, p.station.s)); slider.value = String(p.station.s); };
   const moveTo = (s2) => { setStationPlane(p, p.station.al, s2); upd(); };
   slider.addEventListener('input', () => moveTo(+slider.value));
   posInput.addEventListener('change', () => {
     const v = parseStation(posInput.value);
     if (v === null) { toast(t('st.bad', { v: posInput.value })); return upd(); }
-    const s2 = v - al.station0;
-    if (s2 < -0.001 || s2 > al.length + 0.001) toast(t('st.outside', { from: formatStation(al.station0), to: formatStation(al.station0 + al.length) }));
+    const s2 = sAtStation(al, v, p.station.s);
+    if (s2 < -0.001 || s2 > al.length + 0.001) toast(t('st.outside', { from: formatStation(stationAt(al, 0)), to: formatStation(stationAt(al, al.length)) }));
     moveTo(s2);
   });
   posInput.addEventListener('keydown', (e) => {

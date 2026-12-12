@@ -793,7 +793,7 @@ export class MeasureTool extends EventTarget {
             if (A && B && A.alignment === B.alignment) {
               const f = this.alignments.format;
               lines.push([t('aln.stationFromTo'), `${formatStation(A.station, f)} → ${formatStation(B.station, f)}`],
-                [t('aln.dStation'), this.fmtLen(B.station - A.station, true)]);
+                [t('aln.dStation'), this.fmtLen(B.s - A.s, true)]); // along the alignment, also across a jump in the chainage (#160)
             }
           }
         } else {

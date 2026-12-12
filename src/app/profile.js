@@ -2,7 +2,7 @@
 // and driving along an alignment.
 import * as THREE from 'three';
 import { t, fmtNum } from '../i18n.js';
-import { pointAt, heightAt, project, formatStation, parseStation } from '../alignment.js';
+import { pointAt, heightAt, project, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
 import { computeSection, computeProfile, layout, toSvg, toPdf, toPdfPages, toDxf, renderBackground } from '../drawing.js';
 import { $, $$, download, h, toast, viewer, withLoading } from './core.js';
 import { annotOptions } from './drawing.js';
@@ -35,8 +35,8 @@ function profilePathChanged() {
   const al = profilePath();
   $('#prof-remove-line').hidden = !al?.drawn;
   if (!al) return;
-  $('#prof-from').value = fmtSt(al.station0);
-  $('#prof-to').value = fmtSt(al.station0 + al.length);
+  $('#prof-from').value = fmtSt(stationAt(al, 0));
+  $('#prof-to').value = fmtSt(stationAt(al, al.length));
   // a drawn line usually has no profile of its own worth exaggerating much
   $('#prof-exag').value = al.drawn ? '1' : $('#prof-exag').value;
   $('#prof-preview').replaceChildren(h('p', { class: 'muted small', text: t('prof.previewHint') }));
@@ -57,8 +57,9 @@ async function computeProfileNow() {
     section = await withLoading(async (progress) => {
       progress(t('prof.cutting'), 0.3);
       await new Promise((r) => setTimeout(r, 30));
-      await streamAlong(al, from - al.station0, to - al.station0); // COPC: the points along the path (#52)
-      return computeProfile(viewer, al, (s) => heightAt(al, s), { from: from - al.station0, to: to - al.station0, exag, fmt: fmtSt });
+      const sFrom = sAtStation(al, from), sTo = sAtStation(al, to);
+      await streamAlong(al, sFrom, sTo); // COPC: the points along the path (#52)
+      return computeProfile(viewer, al, (s) => heightAt(al, s), { from: sFrom, to: sTo, exag, fmt: fmtSt });
     });
   } catch (e) { console.error(e); toast(t('drw.failed', { error: e.message || e })); return null; }
   let n = 0;
@@ -104,11 +105,11 @@ export function updateSeriesUi() {
   const box = $('#drw-series');
   box.hidden = !entry?.station;
   if (!entry?.station) { $('#ser-on').checked = false; return; }
-  const st = entry.station.al.station0 + entry.station.s;
+  const st = stationAt(entry.station.al, entry.station.s);
   const step = +$('#ser-step').value || 25;
   if (!$('#ser-from').value || box.dataset.forPlane !== String(entry.id)) {
     $('#ser-from').value = fmtSt(st);
-    $('#ser-to').value = fmtSt(Math.min(st + 10 * step, entry.station.al.station0 + entry.station.al.length));
+    $('#ser-to').value = fmtSt(stationAt(entry.station.al, Math.min(entry.station.s + 10 * step, entry.station.al.length)));
   }
   box.dataset.forPlane = String(entry.id);
 }
@@ -121,21 +122,23 @@ export async function exportSeries(entry, opts, baseName, file, withBackground) 
   const from = parseStation($('#ser-from').value), to = parseStation($('#ser-to').value);
   const step = Math.abs(+$('#ser-step').value);
   if (from === null || to === null || !(step > 0)) return toast(t('ser.bad'));
-  const lo = Math.max(Math.min(from, to), al.station0), hi = Math.min(Math.max(from, to), al.station0 + al.length);
+  // every step along the alignment from the first station; stations right on both sides of a jump (#160)
+  const sf = sAtStation(al, from), stt = sAtStation(al, to);
+  const lo = Math.max(Math.min(sf, stt), 0), hi = Math.min(Math.max(sf, stt), al.length);
   const stations = [];
-  for (let st = lo; st <= hi + 1e-6 && stations.length < 500; st += step) stations.push(st);
-  if (!stations.length) return toast(t('st.outside', { from: fmtSt(al.station0), to: fmtSt(al.station0 + al.length) }));
+  for (let s = lo; s <= hi + 1e-6 && stations.length < 500; s += step) stations.push({ s, st: stationAt(al, s) });
+  if (!stations.length) return toast(t('st.outside', { from: fmtSt(stationAt(al, 0)), to: fmtSt(stationAt(al, al.length)) }));
   const letter = sectionLetter(entry);
   const annot = annotOptions();
   const items = [];
   try {
     await withLoading(async (progress) => {
       for (let i = 0; i < stations.length; i++) {
-        progress(t('ser.progress', { i: i + 1, n: stations.length, st: fmtSt(stations[i]) }), i / stations.length);
+        progress(t('ser.progress', { i: i + 1, n: stations.length, st: fmtSt(stations[i].st) }), i / stations.length);
         await new Promise((r) => setTimeout(r, 0));
-        setStationPlane(entry, al, stations[i] - al.station0);
-        entry.stationLabel = `${t('st.axis')} ${fmtSt(stations[i])}`;
-        items.push({ st: stations[i], section: computeSection(viewer, entry, { annot }) });
+        setStationPlane(entry, al, stations[i].s);
+        entry.stationLabel = `${t('st.axis')} ${fmtSt(stations[i].st)}`;
+        items.push({ st: stations[i].st, s: stations[i].s, section: computeSection(viewer, entry, { annot }) });
       }
       // the same extent and scale on every page, with the axis at the same place
       const u = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
@@ -155,7 +158,7 @@ export async function exportSeries(entry, opts, baseName, file, withBackground) 
         if (withBackground) {
           progress(t('ser.background', { i: i + 1, n: items.length }), i / items.length);
           await new Promise((r) => setTimeout(r, 0));
-          setStationPlane(entry, al, it.st - al.station0);
+          setStationPlane(entry, al, it.s);
           try { background = renderBackground(viewer, it.section, lay); } catch (e) { console.warn('background', e); }
         }
         pages.push({
@@ -222,7 +225,7 @@ export function drivePose() {
   viewer.camera.lookAt(T);
   viewer.controls.update?.();
   const now = performance.now();
-  if (now - drive.shown > 120 || !drive.playing) { $('#drive-station').value = fmtSt(al.station0 + drive.s); drive.shown = now; }
+  if (now - drive.shown > 120 || !drive.playing) { $('#drive-station').value = fmtSt(stationAt(al, drive.s)); drive.shown = now; }
 }
 
 function driveTick(now) {
@@ -258,7 +261,7 @@ $('#drive-path').addEventListener('change', (e) => {
 $('#drive-station').addEventListener('change', (e) => {
   const v = parseStation(e.target.value);
   if (v === null || !drive.al) { toast(t('st.bad', { v: e.target.value })); return drivePose(); }
-  drive.s = v - drive.al.station0;
+  drive.s = sAtStation(drive.al, v, drive.s);
   drivePose();
 });
 $('#drive-station').addEventListener('keydown', (e) => {

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { t, fmtNum } from '../i18n.js';
 import { LineEditor } from '../lineedit.js';
-import { heightAt, formatStation, stationJumps } from '../alignment.js';
+import { heightAt, formatStation, stationJumps, stationAt } from '../alignment.js';
 import { $, ICONS, h, toast, viewer } from './core.js';
 import { measure, projects, setMeasureMode, updateAlignments } from '../main.js';
 import { corridor, setCorridorHits } from './corridor.js';
@@ -124,8 +124,8 @@ function zoomToPath(p) {
 }
 
 /**
- * The warning for a jump in the stationing of an alignment (#151): the first km mark that differs by
- * more than 1 m from the computed station, and how many do. null when there is none.
+ * The note on a jump in the chainage of an alignment (#151, #160): the first jump (the stations on
+ * both sides follow the km marks), and how many there are. null when there is none.
  */
 export function stationJumpText(a) {
   const jumps = a.drawn ? [] : stationJumps(a);
@@ -140,7 +140,7 @@ export function stationJumpText(a) {
 
 /** An alignment of a model in the model browser (#89): show/hide, alias, stationing, length, zoom. */
 export function alignmentRow(a) {
-  const jump = stationJumpText(a); // a jump in the km marks (#151)
+  const jump = stationJumpText(a); // a jump in the chainage (#151, #160)
   const vis = h('input', { type: 'checkbox', checked: !a.hidden, title: t('aln.show') });
   vis.addEventListener('change', () => { a.hidden = !vis.checked; updateAlignments(); renderModels(); renderPlanes(); projects.touch?.(); });
   const name = h('span', { class: 'mg-name', text: a.name, title: a.alias ? `${t('aln.aliasTitle')} · ${a.ifcName}` : t('aln.aliasTitle') });
@@ -153,7 +153,7 @@ export function alignmentRow(a) {
   return h('div', { class: `line-row aln-row${a.hidden ? ' off' : ''}` },
     vis, name,
     jump ? h('span', { class: 'aln-warn', role: 'img', 'aria-label': jump, title: jump, text: '⚠' }) : null,
-    h('span', { class: 'line-len', title: t('aln.range'), text: `${formatStation(a.station0)} – ${formatStation(a.station0 + a.length)}` }),
+    h('span', { class: 'line-len', title: t('aln.range'), text: `${formatStation(stationAt(a, 0))} – ${formatStation(stationAt(a, a.length))}` }),
     h('button', { class: 'icon-btn', title: t('line.zoom'), text: '⤢', onclick: () => zoomToPath(a) }),
     h('button', { class: 'icon-btn', title: t('aln.aliasTitle'), text: '✎', onclick: rename }));
 }

@@ -7,7 +7,7 @@
 // IFC), looking in the direction of travel. Hidden elements and models do not block (hide vegetation
 // to see what cutting it back would give); the classes left out never do.
 import * as THREE from 'three';
-import { pointAt, heightAt, project } from './alignment.js';
+import { pointAt, heightAt, project, stationAt } from './alignment.js';
 
 export const SIGHT_EXCLUDE = 'IfcSpace, IfcOpeningElement, IfcVirtualElement, IfcAnnotation, IfcAlignment, IfcReferent, IfcGrid';
 
@@ -65,7 +65,7 @@ export async function sightCheck(viewer, al, opts) {
       }
       if (hit) blocker ||= hit; else seen++;
     }
-    samples.push({ s, station: al.station0 + s, dist: d, seen: seen / pts.length, blocker, eye: E });
+    samples.push({ s, station: stationAt(al, s), dist: d, seen: seen / pts.length, blocker, eye: E });
     if (k % 10 === 0) { onProgress(k / n); await new Promise((r) => setTimeout(r, 0)); }
   }
   // sighting distance: seen (any part of the target) from the nearest point outwards without a break
@@ -76,12 +76,14 @@ export async function sightCheck(viewer, al, opts) {
   for (const x of samples) {
     if (!x.blocker) continue;
     const key = `${x.blocker.model.uid}:${x.blocker.id}`;
-    const b = bl.get(key) || { model: x.blocker.model, id: x.blocker.id, from: x.dist, to: x.dist, n: 0, full: 0 };
-    b.from = Math.min(b.from, x.dist); b.to = Math.max(b.to, x.dist); b.n++; if (x.seen === 0) b.full++;
+    const b = bl.get(key) || { model: x.blocker.model, id: x.blocker.id, from: x.dist, to: x.dist, stFrom: x.station, stTo: x.station, n: 0, full: 0 };
+    if (x.dist < b.from) { b.from = x.dist; b.stFrom = x.station; }
+    if (x.dist > b.to) { b.to = x.dist; b.stTo = x.station; }
+    b.n++; if (x.seen === 0) b.full++;
     bl.set(key, b);
   }
   return {
-    sTarget: sT, station: al.station0 + sT, offsetTarget: pr.offset, samples, sighting, required,
+    sTarget: sT, station: stationAt(al, sT), offsetTarget: pr.offset, samples, sighting, required,
     ok: required > 0 ? sighting >= required - 1e-9 : null, blockers: [...bl.values()].sort((a, b) => a.from - b.from),
   };
 }
