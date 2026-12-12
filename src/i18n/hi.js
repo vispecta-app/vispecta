@@ -1,7 +1,7 @@
 // Hindi texts for Vispecta. Loaded only when the language is chosen (see ../i18n.js);
 // a key that is missing here is shown in English.
 export default {
-  'tb.open': 'IFC खोलें', 'tb.openTitle': 'एक या अधिक IFC फ़ाइलें खोलें (Ctrl+O)', 'tb.fitTitle': 'सब कुछ दिखाएँ (F)',
+  'tb.open': 'IFC खोलें', 'tb.openTitle': 'IFC मॉडल और अन्य फ़ाइलें खोलें: ड्रॉइंग, पॉइंट क्लाउड, भूभाग, LandXML, BCF, IDS (Ctrl+O)', 'tb.fitTitle': 'सब कुछ दिखाएँ (F)',
   'tb.homeTitle': 'मेरे प्रोजेक्ट',
   'tb.section': 'सेक्शन', 'tb.showAllTitle': 'सब कुछ दिखाएँ (Shift+H)', 'tb.edit': 'संपादित करें',
   'tb.editTitle': 'मेटाडेटा संपादित करें: एट्रिब्यूट और प्रॉपर्टी (E)', 'tb.merge': 'मिलाएँ',
@@ -457,7 +457,7 @@ export default {
   'welcome.drop': 'IFC फ़ाइलें यहाँ खींचकर छोड़ें',
   'welcome.or': 'या',
   'welcome.choose': 'फ़ाइलें चुनें',
-  'welcome.types': 'IFC मॉडल · पॉइंट क्लाउड (.las/.laz/.e57/.ply/.xyz) · BCF इश्यू (.bcf/.bcfzip) · IDS (.ids) · वर्कस्पेस (.vispecta.json)',
+  'welcome.types': 'IFC मॉडल · DWG/DXF ड्रॉइंग · पॉइंट क्लाउड (.las/.laz/.e57/.ply/.xyz/.pts) · भूभाग (GeoTIFF .tif, LandXML सतह) · LandXML अलाइनमेंट (IFC 4.3 में बदले जाते हैं) · BCF इश्यू (.bcf/.bcfzip) · IDS (.ids) · वर्कस्पेस (.vispecta.json)',
   'drop.hint': 'खोलने के लिए फ़ाइलें छोड़ें',
   'msg.unknownFiles': 'ये फ़ाइलें यहाँ नहीं खोली जा सकतीं: {names}',
   'merge.text': 'मॉडलों को एक IFC फ़ाइल में मिलाएँ। पहला मॉडल अपना प्रोजेक्ट, इकाइयाँ और निर्देशांक प्रणाली रखता है। समान GlobalId वाली साइट, भवन और मंज़िलें एक हो जाती हैं।',

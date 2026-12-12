@@ -2,7 +2,7 @@
 // a key that is missing here is shown in English.
 export default {
   'tb.open': 'Öppna IFC',
-  'tb.openTitle': 'Öppna en eller flera IFC-filer (Ctrl+O)',
+  'tb.openTitle': 'Öppna IFC-modeller och andra filer: ritningar, punktmoln, terräng, LandXML, BCF, IDS (Ctrl+O)',
   'tb.fitTitle': 'Zooma till allt (F)',
   'tb.homeTitle': 'Mina projekt',
   'tb.section': 'Snitt',
@@ -875,7 +875,7 @@ export default {
   'about.page': 'Mer om Vispecta: funktioner, integritet och frågor →',
   'welcome.or': 'eller',
   'welcome.choose': 'Välj filer',
-  'welcome.types': 'IFC-modeller · punktmoln (.las/.laz/.e57/.ply/.xyz) · BCF-ärenden (.bcf/.bcfzip) · IDS (.ids) · arbetsyta (.vispecta.json)',
+  'welcome.types': 'IFC-modeller · DWG/DXF-ritningar · punktmoln (.las/.laz/.e57/.ply/.xyz/.pts) · terräng (GeoTIFF .tif, LandXML-yta) · LandXML-linjeföringar (konverteras till IFC 4.3) · BCF-ärenden (.bcf/.bcfzip) · IDS (.ids) · arbetsyta (.vispecta.json)',
   'drop.hint': 'Släpp filerna för att öppna dem',
   'msg.unknownFiles': 'De här filerna kan inte öppnas här: {names}',
   'merge.text': 'Slå ihop modeller till en enda IFC-fil. Den första modellen behåller sitt projekt, sina enheter och sitt koordinatsystem. Platser, byggnader och våningsplan med samma GlobalId slås ihop.',

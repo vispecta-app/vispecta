@@ -2,7 +2,7 @@
 // a key that is missing here is shown in English.
 export default {
   'tb.open': 'Ouvrir un IFC',
-  'tb.openTitle': 'Ouvrir un ou plusieurs fichiers IFC (Ctrl+O)',
+  'tb.openTitle': 'Ouvrir des modèles IFC et d’autres fichiers : plans, nuages de points, terrain, LandXML, BCF, IDS (Ctrl+O)',
   'tb.fitTitle': 'Zoomer sur l\'ensemble (F)',
   'tb.homeTitle': 'Mes projets',
   'tb.section': 'Coupe',
@@ -875,7 +875,7 @@ export default {
   'about.page': 'En savoir plus sur Vispecta : fonctions, confidentialité et questions →',
   'welcome.or': 'ou',
   'welcome.choose': 'Choisir des fichiers',
-  'welcome.types': 'Modèles IFC · nuages de points (.las/.laz/.e57/.ply/.xyz) · observations BCF (.bcf/.bcfzip) · IDS (.ids) · espace de travail (.vispecta.json)',
+  'welcome.types': 'Modèles IFC · plans DWG/DXF · nuages de points (.las/.laz/.e57/.ply/.xyz/.pts) · terrain (GeoTIFF .tif, surface LandXML) · axes LandXML (convertis en IFC 4.3) · observations BCF (.bcf/.bcfzip) · IDS (.ids) · espace de travail (.vispecta.json)',
   'drop.hint': 'Déposez les fichiers pour les ouvrir',
   'msg.unknownFiles': 'Ces fichiers ne peuvent pas être ouverts ici : {names}',
   'merge.text': 'Fusionner des modèles en un seul fichier IFC. Le premier modèle garde son projet, ses unités et son système de coordonnées. Les sites, bâtiments et étages ayant le même GlobalId sont fusionnés.',

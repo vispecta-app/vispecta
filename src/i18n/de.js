@@ -1,7 +1,7 @@
 // German texts for Vispecta. Loaded only when the language is chosen (see ../i18n.js);
 // a key that is missing here is shown in English.
 export default {
-  'tb.open': 'IFC öffnen', 'tb.openTitle': 'Eine oder mehrere IFC-Dateien öffnen (Strg+O)',
+  'tb.open': 'IFC öffnen', 'tb.openTitle': 'IFC-Modelle und weitere Dateien öffnen: Zeichnungen, Punktwolken, Gelände, LandXML, BCF, IDS (Strg+O)',
   'tb.fitTitle': 'Alles einpassen (F)',
   'tb.homeTitle': 'Meine Projekte',
   'tb.section': 'Schnitt', 'tb.showAllTitle': 'Alles einblenden (Umschalt+H)', 'tb.edit': 'Bearbeiten', 'tb.editTitle': 'Metadaten bearbeiten: Attribute und Eigenschaften (E)',
@@ -530,7 +530,7 @@ export default {
   'welcome.drop': 'IFC-Dateien hierher ziehen und ablegen',
   'welcome.or': 'oder',
   'welcome.choose': 'Dateien wählen',
-  'welcome.types': 'IFC-Modelle · Punktwolken (.las/.laz/.e57/.ply/.xyz) · BCF-Themen (.bcf/.bcfzip) · IDS (.ids) · Arbeitsdatei (.vispecta.json)',
+  'welcome.types': 'IFC-Modelle · DWG/DXF-Zeichnungen · Punktwolken (.las/.laz/.e57/.ply/.xyz/.pts) · Gelände (GeoTIFF .tif, LandXML-Fläche) · LandXML-Achsen (in IFC 4.3 umgewandelt) · BCF-Themen (.bcf/.bcfzip) · IDS (.ids) · Arbeitsdatei (.vispecta.json)',
   'drop.hint': 'Dateien ablegen, um sie zu öffnen',
   'msg.unknownFiles': 'Diese Dateien können hier nicht geöffnet werden: {names}',
   'merge.text': 'Modelle zu einer IFC-Datei zusammenführen. Das erste Modell behält Projekt, Einheiten und Koordinatensystem. Grundstücke, Gebäude und Geschosse mit derselben GlobalId werden zusammengelegt.',

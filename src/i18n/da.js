@@ -1,7 +1,7 @@
 // Danish texts for Vispecta. Loaded only when the language is chosen (see ../i18n.js);
 // a key that is missing here is shown in English.
 export default {
-  'tb.open': 'Åbn IFC', 'tb.openTitle': 'Åbn en eller flere IFC-filer (Ctrl+O)',
+  'tb.open': 'Åbn IFC', 'tb.openTitle': 'Åbn IFC-modeller og andre filer: tegninger, punktskyer, terræn, LandXML, BCF, IDS (Ctrl+O)',
   'tb.fitTitle': 'Zoom til alt (F)',
   'tb.homeTitle': 'Mine projekter',
   'tb.section': 'Snit', 'tb.showAllTitle': 'Vis alt (Shift+H)', 'tb.edit': 'Redigér', 'tb.editTitle': 'Redigér metadata: attributter og egenskaber (E)',
@@ -530,7 +530,7 @@ export default {
   'about.page': 'Mere om Vispecta: funktioner, privatliv og spørgsmål →',
   'welcome.or': 'eller',
   'welcome.choose': 'Vælg filer',
-  'welcome.types': 'IFC-modeller · punktskyer (.las/.laz/.e57/.ply/.xyz) · BCF-sager (.bcf/.bcfzip) · IDS (.ids) · arbejdsfil (.vispecta.json)',
+  'welcome.types': 'IFC-modeller · DWG/DXF-tegninger · punktskyer (.las/.laz/.e57/.ply/.xyz/.pts) · terræn (GeoTIFF .tif, LandXML-flade) · LandXML-linjeføringer (konverteres til IFC 4.3) · BCF-sager (.bcf/.bcfzip) · IDS (.ids) · arbejdsfil (.vispecta.json)',
   'drop.hint': 'Slip filerne for at åbne dem',
   'msg.unknownFiles': 'Disse filer kan ikke åbnes her: {names}',
   'merge.text': 'Saml modeller i én IFC-fil. Den første model beholder sit projekt, sine enheder og sit koordinatsystem. Grunde, bygninger og etager med samme GlobalId samles.',

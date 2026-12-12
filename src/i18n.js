@@ -4,7 +4,7 @@
 
 const en = {
   // toolbar
-  'tb.open': 'Open IFC', 'tb.openTitle': 'Open one or more IFC files (Ctrl+O)',
+  'tb.open': 'Open IFC', 'tb.openTitle': 'Open IFC models and other files: drawings, point clouds, terrain, LandXML, BCF, IDS (Ctrl+O)',
   'tb.fitTitle': 'Zoom to fit (F)',
   'tb.homeTitle': 'My projects',
   'tb.section': 'Section', 'tb.showAllTitle': 'Show everything (Shift+H)', 'tb.edit': 'Edit', 'tb.editTitle': 'Edit metadata: attributes and properties (E)',
@@ -541,7 +541,7 @@ const en = {
   'about.page': 'More about Vispecta: features, privacy and questions →',
   'welcome.or': 'or',
   'welcome.choose': 'Choose files',
-  'welcome.types': 'IFC models · point clouds (.las/.laz/.e57/.ply/.xyz) · BCF issues (.bcf/.bcfzip) · IDS (.ids) · workspace (.vispecta.json)',
+  'welcome.types': 'IFC models · DWG/DXF drawings · point clouds (.las/.laz/.e57/.ply/.xyz/.pts) · terrain (GeoTIFF .tif, LandXML surface) · LandXML alignments (converted to IFC 4.3) · BCF issues (.bcf/.bcfzip) · IDS (.ids) · workspace (.vispecta.json)',
   'drop.hint': 'Drop the files to open them',
   'msg.unknownFiles': 'These files cannot be opened here: {names}',
   'merge.text': 'Combine models into a single IFC file. The first model keeps its project, units and coordinate system. Sites, buildings and storeys with the same GlobalId are combined.',

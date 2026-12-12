@@ -2,7 +2,7 @@
 // a key that is missing here is shown in English.
 export default {
   'tb.open': 'Åpne IFC',
-  'tb.openTitle': 'Åpne én eller flere IFC-filer (Ctrl+O)',
+  'tb.openTitle': 'Åpne IFC-modeller og andre filer: tegninger, punktskyer, terreng, LandXML, BCF, IDS (Ctrl+O)',
   'tb.fitTitle': 'Zoom til alt (F)',
   'tb.homeTitle': 'Mine prosjekter',
   'tb.section': 'Snitt',
@@ -875,7 +875,7 @@ export default {
   'about.page': 'Mer om Vispecta: funksjoner, personvern og spørsmål →',
   'welcome.or': 'eller',
   'welcome.choose': 'Velg filer',
-  'welcome.types': 'IFC-modeller · punktskyer (.las/.laz/.e57/.ply/.xyz) · BCF-saker (.bcf/.bcfzip) · IDS (.ids) · arbeidsområde (.vispecta.json)',
+  'welcome.types': 'IFC-modeller · DWG/DXF-tegninger · punktskyer (.las/.laz/.e57/.ply/.xyz/.pts) · terreng (GeoTIFF .tif, LandXML-flate) · LandXML-linjeføringer (konverteres til IFC 4.3) · BCF-saker (.bcf/.bcfzip) · IDS (.ids) · arbeidsområde (.vispecta.json)',
   'drop.hint': 'Slipp filene for å åpne dem',
   'msg.unknownFiles': 'Disse filene kan ikke åpnes her: {names}',
   'merge.text': 'Slå sammen modeller til én IFC-fil. Den første modellen beholder prosjektet, enhetene og koordinatsystemet sitt. Tomter, bygninger og etasjer med samme GlobalId slås sammen.',
