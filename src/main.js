@@ -57,7 +57,7 @@ import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, li
 import { addStationPlane, allAlignments, autoSecView, renderPlanes, secViewer } from './app/sections.js';
 import { groupOf, modelTitle, newModelGroup, renderModels } from './app/browser.js';
 import { crsChanged, projectCrsChosen, setProjectCrsChosen } from './app/crs.js';
-import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, volumeCsv } from './app/terrain.js';
+import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
 import { CLOUD_FILE, cloudSettings, cloudsChanged, fileHandles, fileId, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
 import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCorridorHits, showCorridor } from './app/corridor.js';
 import { openCopyPset } from './app/copypset.js';
@@ -149,7 +149,7 @@ async function openFiles(files) {
   const list = all.filter((f) => /\.ifc$/i.test(f.name));
   const workspaces = all.filter((f) => /\.json$/i.test(f.name));
   const bcfs = all.filter((f) => /\.(bcf|bcfzip)$/i.test(f.name));
-  // .xml: an IDS file while the IDS dialog is open, else a LandXML surface (terrain, #45) when it is one
+  // .xml: an IDS file while the IDS dialog is open, else LandXML (surface -> terrain #45, alignments #174)
   const xmls = all.filter((f) => /\.xml$/i.test(f.name) && !$('#ids-dialog').open);
   const landxmls = [];
   for (const f of xmls) { try { if (/<LandXML\b/i.test(await f.slice(0, 4096).text())) landxmls.push(f); } catch { /* not readable */ } }
@@ -163,7 +163,13 @@ async function openFiles(files) {
   if (list.length) await openIfcFiles(list);
   if (clouds.length) await openCloudFiles(clouds);
   if (cads.length) await openCadFiles(cads);
-  for (const f of landxmls) await terrainFromLandXml(f);
+  for (const f of landxmls) {
+    // alignments (#174) and/or a surface (terrain, #45): a file with both gives both
+    const text = await f.text();
+    const hasAlignments = /<Alignments\b/i.test(text), hasSurface = /<Surface\b/i.test(text);
+    if (hasAlignments) await alignmentsFromLandXml(f, text);
+    if (hasSurface || !hasAlignments) await terrainFromLandXml(f);
+  }
   for (const f of tiffs) await terrainFromGeoTiff(f);
   for (const w of workspaces) await views.openWorkspace(w);
   for (const b of bcfs) {

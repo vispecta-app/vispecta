@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { writeArrayBuffer } from 'geotiff';
 import proj4 from 'proj4';
+import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -1435,6 +1436,45 @@ ENDSEC;
     });
     check('point clouds saved in the project and opened again with their settings', proj.empty === 0 && proj.n === 2 && proj.alias === 'Rooms' && proj.mode === 'intensity' && proj.size === 3 && proj.count === 50000, JSON.stringify({ ...proj, models: undefined }));
     check('project models opened from the geometry cache with their picking index', proj.models.n >= 9 && proj.models.cache === proj.models.n && proj.models.bvh === proj.models.n, JSON.stringify(proj.models));
+
+    // ---------------------------------------------------------------- LandXML alignments (#174)
+    // tests/fixtures/make_landxml.py: track 1 of the railway sample written as LandXML in UTM 32N, the same
+    // mirrored in another exporter's style (no rot, grads, circular / unsymmetric profile curves, a
+    // station equation, cant) and a PI-only alignment; the import must land on 01-Alignment.ifc
+    {
+      const lxText = fs.readFileSync(path.join(FIX, 'alignments.landxml.xml'), 'utf8');
+      const lx = readLandXmlAlignments(lxText);
+      const codes = lx.warnings.map((w) => `${w.alignment}:${w.code}`).sort().join(',');
+      const mir = lx.alignments.find((a) => a.name === 'Mirror');
+      check('LandXML alignments parsed: segments, profile, station equation, unsupported cases listed',
+        lx.crs === 'EPSG:25832' && lx.alignments.length === 2 && lx.alignments[0].horizontal.map((x) => x.type).join() === 'LINE,CLOTHOID,CIRCULARARC,CLOTHOID,LINE'
+        && mir.horizontal.every((x) => x.r0 <= 0 && x.r1 <= 0) && mir.vertical.length === 6 && mir.equations[0]?.along === 600 && codes === 'Mirror:cant,PI only:piOnly', codes);
+      const ft = readLandXmlAlignments(lxText.replace('<Metric linearUnit="meter"', '<Imperial linearUnit="USSurveyFoot"'));
+      check('LandXML in US survey feet converted to metres', Math.abs(ft.alignments[0].length - 1000 * 1200 / 3937) < 1e-6, ft.alignments[0].length.toFixed(3));
+      await page2.setInputFiles('#file-input', path.join(FIX, 'alignments.landxml.xml'));
+      await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'alignments.landxml.ifc' && m.alignments?.length), null, { timeout: 60000 });
+      await idle(page2);
+      const lxr = await page2.evaluate(async () => {
+        const v = window.onlineIfc.viewer;
+        const a = v.models.find((m) => m.name === '01-Alignment.ifc').alignments.find((x) => x.name === 'Spor 1');
+        const m = v.models.find((x) => x.name === 'alignments.landxml.ifc');
+        const b = m.alignments.find((x) => x.name === 'Spor 1'), c = m.alignments.find((x) => x.name === 'Mirror');
+        // plan: every point of the import against the original polyline; heights every 10 m
+        const near = (p, al) => { let d = Infinity; for (let k = 1; k < al.poly.length; k++) { const [ax, ay] = al.poly[k - 1], [bx, by] = al.poly[k], ex = bx - ax, ey = by - ay; const tt = Math.max(0, Math.min(1, ((p[0] - ax) * ex + (p[1] - ay) * ey) / (ex * ex + ey * ey || 1))); d = Math.min(d, Math.hypot(ax + ex * tt - p[0], ay + ey * tt - p[1])); } return d; };
+        const hAt = (al, s) => { let g = al.vertical[0]; for (const x of al.vertical) if (s >= x.s0 - 1e-9) g = x; const d = Math.min(Math.max(s - g.s0, 0), g.L); return g.type === 'CONSTANTGRADIENT' ? g.h0 + g.g0 * d : g.h0 + g.g0 * d + ((g.g1 - g.g0) / (2 * g.L)) * d * d; };
+        let dPlan = 0, dH = 0;
+        for (const p of b.poly) dPlan = Math.max(dPlan, near(p, a));
+        for (let s = 0; s <= 1000; s += 10) dH = Math.max(dH, Math.abs(hAt(a, s) - hAt(b, s)));
+        const text = new TextDecoder().decode(await m.getBytes());
+        return { n: m.alignments.length, dPlan, dH, len: b.length, st: b.station0, segs: b.horizontal?.length, mirror: c && { st: c.station0, jumps: c.referents.length, v: c.vertical.length },
+          ifc: /FILE_SCHEMA\(\('IFC4X3_ADD2'\)\)/.test(text) && /IFCMAPCONVERSION/.test(text) && (text.match(/IFCALIGNMENT\(/g) || []).length === 2 };
+      });
+      check('LandXML alignment imported as an IFC 4.3 model on top of the original', lxr.n === 2 && lxr.dPlan < 0.001 && lxr.dH < 0.001 && Math.abs(lxr.len - 1000) < 0.001 && lxr.st === 12000 && lxr.segs === 5,
+        `plan ${(lxr.dPlan * 1000).toFixed(2)} mm, height ${(lxr.dH * 1000).toFixed(2)} mm, ${JSON.stringify(lxr.mirror)}`);
+      check('converted alignment model downloadable as IFC 4.3 with map conversion', lxr.ifc);
+      const lxToasts = (await toasts(page2)).join('\n');
+      check('LandXML import lists what it did not import', /2 alignment/.test(lxToasts) && /Mirror: cant/.test(lxToasts) && /PI only: only PIs/.test(lxToasts));
+    }
 
     // ---------------------------------------------------------------- coordinate systems (#107)
     // the alignment file and a part of the survey in ETRS89 / UTM 33N (tests/fixtures/make_utm33.py);

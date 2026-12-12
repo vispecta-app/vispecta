@@ -14,6 +14,8 @@ import { modelTitle, renderModels } from './browser.js';
 import { crsChanged } from './crs.js';
 import { afterModelsChanged, checkCoordinates, checkUnits, projects } from '../main.js';
 import { hasScene } from './clouds.js';
+import { readLandXmlAlignments, transformAlignments } from '../landxml-alignment.js';
+import { writeIfcAlignments } from '../ifc-alignment-writer.js';
 import { stationJumpText } from './lines.js';
 
 // ------------------------------------------------------------- terrain (TIN), #45
@@ -325,16 +327,19 @@ export async function buildTerrain() {
 /**
  * LandXML is in map coordinates (N E H) or in the IFC coordinates of the models: like a point
  * cloud, the one that lands nearer the models is used. Returns the map -> IFC matrix or null (as is).
+ * first: [N, E, H] to decide by instead of the first surface point.
  */
-function landXmlPlacement(text) {
+function landXmlPlacement(text, first = null) {
   const toIfc = viewer.mapToIfcMatrix();
   // a file that names its coordinate system, with a project system: map coordinates, converted (#107)
   if (toIfc && viewer.projectCrs && normalizeCrs(/<CoordinateSystem\b[^>]*>/i.exec(text)?.[0]?.replace(/^.*?epsgCode="(\d+)".*$/s, 'EPSG:$1'))) return toIfc;
-  const p = /<P\b[^>]*>\s*([-\d.eE+]+)[\s,]+([-\d.eE+]+)[\s,]+([-\d.eE+]+)/.exec(text);
+  // the first point (N E H): of the surface, or given (an alignment's start, #174)
+  const m = /<P\b[^>]*>\s*([-\d.eE+]+)[\s,]+([-\d.eE+]+)[\s,]+([-\d.eE+]+)/.exec(text);
+  const p = first || (m && [+m[1], +m[2], +m[3]]);
   const box = viewer.sceneBox({ visibleOnly: false, clouds: true });
   if (!toIfc || !p || box.isEmpty()) return toIfc;
   const c = viewer.toIfc(box.getCenter(new THREE.Vector3()));
-  const raw = new THREE.Vector3(+p[2], +p[1], +p[3]);
+  const raw = new THREE.Vector3(p[1], p[0], p[2]);
   const map = raw.clone().applyMatrix4(toIfc);
   return Math.hypot(map.x - c.x, map.y - c.y) < Math.hypot(raw.x - c.x, raw.y - c.y) ? toIfc : null;
 }
@@ -350,6 +355,50 @@ export async function terrainFromLandXml(file) {
   } catch (err) {
     console.error(err);
     toast(t('ter.failed', { name: file.name, error: err.message || err }));
+  }
+}
+
+/**
+ * LandXML alignments (#174) converted to an IFC 4.3 file with IfcAlignment and opened as a model
+ * (downloadable as .ifc like any other). Placed like a LandXML surface: through the map conversion of
+ * the models, or as is when it lies nearer them that way; without georeferenced models the file gets
+ * its own map conversion (with the LandXML's EPSG code). What is not imported is listed in a toast.
+ */
+export async function alignmentsFromLandXml(file, text) {
+  const name = file.name.replace(/\.xml$/i, '');
+  try {
+    const res = readLandXmlAlignments(text);
+    const notes = res.warnings.map((w) => t(`lxa.w.${w.code}`, {
+      ...w, station: w.station === undefined ? '' : formatStation(w.station),
+      gap: w.gap === undefined ? '' : fmtNum(+(w.gap * 1000).toFixed(1)), angle: w.angle === undefined ? '' : fmtNum(+(w.angle * 1000).toFixed(2)),
+    }));
+    if (notes.length) console.warn(`LandXML ${file.name}:\n${notes.join('\n')}`);
+    if (!res.alignments.length) {
+      toast(t('lxa.none', { name: file.name }));
+      if (notes.length) toast(t('lxa.notes', { n: notes.length, list: notes.slice(0, 4).join(' · ') }));
+      return;
+    }
+    const [e0, n0] = res.alignments[0].horizontal[0].start;
+    let toIfc = null, georef = null;
+    if (viewer.mapToIfcMatrix()) {
+      toIfc = landXmlPlacement(text, [n0, e0, 0]);
+      georef = terrainGeoref();
+      if (toIfc && res.crs && viewer.projectCrs && normalizeCrs(res.crs) !== normalizeCrs(viewer.projectCrs)) toast(t('lxa.crs', { from: crsName(res.crs), to: crsName(viewer.projectCrs) }));
+    } else if (Math.abs(e0) > 1e5 || Math.abs(n0) > 1e5) {
+      // map coordinates and nothing to place them by: an own map conversion, small numbers in the file
+      const oe = Math.round(e0 / 1000) * 1000, on = Math.round(n0 / 1000) * 1000;
+      toIfc = new THREE.Matrix4().makeTranslation(-oe, -on, 0);
+      georef = { map: { crs: res.crs || 'Map', eastings: oe, northings: on, height: 0, a: 1, b: 0, scale: 1, mapScale: 1 } };
+    }
+    const ifc = writeIfcAlignments({ alignments: transformAlignments(res.alignments, toIfc?.elements || null), name, georef });
+    const before = new Set(viewer.models);
+    await openIfcFiles([new File([ifc], `${name}.ifc`, { type: 'application/x-step' })], null, { fit: !hasScene() });
+    if (!viewer.models.some((x) => !before.has(x))) return;
+    toast(t('lxa.done', { name: file.name, n: res.alignments.length }), true);
+    if (notes.length) toast(t('lxa.notes', { n: notes.length, list: notes.slice(0, 4).join(' · ') + (notes.length > 4 ? ' …' : '') }));
+  } catch (err) {
+    console.error(err);
+    toast(t('lxa.failed', { name: file.name, error: err.message || err }));
   }
 }
 
