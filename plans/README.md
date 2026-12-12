@@ -13,17 +13,17 @@ Design-system plans come first, because instances pull from them.
 | # | Plan | Rule(s) | Severity | Flags | Status |
 |---|---|---|---|---|---|
 | 001 | [Status colour tokens; `--ok` passes contrast](001-status-colour-tokens.md) | DEC-6, US-004 | high | TOUCHES-DS | merged (#142) |
-| 002 | [Font sizes from the type scale](002-type-scale.md) | US-004 (J-10) | medium | TOUCHES-DS | done (in main, checked 2026-12-12) |
-| 003 | [Press feedback on buttons](003-press-feedback.md) | KR-10, KR-16 | medium | TOUCHES-DS | done (in main, checked 2026-12-12) |
-| 004 | [One token for small layer shadows](004-small-layer-shadow-token.md) | KR-5, DEC-4 (E-8) | low | TOUCHES-DS | done (in main, checked 2026-12-12) |
-| 005 | [Remove the pre-#62 accent `#0E8C84`](005-stale-accent.md) | US-010, DEC-6 | high | — | done (in main, checked 2026-12-12) |
-| 006 | [Readable BCF status chips](006-bcf-status-contrast.md) | DEC-6 | high | — | done (in main, checked 2026-12-12) |
+| 002 | [Font sizes from the type scale](002-type-scale.md) | US-004 (J-10) | medium | TOUCHES-DS | open |
+| 003 | [Press feedback on buttons](003-press-feedback.md) | KR-10, KR-16 | medium | TOUCHES-DS | open |
+| 004 | [One token for small layer shadows](004-small-layer-shadow-token.md) | KR-5, DEC-4 (E-8) | low | TOUCHES-DS | open |
+| 005 | [Remove the pre-#62 accent `#0E8C84`](005-stale-accent.md) | US-010, DEC-6 | high | — | open |
+| 006 | [Readable BCF status chips](006-bcf-status-contrast.md) | DEC-6 | high | — | open |
 | 007 | [Interface icons from the SVG set](007-interface-icons-from-the-set.md) | ST-11, ST-1, KR-11 | high | **REQUIRES-APPROVAL**, TOUCHES-DS | waiting on decision |
-| 008 | [Disclosure markers that turn](008-disclosure-indicators.md) | J-12 | medium | — | done (in main, checked 2026-12-12) |
+| 008 | [Disclosure markers that turn](008-disclosure-indicators.md) | J-12 | medium | — | open |
 | 009 | [Monospace and tabular figures outside code](009-monospace-and-tabular-figures.md) | KR-19, TY-1 | medium | **REQUIRES-APPROVAL**, TOUCHES-DS (route B) | waiting on decision |
-| 010 | [About: cards that lift but do nothing](010-about-card-hover.md) | KR-21, DEC-4 | medium | — | done (in main, checked 2026-12-12) |
+| 010 | [About: cards that lift but do nothing](010-about-card-hover.md) | KR-21, DEC-4 | medium | — | open |
 | 011 | [About/404: turquoise glow](011-about-coloured-glow.md) | DEC-9, DEC-4 | medium | **REQUIRES-APPROVAL**, TOUCHES-DS (route B) | waiting on decision |
-| 012 | [About/404: font smoothing](012-about-font-smoothing.md) | KR-8 (soft) | low | — | done (in main, checked 2026-12-12) |
+| 012 | [About/404: font smoothing](012-about-font-smoothing.md) | KR-8 (soft) | low | — | open |
 | 013 | [About: a label above every heading](013-about-eyebrows-and-tags.md) | DEC-7, ST-5, DEC-6 | medium | **REQUIRES-APPROVAL** | waiting on decision |
 
 Plan 006 uses `#167a50`, the same value plan 001 gives `--ok`. Plan 013 relies on the contrast measured after plan 005.
@@ -33,23 +33,6 @@ Plan 006 uses `#167a50`, the same value plan 001 gives `--ok`. Plan 013 relies o
 | # | Commit | Date |
 |---|---|---|
 | 001 | `8f4d2e4` | 2026-11-28 |
-
-## Run of 2026-12-12
-
-Same canon `public-2026.11.06-1`, read over MCP (the routed helper could not reach the endpoint from this environment, so the topic checksums were not verified by the helper) · detector unslop 1.0.3 · audited at commit `260aee2`. Scope: what changed since `24c81ae` (52 commits: clash detection, model groups, CRS bar, track parameters, LandXML import), plus a reconcile of the plans above.
-
-Reconcile: plans 002–006, 008, 010 and 012 are in `main`. Plans 007, 009, 011 and 013 still wait on a decision; new instances of the same kind are listed under them, not as new plans.
-
-Fixed directly (no fork, no design-system change):
-- **DEC-6** `.clash-a` / `.clash-b` (clash names A × B): `#b8312f` and `#1f5f99` gave 2.5:1 and 2.2:1 on the dark panel. Dark-theme values `#ff8a80` / `#7cb7f2` (6.5:1, 7.0:1); light values unchanged (6.0:1, 6.7:1 on white).
-- **US-004** `.coord-warn` used a raw `#b25e00` next to the `--warn` token (3.2:1 on the dark panel). Now `var(--warn)`.
-- **KR-5 / DEC-4** `.mg-ghost` (dragged model group) hand-wrote its layer shadow. Now `var(--shadow)`.
-
-Same kind as an open decision:
-- Plan 007: the clash list's cloud button uses the `☁` glyph (`src/app/clash.js:188`).
-- Plan 009: `.clash-val` uses `tabular-nums`.
-
-Not covered: rendered checks in a browser (contrast computed from source values); copy of the new dialogs in languages other than English.
 
 ## Checked and found clean, or discarded on verification
 
