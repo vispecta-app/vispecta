@@ -3,10 +3,43 @@
 import { t, fmtNum, decimalSign } from '../i18n.js';
 import { heightAt, formatStation, stationAt } from '../alignment.js';
 import { computeSection, planeAxes, layout, toSvg, toPdf, toDxf, renderBackground, SCALES } from '../drawing.js';
-import { $, $$, download, h, toast, viewer, withLoading } from './core.js';
+import { $, $$, download, h, state, toast, viewer, withLoading } from './core.js';
+import { outlineLoops, loopArea, planTriangles } from '../outline.js';
 import { projects } from '../main.js';
 import { AXIS_LABEL, planMarks, secViewer, sectionLetter, stationText } from './sections.js';
 import { exportSeries, updateSeriesUi } from './profile.js';
+
+// ====================================================================== plan outline
+/**
+ * The footprint of the selected elements (else of everything visible) seen from above, as closed
+ * polylines on layer OUTLINE in a DXF, in map coordinates when the models are georeferenced.
+ */
+export async function exportPlanOutline() {
+  const selection = state.selection.size ? state.selection : null;
+  let res;
+  try {
+    res = await withLoading(async (progress) => {
+      progress(t('outl.working'), 0.3);
+      await new Promise((r) => setTimeout(r, 30));
+      const { tris, elements, map } = planTriangles(viewer, selection);
+      return { loops: outlineLoops(tris), elements, map };
+    });
+  } catch (e) { console.error(e); return toast(t('drw.failed', { error: e.message || e })); }
+  const { loops, elements, map } = res;
+  if (!loops.length) return toast(t('outl.empty'));
+  const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  for (const l of loops) for (const [x, y] of l) {
+    bounds.minX = Math.min(bounds.minX, x); bounds.maxX = Math.max(bounds.maxX, x);
+    bounds.minY = Math.min(bounds.minY, y); bounds.maxY = Math.max(bounds.maxY, y);
+  }
+  const names = viewer.models.filter((m) => m.visible && (!selection || selection.has(m))).map((m) => m.name.replace(/\.ifc$/i, ''));
+  const info = { title: t('outl.title'), subtitle: names.join(', ') };
+  const section = { layers: new Map([['OUTLINE', { loops, open: [] }]]), bounds, marks: [] };
+  const file = (names[0] || 'model').replace(/[^\w\-æøåÆØÅäöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '_') || 'model';
+  download(`${file}_outline.dxf`, toDxf(section, info), 'application/dxf');
+  const area = loops.reduce((s, l) => s + loopArea(l), 0);
+  toast(t(map ? 'outl.doneMap' : 'outl.done', { loops: loops.length, elements, area: fmtNum(Math.round(area)) }), true);
+}
 
 // ====================================================================== drawing
 export function planeLabel(p, i) {
