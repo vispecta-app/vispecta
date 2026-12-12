@@ -142,7 +142,7 @@ function renderResult() {
       r.blockers.map((b) => h('tr', { class: 'clr-row', tabindex: '0', title: t('sight.rowTitle'), onclick: () => { sel([b]); fitSelection(); } },
         h('td', { text: b.model.typeName(b.id) }), h('td', { text: b.model.label(b.id) }),
         h('td', { text: `${m1(b.from)} – ${m1(b.to)}${b.full < b.n ? ` (${t('sight.partly')})` : ''}` }),
-        h('td', { text: `${formatStation(r.station - r.opts.direction * b.to)} – ${formatStation(r.station - r.opts.direction * b.from)}` }))))) : h('p', { class: 'small clr-ok', text: t('sight.noBlockers') }),
+        h('td', { text: `${formatStation(b.stTo)} – ${formatStation(b.stFrom)}` }))))) : h('p', { class: 'small clr-ok', text: t('sight.noBlockers') }),
     h('div', { class: 'card-btns' },
       h('button', { class: 'btn sm', text: t('sight.selectBlockers'), onclick: () => sel(r.blockers) }),
       h('button', { class: 'btn sm', text: 'CSV', onclick: csv }),

@@ -1,7 +1,7 @@
 // 2D drawings of sections (#63, moved out of main.js): the drawing dialog, its options, the
 // annotated points chosen by hand (#48) and the drawing presets (#51).
 import { t, fmtNum, decimalSign } from '../i18n.js';
-import { heightAt, formatStation } from '../alignment.js';
+import { heightAt, formatStation, stationAt } from '../alignment.js';
 import { computeSection, planeAxes, layout, toSvg, toPdf, toDxf, renderBackground, SCALES } from '../drawing.js';
 import { $, $$, download, h, toast, viewer, withLoading } from './core.js';
 import { projects } from '../main.js';
@@ -68,7 +68,7 @@ $('#ann-on').addEventListener('change', updateAnnotUi);
  */
 export const annotEdits = new Map();
 function editKey(entry) {
-  if (entry.station) return `st:${entry.station.al.id || entry.station.al.name}@${Math.round((entry.station.al.station0 + entry.station.s) * 1000)}`;
+  if (entry.station) return `st:${entry.station.al.id || entry.station.al.name}@${Math.round(stationAt(entry.station.al, entry.station.s) * 1000)}`;
   return `pl:${entry.plane.normal.toArray().map((v) => v.toFixed(4)).join(',')}@${entry.plane.constant.toFixed(3)}`;
 }
 /** Removes the annotated point at (x, y), or adds one there (op 'remove' | 'add'). */
@@ -320,7 +320,7 @@ export async function exportDrawing() {
   }
   let section;
   try {
-    if (entry.station) entry.stationLabel = `${t('st.axis')} ${formatStation(entry.station.al.station0 + entry.station.s)}`;
+    if (entry.station) entry.stationLabel = `${t('st.axis')} ${formatStation(stationAt(entry.station.al, entry.station.s))}`;
     const plan = planeAxes(entry).horizontal;
     section = await withLoading(async (progress) => { progress(t('drw.cutting'), 0.3); await new Promise((r) => setTimeout(r, 30)); return computeSection(viewer, entry, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions() }); });
   } catch (e) { console.error(e); return toast(t('drw.failed', { error: e.message || e })); }

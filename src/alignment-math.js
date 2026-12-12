@@ -33,3 +33,93 @@ export function pointAt(al, s) {
   const dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L;
   return { x: a[0] + (b[0] - a[0]) * tt, y: a[1] + (b[1] - a[1]) * tt, dx, dy };
 }
+
+/*
+ * Jumps in the chainage (#160). Every km mark on the axis (IfcReferent with Pset_Stationing.Station)
+ * restarts the stationing at its own station, so stations are right on both sides of a jump. The
+ * first mark sets station0; a later mark only makes a break where its station differs by more than
+ * BREAK_TOL from the stationing before it. Two marks at the same place (the end of the old and the
+ * start of the new chainage) make one break. Alignments without marks (drawn lines) keep
+ * station = station0 + s.
+ */
+const BREAK_TOL = 0.01; // m: marks placed by a point, or with rounded stations, make no break
+const breakCache = new WeakMap();
+const onAxis = (r) => !r.beside && r.station !== null && r.station !== undefined && r.along !== null && r.along !== undefined;
+const stationIn = (list, station0, s) => {
+  let st = station0 + s;
+  for (const b of list) if (b.s <= s + 1e-9) st = b.station + (s - b.s);
+  return st;
+};
+
+/** The breaks of an alignment: [{s, station, before, name}] along it (before: the station just before the break). */
+export function stationBreaks(al) {
+  const refs = al.referents;
+  if (!refs?.length) return [];
+  const c = breakCache.get(al);
+  if (c && c.refs === refs && c.n === refs.length && c.station0 === al.station0) return c.list;
+  const list = [];
+  for (const r of refs.filter(onAxis).sort((a, b) => a.along - b.along)) {
+    const last = list[list.length - 1];
+    if (last && Math.abs(last.s - r.along) < BREAK_TOL && Math.abs(last.before - r.station) < BREAK_TOL) continue; // the end of the old chainage
+    const before = stationIn(list, al.station0, r.along);
+    if (Math.abs(r.station - before) <= BREAK_TOL) continue;
+    if (last && Math.abs(last.s - r.along) < BREAK_TOL) list.pop(); // a second new station at the same place: the last one wins
+    list.push({ s: r.along, station: r.station, before: last && Math.abs(last.s - r.along) < BREAK_TOL ? last.before : before, name: r.name || null });
+  }
+  breakCache.set(al, { refs, n: refs.length, station0: al.station0, list });
+  return list;
+}
+
+/** The station at distance s along the alignment. */
+export const stationAt = (al, s) => stationIn(stationBreaks(al), al.station0, s);
+
+/**
+ * The distance along the alignment of a station. Before the start and after the end it goes on
+ * past the ends. A station that occurs twice (the chainage jumps back) gives the place nearest to
+ * `near` (a distance along), else the first; a station skipped by a jump forward gives the jump.
+ */
+export function sAtStation(al, station, near = null) {
+  const list = stationBreaks(al);
+  if (!list.length) return station - al.station0;
+  const segs = [{ s0: -Infinity, st0: al.station0, base: 0 }, ...list.map((b) => ({ s0: b.s, st0: b.station, base: b.s }))];
+  let best = null;
+  segs.forEach((g, i) => {
+    const s = g.base + (station - g.st0), s1 = i + 1 < segs.length ? segs[i + 1].s0 : Infinity;
+    if (s < g.s0 - 1e-9 || s > s1 + 1e-9) return;
+    if (best === null || (near !== null && Math.abs(s - near) < Math.abs(best - near))) best = s;
+  });
+  if (best !== null) return best;
+  const gap = list.find((b) => station > b.before && station < b.station);
+  return gap ? gap.s : station - al.station0;
+}
+
+/**
+ * Stations that are whole multiples of step between distances s0 and s1, on both sides of every
+ * jump: [{s, station}] along the alignment. At a jump only the new chainage gets a mark.
+ */
+export function stationMarks(al, s0, s1, step, max = 20000) {
+  const out = [];
+  if (!(step > 0)) return out;
+  const list = stationBreaks(al);
+  const segs = [{ s: -Infinity, st: al.station0, base: 0 }, ...list.map((b) => ({ s: b.s, st: b.station, base: b.s }))];
+  segs.forEach((g, i) => {
+    const a = Math.max(s0, g.s), last = i + 1 === segs.length, b = last ? s1 : Math.min(s1, segs[i + 1].s);
+    if (b < a) return;
+    const at = (s) => g.st + (s - g.base);
+    for (let st = Math.ceil((at(a) - 1e-6) / step) * step; out.length < max; st += step) {
+      const s = g.base + (st - g.st);
+      if (s > b + 1e-6 || (!last && s >= b - 1e-6 && b === segs[i + 1].s)) break;
+      out.push({ s, station: st });
+    }
+  });
+  return out;
+}
+
+/**
+ * The jumps in the chainage of an alignment (#151, #160): [{name, station, computed, diff, s}] along
+ * it, where computed is the station just before the jump. Marks beside the axis are left out.
+ */
+export function stationJumps(al, tol = BREAK_TOL) {
+  return stationBreaks(al).filter((b) => Math.abs(b.station - b.before) > tol)
+    .map((b) => ({ name: b.name, station: b.station, computed: b.before, diff: b.station - b.before, s: b.s }));
+}
