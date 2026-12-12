@@ -10,6 +10,7 @@
 // Directions are in viewer (three.js) coordinates: IFC X = x, IFC Y (north) = −z, IFC Z (up) = y.
 import * as THREE from 'three';
 import { t } from './i18n.js';
+import { ICONS } from './icons.js';
 
 const SIZE = 64; // cube edge in px
 const H = SIZE / 2;
@@ -47,9 +48,9 @@ export class ViewCube {
     this.el.className = 'viewcube';
     this.el.innerHTML = `
       <div class="vc-stage"><div class="vc-cube"></div></div>
-      <button type="button" class="vc-btn vc-home">⌂</button>
-      <button type="button" class="vc-btn vc-rot vc-ccw">↶</button>
-      <button type="button" class="vc-btn vc-rot vc-cw">↷</button>`;
+      <button type="button" class="vc-btn vc-home">${ICONS.home}</button>
+      <button type="button" class="vc-btn vc-rot vc-ccw">${ICONS.reset}</button>
+      <button type="button" class="vc-btn vc-rot vc-cw">${ICONS.refresh}</button>`;
     this.cube = this.el.querySelector('.vc-cube');
     this.#build();
     viewer.container.appendChild(this.el);

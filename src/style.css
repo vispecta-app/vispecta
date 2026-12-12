@@ -48,7 +48,7 @@
   --fs-xl: 18px;
   --fs-2xl: 24px;
   --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
-  /* --mono only for code (kbd, Python console/editor, custom profile text). Tabular figures only in right-aligned numeric columns and station fields: .qto-table .num, .m-lines td:last-child, .cor-table, .clr-table, station inputs. */
+  /* --mono only for code (kbd, Python console/editor, custom profile text). Tabular figures only in right-aligned numeric columns and station fields (and the live 3D measure labels, which change while measuring): .qto-table .num, .m-lines td:last-child, .cor-table, .clr-table, station inputs. */
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -411,6 +411,8 @@ label.swatch-dot input { position: absolute; inset: 0; width: 100%; height: 100%
 .bcf-count svg, .bcf-comment .link svg { width: 12px; height: 12px; }
 .ctx-icon { display: inline-flex; justify-content: center; }
 .ctx-icon svg { width: 14px; height: 14px; }
+.mi-tick svg, .qc-icon svg, .aln-warn svg, .cloud-card .pc-icon svg, .project-bar .proj-ico svg, .viewcube .vc-btn svg { width: 14px; height: 14px; vertical-align: -2px; }
+.btn.sample .sample-name svg { width: 12px; height: 12px; vertical-align: -1px; }
 .bcf-status { padding: 0 6px; border-radius: 8px; font-weight: 600; color: #fff; }
 .bcf-status.open { background: #c2410c; }
 .bcf-status.progress { background: #1971c2; }
@@ -622,7 +624,6 @@ body.py-open .planes-panel { max-height: calc(100% - 60px); }
 .m-swatch { width: 10px; height: 10px; border-radius: 50%; background: var(--m-color); flex-shrink: 0; }
 .m-title { flex: 1; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-title:hover { color: var(--accent); }
-.m-value { font-variant-numeric: tabular-nums; }
 .m-lines { width: 100%; border-collapse: collapse; margin-top: 3px; font-size: var(--fs-sm); }
 .m-lines td { padding: 1px 0 1px 16px; vertical-align: top; }
 .m-lines td:first-child { color: var(--muted); }
@@ -856,8 +857,9 @@ fieldset.annot .annot-row .chk { margin-bottom: 6px; color: var(--text); }
 /* ---------- visual identity: display type and figures ---------- */
 .float-head b, .panel-title, .prop-head .name, .card-name, .project-bar b, .ctx-head b, .sv-title { font-family: var(--display); letter-spacing: -0.01em; }
 .prop-head .name { font-weight: 600; }
-/* stations, heights and measured values in mono, so figures line up */
-.m-label, .m-value, .m-lines td:last-child, .station-input, .pl-pos .val input, .sv-station, .sv-foot, #drive-station, .qto-table .num { font-variant-numeric: tabular-nums; font-size: 0.95em; }
+/* figures in measured values and stations a touch smaller; tabular only in columns, station fields and live 3D labels */
+.m-label, .m-value, .m-lines td:last-child, .station-input, .pl-pos .val input, .sv-station, .sv-foot, #drive-station, .qto-table .num { font-size: 0.95em; }
+.m-label, .station-input { font-variant-numeric: tabular-nums; }
 .m-label { font-weight: 500; }
 .m-label.align { --m-color: var(--trace); color: #1A1205; } /* dark on the orange of the stationing: 7.4:1 (#62) */
 
@@ -902,7 +904,7 @@ fieldset.annot .annot-row .chk { margin-bottom: 6px; color: var(--text); }
 .num-sm { width: 64px; }
 
 /* coordinates far apart (#28) */
-.coord-warn { color: #b25e00; font-size: var(--fs-lg); }
+.coord-warn { color: var(--warn); }
 .coord-warn-set { display: inline-flex; align-items: center; gap: 4px; }
 
 /* offset lines and corridors (#26) */
@@ -965,6 +967,7 @@ fieldset.annot .annot-row .chk { margin-bottom: 6px; color: var(--text); }
 .viewcube .vc-dir.hover { background: var(--vc-hover); color: #fff; }
 .viewcube .vc-btn {
   position: absolute; width: 22px; height: 22px; padding: 0; border-radius: 6px; font-size: var(--fs); line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
   border: 1px solid var(--vc-edge); background: var(--vc-face); color: var(--vc-text); cursor: pointer; opacity: .85;
 }
 .viewcube .vc-btn:hover { background: var(--vc-hover); color: #fff; opacity: 1; }
@@ -1099,9 +1102,10 @@ body.model-dragging .mgroup.drop { outline: 2px dashed var(--accent); }
 .clash-item.gone .clash-names { text-decoration: line-through; opacity: .7; }
 .clash-row { display: flex; align-items: center; gap: 6px; }
 .clash-row .clash-status { font-size: var(--fs-sm); padding: 1px 2px; max-width: 110px; }
-.clash-val { font-variant-numeric: tabular-nums; font-weight: 600; }
+.clash-val { font-weight: 600; }
 .clash-names { margin-top: 2px; overflow-wrap: anywhere; }
 .clash-a { color: #b8312f; } .clash-b { color: #1f5f99; }
+:root[data-theme="dark"] .clash-a { color: #f2837d; } :root[data-theme="dark"] .clash-b { color: #7fb6ee; } /* 6.0:1 and 7.1:1 on the dark panel (was 2.5 and 2.3) */
 .clash-item.s-new .clash-status { border-color: #c0392b; }
 .clash-foot { display: flex; flex-wrap: wrap; gap: 4px; border-top: 1px solid var(--border); padding-top: 6px; margin-top: 4px; }
 .clash-tools { display: flex; align-items: end; gap: 10px; }

@@ -2,7 +2,7 @@
 // level, on top), and keeping them in place when models come and go.
 import { t, fmtNum } from '../i18n.js';
 import { CadDrawing, readCad } from '../cad.js';
-import { h, toast, viewer, withLoading } from './core.js';
+import { ICONS, h, toast, viewer, withLoading } from './core.js';
 import { renderModels } from './browser.js';
 import { afterModelsChanged, projects } from '../main.js';
 
@@ -73,7 +73,7 @@ export function cadCard(d) {
   return h('div', { class: `card model-card cad-card${open ? ' open' : ''}${d.visible ? '' : ' off'}`, 'data-uid': String(d.uid) },
     h('div', { class: 'card-head' },
       h('button', { class: `mg-caret${open ? ' open' : ''}`, 'aria-expanded': String(open), 'aria-label': t('models.details'), onclick: () => { d.cardOpen = !open; renderModels(); } }),
-      vis, h('span', { class: 'pc-icon', 'aria-hidden': 'true', text: '⌗' }),
+      vis, h('span', { class: 'pc-icon', 'aria-hidden': 'true', html: ICONS.drawing }),
       h('span', { class: 'card-title' }, h('span', { class: 'card-name', title: d.name, text: d.name }),
         h('span', { class: 'card-file muted', text: t('cad.meta', { n: fmtNum(d.data.segments), layers: d.layers.length }) }))),
     open ? h('div', { class: 'card-body' },

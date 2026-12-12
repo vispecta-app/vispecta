@@ -682,7 +682,7 @@ document.addEventListener('click', (e) => {
     drive: () => openDrive(),
     'draw-line': () => startLineTool((path) => { if (path) toast(t('line.done', { name: path.name }), true); }),
     'drive-play': () => setDrivePlaying(!drive.playing),
-    'drive-dir': () => { drive.dir = -drive.dir; $('#drive-dir').textContent = drive.dir > 0 ? '→' : '←'; drivePose(); },
+    'drive-dir': () => { drive.dir = -drive.dir; $('#drive-dir').innerHTML = drive.dir > 0 ? ICONS.arrowRight : ICONS.arrowLeft; drivePose(); },
     'drive-close': () => closeDrive(),
     'model-group-new': () => newModelGroup(),
     'ann-all': () => { for (const b of $$('#ann-classes input')) b.checked = true; },
@@ -1393,7 +1393,7 @@ function renderSection(model, elementId, sec) {
   }
   // copy the property set to other objects – the project, a site, the selection … (edit mode)
   const copy = editing && sec.psetId
-    ? h('button', { class: 'icon-btn sec-copy', text: '⧉', title: t('cp.button'), 'aria-label': t('cp.button'), onclick: (e) => {
+    ? h('button', { class: 'icon-btn sec-copy', html: ICONS.copy, title: t('cp.button'), 'aria-label': t('cp.button'), onclick: (e) => {
       e.preventDefault(); e.stopPropagation();
       openCopyPset({ model, elementId, psetId: sec.psetId, name: sec.psetName || sec.title, count: sec.rows.length }, commitEdit);
     } })
@@ -1829,14 +1829,14 @@ function renderStoreyItems() {
   };
   if (!list.length) { box.replaceChildren(h('div', { class: 'menu-empty', text: t('mi.noStoreys') })); return; }
 
-  const stepBtn = (text, title, dir) => h('button', { class: 'btn xs', text, title, onclick: (e) => { e.stopPropagation(); stepStorey(dir); renderStoreyItems(); } });
+  const stepBtn = (icon, title, dir) => h('button', { class: 'btn xs', html: icon, title, onclick: (e) => { e.stopPropagation(); stepStorey(dir); renderStoreyItems(); } });
   const cut = h('label', { class: 'sto-cut', title: t('mi.storeyCutDesc') },
     h('input', { type: 'checkbox', checked: state.storeyCut, onchange: (e) => { state.storeyCut = e.target.checked; if (state.storey) showStorey(state.storey); } }),
     h('span', { text: t('mi.storeyCut') }));
   const head = h('div', { class: 'sto-head' },
     h('button', { class: `btn xs${state.storey ? '' : ' active'}`, text: t('mi.allStoreys'), onclick: () => { closeMenus(); showStorey(null); } }),
     h('span', { class: 'spacer' }),
-    stepBtn('▲', t('sto.up'), 1), stepBtn('▼', t('sto.down'), -1), cut);
+    stepBtn(ICONS.chevronUp, t('sto.up'), 1), stepBtn(ICONS.chevronDown, t('sto.down'), -1), cut);
 
   const byModel = new Map();
   for (const st of list) { if (!byModel.has(st.model)) byModel.set(st.model, []); byModel.get(st.model).push(st); }
@@ -1864,7 +1864,7 @@ function renderColorStyles() {
     const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}` },
       h('span', { class: `mi-icon cs-swatch cs-${name}` }),
       h('span', { class: 'mi-text' }, h('b', { text: t(`cs.${name}`) }), h('small', { text: t(`cs.${name}Desc`) })),
-      on ? h('span', { class: 'mi-tick', text: '✓' }) : null);
+      on ? h('span', { class: 'mi-tick', html: ICONS.check }) : null);
     b.addEventListener('click', (e) => { e.stopPropagation(); setColorStyle(name); renderColorStyles(); });
     return b;
   }));

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { t, fmtNum } from '../i18n.js';
 import { pointAt, heightAt, project, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
 import { computeSection, computeProfile, layout, toSvg, toPdf, toPdfPages, toDxf, renderBackground } from '../drawing.js';
-import { $, $$, download, h, toast, viewer, withLoading } from './core.js';
+import { $, $$, ICONS, download, h, toast, viewer, withLoading } from './core.js';
 import { annotOptions } from './drawing.js';
 import { setOrtho, walk } from '../main.js';
 import { allAlignments, alnLabel, renderPlanes, secViewer, sectionLetter, setStationPlane } from './sections.js';
@@ -243,8 +243,8 @@ export function setDrivePlaying(on) {
   if (on && !drive.al) return;
   if (on && ((drive.dir > 0 && drive.s >= drive.al.length - 0.01) || (drive.dir < 0 && drive.s <= 0.01))) drive.dir = -drive.dir; // at the end: turn round
   drive.playing = on;
-  $('#drive-play').textContent = on ? '⏸' : '▶';
-  $('#drive-dir').textContent = drive.dir > 0 ? '→' : '←';
+  $('#drive-play').innerHTML = on ? ICONS.pause : ICONS.play;
+  $('#drive-dir').innerHTML = drive.dir > 0 ? ICONS.arrowRight : ICONS.arrowLeft;
   cancelAnimationFrame(drive.raf);
   if (on) { drive.last = performance.now(); drive.raf = requestAnimationFrame(driveTick); }
   else drivePose();

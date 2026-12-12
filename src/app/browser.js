@@ -112,8 +112,8 @@ function groupSection(g, models) {
       h('button', { class: `mg-caret${g.open ? ' open' : ''}`, 'aria-expanded': String(!!g.open), 'aria-label': t('mg.toggle'), onclick: () => { g.open = !g.open; renderModels(); } }),
       vis, name,
       h('span', { class: 'mg-count', text: String(models.length) }),
-      h('button', { class: 'icon-btn mg-zoom', title: t('mg.zoom'), text: '⤢', onclick: () => { const b = new THREE.Box3(); for (const m of models) if (m.visible) b.union(m.getBox()); if (!b.isEmpty()) viewer.fitBox(b); } }),
-      h('button', { class: 'icon-btn mg-rename', title: t('mg.rename'), text: '✎', onclick: rename }),
+      h('button', { class: 'icon-btn mg-zoom', title: t('mg.zoom'), html: ICONS.fit, onclick: () => { const b = new THREE.Box3(); for (const m of models) if (m.visible) b.union(m.getBox()); if (!b.isEmpty()) viewer.fitBox(b); } }),
+      h('button', { class: 'icon-btn mg-rename', title: t('mg.rename'), html: ICONS.edit, onclick: rename }),
       h('button', { class: 'icon-btn', title: t('mg.delete'), html: ICONS.close, onclick: () => {
         if (models.length && !confirm(t('mg.deleteConfirm', { name: g.name }))) return;
         for (const m of models) { m.groupId = null; m.setGroupHidden(false); }
@@ -256,11 +256,11 @@ function modelCard(m) {
       h('span', { class: 'card-title' }, label, sub),
       m.coordWarning && !m.coordWarning.dismissed ? h('button', {
         class: 'icon-btn coord-warn',
-        text: '⚠',
+        html: ICONS.warn,
         title: `${t('coord.far', { name: m.alias || m.name, km: m.coordWarning.km.toFixed(1) })} ${causeText(m.coordWarning.cause)} ${t('coord.dismiss')}`,
         onclick: () => { m.coordWarning.dismissed = true; renderModels(); },
       }) : null,
-      h('button', { class: 'icon-btn', title: t('models.aliasTitle'), text: '✎', onclick: editAlias })),
+      h('button', { class: 'icon-btn', title: t('models.aliasTitle'), html: ICONS.edit, onclick: editAlias })),
     open ? h('div', { class: 'card-body' },
       h('div', { class: 'card-meta', text: `${fmtBytes(m.fileSize)}` }),
       changes,

@@ -152,10 +152,10 @@ export function alignmentRow(a) {
   name.addEventListener('dblclick', rename);
   return h('div', { class: `line-row aln-row${a.hidden ? ' off' : ''}` },
     vis, name,
-    jump ? h('span', { class: 'aln-warn', role: 'img', 'aria-label': jump, title: jump, text: '⚠' }) : null,
+    jump ? h('span', { class: 'aln-warn', role: 'img', 'aria-label': jump, title: jump, html: ICONS.warn }) : null,
     h('span', { class: 'line-len', title: t('aln.range'), text: `${formatStation(stationAt(a, 0))} – ${formatStation(stationAt(a, a.length))}` }),
-    h('button', { class: 'icon-btn', title: t('line.zoom'), text: '⤢', onclick: () => zoomToPath(a) }),
-    h('button', { class: 'icon-btn', title: t('aln.aliasTitle'), text: '✎', onclick: rename }));
+    h('button', { class: 'icon-btn', title: t('line.zoom'), html: ICONS.fit, onclick: () => zoomToPath(a) }),
+    h('button', { class: 'icon-btn', title: t('aln.aliasTitle'), html: ICONS.edit, onclick: rename }));
 }
 
 /** A drawn line in the model browser: show/hide, name (rename), length, zoom, edit points, remove. */
@@ -172,9 +172,9 @@ export function drawnLineRow(p) {
   return h('div', { class: `line-row${p.hidden ? ' off' : ''}${editing ? ' editing' : ''}` },
     vis, name,
     h('span', { class: 'line-len', text: `${fmtNum(Math.round(p.length * 10) / 10)} m` }),
-    h('button', { class: 'icon-btn', title: t('line.zoom'), text: '⤢', onclick: () => zoomToPath(p) }),
-    h('button', { class: 'icon-btn', title: t('mg.rename'), text: '✎', onclick: rename }),
-    h('button', { class: `icon-btn${editing ? ' on' : ''}`, title: t('line.editPoints'), text: '◇', onclick: () => {
+    h('button', { class: 'icon-btn', title: t('line.zoom'), html: ICONS.fit, onclick: () => zoomToPath(p) }),
+    h('button', { class: 'icon-btn', title: t('mg.rename'), html: ICONS.edit, onclick: rename }),
+    h('button', { class: `icon-btn${editing ? ' on' : ''}`, title: t('line.editPoints'), html: ICONS.vertices, onclick: () => {
       if (editing) { lineEditor.end(true); return; }
       if (p.hidden) { p.hidden = false; updateAlignments(); }
       lineEditor.start(p, pathPoints(p));
