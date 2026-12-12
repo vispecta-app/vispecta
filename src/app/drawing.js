@@ -8,6 +8,7 @@ import { outlineLoops, loopArea, planTriangles } from '../outline.js';
 import { projects } from '../main.js';
 import { AXIS_LABEL, planMarks, secViewer, sectionLetter, stationText } from './sections.js';
 import { exportSeries, updateSeriesUi } from './profile.js';
+import { today } from '../format.js';
 
 // ====================================================================== plan outline
 /**
@@ -362,7 +363,7 @@ export async function exportDrawing() {
   const info = {
     title: name,
     subtitle: `${planeLabel(entry, viewer.planes.indexOf(entry))} · ${viewer.models.filter((m) => m.visible).map((m) => m.name).join(', ')}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: today(),
   };
   const file = name.replace(/[^\w\-æøåÆØÅäöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '_') || 'section';
   if (format === 'dxf') {

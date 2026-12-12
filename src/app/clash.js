@@ -14,6 +14,7 @@ import { allAlignments, autoSecView, renderPlanes, setStationPlane } from './sec
 import { notes } from './notes.js';
 import { applySelection, fitSelection, issues, projects } from '../main.js';
 import { csvRow } from '../csv.js';
+import { today } from '../format.js';
 
 const KEY = 'vispecta.clash';
 const COL_A = 0xd62728, COL_B = 0x1f77b4; // A red, B blue (Navisworks' colours)
@@ -323,12 +324,12 @@ const header = () => ['#', t('clash.status'), 'A', `A ${t('clash.model')}`, 'A G
 
 export function clashExcel() {
   const list = shown();
-  download(`clashes-${new Date().toISOString().slice(0, 10)}.xlsx`, writeXlsx([{ name: t('clash.title'), rows: [header(), ...rowsOf(list)] }], { title: t('clash.title') }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  download(`clashes-${today()}.xlsx`, writeXlsx([{ name: t('clash.title'), rows: [header(), ...rowsOf(list)] }], { title: t('clash.title') }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 export function clashCsv() {
   const dec = decimalSign();
   const L = [header(), ...rowsOf(shown())].map((r) => csvRow(r, dec));
-  download(`clashes-${new Date().toISOString().slice(0, 10)}.csv`, `﻿${L.join('\r\n')}\r\n`, 'text/csv');
+  download(`clashes-${today()}.csv`, `﻿${L.join('\r\n')}\r\n`, 'text/csv');
 }
 
 /** PDF: a page per clash with its cross section, A red and B blue, the clash in the title block. */
@@ -356,7 +357,7 @@ export async function clashPdf() {
         const info = {
           title: `${t('clash.clashNo', { n: i })} – ${t(`clash.s.${c.status}`)} – ${value}${loc ? ` – ${formatStation(loc.station)}` : ''}`,
           subtitle: `A (${t('clash.red')}): ${c.names[0]} [${c.a.model.name}] × B (${t('clash.blue')}): ${c.names[1]} [${c.b.model.name}]`,
-          date: new Date().toISOString().slice(0, 10),
+          date: today(),
         };
         pages.push({ section: s, lay: layout(s, opts), info, opts });
       }
@@ -367,7 +368,7 @@ export async function clashPdf() {
     renderPlanes();
   }
   if (!pages.length) return toast(t('clash.noSections'));
-  download(`clash-report-${new Date().toISOString().slice(0, 10)}.pdf`, toPdfPages(pages), 'application/pdf');
+  download(`clash-report-${today()}.pdf`, toPdfPages(pages), 'application/pdf');
   toast(t('clash.pdfDone', { n: pages.length }), true);
 }
 

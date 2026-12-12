@@ -9,6 +9,7 @@ import { annotOptions } from './drawing.js';
 import { setOrtho, walk } from '../main.js';
 import { allAlignments, alnLabel, renderPlanes, secViewer, sectionLetter, setStationPlane } from './sections.js';
 import { hasScene, streamAlong } from './clouds.js';
+import { today } from '../format.js';
 
 // ------------------------------------------------------------------ longitudinal profile
 let profileResult = null; // {section, info, opts}
@@ -67,7 +68,7 @@ async function computeProfileNow() {
   const info = {
     title: `${t('prof.drawingTitle')} ${fmtSt(Math.min(from, to))} – ${fmtSt(Math.max(from, to))}`,
     subtitle: `${al.name} · ${t('prof.exagText', { n: exag })} · ${t('prof.nElements', { n: fmtNum(n) })} · ${viewer.models.filter((m) => m.visible).map((m) => m.name).join(', ')}`,
-    date: new Date().toISOString().slice(0, 10),
+    date: today(),
     exag,
   };
   profileResult = { section, info, opts, n };
@@ -163,7 +164,7 @@ export async function exportSeries(entry, opts, baseName, file, withBackground) 
         }
         pages.push({
           section: it.section, lay,
-          info: { title: `${baseName} – ${t('st.section')} ${letter}–${letter} ${fmtSt(it.st)}`, subtitle: `${t('ser.page', { i: i + 1, n: items.length })} · ${al.name} · ${viewer.models.filter((m) => m.visible).map((m) => m.name).join(', ')}`, date: new Date().toISOString().slice(0, 10) },
+          info: { title: `${baseName} – ${t('st.section')} ${letter}–${letter} ${fmtSt(it.st)}`, subtitle: `${t('ser.page', { i: i + 1, n: items.length })} · ${al.name} · ${viewer.models.filter((m) => m.visible).map((m) => m.name).join(', ')}`, date: today() },
           opts: { ...opts, background },
         });
       }

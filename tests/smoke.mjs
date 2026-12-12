@@ -1477,6 +1477,8 @@ ENDSEC;
     {
       const row = csvRow(['a;b', 'say "hi"', 'two\nlines', 1.5, null, undefined, 'plain'], ',');
       check('CSV fields: quoting, decimal sign and empty values', row === '"a;b";"say ""hi""";"two\nlines";1,5;;;plain', row);
+      const f = csvRow(['=HYPERLINK("x")', '+1', '@SUM(A1)', '-2', 'a=b', -3], ',');
+      check('CSV fields: text Excel would read as a formula is kept as text', f === `"'=HYPERLINK(""x"")";'+1;'@SUM(A1);-2;a=b;-3`, f);
     }
     // the service worker caches every built asset at install, also the workers and wasm the page loads later
     {

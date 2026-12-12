@@ -8,10 +8,10 @@
 import * as THREE from 'three';
 import { zipSync, strToU8 } from 'fflate';
 import { guidIndex } from './bcf.js';
+import { escXml as html } from './format.js';
 
 const md = (s) => String(s ?? '').replace(/\r?\n/g, ' ').replace(/([\\`*_[\]|<>#])/g, '\\$1');
 const mdBlock = (s) => String(s ?? '').split(/\r?\n/).map((l) => md(l)).join('  \n');
-const html = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const htmlBlock = (s) => html(s).replace(/\r?\n/g, '<br>');
 const date = (s) => (s ? String(s).slice(0, 16).replace('T', ' ') : '');
 

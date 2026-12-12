@@ -1,9 +1,8 @@
 // A small XLSX writer (Office Open XML): sheets of numbers and texts, a bold first row, column
 // widths. No library: the format is a zip of a few XML files (fflate is in the app already).
 import { zipSync, strToU8 } from 'fflate';
+import { escXml as esc } from './format.js';
 
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-  .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''); // characters XML cannot hold
 const col = (i) => { let s = ''; for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
 const sheetName = (s, i) => (String(s).replace(/[[\]:*?/\\]/g, ' ').trim().slice(0, 31) || `Sheet${i + 1}`);
 
