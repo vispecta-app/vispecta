@@ -14,6 +14,7 @@ import proj4 from 'proj4';
 import { stationAt, sAtStation, stationMarks, stationJumps } from '../src/alignment-math.js';
 import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 import { csvRow } from '../src/csv.js';
+import { fingerprint } from '../src/store.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -1476,6 +1477,24 @@ ENDSEC;
     {
       const row = csvRow(['a;b', 'say "hi"', 'two\nlines', 1.5, null, undefined, 'plain'], ',');
       check('CSV fields: quoting, decimal sign and empty values', row === '"a;b";"say ""hi""";"two\nlines";1,5;;;plain', row);
+      const f = csvRow(['=HYPERLINK("x")', '+1', '@SUM(A1)', '-2', 'a=b', -3], ',');
+      check('CSV fields: text Excel would read as a formula is kept as text', f === `"'=HYPERLINK(""x"")";'+1;'@SUM(A1);-2;a=b;-3`, f);
+    }
+    // the service worker caches every built asset at install, also the workers and wasm the page loads later
+    {
+      const m = fs.readFileSync(path.join(DIST, 'sw.js'), 'utf8').match(/const ASSETS = (\[.*?\]);/);
+      const list = m ? JSON.parse(m[1]) : [];
+      const files = fs.readdirSync(path.join(DIST, 'assets'));
+      check('service worker lists every built asset (workers, wasm) for offline use', files.length > 0 && files.every((f) => list.includes(f))
+        && list.some((f) => /^ifc-worker-.*\.js$/.test(f)) && list.some((f) => /^web-ifc-.*\.wasm$/.test(f)), `${list.length} of ${files.length}`);
+    }
+    // file fingerprint covers every byte: two 20 MB files that differ in one byte far from the start, end
+    // and old sample points get different keys, else the second edit of the same length is not saved
+    {
+      const a = new Uint8Array(20e6).fill(32), b = a.slice();
+      b[5e6] = 33;
+      const [fa, fb, fa2] = await Promise.all([fingerprint(new Blob([a])), fingerprint(new Blob([b])), fingerprint(new Blob([a.slice()]))]);
+      check('file fingerprint: same-size edit anywhere in a large file gives a new key', fa !== fb && fa === fa2, `${fa} / ${fb}`);
     }
     // tests/fixtures/make_landxml.py: track 1 of the railway sample written as LandXML in UTM 32N, the same
     // mirrored in another exporter's style (no rot, grads, circular / unsymmetric profile curves, a
@@ -1492,6 +1511,10 @@ ENDSEC;
         && mir.cant?.segs[2].cl0 === 0.055 && mir.cant.segs[2].cr0 === -0.055, codes);
       const ft = readLandXmlAlignments(lxText.replace('<Metric linearUnit="meter"', '<Imperial linearUnit="USSurveyFoot"'));
       check('LandXML in US survey feet converted to metres', Math.abs(ft.alignments[0].length - 1000 * 1200 / 3937) < 1e-6, ft.alignments[0].length.toFixed(3));
+      // without a gauge attribute the default (1.435 m) is not converted from feet (ponytail audit 2026-12-12)
+      const ftNoGauge = readLandXmlAlignments(lxText.replace('<Metric linearUnit="meter"', '<Imperial linearUnit="USSurveyFoot"').replace(/ gauge="[^"]*"/g, ''));
+      const rh = ftNoGauge.alignments[0].cant?.railHead;
+      check('LandXML in feet without a gauge: standard gauge in metres for the cant', Math.abs(rh - 1.5) < 1e-9, String(rh));
       await page2.setInputFiles('#file-input', path.join(FIX, 'alignments.landxml.xml'));
       await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'alignments.landxml.ifc' && m.alignments?.length), null, { timeout: 60000 });
       await idle(page2);

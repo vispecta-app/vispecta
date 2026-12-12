@@ -4,6 +4,7 @@ import { EYE, ICONS } from './icons.js';
 import { buildReport } from './report.js';
 import { TOPIC_TYPES, TOPIC_STATUSES, PRIORITIES, uuid, captureViewpoint, applyViewpoint, exportBcf, importBcf, dataUrlBytes } from './bcf.js';
 import { fmtValue } from './ifc.js';
+import { today } from './format.js';
 
 const AUTHOR_KEY = 'onlineifc.bcfAuthor';
 
@@ -132,7 +133,7 @@ export class IssuesPanel {
       console.error(e);
       return this.ctx.toast(t('msg.exportFailed', { error: e.message || e }));
     }
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = today();
     this.ctx.download(`issues-${stamp}.bcfzip`, zip, 'application/octet-stream');
     this.dirty = false;
   }
@@ -146,7 +147,7 @@ export class IssuesPanel {
       viewer: this.ctx.viewer, t, fmtNum, formatStation: this.ctx.formatStation || ((s) => s.toFixed(3)), locate: this.ctx.locate,
       title: `${t('rep.title')}${m ? ` – ${m.alias || m.name}` : ''}`, author: this.author,
     });
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = today();
     this.ctx.download(`issues-report-${stamp}.zip`, res.zip, 'application/zip');
     this.ctx.toast(t('rep.done', { n: list.length }), true);
     return res;

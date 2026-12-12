@@ -87,19 +87,20 @@ export async function estimate() {
 
 // ------------------------------------------------------------- fingerprint
 /**
- * Identifies a file by its content without reading all of it: size plus a SHA-256 over the first
- * and last 2 MB and 16 samples of 64 KB in between. Changed files get a new fingerprint.
+ * Identifies a file by its content: size plus a SHA-256 over every byte. Files up to 6 MB are hashed
+ * whole; larger ones in pieces of 4 MB, and the hashes of the pieces are hashed again, so memory stays
+ * small. Every byte counts: an edit that keeps the size still gives a new fingerprint (the earlier
+ * sampled hash missed those, and the edited file was not saved).
  */
 export async function fingerprint(blob) {
   const size = blob.size;
   const parts = [];
-  const take = async (a, b) => parts.push(new Uint8Array(await blob.slice(Math.max(0, a), Math.min(size, b)).arrayBuffer()));
   const M = 2 * 1024 * 1024;
-  if (size <= 6 * M) await take(0, size);
+  if (size <= 6 * M) parts.push(new Uint8Array(await blob.arrayBuffer()));
   else {
-    await take(0, M);
-    for (let i = 1; i <= 16; i++) { const p = Math.floor((size * i) / 17); await take(p, p + 65536); }
-    await take(size - M, size);
+    for (let a = 0; a < size; a += 4 * M) {
+      parts.push(new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.slice(a, a + 4 * M).arrayBuffer())));
+    }
   }
   const total = parts.reduce((a, p) => a + p.length, 0);
   const buf = new Uint8Array(total + 8);

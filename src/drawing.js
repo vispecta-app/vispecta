@@ -2,6 +2,7 @@
 // triangles, stitched into outlines and written as SVG, PDF or DXF.
 import * as THREE from 'three';
 import { stationMarks } from './alignment-math.js';
+import { escXml } from './format.js';
 
 /** Drawing axes for a section plane: we look from the cut-away side towards the kept side. */
 export function planeAxes(entry) {
@@ -1040,7 +1041,6 @@ function outline(hex) {
 }
 
 // --------------------------------------------------------------- writers
-const escXml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const f2 = (x) => (Math.round(x * 100) / 100).toString();
 
 // Approximate Helvetica widths (em) – a little generous, so text never runs into the scale bar

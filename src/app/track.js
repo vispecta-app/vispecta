@@ -6,6 +6,7 @@ import { formatStation, heightAt, pointAt, stationAt } from '../alignment.js';
 import { tablesToCsv, tablesToPdf, tablesToXlsx, trackTables } from '../trackreport.js';
 import { $, download, h, setCheck, toast, viewer } from './core.js';
 import { allAlignments, alnLabel } from './sections.js';
+import { today } from '../format.js';
 
 // ------------------------------------------------------------------ labels in 3D
 const layer = document.createElement('div');
@@ -103,7 +104,7 @@ function current() {
   for (const k of LIMITS) { const v = +String($(`#trk-${k}`).value).replace(',', '.'); if (v > 0) limits[k] = v; }
   try { localStorage.setItem('vispecta.trackLimits', JSON.stringify(limits)); } catch { /* ignore */ }
   const tables = trackTables(al, { t, fmt: formatStation, toMap, step, limits, num: fmtNum });
-  return { al, tables, title: `${t('trk.title')} – ${al.name}`, sub: `${formatStation(stationAt(al, 0))} – ${formatStation(stationAt(al, al.length))} · ${num(al.length, 1)} m · ${new Date().toISOString().slice(0, 10)}` };
+  return { al, tables, title: `${t('trk.title')} – ${al.name}`, sub: `${formatStation(stationAt(al, 0))} – ${formatStation(stationAt(al, al.length))} · ${num(al.length, 1)} m · ${today()}` };
 }
 
 function renderPreview() {

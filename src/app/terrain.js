@@ -18,6 +18,7 @@ import { readLandXmlAlignments, transformAlignments } from '../landxml-alignment
 import { writeIfcAlignments } from '../ifc-alignment-writer.js';
 import { stationJumpText } from './lines.js';
 import { csvField } from '../csv.js';
+import { escXml as esc, today } from '../format.js';
 
 // ------------------------------------------------------------- terrain (TIN), #45
 // The colour a terrain opens in (#90); *Colour by height* on its card shows the heights instead.
@@ -454,13 +455,12 @@ export function terrainLandXml(m) {
     }
     if (f[0] !== f[1] && f[1] !== f[2] && f[0] !== f[2]) faces.push(f.join(' '));
   }
-  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const nm = esc(m.alias || m.name.replace(/\.ifc$/i, ''));
   const crs = viewer.projectCrs || viewer.mapModel()?.georef?.map?.crs;
   const epsg = /^EPSG:(\d+)$/.exec(viewer.projectCrs || '')?.[1];
   const now = new Date();
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2" date="${now.toISOString().slice(0, 10)}" time="${now.toISOString().slice(11, 19)}">
+<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2" date="${today(now)}" time="${now.toTimeString().slice(0, 8)}">
   <Units><Metric linearUnit="meter" areaUnit="squareMeter" volumeUnit="cubicMeter" angularUnit="decimal degrees" directionUnit="decimal degrees"/></Units>
 ${crs && fromIfc ? `  <CoordinateSystem name="${esc(crsName(crs) || crs)}"${epsg ? ` epsgCode="${epsg}"` : ''}/>\n` : ''}  <Application name="Vispecta" manufacturer="Vispecta" version="${esc(BUILD.version || '')}"/>
   <Surfaces>

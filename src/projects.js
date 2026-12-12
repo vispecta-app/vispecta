@@ -4,13 +4,13 @@
 import { t, fmtNum } from './i18n.js';
 import { ICONS } from './icons.js';
 import * as store from './store.js';
+import { fmtBytes } from './format.js';
 
 const ENABLED_KEY = 'onlineifc.projects.enabled';
 const AUTOSAVE_MS = 4000;
 // point clouds up to this size are stored in the browser with the project; larger ones by reference (#52)
 const CLOUD_STORE_MAX = 300e6;
 
-const fmtBytes = (n) => (!n ? "0 MB" : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(0)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
 export function relTime(ts) {
   const d = new Date(ts), now = new Date();

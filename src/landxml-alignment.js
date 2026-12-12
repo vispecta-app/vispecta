@@ -281,7 +281,7 @@ function readCant(a, f, imperial, staStart, horizontal, length, warn) {
   if (!cants.length) return null;
   if (cants.length > 1) warn('cants', { n: cants.length, used: cants[0].attrs.name || '' });
   const c = cants[0];
-  const gauge = (Number(c.attrs.gauge) || 1.435) * f;
+  const gauge = Number(c.attrs.gauge) * f || 1.435; // the default is in metres already
   const rot = String(c.attrs.rotationPoint || 'insideRail');
   if (!['insideRail', 'outsideRail', 'center', 'leftRail', 'rightRail'].includes(rot)) warn('cantRotation', { rotation: rot });
   const raw = kids(c, 'CantStation').map((el) => ({ el, sta: Number(el.attrs.station), d: Number(el.attrs.appliedCant) }))

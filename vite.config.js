@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // Version shown in the About dialog: the latest GitHub release (git tag) plus the number of
@@ -37,10 +37,29 @@ function sitemapLastmod() {
   };
 }
 
+// Writes the list of built assets into sw.js, so the service worker caches them all at install and
+// keeps exactly these after an update (also the workers and wasm, which index.html does not name).
+function swAssets() {
+  let outDir = 'dist';
+  return {
+    name: 'sw-assets',
+    apply: 'build',
+    configResolved(c) { outDir = c.build.outDir; },
+    closeBundle() {
+      const file = `${outDir}/sw.js`;
+      if (!existsSync(file) || !existsSync(`${outDir}/assets`)) return;
+      const list = readdirSync(`${outDir}/assets`).sort();
+      const js = readFileSync(file, 'utf8');
+      if (!js.includes('const ASSETS = [];')) throw new Error('sw.js: ASSETS list not found');
+      writeFileSync(file, js.replace('const ASSETS = [];', `const ASSETS = ${JSON.stringify(list)};`));
+    },
+  };
+}
+
 // base: './' makes the built site work from any sub folder (e.g. GitHub Pages).
 export default defineConfig({
   base: './',
-  plugins: [sitemapLastmod()],
+  plugins: [sitemapLastmod(), swAssets()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 4000,

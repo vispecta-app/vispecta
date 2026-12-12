@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { fmtValue } from './ifc.js';
+import { escXml as esc } from './format.js';
 
 export const TOPIC_TYPES = ['Issue', 'Request', 'Remark', 'Clash', 'Inquiry'];
 export const TOPIC_STATUSES = ['Open', 'In Progress', 'Resolved', 'Closed'];
@@ -176,7 +177,6 @@ export function applyViewpoint(vp, ctx) {
 }
 
 // ---------------------------------------------------------------------- XML
-const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const el = (name, value) => (value === undefined || value === null || value === '' ? '' : `<${name}>${esc(value)}</${name}>`);
 const vec3 = (v) => Array.isArray(v) && v.length >= 3 && [v[0], v[1], v[2]].every(Number.isFinite);
 const xyz = (name, v) => (vec3(v) ? `<${name}><X>${v[0]}</X><Y>${v[1]}</Y><Z>${v[2]}</Z></${name}>` : '');

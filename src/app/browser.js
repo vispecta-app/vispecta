@@ -1,7 +1,7 @@
 // The model browser (#63, moved out of main.js): model cards, groups, names and aliases.
 import * as THREE from 'three';
 import { t, fmtNum, decimalSign } from '../i18n.js';
-import { $, $$, download, fmtBytes, ICONS, h, state, toast, viewer, withLoading } from './core.js';
+import { $, $$, download, ICONS, h, state, toast, viewer, withLoading } from './core.js';
 import { alignmentRow, drawnLineRow, drawnPaths } from './lines.js';
 import { afterModelsChanged, causeText, projects, refreshVisibilityUi, renderStatus } from '../main.js';
 import { CONTOUR_INTERVALS, openVolumeDialog, setContours, terrainLandXml } from './terrain.js';
@@ -9,6 +9,7 @@ import { cloudCard } from './clouds.js';
 import { cadCard, drawings } from './cad.js';
 import { crsChanged, crsRow, projectCrsBar } from './crs.js';
 import { csvRow } from '../csv.js';
+import { fmtBytes } from '../format.js';
 
 // ======================================================================= models
 /** File name with line-break opportunities after _ - . (long names without spaces wrap nicely). */

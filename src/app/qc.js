@@ -6,6 +6,7 @@ import { guidOf } from '../bcf.js';
 import { $, download, h, state, toast, viewer, withLoading } from './core.js';
 import { applySelection, fitSelection, issues } from '../main.js';
 import { csvRow } from '../csv.js';
+import { today } from '../format.js';
 
 let res = null;
 const open = new Set();
@@ -74,7 +75,7 @@ export function qcCsv() {
   for (const c of res.checks) {
     for (const x of c.items) rows.push(csvRow([t(`qc.${c.key}`), c.severity, x.model.name, x.id === null ? '' : x.model.typeName(x.id), x.id === null ? '' : x.model.label(x.id), x.id === null ? '' : guidOf(x.model, x.id), x.note || '']));
   }
-  download(`quality-check-${new Date().toISOString().slice(0, 10)}.csv`, `﻿${rows.join('\r\n')}\r\n`, 'text/csv');
+  download(`quality-check-${today()}.csv`, `﻿${rows.join('\r\n')}\r\n`, 'text/csv');
 }
 
 /** One issue for a check: its elements selected (in the viewpoint), the list in the description. */

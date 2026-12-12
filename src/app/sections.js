@@ -12,6 +12,7 @@ import { drawnPaths } from './lines.js';
 import { renderStatus } from '../main.js';
 import { hasScene, refineClouds } from './clouds.js';
 import { planContourMarks } from './terrain.js';
+import { today } from '../format.js';
 
 // ====================================================================== sections
 export const AXIS_LABEL = { x: 'planes.x', y: 'planes.plan', z: 'planes.y', custom: 'planes.face' };
@@ -224,7 +225,7 @@ function openSecView(p, { popOut = false } = {}) {
       const opts = drawingOpts();
       const lay = layout(section, opts);
       const name = viewer.models[0]?.name.replace(/\.ifc$/i, '') || 'Model';
-      const info = { title: `${name} – ${planeLabel(pl, viewer.planes.indexOf(pl))}`, subtitle: viewer.models.filter((m) => m.visible).map((m) => m.name).join(', '), date: new Date().toISOString().slice(0, 10) };
+      const info = { title: `${name} – ${planeLabel(pl, viewer.planes.indexOf(pl))}`, subtitle: viewer.models.filter((m) => m.visible).map((m) => m.name).join(', '), date: today() };
       return toSvg(section, lay, info, opts);
     },
     resetPoints: (pl) => resetAnnotPoints(pl),
