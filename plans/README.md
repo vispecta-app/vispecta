@@ -13,18 +13,18 @@ Design-system plans come first, because instances pull from them.
 | # | Plan | Rule(s) | Severity | Flags | Status |
 |---|---|---|---|---|---|
 | 001 | [Status colour tokens; `--ok` passes contrast](001-status-colour-tokens.md) | DEC-6, US-004 | high | TOUCHES-DS | merged (#142) |
-| 002 | [Font sizes from the type scale](002-type-scale.md) | US-004 (J-10) | medium | TOUCHES-DS | open |
-| 003 | [Press feedback on buttons](003-press-feedback.md) | KR-10, KR-16 | medium | TOUCHES-DS | open |
-| 004 | [One token for small layer shadows](004-small-layer-shadow-token.md) | KR-5, DEC-4 (E-8) | low | TOUCHES-DS | open |
-| 005 | [Remove the pre-#62 accent `#0E8C84`](005-stale-accent.md) | US-010, DEC-6 | high | — | open |
-| 006 | [Readable BCF status chips](006-bcf-status-contrast.md) | DEC-6 | high | — | open |
-| 007 | [Interface icons from the SVG set](007-interface-icons-from-the-set.md) | ST-11, ST-1, KR-11 | high | **REQUIRES-APPROVAL**, TOUCHES-DS | waiting on decision |
-| 008 | [Disclosure markers that turn](008-disclosure-indicators.md) | J-12 | medium | — | open |
-| 009 | [Monospace and tabular figures outside code](009-monospace-and-tabular-figures.md) | KR-19, TY-1 | medium | **REQUIRES-APPROVAL**, TOUCHES-DS (route B) | waiting on decision |
-| 010 | [About: cards that lift but do nothing](010-about-card-hover.md) | KR-21, DEC-4 | medium | — | open |
-| 011 | [About/404: turquoise glow](011-about-coloured-glow.md) | DEC-9, DEC-4 | medium | **REQUIRES-APPROVAL**, TOUCHES-DS (route B) | waiting on decision |
-| 012 | [About/404: font smoothing](012-about-font-smoothing.md) | KR-8 (soft) | low | — | open |
-| 013 | [About: a label above every heading](013-about-eyebrows-and-tags.md) | DEC-7, ST-5, DEC-6 | medium | **REQUIRES-APPROVAL** | waiting on decision |
+| 002 | [Font sizes from the type scale](002-type-scale.md) | US-004 (J-10) | medium | TOUCHES-DS | merged (#171) |
+| 003 | [Press feedback on buttons](003-press-feedback.md) | KR-10, KR-16 | medium | TOUCHES-DS | merged (#169) |
+| 004 | [One token for small layer shadows](004-small-layer-shadow-token.md) | KR-5, DEC-4 (E-8) | low | TOUCHES-DS | merged (#171) |
+| 005 | [Remove the pre-#62 accent `#0E8C84`](005-stale-accent.md) | US-010, DEC-6 | high | — | merged (#169) |
+| 006 | [Readable BCF status chips](006-bcf-status-contrast.md) | DEC-6 | high | — | merged (#169) |
+| 007 | [Interface icons from the SVG set](007-interface-icons-from-the-set.md) | ST-11, ST-1, KR-11 | high | **REQUIRES-APPROVAL**, TOUCHES-DS | merged (#173 (route A)) |
+| 008 | [Disclosure markers that turn](008-disclosure-indicators.md) | J-12 | medium | — | merged (#169) |
+| 009 | [Monospace and tabular figures outside code](009-monospace-and-tabular-figures.md) | KR-19, TY-1 | medium | **REQUIRES-APPROVAL**, TOUCHES-DS (route B) | merged (#173 (route B)) |
+| 010 | [About: cards that lift but do nothing](010-about-card-hover.md) | KR-21, DEC-4 | medium | — | merged (#171) |
+| 011 | [About/404: turquoise glow](011-about-coloured-glow.md) | DEC-9, DEC-4 | medium | **REQUIRES-APPROVAL**, TOUCHES-DS (route B) | merged (#173 (route A)) |
+| 012 | [About/404: font smoothing](012-about-font-smoothing.md) | KR-8 (soft) | low | — | merged (#171) |
+| 013 | [About: a label above every heading](013-about-eyebrows-and-tags.md) | DEC-7, ST-5, DEC-6 | medium | **REQUIRES-APPROVAL** | merged (#173 (route A)) |
 
 Plan 006 uses `#167a50`, the same value plan 001 gives `--ok`. Plan 013 relies on the contrast measured after plan 005.
 
@@ -53,3 +53,14 @@ Plan 006 uses `#167a50`, the same value plan 001 gives `--ok`. Plan 013 relies o
 - Rendered-state checks. No browser pass was run in this audit, so contrast was computed from the source values, not from computed styles. Each plan's Verification section lists the rendered checks.
 - `public/about/about.css` type scale (J-10, 13 literal sizes). The marketing page uses a fluid scale; not planned.
 - Hindi, German and Danish copy was not reviewed for sentence case (ST-5).
+
+## Second run (2026-12-12)
+
+Same canon (`public-2026.11.06-1`, checksum `2ff9cedd…8ab78f`), detector unslop 1.0.3, at commit `260aee2`. Topics read over MCP directly (the routed helper's dependencies are not installed); still no detector bindings, so every finding is judgement.
+
+Fixed directly (clear defects against decisions already taken):
+- **US-010 / ST-1 (decision 007, route A):** the remaining text glyphs used as icons (rename, zoom, warning, QC status, clash actions, plane actions, view cube, drive controls, storey steps, menu ticks, legend eyes, project bar, sample buttons) now come from `src/icons.js`.
+- **TY-1 (decision 009, route B):** tabular figures removed from `.m-value`, `.sv-foot` and `.clash-val`; the live 3D measure labels keep them and are named in the rule.
+- **DEC-6:** clash element names in the dark theme (2.3:1 and 2.5:1) and the coordinate warning colour (raw orange instead of `--warn`).
+
+Left as deliberate exceptions: `‹ › − +` in the section window and plane steps, `⠿` drag grip, `▸ ▾` disclosure carets, `▲ ▼` sort markers, `✓ ✗` inside running text and the filled IDS badges.
