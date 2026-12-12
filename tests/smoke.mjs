@@ -1380,6 +1380,20 @@ ENDSEC;
     const lxml = fs.readFileSync(await lx.path(), 'utf8');
     const nP = (lxml.match(/<P id=/g) || []).length, nF = (lxml.match(/<F>/g) || []).length;
     check('LandXML export of the terrain', /<LandXML\b/.test(lxml) && nP > 1000 && nF > 1000 && /epsgCode="25832"/.test(lxml), `${nP} points, ${nF} faces`);
+    // plan outline as DXF: the footprint seen from above, in map coordinates (UTM 32)
+    const outlineDxf = async () => {
+      const [dl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="plan-outline"]').click())]);
+      const txt = fs.readFileSync(await dl.path(), 'utf8').split(/\r\n/);
+      const xs = txt.flatMap((v, i) => (v === '10' && txt[i - 1] === 'OUTLINE' && txt[i - 3] === 'VERTEX' ? [+txt[i + 1]] : []));
+      return { name: dl.suggestedFilename(), polys: txt.filter((v, i) => v === 'POLYLINE' && txt[i + 2] === 'OUTLINE').length, xs };
+    };
+    await page2.evaluate(() => { const s = window.onlineIfc.state.selection; s.clear(); });
+    const olAll = await outlineDxf();
+    check('plan outline of everything visible as DXF in map coordinates', /_outline\.dxf$/.test(olAll.name) && olAll.polys > 0 && olAll.xs.length > 4 && olAll.xs.every((x) => x > 600000 && x < 800000), `${olAll.polys} polylines, x ${Math.min(...olAll.xs).toFixed(0)}–${Math.max(...olAll.xs).toFixed(0)}`);
+    await page2.evaluate(() => { const v = window.onlineIfc.viewer, m = v.models.find((x) => x.visible && x.buckets.length); const it = m.buckets.flatMap((b) => b.items).filter((x) => !m.hidden.has(x.id)).sort((a, b) => b.count - a.count)[0]; window.onlineIfc.state.selection.set(m, new Set([it.id])); });
+    const olSel = await outlineDxf();
+    await page2.evaluate(() => window.onlineIfc.state.selection.clear());
+    check('plan outline of a selected element only', olSel.polys > 0 && olSel.polys <= olAll.polys + 5 && Math.max(...olSel.xs) - Math.min(...olSel.xs) < Math.max(...olAll.xs) - Math.min(...olAll.xs), `${olSel.polys} polylines`);
     // a height model as GeoTIFF (#92): 60 × 40 m at 1 m by the bridge, one no-data pixel
     const W = 60, H = 40, hv = new Float32Array(W * H);
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) hv[j * W + i] = 20 + i * 0.05 + j * 0.02;

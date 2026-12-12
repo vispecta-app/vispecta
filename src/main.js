@@ -51,7 +51,7 @@ import { setIdsColors } from './ids.js';
 import { showComparison, setCompareColors } from './compare.js';
 import { $, $$, EYE, EYE_OFF, ICONS, PALETTE, setCheck, addCloseX, download, h, state, toast, viewer, withLoading } from './app/core.js';
 import { comparison, dropStaleChecks, endComparison, openCompareDialog, openIdsDialog, renderComparison, runCompare, runIds } from './app/checks.js';
-import { annotEdits, exportDrawing, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
+import { annotEdits, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
 import { closeDrive, drive, drivePose, exportProfile, openDrive, openProfileDialog, profilePath, setDrivePlaying, showProfile } from './app/profile.js';
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
 import { addStationPlane, allAlignments, autoSecView, renderPlanes, secViewer } from './app/sections.js';
@@ -722,6 +722,7 @@ document.addEventListener('click', (e) => {
     ids: () => openIdsDialog(),
     drawing: () => openDrawingDialog(),
     'drawing-run': () => exportDrawing(),
+    'plan-outline': () => exportPlanOutline(),
     'ids-run': () => runIds(),
     'compare-run': () => runCompare(),
     'plane-face': () => {
