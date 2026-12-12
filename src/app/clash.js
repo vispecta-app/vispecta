@@ -13,6 +13,7 @@ import { $, download, h, state, toast, viewer, withLoading } from './core.js';
 import { allAlignments, autoSecView, renderPlanes, setStationPlane } from './sections.js';
 import { notes } from './notes.js';
 import { applySelection, fitSelection, issues, projects } from '../main.js';
+import { csvRow } from '../csv.js';
 
 const KEY = 'vispecta.clash';
 const COL_A = 0xd62728, COL_B = 0x1f77b4; // A red, B blue (Navisworks' colours)
@@ -325,8 +326,8 @@ export function clashExcel() {
   download(`clashes-${new Date().toISOString().slice(0, 10)}.xlsx`, writeXlsx([{ name: t('clash.title'), rows: [header(), ...rowsOf(list)] }], { title: t('clash.title') }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 export function clashCsv() {
-  const q = (v) => (v === null || v === undefined ? '' : typeof v === 'number' ? String(v).replace('.', decimalSign()) : /[;"\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-  const L = [header(), ...rowsOf(shown())].map((r) => r.map(q).join(';'));
+  const dec = decimalSign();
+  const L = [header(), ...rowsOf(shown())].map((r) => csvRow(r, dec));
   download(`clashes-${new Date().toISOString().slice(0, 10)}.csv`, `﻿${L.join('\r\n')}\r\n`, 'text/csv');
 }
 

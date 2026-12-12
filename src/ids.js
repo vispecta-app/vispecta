@@ -3,6 +3,7 @@
 // coloured and exported.
 import { t, fmtNum } from './i18n.js';
 import { getPythonConfig } from './config.js';
+import { csvRow } from './csv.js';
 
 export const IDS_COLORS = { pass: 0x2fb344, fail: 0xe03131 };
 /** Colour-blind friendly (Okabe-Ito): blue = passes, vermilion = fails. */
@@ -105,8 +106,7 @@ export function idsCsv(results) {
       for (const f of s.failed) rows.push([model.name, s.name, t('ids.fail'), f.gid, f.cls, f.name, f.reasons.join(' | ')]);
     }
   }
-  const esc = (v) => { const s = String(v ?? ''); return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  return '﻿' + rows.map((r) => r.map(esc).join(';')).join('\r\n');
+  return '﻿' + rows.map((r) => csvRow(r)).join('\r\n');
 }
 
 export function specSummary(s) {

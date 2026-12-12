@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { t, fmtNum } from './i18n.js';
 import { keyLabel } from './filters.js';
 import { fmtValue } from './ifc.js';
+import { csvRow } from './csv.js';
 
 export const CMP_COLORS = { added: 0x2fb344, removed: 0xe03131, changed: 0xf59f00, unchanged: 0xc8ccd2 };
 const CMP_DEFAULT = { ...CMP_COLORS };
@@ -134,8 +135,7 @@ export function comparisonCsv(res) {
     for (const d of c.diffs) rows.push([t('cmp.changed'), ...base, keyLabel(d.key), fv(d.a), fv(d.b)]);
     for (const [k, v] of geomText(c.geom)) rows.push([t('cmp.changed'), ...base, k, ...(v.includes('→') ? v.split(' → ') : ['', v])]);
   }
-  const esc = (v) => { const s = String(v ?? ''); return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  return '﻿' + rows.map((r) => r.map(esc).join(';')).join('\r\n');
+  return '﻿' + rows.map((r) => csvRow(r)).join('\r\n');
 }
 
 export function summaryText(res) {
