@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Test file for Vispecta's LandXML alignment import (#174), made with tests/fixtures/make_landxml.py -->
+<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2" date="2026-12-12" time="12:00:00">
+  <Units><Metric linearUnit="meter" areaUnit="squareMeter" volumeUnit="cubicMeter" angularUnit="grads" directionUnit="grads"/></Units>
+  <CoordinateSystem name="ETRS89 / UTM zone 32N" epsgCode="25832"/>
+  <Alignments name="Test">
+    <Alignment name="Spor 1" desc="Track 1 of the railway sample" length="1000" staStart="12000">
+      <CoordGeom>
+        <Line staStart="12000.0000" length="300.0"><Start>6150000.000000 680000.000000</Start><End>6150102.869342 680281.811814</End></Line>
+        <Spiral rot="ccw" spiType="clothoid" length="150.0" radiusStart="INF" radiusEnd="2000.0" staStart="12300.0000"><Start>6150102.869342 680281.811814</Start><PI>6150137.161649 680375.756006</PI><End>6150156.057928 680422.055038</End></Spiral>
+        <Curve rot="ccw" crvType="arc" radius="2000.0" length="250.0" staStart="12450.0000"><Start>6150156.057928 680422.055038</Start><Center>6152007.771207 679666.305125</Center><End>6150264.728530 680647.020285</End></Curve>
+        <Spiral rot="ccw" spiType="clothoid" length="150.0" radiusStart="2000.0" radiusEnd="INF" staStart="12700.0000"><Start>6150264.728530 680647.020285</Start><PI>6150289.249693 680690.602189</PI><End>6150341.522267 680775.860922</End></Spiral>
+        <Line staStart="12850.0000" length="150.0"><Start>6150341.522267 680775.860922</Start><End>6150419.925351 680903.739600</End></Line>
+      </CoordGeom>
+      <Profile name="Spor 1"><ProfAlign name="Top of rail"><PVI>12000 25</PVI><ParaCurve length="220">12500 27.5</ParaCurve><ParaCurve length="180">12800 25.7</ParaCurve><PVI>13000 26.3</PVI></ProfAlign></Profile>
+      <Cant name="Spor 1" gauge="1.435" rotationPoint="insideRail"><CantStation station="12000" appliedCant="0" curvature="ccw" transitionType="clothoid"/><CantStation station="12300" appliedCant="0" curvature="ccw" transitionType="clothoid"/><CantStation station="12450" appliedCant="110" curvature="ccw" transitionType="clothoid"/><CantStation station="12700" appliedCant="110" curvature="ccw" transitionType="clothoid"/><CantStation station="12850" appliedCant="0" curvature="ccw" transitionType="clothoid"/></Cant>
+    </Alignment>
+    <Alignment name="Mirror" length="1000" staStart="12000">
+      <CoordGeom>
+        <Line staStart="12000.0000" length="300.0"><Start>6149943.637637 680020.573868</Start><End>6150046.506979 680302.385682</End></Line>
+        <Spiral spiType="clothoid" length="150.0" radiusStart="INF" radiusEnd="2000.0" staStart="12300.0000"><Start>6150046.506979 680302.385682</Start><PI>6150080.799286 680396.329874</PI><End>6150096.173271 680443.914644</End></Spiral>
+        <Curve crvType="arc" radius="2000.0" length="250.0" staStart="12450.0000"><Start>6150096.173271 680443.914644</Start><Center>6148193.037375 681058.791674</Center><End>6150157.984001 680685.985080</End></Curve>
+        <Spiral spiType="clothoid" length="150.0" radiusStart="2000.0" radiusEnd="INF" staStart="12700.0000"><Start>6150157.984001 680685.985080</Start><PI>6150167.305414 680735.115326</PI><End>6150182.250329 680833.999718</End></Spiral>
+        <Line staStart="12850.0000" length="150.0"><End>6150204.666049 680982.315380</End></Line>
+      </CoordGeom>
+      <StaEquation staBack="12600" staAhead="12650" staInternal="12600" desc="km jump"/>
+      <Profile><ProfAlign name="Design"><PVI>12000 25</PVI><CircCurve length="220" radius="20000">12500 27.5</CircCurve><UnsymParaCurve lengthIn="60" lengthOut="120">12800 25.7</UnsymParaCurve><PVI>13000 26.3</PVI></ProfAlign></Profile>
+      <Cant name="Cant" gauge="1.435" rotationPoint="center"><CantStation station="12300" appliedCant="0"/><CantStation station="12450" appliedCant="0.11" transitionType="bloss"/><CantStation station="12700" appliedCant="0.11"/><CantStation station="12850" appliedCant="0"/></Cant>
+      <Superelevation staStart="12000" staEnd="12100"/>
+    </Alignment>
+    <Alignment name="PI only" staStart="0">
+      <AlignPIs><AlignPI><PI>6150000.0 680000.0</PI></AlignPI><AlignPI><PI>6150100.0 680100.0</PI></AlignPI></AlignPIs>
+    </Alignment>
+  </Alignments>
+</LandXML>

@@ -7,6 +7,7 @@
 | `alignment-utm33.ifc` | `01-Alignment.ifc` of the railway sample with its map conversion in ETRS89 / UTM 33N, and its local coordinates moved by 583 m | `make_utm33.py` (pyproj) |
 | `survey-utm33.las` | Every 8th point of `10-Survey.laz`, converted into UTM 33N, with a WKT record | `make_utm33.py` (pyproj, laspy) |
 | `spherical.e57` | One scan in spherical coordinates, the range as a 20-bit scaled integer, about 10 % of the points marked invalid | `make_e57_sph.py` (libE57Format through pye57) |
+| `alignments.landxml.xml` | LandXML 1.2 alignments: track 1 of the railway sample in UTM 32N, the same mirrored in another exporter's style (no `rot`, grads, circular and unsymmetric profile curves, a station equation, cant) and a PI-only alignment (#174) | `make_landxml.py` |
 | `example_2000.dwg` | A DWG 2000 drawing with layers, blocks, arcs, polylines, texts and dimensions (LibreDWG's test data, GPL-3.0-or-later) | [LibreDWG](https://github.com/LibreDWG/libredwg/tree/master/test/test-data) |
 
 ```
@@ -15,4 +16,5 @@ python -m venv .venv && .venv/bin/pip install copclib pye57 laspy lazrs numpy py
 .venv/bin/python make_e57.py two-scans.e57
 .venv/bin/python make_e57_sph.py spherical.e57 20000
 .venv/bin/python make_utm33.py ../../public/samples/double-track-railway
+python3 make_landxml.py
 ```
