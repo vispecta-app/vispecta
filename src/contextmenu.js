@@ -1,6 +1,7 @@
 // Right-click menu for the 3D view and the Structure/Classes lists: hide, isolate or select by
 // element, IFC class, presentation layer ("CAD layer"), storey or model.
 import { t, fmtNum } from './i18n.js';
+import { EYE, EYE_OFF, ICONS, setCheck } from './icons.js';
 import { guidOf } from './bcf.js';
 
 export class ContextMenu {
@@ -158,7 +159,7 @@ export class ContextMenu {
           run: (row) => {
             if (shown > 0) this.#hide(map); else this.#show(map);
             shown = shown > 0 ? 0 : total;
-            row.querySelector('.ctx-check').textContent = shown > 0 ? '☑' : '☐';
+            setCheck(row.querySelector('.ctx-check'), shown > 0);
           },
         });
       }
@@ -169,13 +170,13 @@ export class ContextMenu {
   // ------------------------------------------------------------------ render
   #render(items, x, y) {
     const { h } = this.ctx;
-    const ICON = { hide: '◌', isolate: '◎', show: '●', select: '▣', zoom: '⌕', copy: '⧉', transparent: '◐', clear: '✕' };
+    const ICON = { hide: EYE_OFF, isolate: ICONS.isolate, show: EYE, select: ICONS.select, zoom: ICONS.zoom, copy: ICONS.copy, transparent: ICONS.transparent, clear: ICONS.close };
     const rows = [];
     for (const it of items) {
       if (it.sep) { if (rows.length && !rows[rows.length - 1].classList.contains('ctx-sep')) rows.push(h('div', { class: 'ctx-sep' })); continue; }
       if (it.head) { rows.push(h('div', { class: 'ctx-head' }, h('b', { text: it.head }), it.sub ? h('small', { text: it.sub }) : null)); continue; }
       const row = h('button', { class: 'ctx-item', role: 'menuitem' },
-        h('span', { class: `ctx-icon${it.check !== undefined ? ' ctx-check' : ''}`, text: it.check !== undefined ? (it.check ? '☑' : '☐') : ICON[it.icon] || '' }),
+        h('span', { class: `ctx-icon${it.check !== undefined ? ' ctx-check' : ''}`, html: it.check !== undefined ? (it.check ? ICONS.boxOn : ICONS.boxOff) : ICON[it.icon] || '', 'data-on': it.check ? '1' : undefined }),
         h('span', { class: 'ctx-label', text: it.label }),
         it.kbd ? h('kbd', { text: it.kbd }) : it.sub2 ? h('small', { class: 'muted', text: it.sub2 }) : null);
       row.addEventListener('click', (e) => {

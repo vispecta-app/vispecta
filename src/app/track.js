@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { t, fmtNum, decimalSign } from '../i18n.js';
 import { formatStation, heightAt, pointAt } from '../alignment.js';
 import { tablesToCsv, tablesToPdf, tablesToXlsx, trackTables } from '../trackreport.js';
-import { $, download, h, toast, viewer } from './core.js';
+import { $, download, h, setCheck, toast, viewer } from './core.js';
 import { allAlignments, alnLabel } from './sections.js';
 
 // ------------------------------------------------------------------ labels in 3D
@@ -78,7 +78,7 @@ export function toggleTrackParams() {
   if (!shown && !allAlignments().some((a) => !a.drawn)) return toast(t('aln.none'));
   shown = !shown;
   try { localStorage.setItem('vispecta.trackParams', shown ? '1' : '0'); } catch { /* ignore */ }
-  $('#trackparams-check').textContent = shown ? '☑' : '☐';
+  setCheck($('#trackparams-check'), shown);
   renderTrackParams();
 }
 export const trackParamsShown = () => shown;

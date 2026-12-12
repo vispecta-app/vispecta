@@ -2,6 +2,7 @@
 // current view (camera, sections, visibility, colours) – locally in this browser (IndexedDB).
 // A project is created automatically when the first model is opened and saved automatically.
 import { t, fmtNum } from './i18n.js';
+import { ICONS } from './icons.js';
 import * as store from './store.js';
 
 const ENABLED_KEY = 'onlineifc.projects.enabled';
@@ -540,7 +541,7 @@ export class ProjectManager extends EventTarget {
           h('small', { class: 'muted proj-files', text: p.files.map((f) => f.name).join(', ') })),
         compact ? null : h('div', { class: 'proj-btns' },
           h('button', { class: 'btn xs', text: t('views.rename'), onclick: async (e) => { e.stopPropagation(); const n = prompt(t('proj.renamePrompt'), p.name); if (n && n.trim()) { await this.rename(p.id, n.trim()); this.renderList(root, { limit, compact, onOpen }); } } }),
-          h('button', { class: 'btn xs danger', text: '✕', title: t('proj.delete'), onclick: async (e) => { e.stopPropagation(); if (confirm(t('proj.deleteConfirm', { name: p.name }))) { await this.remove(p.id); this.renderList(root, { limit, compact, onOpen }); } } })));
+          h('button', { class: 'btn xs danger', html: ICONS.close, title: t('proj.delete'), onclick: async (e) => { e.stopPropagation(); if (confirm(t('proj.deleteConfirm', { name: p.name }))) { await this.remove(p.id); this.renderList(root, { limit, compact, onOpen }); } } })));
       card.addEventListener('click', open);
       return card;
     });

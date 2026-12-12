@@ -3,7 +3,7 @@
 // property set in the properties panel (edit mode). The work is done by IfcModel.copyPropertySet.
 import { t } from '../i18n.js';
 import { isSpatialType } from '../model.js';
-import { $, h, state, toast, viewer } from './core.js';
+import { $, ICONS, h, state, toast, viewer } from './core.js';
 
 // buildingSMART's standard property and quantity sets are defined for certain classes only
 const STANDARD = /^(Pset|Qto)_/i;
@@ -77,7 +77,7 @@ export function openCopyPset(src, commit) {
   });
 
   dialog = h('dialog', { id: 'copy-pset-dialog' },
-    h('form', { method: 'dialog', class: 'dlg-x' }, h('button', { class: 'icon-btn', text: '✕', title: t('common.close'), 'aria-label': t('common.close') })),
+    h('form', { method: 'dialog', class: 'dlg-x' }, h('button', { class: 'icon-btn', html: ICONS.close, title: t('common.close'), 'aria-label': t('common.close') })),
     h('h2', { text: t('cp.title') }),
     h('p', { class: 'muted small', text: t('cp.source', { pset: src.name, element: src.model.label(src.elementId), cls: srcClass, n: src.count }) }),
     h('label', { class: 'field' }, h('span', { text: t('cp.name') }), name),

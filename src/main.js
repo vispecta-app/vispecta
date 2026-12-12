@@ -49,7 +49,7 @@ import { initA11y } from './a11y.js';
 import { initFloating } from './floating.js';
 import { setIdsColors } from './ids.js';
 import { showComparison, setCompareColors } from './compare.js';
-import { $, $$, EYE, EYE_OFF, PALETTE, addCloseX, download, h, state, toast, viewer, withLoading } from './app/core.js';
+import { $, $$, EYE, EYE_OFF, ICONS, PALETTE, setCheck, addCloseX, download, h, state, toast, viewer, withLoading } from './app/core.js';
 import { comparison, dropStaleChecks, endComparison, openCompareDialog, openIdsDialog, renderComparison, runCompare, runIds } from './app/checks.js';
 import { annotEdits, exportDrawing, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
 import { closeDrive, drive, drivePose, exportProfile, openDrive, openProfileDialog, profilePath, setDrivePlaying, showProfile } from './app/profile.js';
@@ -432,8 +432,8 @@ export function updateAlignments() {
   // the line being drawn
   if (lineTool.active && lineTool.pts.length >= 2) all.push(makePath('…', lineTool.pts));
   alignmentLayer.set(all);
-  $('#alignments-check').textContent = alignmentLayer.visible ? '☑' : '☐';
-  $('#trackparams-check').textContent = trackParamsShown() ? '☑' : '☐';
+  setCheck($('#alignments-check'), alignmentLayer.visible);
+  setCheck($('#trackparams-check'), trackParamsShown());
   renderTrackParams(); // the track parameters follow the alignments (#137)
 }
 
@@ -744,7 +744,7 @@ document.addEventListener('click', (e) => {
     'toggle-alignments': () => {
       if (!allAlignments().length) return toast(t('aln.none')); // model alignments or drawn lines
       alignmentLayer.setVisible(!alignmentLayer.visible);
-      $('#alignments-check').textContent = alignmentLayer.visible ? '☑' : '☐';
+      setCheck($('#alignments-check'), alignmentLayer.visible);
     },
     'toggle-edit': () => setEditMode(!state.editMode),
     merge: () => openMergeDialog(),
@@ -920,7 +920,7 @@ function toggleSpaces() {
 }
 
 function updateSpacesUi() {
-  $('#spaces-check').textContent = state.spacesVisible ? '☑' : '☐';
+  setCheck($('#spaces-check'), state.spacesVisible);
 }
 
 document.addEventListener('keydown', (e) => {
@@ -1357,7 +1357,7 @@ function renderSection(model, elementId, sec) {
       const input = valueInput(meta);
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
       input.addEventListener('change', () => commitEdit(model, () => model.setPropertyValue(meta.propId, input.value)));
-      const del = h('button', { class: 'icon-btn', title: t('edit.removeProp'), text: '✕' });
+      const del = h('button', { class: 'icon-btn', title: t('edit.removeProp'), html: ICONS.close });
       del.addEventListener('click', () => {
         if (!confirm(t('edit.removePropConfirm', { name: k }))) return;
         commitEdit(model, () => model.removeProperty(sec.psetId, meta.propId));
@@ -1500,7 +1500,7 @@ function renderMeasure() {
       h('span', { class: 'm-swatch' }),
       h('a', { class: 'm-title', text: r.title, title: t('measure.zoomTo'), onclick: () => measure.focus(r.m.id) }),
       h('b', { class: 'm-value', text: r.value }),
-      h('button', { class: 'icon-btn', title: t('measure.remove'), text: '✕', onclick: () => measure.remove(r.m.id) })),
+      h('button', { class: 'icon-btn', title: t('measure.remove'), html: ICONS.close, onclick: () => measure.remove(r.m.id) })),
     r.lines.length ? h('table', { class: 'm-lines' }, r.lines.map(([k, v]) => h('tr', {}, h('td', { text: k }), h('td', { text: v })))) : null,
   )));
   renderStatus();
@@ -1773,14 +1773,14 @@ renderRecentProjects();
 export function setOrtho(on) {
   viewer.setOrthographic(on);
   if (!$('#ortho-check')) return;
-  $('#ortho-check').textContent = on ? '☑' : '☐';
+  setCheck($('#ortho-check'), on);
   renderStatus();
 }
 
 function setXray(on) {
   state.xray = on;
   for (const m of viewer.models) m.setXray(on ? state.selection.get(m) || [] : null);
-  $('#xray-check').textContent = on ? '☑' : '☐';
+  setCheck($('#xray-check'), on);
   if (on && !state.selection.size) toast(t('msg.xrayHint'), true);
   renderStatus();
 }

@@ -18,7 +18,7 @@ export function initA11y({ t, canvas, closeMenus }) {
   const markItems = (pop) => {
     for (const el of pop.querySelectorAll('.menu-item, :scope > button')) {
       const check = el.querySelector('.mi-check');
-      if (check) { el.setAttribute('role', 'menuitemcheckbox'); el.setAttribute('aria-checked', String(/[☑✓✔]/.test(check.textContent))); }
+      if (check) { el.setAttribute('role', 'menuitemcheckbox'); el.setAttribute('aria-checked', String(check.dataset.on === '1')); }
       else el.setAttribute('role', 'menuitem');
       el.tabIndex = -1;
     }

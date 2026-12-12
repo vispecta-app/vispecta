@@ -1,7 +1,7 @@
 // The model browser (#63, moved out of main.js): model cards, groups, names and aliases.
 import * as THREE from 'three';
 import { t, fmtNum, decimalSign } from '../i18n.js';
-import { $, $$, download, fmtBytes, h, state, toast, viewer, withLoading } from './core.js';
+import { $, $$, download, fmtBytes, ICONS, h, state, toast, viewer, withLoading } from './core.js';
 import { alignmentRow, drawnLineRow, drawnPaths } from './lines.js';
 import { afterModelsChanged, causeText, projects, refreshVisibilityUi, renderStatus } from '../main.js';
 import { CONTOUR_INTERVALS, openVolumeDialog, setContours, terrainLandXml } from './terrain.js';
@@ -112,7 +112,7 @@ function groupSection(g, models) {
       h('span', { class: 'mg-count', text: String(models.length) }),
       h('button', { class: 'icon-btn mg-zoom', title: t('mg.zoom'), text: '⤢', onclick: () => { const b = new THREE.Box3(); for (const m of models) if (m.visible) b.union(m.getBox()); if (!b.isEmpty()) viewer.fitBox(b); } }),
       h('button', { class: 'icon-btn mg-rename', title: t('mg.rename'), text: '✎', onclick: rename }),
-      h('button', { class: 'icon-btn', title: t('mg.delete'), text: '✕', onclick: () => {
+      h('button', { class: 'icon-btn', title: t('mg.delete'), html: ICONS.close, onclick: () => {
         if (models.length && !confirm(t('mg.deleteConfirm', { name: g.name }))) return;
         for (const m of models) { m.groupId = null; m.setGroupHidden(false); }
         state.modelGroups = state.modelGroups.filter((x) => x !== g);

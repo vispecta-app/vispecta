@@ -516,6 +516,7 @@ export default {
   'bcf.withView': 'Legg ved gjeldende visning',
   'bcf.addComment': 'Kommenter',
   'bcf.showView': 'Vis visningen',
+  'bcf.commentsTitle': 'Kommentarer',
   'bcf.updateView': 'Erstatt visningen med gjeldende',
   'bcf.delete': 'Slett',
   'bcf.deleteConfirm': 'Slette saken «{title}»?',

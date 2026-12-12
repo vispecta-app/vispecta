@@ -343,6 +343,7 @@ export default {
   'bcf.withView': 'Vedhæft den aktuelle visning',
   'bcf.addComment': 'Kommentér',
   'bcf.showView': 'Vis visning',
+  'bcf.commentsTitle': 'Kommentarer',
   'bcf.updateView': 'Erstat visning med den aktuelle',
   'bcf.delete': 'Slet',
   'bcf.deleteConfirm': 'Slet sagen “{title}”?',

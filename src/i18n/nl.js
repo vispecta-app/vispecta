@@ -516,6 +516,7 @@ export default {
   'bcf.withView': 'De huidige weergave bijvoegen',
   'bcf.addComment': 'Reageren',
   'bcf.showView': 'Weergave tonen',
+  'bcf.commentsTitle': 'Opmerkingen',
   'bcf.updateView': 'Weergave vervangen door de huidige',
   'bcf.delete': 'Verwijderen',
   'bcf.deleteConfirm': 'De bevinding ‘{title}’ verwijderen?',

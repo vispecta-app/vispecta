@@ -294,6 +294,7 @@ export default {
   'bcf.withView': 'मौजूदा दृश्य संलग्न करें',
   'bcf.addComment': 'टिप्पणी करें',
   'bcf.showView': 'दृश्य दिखाएँ',
+  'bcf.commentsTitle': 'टिप्पणियाँ',
   'bcf.updateView': 'दृश्य को मौजूदा से बदलें',
   'bcf.delete': 'हटाएँ',
   'bcf.deleteConfirm': 'मुद्दा “{title}” हटाएँ?',

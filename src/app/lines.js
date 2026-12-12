@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { t, fmtNum } from '../i18n.js';
 import { LineEditor } from '../lineedit.js';
 import { heightAt, formatStation, stationJumps } from '../alignment.js';
-import { $, h, toast, viewer } from './core.js';
+import { $, ICONS, h, toast, viewer } from './core.js';
 import { measure, projects, setMeasureMode, updateAlignments } from '../main.js';
 import { corridor, setCorridorHits } from './corridor.js';
 import { hasScene } from './clouds.js';
@@ -180,7 +180,7 @@ export function drawnLineRow(p) {
       lineEditor.start(p, pathPoints(p));
       renderModels();
     } }),
-    h('button', { class: 'icon-btn', title: t('line.remove'), text: '✕', onclick: () => { if (confirmRemoveLine(p)) removeDrawnPath(p); } }));
+    h('button', { class: 'icon-btn', title: t('line.remove'), html: ICONS.close, onclick: () => { if (confirmRemoveLine(p)) removeDrawnPath(p); } }));
 }
 
 viewer.container.addEventListener('dblclick', () => { if (lineTool.active) finishLineTool(true); });

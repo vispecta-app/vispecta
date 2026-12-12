@@ -3,6 +3,7 @@
 // The window floats over the viewport and can be popped out into a browser window of its own
 // (e.g. on a second screen); its controls keep working there.
 import { sectionPaths, annotFormat } from './drawing.js';
+import { ICONS } from './icons.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const niceSteps = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
@@ -33,8 +34,8 @@ export class SectionViewer {
     this.titleEl = h('b', { class: 'sv-title' });
     this.stationIn = h('input', { type: 'text', inputmode: 'decimal', class: 'sv-station', title: t('st.title') });
     this.stepIn = h('input', { type: 'number', min: '0.01', step: 'any', class: 'sv-step', title: t('planes.stepTitle') });
-    const btn = (text, title, fn, cls = '') => h('button', { class: `btn xs ${cls}`, text, title, onclick: fn });
-    this.popBtn = btn('⧉', t('sv.popOut'), () => (this.win ? this.dock() : this.popOut()));
+    const btn = (text, title, fn, cls = '') => h('button', { class: `btn xs ${cls}`, [text.startsWith('<') ? 'html' : 'text']: text, title, 'aria-label': title, onclick: fn });
+    this.popBtn = btn(ICONS.popOut, t('sv.popOut'), () => (this.win ? this.dock() : this.popOut()));
     this.head = h('div', { class: 'sv-head' },
       this.titleEl,
       h('span', { class: 'sv-ctrl' },
@@ -44,20 +45,20 @@ export class SectionViewer {
         h('label', { class: 'sv-steplbl' }, h('span', { text: t('sv.step') }), this.stepIn, h('span', { text: 'm' })),
         btn('−', t('sv.zoomOut'), () => this.zoom(1.4)),
         btn('+', t('sv.zoomIn'), () => this.zoom(1 / 1.4)),
-        btn('⤢', t('sv.fit'), () => { this.fit(); this.render(); }),
-        btn('⟳', t('sv.refresh'), () => this.update()),
-        this.cutBtn = btn('✂', t('planes.cut3d'), () => this.plane && this.ctx.toggleCut?.(this.plane)),
-        this.ptsBtn = btn('⌖', t('sv.points'), () => { this.showPoints = !this.showPoints; try { localStorage.setItem('onlineifc.sv.points', this.showPoints ? '1' : ''); } catch { /* ignore */ } this.update(); }),
-        this.resetPtsBtn = btn('↺', t('sv.resetPoints'), () => { if (this.plane) { this.ctx.resetPoints?.(this.plane); this.update(); } }),
-        this.sheetBtn = btn('📄', t('sv.sheet'), () => {
+        btn(ICONS.fit, t('sv.fit'), () => { this.fit(); this.render(); }),
+        btn(ICONS.refresh, t('sv.refresh'), () => this.update()),
+        this.cutBtn = btn(ICONS.cut, t('planes.cut3d'), () => this.plane && this.ctx.toggleCut?.(this.plane)),
+        this.ptsBtn = btn(ICONS.points, t('sv.points'), () => { this.showPoints = !this.showPoints; try { localStorage.setItem('onlineifc.sv.points', this.showPoints ? '1' : ''); } catch { /* ignore */ } this.update(); }),
+        this.resetPtsBtn = btn(ICONS.reset, t('sv.resetPoints'), () => { if (this.plane) { this.ctx.resetPoints?.(this.plane); this.update(); } }),
+        this.sheetBtn = btn(ICONS.sheet, t('sv.sheet'), () => {
           this.sheet = !this.sheet;
           try { localStorage.setItem('onlineifc.sv.sheet', this.sheet ? '1' : ''); } catch { /* ignore */ }
           this.sheetView = { s: 1, x: 0, y: 0 };
           this.update();
         }),
-        this.keyBtn = btn('▦', t('sv.keyPlan'), () => { this.showKey = !this.showKey; try { localStorage.setItem('onlineifc.sv.key', this.showKey ? '1' : '0'); } catch { /* ignore */ } this.renderKey(); }),
+        this.keyBtn = btn(ICONS.keyPlan, t('sv.keyPlan'), () => { this.showKey = !this.showKey; try { localStorage.setItem('onlineifc.sv.key', this.showKey ? '1' : '0'); } catch { /* ignore */ } this.renderKey(); }),
         this.popBtn,
-        btn('✕', t('common.close'), () => this.close())));
+        btn(ICONS.close, t('common.close'), () => this.close())));
     this.svg = document.createElementNS(SVG, 'svg');
     this.svg.setAttribute('class', 'sv-svg');
     this.body = h('div', { class: 'sv-body' });
@@ -531,7 +532,7 @@ export class SectionViewer {
     this.el.removeAttribute('style');
     w.document.body.append(w.document.adoptNode(this.el));
     this.el.classList.add('popped');
-    this.popBtn.textContent = '⊡';
+    this.popBtn.innerHTML = ICONS.dock;
     this.popBtn.title = this.ctx.t('sv.dock');
     this.win = w;
     w.addEventListener('keydown', this.onKey);
@@ -554,7 +555,7 @@ export class SectionViewer {
     this.ctx.container.append(document.adoptNode(this.el));
     this.el.classList.remove('popped');
     if (this.saved) this.el.setAttribute('style', this.saved);
-    this.popBtn.textContent = '⧉';
+    this.popBtn.innerHTML = ICONS.popOut;
     this.popBtn.title = this.ctx.t('sv.popOut');
     if (!closing && !w.closed) w.close();
     setTimeout(() => { this.fit(); this.render(); }, 30);

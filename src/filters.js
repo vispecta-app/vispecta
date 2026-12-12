@@ -1,6 +1,7 @@
 // "Smart views": colour elements by a property (with legend) and select/isolate/hide/colour
 // elements that match rules such as "Pset_WallCommon.IsExternal = True".
 import { t, fmtNum } from './i18n.js';
+import { ICONS } from './icons.js';
 
 const CATEGORICAL = [0x4e79a7, 0xf28e2b, 0xe15759, 0x76b7b2, 0x59a14f, 0xedc948, 0xb07aa1, 0xff9da7, 0x9c755f, 0x2f9e44, 0x1c7ed6, 0xe8590c,
   0x845ef7, 0x0ca678, 0xd6336c, 0x868e96];
@@ -262,7 +263,7 @@ export class FilterPanel {
       op.addEventListener('change', () => { r.op = op.value; val.disabled = r.op === 'exists' || r.op === 'missing'; this.#updateCount(); });
       val.disabled = r.op === 'exists' || r.op === 'missing';
       val.addEventListener('input', () => { r.value = val.value; this.#countSoon(); });
-      const del = h('button', { class: 'icon-btn', title: t('flt.removeRule'), text: '✕', onclick: () => { this.rules.splice(i, 1); this.render(); } });
+      const del = h('button', { class: 'icon-btn', title: t('flt.removeRule'), html: ICONS.close, onclick: () => { this.rules.splice(i, 1); this.render(); } });
       list.append(h('div', { class: 'rule' }, keySel, h('div', { class: 'rule-row' }, op, val, del), dl));
     });
     const match = h('select', { class: 'sm' },
