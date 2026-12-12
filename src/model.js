@@ -140,7 +140,7 @@ export class IfcModel {
     this.group.matrixAutoUpdate = false;
 
     this.visible = true;
-    this.overrideColor = null; // THREE.Color eller null for originale farver
+    this.overrideColor = null; // THREE.Color, or null for the original colours
     this.opacity = 1;
     this.hidden = new Set(); // skjulte expressIDs
     this.elementOpacity = new Map(); // expressID -> own transparency (0..1)
@@ -174,7 +174,7 @@ export class IfcModel {
       geometry,
       material,
       mesh,
-      // aktuelle (synlige) intervaller i indeksbufferen, til picking
+      // current (visible) ranges in the index buffer, for picking
       curStarts: null,
       curIds: null,
       highlight: null,
@@ -186,7 +186,7 @@ export class IfcModel {
     return bucket;
   }
 
-  // ------------------------------------------------------------------ udseende
+  // ---------------------------------------------------------------- appearance
   #applyMaterial(b) {
     const m = b.material;
     const ramp = !!this.heightColors && !this.overrideColor && !!b.geometry.getAttribute('color');
@@ -277,7 +277,7 @@ export class IfcModel {
   /** The name shown in the app: the alias, or the file name. */
   get displayName() { return this.alias || this.name; }
 
-  // ---------------------------------------------------------------- synlighed
+  // --------------------------------------------------------------- visibility
   #rebuild(b) {
     // Elements with their own colour/transparency are drawn in separate meshes (see #rebuildFades)
     const keep = this.xrayKeep;
@@ -432,7 +432,7 @@ export class IfcModel {
     if (!includeSpaces) for (const id of this.spaceIds) this.hidden.add(id);
     this.#rebuildAll();
   }
-  /** Vis kun de givne elementer. */
+  /** Shows only the given elements. */
   isolate(ids) {
     const keep = new Set(ids);
     this.hidden.clear();
@@ -487,7 +487,7 @@ export class IfcModel {
     return bucket.curIds[lastStartAtOrBefore(bucket.curStarts, faceIndex * 3)];
   }
 
-  // ---------------------------------------------------------------- markering
+  // ---------------------------------------------------------------- highlight
   setSelection(ids, material) {
     this.highlightMaterial = material;
     this.selected = new Set(ids);
@@ -520,7 +520,7 @@ export class IfcModel {
       g.boundingSphere = b.geometry.boundingSphere;
       const hm = new THREE.Mesh(g, this.highlightMaterial);
       hm.renderOrder = 10;
-      hm.raycast = () => {}; // markeringen skal ikke selv kunne vælges
+      hm.raycast = () => {}; // the highlight itself must not be pickable
       b.highlight = hm;
       this.group.add(hm);
     }
@@ -767,7 +767,7 @@ export class IfcModel {
     return total;
   }
 
-  /** Bounding box (i verdenskoordinater) for nogle elementer eller hele modellen. */
+  /** Bounding box (in world coordinates) of some elements or of the whole model. */
   getBox(ids = null) {
     this.group.updateMatrixWorld(true);
     const box = new THREE.Box3();
@@ -793,7 +793,7 @@ export class IfcModel {
     return box;
   }
 
-  // ---------------------------------------------------------- rumlig struktur
+  // -------------------------------------------------------- spatial structure
   /** Reads the spatial structure (tree); `tree` is a stored copy from the project cache, if any. */
   async loadStructure(tree = null) {
     const api = this.api;
@@ -891,7 +891,7 @@ export class IfcModel {
       out['hdr.organization'] = s(args[3]);
       out['hdr.preprocessor'] = s(args[4]);
       out['hdr.originatingSystem'] = s(args[5]);
-    } catch { /* valgfrit */ }
+    } catch { /* optional */ }
     return out;
   }
 
@@ -910,7 +910,7 @@ export class IfcModel {
           units[type] = fmtValue(u.Name);
         }
       }
-    } catch { /* valgfrit */ }
+    } catch { /* optional */ }
     return units;
   }
 

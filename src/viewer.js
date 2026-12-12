@@ -1,4 +1,4 @@
-// three.js-scene: kamera, navigation, lys, picking og snitplaner.
+// three.js scene: camera, navigation, lights, picking and section planes.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { sectionFill } from './model.js';
@@ -84,7 +84,7 @@ export class Viewer extends EventTarget {
       polygonOffsetUnits: -4,
     });
 
-    // Snitplaner
+    // Section planes
     this.planes = []; // {id, plane, axis, helper, enabled}
     this.cutlines = new CutOutline(this); // hatched cut faces and their outline (#37, #68)
     this.planeSeq = 1;
@@ -208,10 +208,10 @@ export class Viewer extends EventTarget {
     this.#updateOrthoFrustum();
   }
 
-  // -------------------------------------------------------------- modeller
+  // ---------------------------------------------------------------- models
   addModel(model) {
-    // Første model definerer koordinatsystemet; efterfølgende modeller flyttes
-    // så de ligger korrekt i forhold til den (federering).
+    // The first model defines the coordinate system; the following models are moved
+    // so they lie correctly relative to it (federation).
     if (!this.referenceMatrix) {
       this.referenceMatrix = model.coordMatrix.clone();
       this.referenceModel = model;
@@ -504,7 +504,7 @@ export class Viewer extends EventTarget {
     return box;
   }
 
-  // ------------------------------------------------------------ kamera
+  // ------------------------------------------------------------ camera
   fitBox(box, { keepDirection = true } = {}) {
     if (box.isEmpty()) return;
     const center = box.getCenter(new THREE.Vector3());
@@ -812,19 +812,19 @@ export class Viewer extends EventTarget {
     return null;
   }
 
-  // ------------------------------------------------------------ snit
+  // ------------------------------------------------------------ sections
   /**
-   * Tilføjer et snitplan.
-   * axis: 'x' | 'y' | 'z' | 'custom'. Normalen peger mod den side der bevares.
+   * Adds a section plane.
+   * axis: 'x' | 'y' | 'z' | 'custom'. The normal points to the side that is kept.
    */
   addPlane(axis, { normal = null, point = null } = {}) {
     const box = this.sceneBox();
     const center = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
     let n;
     if (axis === 'x') n = new THREE.Vector3(-1, 0, 0);
-    else if (axis === 'y') n = new THREE.Vector3(0, -1, 0); // vandret snit: behold det nedenunder
+    else if (axis === 'y') n = new THREE.Vector3(0, -1, 0); // horizontal section: keep what is below
     else if (axis === 'z') n = new THREE.Vector3(0, 0, -1);
-    else n = normal.clone().normalize().negate(); // klik på flade: skær det foran væk
+    else n = normal.clone().normalize().negate(); // clicked face: cut away what is in front
     const p = point ? point.clone() : center;
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, p);
     const axisVec = axis === 'custom' ? n.clone().negate() : AXES[axis].clone();
@@ -840,7 +840,7 @@ export class Viewer extends EventTarget {
   /** After a plane was changed from outside (e.g. moved along an alignment). */
   updatePlane() { this.#updateClipping(); }
 
-  /** Planets position langs dets akse (i meter). */
+  /** The plane's position along its axis (in metres). */
   getPlanePos(entry) {
     return -entry.plane.constant * entry.plane.normal.dot(entry.axisVec);
   }
@@ -853,7 +853,7 @@ export class Viewer extends EventTarget {
     this.dispatchEvent(new Event('planeschanged'));
   }
 
-  /** Område planet kan flyttes i, ud fra scenens bounding box. */
+  /** The range the plane can be moved in, from the scene's bounding box. */
   planeRange(entry) {
     const box = this.sceneBox();
     if (box.isEmpty()) return { min: -10, max: 10 };
@@ -886,7 +886,7 @@ export class Viewer extends EventTarget {
 
   clearPlanes() { for (const p of [...this.planes]) this.removePlane(p); }
 
-  /** Snitkasse: seks planer rundt om de markerede elementer eller hele scenen. */
+  /** Section box: six planes around the selected elements or the whole scene. */
   addSectionBox(box) {
     if (box.isEmpty()) return [];
     const pad = box.getSize(new THREE.Vector3()).multiplyScalar(0.02);

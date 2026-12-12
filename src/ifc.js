@@ -8,14 +8,14 @@ import { t } from './i18n.js';
 
 let apiPromise = null;
 
-/** Returnerer en initialiseret (delt) web-ifc API. */
+/** Returns an initialised (shared) web-ifc API. */
 export function getApi() {
   if (!apiPromise) {
     apiPromise = (async () => {
       await loadWebIfc(); // the first model: web-ifc is loaded now, not with the page
       fillPrettyNames();
       const api = new WebIFC.IfcAPI();
-      // Single-thread: kræver ikke COOP/COEP-headere, så det virker på enhver statisk host.
+      // Single-thread: needs no COOP/COEP headers, so it works on any static host.
       await api.Init(() => wasmUrl, true);
       api.SetLogLevel?.(WebIFC.LogLevel.LOG_LEVEL_OFF);
       return api;
@@ -24,7 +24,7 @@ export function getApi() {
   return apiPromise;
 }
 
-// Typekode -> pænt klassenavn (IfcWallStandardCase i stedet for IFCWALLSTANDARDCASE).
+// Type code -> readable class name (IfcWallStandardCase instead of IFCWALLSTANDARDCASE).
 // Filled when web-ifc is loaded; until then (no model open) a name is shown as it is.
 const prettyNames = new Map();
 function fillPrettyNames() {
@@ -48,7 +48,7 @@ export function prettyRawName(raw) {
 }
 
 /**
- * Læser en IFC-fil og bygger et IfcModel med sammenflettet geometri.
+ * Reads an IFC file and builds an IfcModel with merged geometry.
  * @param {File|{name:string, data:Uint8Array}} file  a File or raw bytes with a name
  * @param {{ referenceMatrix?: THREE.Matrix4|null, onProgress?: (msg:string, frac:number)=>void }} opts
  */
@@ -185,9 +185,9 @@ export function nextFrame() {
 }
 
 // ---------------------------------------------------------------------------
-// Formattering af IFC-værdier
+// Formatting of IFC values
 
-/** Gør en web-ifc værdi (fx {type:1, value:'Væg'}) læselig. */
+/** Makes a web-ifc value (e.g. {type:1, value:'Wall'}) readable. */
 export function fmtValue(val) {
   if (val === null || val === undefined) return '';
   if (Array.isArray(val)) return val.map(fmtValue).filter((s) => s !== '').join(', ');
@@ -221,7 +221,7 @@ function fmtNumber(n) {
   return String(Math.round(n * 1e6) / 1e6);
 }
 
-/** Dekoder IFC STEP-escapes som \X2\00E6\X0\ (æ) og \S\x. */
+/** Decodes IFC STEP escapes such as \X2\00E6\X0\ (æ) and \S\x. */
 export function decodeIfcString(s) {
   if (typeof s !== 'string' || !s.includes('\\')) return s;
   return s

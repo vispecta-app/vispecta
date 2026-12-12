@@ -13,7 +13,7 @@ The owner is a Danish railway engineer: answer in **Danish, short and direct**.
 ## Commands
 - `npm run lint` – ESLint
 - `npm run build:app` – Vite build (without the Python runtime)
-- `npm test` – lint + build + Playwright smoke test `tests/smoke.mjs` (~4 min, ~80 checks)
+- `npm test` – lint + build + Playwright smoke test `tests/smoke.mjs` (~4 min, ~100 checks)
 - New features get a check in `tests/smoke.mjs` (most run on the railway sample, `page2`).
 
 ## Code map
