@@ -12,14 +12,21 @@ const CACHE = 'vispecta-v3'; // v3: large files in a cache of their own (#64)
 const BIG = 'vispecta-big-v1';
 const BIG_MAX = 250e6;
 const isBig = (path) => /\/(samples|py)\//.test(path);
+// Every file in assets/ of this version, written here by the build (vite.config.js, swAssets). Also the
+// files the page loads from scripts later (workers, wasm, translations), so they are cached at install
+// and the app opens IFC/DWG files offline even if those parts were never used online. Empty in the dev server.
+const ASSETS = [];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './manifest.webmanifest', './icons/icon.svg'])).then(() => self.skipWaiting()));
+  // .woff are only fallbacks for the .woff2 fonts
+  const files = ['./', './manifest.webmanifest', './icons/icon.svg', ...ASSETS.filter((f) => !f.endsWith('.woff')).map((f) => `./assets/${f}`)];
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(files)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     for (const k of await caches.keys()) if (k !== CACHE && k !== BIG) await caches.delete(k);
+    await pruneAssets();
     await self.clients.claim();
   })());
 });
@@ -37,9 +44,6 @@ async function networkFirst(req) {
   try {
     const res = await fetch(req);
     if (res.ok && isApp) {
-      const old = await cache.match('./');
-      const html = await res.clone().text();
-      if (old && (await old.text()) !== html) await pruneAssets(cache, html);
       await cache.put('./', res.clone());
     } else if (res.ok) {
       await cache.put(req, res.clone());
@@ -50,13 +54,14 @@ async function networkFirst(req) {
   }
 }
 
-/** A new version was published: drop cached build assets the new page does not reference.
- * (Files loaded from scripts, like the wasm, are simply fetched and cached again when used.) */
-async function pruneAssets(cache, html) {
+/** A new version was installed: drop cached build assets that are not part of it. */
+async function pruneAssets() {
+  if (!ASSETS.length) return;
+  const keep = new Set(ASSETS);
+  const cache = await caches.open(CACHE);
   for (const r of await cache.keys()) {
     const path = new URL(r.url).pathname;
-    const name = path.slice(path.lastIndexOf('/') + 1);
-    if (path.includes('/assets/') && !html.includes(name)) await cache.delete(r);
+    if (path.includes('/assets/') && !keep.has(path.slice(path.lastIndexOf('/') + 1))) await cache.delete(r);
   }
 }
 
