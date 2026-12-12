@@ -306,18 +306,19 @@
                   <li>Several models in one view: groups, aliases, merging and comparing versions</li>
                   <li>Quality checks: IDS (Information Delivery Specification), BCF issues, filters</li>
                   <li>Measuring, quantity takeoff and Python with IfcOpenShell</li>
+                  <li>Opens IFC, DWG/DXF drawings, point clouds, GeoTIFF terrain and LandXML (surfaces, and alignments converted to IFC 4.3)</li>
                   <li>Your IFC files are processed locally and never uploaded</li>
                 </ul>
                 <p>Open source (AGPL-3.0): <a href="https://github.com/vispecta-app/vispecta">github.com/vispecta-app/vispecta</a></p>
               </section>
             </noscript>
             <label class="drop-zone" id="drop-zone">
-              <input id="file-input-2" type="file" accept=".ifc,.IFC,.json,.bcf,.bcfzip,.ids,.xml,.las,.laz,.e57,.ply,.xyz,.pts,.csv,.txt,.tif,.tiff" multiple hidden />
+              <input id="file-input-2" type="file" accept=".ifc,.IFC,.json,.bcf,.bcfzip,.ids,.xml,.las,.laz,.e57,.ply,.xyz,.pts,.csv,.txt,.tif,.tiff,.dwg,.dxf" multiple hidden />
               <svg class="mark drop-icon" viewBox="0 0 64 64" aria-hidden="true"><circle class="mark-dot" cx="32" cy="14" r="6"/><path class="mark-line" d="M6 30H19L28 48H36L45 30H58"/></svg>
               <h1 data-i18n="welcome.drop">Drag and drop IFC files here</h1>
               <p class="muted" data-i18n="welcome.or">or</p>
               <span class="btn primary big" data-i18n="welcome.choose">Choose files</span>
-              <p class="muted small" data-i18n="welcome.types">IFC models · BCF issues (.bcf/.bcfzip) · IDS (.ids) · workspace (.vispecta.json)</p>
+              <p class="muted small" data-i18n="welcome.types">IFC models · DWG/DXF drawings · point clouds (.las/.laz/.e57/.ply/.xyz/.pts) · terrain (GeoTIFF .tif, LandXML surface) · LandXML alignments (converted to IFC 4.3) · BCF issues (.bcf/.bcfzip) · IDS (.ids) · workspace (.vispecta.json)</p>
             </label>
             <div class="samples">
               <span class="muted small" data-i18n="samples.try">Try it with sample models</span>

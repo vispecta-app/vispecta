@@ -2,7 +2,7 @@
 // a key that is missing here is shown in English.
 export default {
   'tb.open': 'IFC openen',
-  'tb.openTitle': 'Een of meer IFC-bestanden openen (Ctrl+O)',
+  'tb.openTitle': 'IFC-modellen en andere bestanden openen: tekeningen, puntenwolken, terrein, LandXML, BCF, IDS (Ctrl+O)',
   'tb.fitTitle': 'Alles in beeld (F)',
   'tb.homeTitle': 'Mijn projecten',
   'tb.section': 'Doorsnede',
@@ -875,7 +875,7 @@ export default {
   'about.page': 'Meer over Vispecta: functies, privacy en vragen →',
   'welcome.or': 'of',
   'welcome.choose': 'Bestanden kiezen',
-  'welcome.types': 'IFC-modellen · puntenwolken (.las/.laz/.e57/.ply/.xyz) · BCF-bevindingen (.bcf/.bcfzip) · IDS (.ids) · werkruimte (.vispecta.json)',
+  'welcome.types': 'IFC-modellen · DWG/DXF-tekeningen · puntenwolken (.las/.laz/.e57/.ply/.xyz/.pts) · terrein (GeoTIFF .tif, LandXML-oppervlak) · LandXML-alignementen (omgezet naar IFC 4.3) · BCF-bevindingen (.bcf/.bcfzip) · IDS (.ids) · werkruimte (.vispecta.json)',
   'drop.hint': 'Laat de bestanden los om ze te openen',
   'msg.unknownFiles': 'Deze bestanden kunnen hier niet worden geopend: {names}',
   'merge.text': 'Modellen samenvoegen tot één IFC-bestand. Het eerste model behoudt zijn project, eenheden en coördinatenstelsel. Locaties, gebouwen en verdiepingen met dezelfde GlobalId worden samengevoegd.',
