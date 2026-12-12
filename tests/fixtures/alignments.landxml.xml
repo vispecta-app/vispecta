@@ -13,6 +13,7 @@
         <Line staStart="12850.0000" length="150.0"><Start>6150341.522267 680775.860922</Start><End>6150419.925351 680903.739600</End></Line>
       </CoordGeom>
       <Profile name="Spor 1"><ProfAlign name="Top of rail"><PVI>12000 25</PVI><ParaCurve length="220">12500 27.5</ParaCurve><ParaCurve length="180">12800 25.7</ParaCurve><PVI>13000 26.3</PVI></ProfAlign></Profile>
+      <Cant name="Spor 1" gauge="1.435" rotationPoint="insideRail"><CantStation station="12000" appliedCant="0" curvature="ccw" transitionType="clothoid"/><CantStation station="12300" appliedCant="0" curvature="ccw" transitionType="clothoid"/><CantStation station="12450" appliedCant="110" curvature="ccw" transitionType="clothoid"/><CantStation station="12700" appliedCant="110" curvature="ccw" transitionType="clothoid"/><CantStation station="12850" appliedCant="0" curvature="ccw" transitionType="clothoid"/></Cant>
     </Alignment>
     <Alignment name="Mirror" length="1000" staStart="12000">
       <CoordGeom>
@@ -24,7 +25,8 @@
       </CoordGeom>
       <StaEquation staBack="12600" staAhead="12650" staInternal="12600" desc="km jump"/>
       <Profile><ProfAlign name="Design"><PVI>12000 25</PVI><CircCurve length="220" radius="20000">12500 27.5</CircCurve><UnsymParaCurve lengthIn="60" lengthOut="120">12800 25.7</UnsymParaCurve><PVI>13000 26.3</PVI></ProfAlign></Profile>
-      <Cant name="Cant" gauge="1.435"><CantStation station="12000" appliedCant="0"/><CantStation station="12450" appliedCant="0.1"/></Cant>
+      <Cant name="Cant" gauge="1.435" rotationPoint="center"><CantStation station="12300" appliedCant="0"/><CantStation station="12450" appliedCant="0.11" transitionType="bloss"/><CantStation station="12700" appliedCant="0.11"/><CantStation station="12850" appliedCant="0"/></Cant>
+      <Superelevation staStart="12000" staEnd="12100"/>
     </Alignment>
     <Alignment name="PI only" staStart="0">
       <AlignPIs><AlignPI><PI>6150000.0 680000.0</PI></AlignPI><AlignPI><PI>6150100.0 680100.0</PI></AlignPI></AlignPIs>

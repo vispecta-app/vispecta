@@ -1,7 +1,8 @@
 // IFC 4.3 (IFC4X3_ADD2) alignments as STEP text (#174), from the segment lists of landxml-alignment.js
 // (already in IFC coordinates, metres, radians). Per alignment: IfcAlignment with nested horizontal and
-// vertical layouts (IfcAlignmentSegment + design parameters, each closed by a zero-length segment),
-// the geometry as IfcCompositeCurve (FootPrint) and IfcGradientCurve (Axis), and IfcReferent with
+// vertical and cant layouts (IfcAlignmentSegment + design parameters, each closed by a zero-length
+// segment), the geometry as IfcCompositeCurve (FootPrint) and IfcGradientCurve or, with cant,
+// IfcSegmentedReferenceCurve (Axis), and IfcReferent with
 // Pset_Stationing for the start station and every station equation. The curve segments follow
 // IfcOpenShell's alignment mapping (ifcopenshell.api.alignment), as scripts/make-sample-alignment.py.
 import { walk } from './landxml-alignment.js';
@@ -149,21 +150,49 @@ export function writeIfcAlignments({ alignments, name = 'Alignments', georef = n
       gradient = e(`IFCGRADIENTCURVE((${vCurve.join(',')}),.F.,${composite},$)`);
     }
 
+    // --- cant: heights of the left and right rail; geometry as IfcSegmentedReferenceCurve on the gradient curve
+    const cs = al.cant?.segs || [];
+    const cParams = [], cCurve = [];
+    let reference = null;
+    if (cs.length) {
+      const rh = al.cant.railHead;
+      const axis = (ds) => { const dy = 2 * ds, dz = Math.sqrt(Math.max(0, rh * rh - dy * dy)); return e(`IFCDIRECTION((0.,${real(dy / rh)},${real(dz / rh)}))`); };
+      const place3 = (p, ds, th) => e(`IFCAXIS2PLACEMENT3D(${e(`IFCCARTESIANPOINT((${real(p[0])},${real(p[1])},0.))`)},${axis(ds)},${e(`IFCDIRECTION((${real(Math.cos(th))},${real(Math.sin(th))},0.))`)})`);
+      for (const c of cs) {
+        cParams.push(e(`IFCALIGNMENTCANTSEGMENT($,$,${real(c.s0)},${real(c.L)},${real(c.cl0)},${real(c.cl1)},${real(c.cr0)},${real(c.cr1)},.${c.type}.)`));
+        const Ds = (c.cl0 + c.cr0) / 2, De = (c.cl1 + c.cr1) / 2, tilt = (c.cr0 - c.cl0) / 2;
+        if (c.type === 'CONSTANTCANT' || Math.abs(De - Ds) < 1e-12) { cCurve.push(seg('CONTINUOUS', place3([c.s0, Ds], tilt, 0), 0, c.L, unitLine())); continue; }
+        // linear transition as in IfcOpenShell: a clothoid parent curve with the cant as its "curvature"
+        const fd = De - Ds;
+        const A0 = Ds ? (c.L * c.L) / Ds : 0;
+        const A1 = (Math.pow(c.L, 1.5) / Math.sqrt(Math.abs(fd))) * Math.sign(fd);
+        const clothoid = e(`IFCCLOTHOID(${e(`IFCAXIS2PLACEMENT2D(${e('IFCCARTESIANPOINT((0.,0.))')},${e('IFCDIRECTION((1.,0.))')})`)},${real(A1)})`);
+        cCurve.push(seg('CONTINUOUS', place3([c.s0, A0 ? (c.L * c.L) / A0 : 0], tilt, Math.atan((A1 * c.L * c.L) / Math.abs(A1 ** 3))), 0, c.L, clothoid));
+      }
+      const c = cs[cs.length - 1], s1 = c.s0 + c.L;
+      cParams.push(e(`IFCALIGNMENTCANTSEGMENT($,$,${real(s1)},0.,${real(c.cl1)},${real(c.cl1)},${real(c.cr1)},${real(c.cr1)},.CONSTANTCANT.)`));
+      if (gradient) {
+        cCurve.push(seg('DISCONTINUOUS', place3([s1, (c.cl1 + c.cr1) / 2], (c.cr1 - c.cl1) / 2, 0), 0, 0, unitLine()));
+        reference = e(`IFCSEGMENTEDREFERENCECURVE((${cCurve.join(',')}),.F.,${gradient},$)`);
+      }
+    }
+
     // --- product, layouts, referents
     const reps = [e(`IFCSHAPEREPRESENTATION(${axisCtx},'FootPrint','Curve2D',(${composite}))`)];
-    if (gradient) reps.push(e(`IFCSHAPEREPRESENTATION(${axisCtx},'Axis','Curve3D',(${gradient}))`));
+    if (gradient) reps.push(e(`IFCSHAPEREPRESENTATION(${axisCtx},'Axis','Curve3D',(${reference || gradient}))`));
     const shape = e(`IFCPRODUCTDEFINITIONSHAPE($,$,(${reps.join(',')}))`);
     const apl = e(`IFCLOCALPLACEMENT(${sitePl},${wcs})`);
     const aln = e(`IFCALIGNMENT(${str(guid())},$,${str(al.name)},${al.desc ? str(al.desc) : '$'},$,${apl},${shape},.NOTDEFINED.)`);
     aligned.push(aln);
-    const layout = (cls, params) => {
-      const lay = e(`${cls}(${str(guid())},$,$,$,$,${apl},$)`);
+    const layout = (cls, params, extra = '') => {
+      const lay = e(`${cls}(${str(guid())},$,$,$,$,${apl},$${extra})`);
       const segs = params.map((p) => e(`IFCALIGNMENTSEGMENT(${str(guid())},$,$,$,$,${apl},$,${p})`));
       e(`IFCRELNESTS(${str(guid())},$,$,$,${lay},(${segs.join(',')}))`);
       return lay;
     };
     const layouts = [layout('IFCALIGNMENTHORIZONTAL', hParams)];
     if (vParams.length) layouts.push(layout('IFCALIGNMENTVERTICAL', vParams));
+    if (cParams.length) layouts.push(layout('IFCALIGNMENTCANT', cParams, `,${real(al.cant.railHead)}`));
     const referent = (along, station, incoming, desc) => {
       const p = pointAlong(hs, ends, along);
       const cart = e(`IFCAXIS2PLACEMENT3D(${e(`IFCCARTESIANPOINT((${real(p[0])},${real(p[1])},0.))`)},$,$)`);

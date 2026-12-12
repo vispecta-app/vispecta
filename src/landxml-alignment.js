@@ -87,7 +87,8 @@ export function walk(sg) {
  * Reads all alignments of a LandXML file. Returns
  * {crs: 'EPSG:n' | null, alignments: [{name, desc, staStart, length, horizontal: [{type, start: [E, N],
  * dir (rad from east, ccw), L, r0, r1 (signed, + left, 0 = straight), staStart}], vertical: [{type, s0, L,
- * h0, g0, g1, R (+ sag, - crest)}], equations: [{along, staBack, staAhead}]}], warnings: [{code, alignment, ...}]}
+ * h0, g0, g1, R (+ sag, - crest)}], equations: [{along, staBack, staAhead}], cant: {railHead, segs: [{type,
+ * s0, L, cl0, cl1, cr0, cr1}]} | null}], warnings: [{code, alignment, ...}]}
  */
 export function readLandXmlAlignments(text) {
   const root = parseXml(text);
@@ -111,8 +112,10 @@ export function readLandXmlAlignments(text) {
       const length = horizontal.reduce((s, x) => s + x.L, 0);
       const equations = readEquations(a, f, staStart);
       const vertical = readProfile(a, f, staStart, warn);
-      if (kids(a, 'Cant').length || kids(a, 'Superelevation').length) warn('cant');
-      alignments.push({ name, desc: a.attrs.desc || '', staStart, length, horizontal, vertical, equations });
+      const cant = readCant(a, f, units?.name === 'Imperial', staStart, horizontal, length, warn);
+      // road superelevation (cross slopes per side) is not rail cant: no IFC mapping here yet
+      if (kids(a, 'Superelevation').length) warn('superelevation');
+      alignments.push({ name, desc: a.attrs.desc || '', staStart, length, horizontal, vertical, equations, cant });
     }
   }
   return { crs, alignments, warnings };
@@ -259,6 +262,75 @@ function readProfile(a, f, staStart, warn) {
   return out;
 }
 
+const CANT_LINEAR = ['', 'linear', 'clothoid'];
+
+/**
+ * Rail cant (<Cant> with <CantStation>, LandXML 1.2) as IFC cant segments: the heights of the left and
+ * right rail above the profile, constant between equal stations and linear in between.
+ * - appliedCant: mm (Metric) or inches (Imperial) per LandXML 1.2; metric values all at or below 1 are
+ *   taken as metres, as some exporters write them.
+ * - the raised rail: `curvature` cw lifts the left rail, ccw the right one; without it, the outer rail
+ *   of the horizontal curve there. A negative appliedCant or adverse="true" lifts the other rail.
+ * - rotationPoint: insideRail (default), outsideRail, center, leftRail, rightRail.
+ * - transition types other than linear/clothoid are written as linear transitions (reported).
+ * shortcut: stations taken as continuous from staStart like the profile; RailHeadDistance = gauge +
+ * 65 mm (1.500 m for standard gauge) – read a rail head distance when a file carries one.
+ */
+function readCant(a, f, imperial, staStart, horizontal, length, warn) {
+  const cants = kids(a, 'Cant');
+  if (!cants.length) return null;
+  if (cants.length > 1) warn('cants', { n: cants.length, used: cants[0].attrs.name || '' });
+  const c = cants[0];
+  const gauge = (Number(c.attrs.gauge) || 1.435) * f;
+  const rot = String(c.attrs.rotationPoint || 'insideRail');
+  if (!['insideRail', 'outsideRail', 'center', 'leftRail', 'rightRail'].includes(rot)) warn('cantRotation', { rotation: rot });
+  const raw = kids(c, 'CantStation').map((el) => ({ el, sta: Number(el.attrs.station), d: Number(el.attrs.appliedCant) }))
+    .filter((x) => Number.isFinite(x.sta) && Number.isFinite(x.d));
+  if (!raw.length) return null;
+  const unit = imperial ? 0.0254 : raw.some((x) => Math.abs(x.d) > 1) ? 0.001 : 1;
+  // the turn of the horizontal alignment at a distance: + left, - right, 0 straight
+  const turn = (s) => {
+    let at = 0;
+    for (const h of horizontal) {
+      if (s >= at - 1e-9 && s <= at + h.L + 1e-9) {
+        const k0 = h.r0 ? 1 / h.r0 : 0, k1 = h.r1 ? 1 / h.r1 : 0;
+        const k = k0 + ((k1 - k0) * Math.min(1, Math.max(0, (s - at) / h.L)));
+        if (k) return Math.sign(k);
+      }
+      at += h.L;
+    }
+    return 0;
+  };
+  const pts = raw.map(({ el, sta, d }) => {
+    const along = sta * f - staStart;
+    const D = Math.abs(d * unit);
+    // outer (raised) rail: +1 right, -1 left
+    let outer = el.attrs.curvature === 'cw' ? -1 : el.attrs.curvature === 'ccw' ? 1 : turn(along) || 1;
+    if (d < 0 || el.attrs.adverse === 'true') outer = -outer;
+    let up = D, down = 0; // outer and inner rail above the axis
+    if (rot === 'outsideRail') { up = 0; down = -D; } else if (rot === 'center') { up = D / 2; down = -D / 2; } else if (rot === 'leftRail' || rot === 'rightRail') {
+      const fixedOuter = (rot === 'rightRail') === (outer === 1);
+      if (fixedOuter) { up = 0; down = -D; }
+    }
+    return { along, sta, cl: outer === 1 ? down : up, cr: outer === 1 ? up : down, type: String(el.attrs.transitionType || c.attrs.transitionType || '').toLowerCase() };
+  }).sort((x, y) => x.along - y.along);
+  const segs = [];
+  const push = (type, s0, L, p, q) => { if (L > 1e-9) segs.push({ type, s0, L, cl0: p.cl, cl1: q.cl, cr0: p.cr, cr1: q.cr }); };
+  if (pts[0].along > 1e-9) push('CONSTANTCANT', 0, Math.min(pts[0].along, length), pts[0], pts[0]);
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const p = pts[i], q = pts[i + 1];
+    const s0 = Math.max(0, p.along), s1 = Math.min(length, q.along);
+    if (s1 <= s0) continue;
+    const same = Math.abs(p.cl - q.cl) < 1e-9 && Math.abs(p.cr - q.cr) < 1e-9;
+    const tt = q.type || p.type;
+    if (!same && !CANT_LINEAR.includes(tt)) warn('cantTransition', { type: tt, station: staStart + s0 });
+    push(same ? 'CONSTANTCANT' : 'LINEARTRANSITION', s0, s1 - s0, p, q);
+  }
+  const last = pts[pts.length - 1];
+  if (last.along < length - 1e-9) push('CONSTANTCANT', Math.max(0, last.along), length - Math.max(0, last.along), last, last);
+  return segs.length ? { railHead: gauge + 0.065, segs } : null;
+}
+
 /**
  * Moves alignments from map coordinates into IFC coordinates with a map -> IFC matrix (column-major
  * 4×4, as three.js Matrix4.elements): points through the matrix, directions turned by its rotation,
@@ -274,5 +346,6 @@ export function transformAlignments(alignments, m) {
     horizontal: a.horizontal.map((h) => ({ ...h, start: xy(h.start), dir: h.dir + rot, L: h.L * k, r0: h.r0 * k, r1: h.r1 * k })),
     vertical: a.vertical.map((v) => ({ ...v, s0: v.s0 * k, L: v.L * k, h0: v.h0 * kz + m[14], g0: (v.g0 * kz) / k, g1: (v.g1 * kz) / k, R: v.R * k })),
     equations: a.equations.map((q) => ({ ...q, along: q.along * k })),
+    cant: a.cant && { ...a.cant, segs: a.cant.segs.map((c) => ({ ...c, s0: c.s0 * k, L: c.L * k })) },
   }));
 }

@@ -3,10 +3,11 @@
 - "Spor 1": the centre line of track 1 of the railway sample (01-Alignment.ifc, generator in
   scripts/samples/make_double_track_railway.py) in ETRS89 / UTM 32N, so the import must land on it:
   line 300 m, clothoid 150 m (INF -> R 2000 left), arc R 2000 250 m, clothoid 150 m, line 150 m,
-  station 12+000, profile with two parabolic rounding curves (R 20000).
+  station 12+000, profile with two parabolic rounding curves (R 20000), cant 110 mm on the right rail.
 - "Mirror": the same mirrored to turn right, written the way other exporters do: no rot (taken from
   the coordinates), a Line without Start, directions in grads, a circular and an unsymmetric
-  parabolic profile curve, a station equation and a cant element (reported as not imported).
+  parabolic profile curve, a station equation, cant in metres about the centre without rotation
+  direction and with a bloss transition (written as linear, reported), and road superelevation (reported).
 - "PI only": an alignment with <AlignPIs> but no <CoordGeom> (reported as not imported).
 """
 import math
@@ -65,6 +66,13 @@ def coord_geom(mirror):
 PROFILE1 = '<PVI>12000 25</PVI><ParaCurve length="220">12500 27.5</ParaCurve><ParaCurve length="180">12800 25.7</ParaCurve><PVI>13000 26.3</PVI>'
 PROFILE2 = '<PVI>12000 25</PVI><CircCurve length="220" radius="20000">12500 27.5</CircCurve><UnsymParaCurve lengthIn="60" lengthOut="120">12800 25.7</UnsymParaCurve><PVI>13000 26.3</PVI>'
 
+# cant of track 1 (D = 110 mm on the right rail, linear along the clothoids), in mm with the rotation direction
+CANT1 = ''.join(f'<CantStation station="{st}" appliedCant="{d}" curvature="ccw" transitionType="clothoid"/>'
+                for st, d in [(12000, 0), (12300, 0), (12450, 110), (12700, 110), (12850, 0)])
+# the mirror: in metres, no rotation direction (taken from the curve), about the centre, one bloss transition
+CANT2 = ''.join(f'<CantStation station="{st}" appliedCant="{d}"{t}/>'
+                for st, d, t in [(12300, 0, ''), (12450, 0.11, ' transitionType="bloss"'), (12700, 0.11, ''), (12850, 0, '')])
+
 xml = f'''<?xml version="1.0" encoding="UTF-8"?>
 <!-- Test file for Vispecta's LandXML alignment import (#174), made with tests/fixtures/make_landxml.py -->
 <LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2" date="2026-12-12" time="12:00:00">
@@ -76,6 +84,7 @@ xml = f'''<?xml version="1.0" encoding="UTF-8"?>
         {coord_geom(False)}
       </CoordGeom>
       <Profile name="Spor 1"><ProfAlign name="Top of rail">{PROFILE1}</ProfAlign></Profile>
+      <Cant name="Spor 1" gauge="1.435" rotationPoint="insideRail">{CANT1}</Cant>
     </Alignment>
     <Alignment name="Mirror" length="1000" staStart="12000">
       <CoordGeom>
@@ -83,7 +92,8 @@ xml = f'''<?xml version="1.0" encoding="UTF-8"?>
       </CoordGeom>
       <StaEquation staBack="12600" staAhead="12650" staInternal="12600" desc="km jump"/>
       <Profile><ProfAlign name="Design">{PROFILE2}</ProfAlign></Profile>
-      <Cant name="Cant" gauge="1.435"><CantStation station="12000" appliedCant="0"/><CantStation station="12450" appliedCant="0.1"/></Cant>
+      <Cant name="Cant" gauge="1.435" rotationPoint="center">{CANT2}</Cant>
+      <Superelevation staStart="12000" staEnd="12100"/>
     </Alignment>
     <Alignment name="PI only" staStart="0">
       <AlignPIs><AlignPI><PI>{N0} {E0}</PI></AlignPI><AlignPI><PI>{N0 + 100} {E0 + 100}</PI></AlignPI></AlignPIs>
