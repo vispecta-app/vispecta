@@ -800,6 +800,7 @@ const en = {
   'sight.noTarget': "Nothing selected",
   'sight.running': "Checking the sight …",
   'sight.failed': "The sight could not be checked: {error}",
+  'sight.noHeights': "The alignment has no heights (no vertical profile), so the driver's eye cannot be placed. Choose an alignment with a vertical profile.",
   'sight.stripLabel': "Where the target is seen",
   'sight.hint': "Select the target, the track and the direction, then Check.",
   'sight.ok': "enough for {req}",

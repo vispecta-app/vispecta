@@ -878,6 +878,7 @@ export default {
   'sight.noTarget': "Nichts ausgewählt",
   'sight.running': "Sichtbarkeit wird geprüft …",
   'sight.failed': "Die Sichtbarkeit konnte nicht geprüft werden: {error}",
+  'sight.noHeights': "Die Achse hat keine Höhen (keine Gradiente), daher kann das Auge des Triebfahrzeugführers nicht platziert werden. Wählen Sie eine Achse mit Gradiente.",
   'sight.stripLabel': "Wo das Ziel zu sehen ist",
   'sight.hint': "Ziel auswählen, Gleis und Richtung wählen, dann Prüfen.",
   'sight.ok': "ausreichend für {req}",

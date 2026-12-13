@@ -1331,6 +1331,7 @@ export default {
   'sight.noTarget': "Rien de sélectionné",
   'sight.running': "Contrôle de la visibilité …",
   'sight.failed': "La visibilité n’a pas pu être contrôlée : {error}",
+  'sight.noHeights': "L’axe n’a pas d’altitudes (pas de profil en long), l’œil du conducteur ne peut donc pas être placé. Choisissez un axe avec un profil en long.",
   'sight.stripLabel': "Où la cible est vue",
   'sight.hint': "Sélectionnez la cible, choisissez la voie et le sens, puis Contrôler.",
   'sight.ok': "suffisant pour {req}",

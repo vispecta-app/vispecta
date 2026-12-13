@@ -1331,6 +1331,7 @@ export default {
   'sight.noTarget': "Nada seleccionado",
   'sight.running': "Comprobando la visibilidad …",
   'sight.failed': "No se pudo comprobar la visibilidad: {error}",
+  'sight.noHeights': "El eje no tiene cotas (sin perfil longitudinal), por lo que no se puede situar el ojo del maquinista. Elija un eje con perfil longitudinal.",
   'sight.stripLabel': "Dónde se ve el objetivo",
   'sight.hint': "Seleccione el objetivo, elija vía y sentido y pulse Comprobar.",
   'sight.ok': "suficiente para {req}",

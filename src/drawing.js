@@ -1410,7 +1410,7 @@ export function toDxf(section, info, opts = {}) {
       g(1, ascii(mk.text));
     }
   }
-  g(0, 'TEXT'); g(8, '0'); g(10, section.bounds.minX); g(20, section.bounds.minY - 1); g(40, 0.25); g(1, `${info.title} - ${info.subtitle}`.replace(/[^\x20-\x7E]/g, '?'));
+  g(0, 'TEXT'); g(8, '0'); g(10, section.bounds.minX); g(20, section.bounds.minY - 1); g(40, 0.25); g(1, ascii(`${info.title} - ${info.subtitle}`));
   g(0, 'ENDSEC'); g(0, 'EOF');
   return L.join('\r\n');
 }
