@@ -45,7 +45,7 @@ import { IssuesPanel } from './issues.js';
 import { AlignmentLayer, pointAt, heightAt, stationAt, sAtStation, formatStation, setStationFormat, stationFormat, STATION_FORMATS } from './alignment.js';
 import { customDefs, addDefs } from './crs.js';
 import { ViewCube } from './viewcube.js';
-import { initA11y } from './a11y.js';
+import { initA11y, treeKeyboard } from './a11y.js';
 import { initFloating } from './floating.js';
 import { setIdsColors } from './ids.js';
 import { showComparison, setCompareColors } from './compare.js';
@@ -103,6 +103,7 @@ for (const d of $$('dialog')) addCloseX(d);
 applyStaticTranslations();
 // roles, keyboard use and names for screen readers (#62)
 const a11y = initA11y({ t, canvas: viewer.renderer.domElement, closeMenus: () => closeMenus() });
+for (const [id, tab] of [['#tree', 'tabbtn-tree'], ['#classes', 'tabbtn-classes']]) treeKeyboard($(id), tab); // keyboard tree (#199)
 
 // ======================================================================== theme
 const THEME_KEY = 'onlineifc.theme';

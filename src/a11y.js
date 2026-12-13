@@ -152,3 +152,70 @@ export function initA11y({ t, canvas, closeMenus }) {
   document.querySelector('.tabs')?.addEventListener('click', (ev) => ev.target.closest?.('.tab')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
   return { relabel: () => { relabel(); fix(document); } };
 }
+
+/**
+ * The Structure tree and the Classes list as a keyboard tree (#199, WAI-ARIA tree pattern): rows are
+ * tree items with one roving tab stop; Up/Down/Home/End move, Right/Left open and close (or go to the
+ * first child / the parent), Enter or Space selects, the context-menu key or Shift+F10 opens the menu.
+ * F, H and I work as everywhere (zoom, hide, isolate the selection). The rows are rendered by main.js;
+ * this keeps their roles and states in step with them.
+ */
+export function treeKeyboard(root, labelledBy) {
+  const rows = () => [...root.querySelectorAll('.node')].filter((r) => r.getClientRects().length);
+  const caretOf = (r) => r.querySelector(':scope > .caret');
+  const isOpen = (r) => caretOf(r)?.textContent === '▾';
+  const hasKids = (r) => !!caretOf(r)?.textContent;
+  let last = null; // {key, eye}: the row (or its eye button) last focused, focused again after a render
+  const sync = () => {
+    for (const tree of root.querySelectorAll('.tree')) { tree.setAttribute('role', 'tree'); tree.setAttribute('aria-labelledby', labelledBy); }
+    for (const el of root.querySelectorAll('.tree ul, .tree li')) el.setAttribute('role', 'none');
+    const all = [...root.querySelectorAll('.node')];
+    let current = (last && all.find((r) => r.dataset.key === last.key)) || all.find((r) => r.classList.contains('selected')) || all[0];
+    for (const r of all) {
+      r.setAttribute('role', 'treeitem');
+      // the depth: lists around the row, one more under a model heading (Classes)
+      let level = 0;
+      for (let p = r.closest('ul'); p && root.contains(p); p = p.parentElement.closest('ul')) level++;
+      if (level && r.closest('.tree')?.querySelector(':scope > .node')) level++;
+      r.setAttribute('aria-level', String(Math.max(1, level)));
+      r.setAttribute('aria-selected', String(r.classList.contains('selected')));
+      if (hasKids(r)) r.setAttribute('aria-expanded', String(isOpen(r))); else r.removeAttribute('aria-expanded');
+      r.tabIndex = r === current ? 0 : -1;
+      const eye = r.querySelector('button.eye');
+      if (eye) eye.tabIndex = -1;
+    }
+    // a render replaced the focused row: focus its new copy, so the keyboard user keeps their place
+    if (last?.inside && document.activeElement === document.body && current?.dataset.key === last.key) {
+      ((last.eye && current.querySelector('button.eye')) || current).focus({ preventScroll: true });
+    }
+  };
+  new MutationObserver(sync).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  root.addEventListener('focusin', (e) => {
+    const r = e.target.closest('.node');
+    if (!r) return;
+    last = { key: r.dataset.key, eye: e.target !== r, inside: true };
+    for (const x of root.querySelectorAll('.node[tabindex="0"]')) if (x !== r) x.tabIndex = -1;
+    r.tabIndex = 0;
+  });
+  root.addEventListener('focusout', (e) => { if (last && !root.contains(e.relatedTarget)) last.inside = false; });
+  root.addEventListener('keydown', (e) => {
+    const r = e.target.closest?.('.node');
+    if (!r || e.target !== r || e.altKey || e.ctrlKey || e.metaKey) return;
+    const list = rows(), i = list.indexOf(r);
+    let next = null;
+    if (e.key === 'ArrowDown') next = list[i + 1];
+    else if (e.key === 'ArrowUp') next = list[i - 1];
+    else if (e.key === 'Home') next = list[0];
+    else if (e.key === 'End') next = list.at(-1);
+    else if (e.key === 'ArrowRight') { if (hasKids(r) && !isOpen(r)) caretOf(r).click(); else if (isOpen(r)) next = list[i + 1]; }
+    else if (e.key === 'ArrowLeft') { if (isOpen(r)) caretOf(r).click(); else next = r.closest('ul')?.closest('li')?.querySelector(':scope > .node') || r.closest('.tree')?.querySelector(':scope > .node'); }
+    else if (e.key === 'Enter' || e.key === ' ') r.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: e.shiftKey }));
+    else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      const b = r.getBoundingClientRect();
+      r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 24, clientY: b.bottom }));
+    } else return;
+    e.preventDefault();
+    if (next) next.focus();
+  });
+  sync();
+}
