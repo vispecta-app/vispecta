@@ -481,6 +481,8 @@
         <div id="props"></div>
       </aside>
     </main>
+    <!-- live regions for toast() (#202): they must exist before a message is put in them -->
+    <div class="toasts"><div id="toasts-alert" role="alert"></div><div id="toasts-status" role="status" aria-live="polite"></div></div>
 
     <div class="loading" id="loading" hidden>
       <div class="loading-box">
@@ -813,8 +815,8 @@
       <h2 data-i18n="ids.title"></h2>
       <p class="muted small" data-i18n="ids.intro"></p>
       <label class="field"><span data-i18n="ids.file"></span><input id="ids-file" type="file" accept=".ids,.xml" /></label>
-      <div class="field ids-examples"><span data-i18n="ids.examples"></span>
-        <div class="ids-ex-row"><select id="ids-example"></select><a class="btn sm" id="ids-example-dl" download hidden data-i18n="ids.exampleDownload"></a></div>
+      <div class="field ids-examples"><span id="ids-example-label" data-i18n="ids.examples"></span>
+        <div class="ids-ex-row"><select id="ids-example" aria-labelledby="ids-example-label"></select><a class="btn sm" id="ids-example-dl" download hidden data-i18n="ids.exampleDownload"></a></div>
         <small class="muted" id="ids-example-desc"></small>
       </div>
       <div class="field"><span data-i18n="ids.models"></span><div id="ids-models" class="merge-models"></div></div>
@@ -835,7 +837,7 @@
       </div>
     </dialog>
 
-    <dialog id="qto-dialog" class="wide qto-dialog"></dialog>
+    <dialog id="qto-dialog" class="wide qto-dialog" aria-labelledby="qto-dialog-title"></dialog>
 
     <dialog id="projects-dialog" class="wide">
       <h2 data-i18n="proj.title"></h2>
@@ -856,9 +858,9 @@
       <section class="set-section" data-settings-section="stationing">
         <h3 data-i18n="set.stationing"></h3>
         <label class="field"><span data-i18n="aln.formatTitle"></span><select id="station-format" class="station-format"></select></label>
-        <div class="field"><span data-i18n="mi.stationing"></span>
+        <div class="field"><span id="station-interval-label" data-i18n="mi.stationing"></span>
           <div class="set-row">
-            <select id="station-interval">
+            <select id="station-interval" aria-labelledby="station-interval-label">
               <option value="auto" data-i18n="mi.stationAuto"></option>
               <option value="1">1 m</option><option value="5">5 m</option><option value="10">10 m</option><option value="20">20 m</option>
               <option value="25">25 m</option><option value="50">50 m</option><option value="100">100 m</option><option value="200">200 m</option>
@@ -901,6 +903,7 @@
           <select id="settings-theme"><option value="auto" data-i18n="set.themeAuto"></option><option value="light" data-i18n="set.themeLight"></option><option value="dark" data-i18n="set.themeDark"></option></select></label>
         <label class="chk"><input type="checkbox" id="settings-viewcube" checked /> <span data-i18n="mi.viewcube"></span></label>
         <label class="chk"><input type="checkbox" id="settings-edl" /> <span data-i18n="set.edl"></span></label>
+        <label class="chk" data-i18n-title="set.singleKeysHint"><input type="checkbox" id="settings-single-keys" checked /> <span data-i18n="set.singleKeys"></span></label>
         <label class="field"><span data-i18n="set.budget"></span>
           <select id="settings-budget">
             <option value="auto" data-i18n="set.budgetAuto"></option>

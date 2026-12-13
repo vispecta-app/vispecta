@@ -19,6 +19,8 @@ export default {
   'set.themeLight': 'Hell',
   'set.themeDark': 'Dunkel',
   'set.edl': 'Tiefenschattierung von Punktwolken (EDL)',
+  'set.singleKeys': 'Tastenkürzel mit einer Taste (F, H, I, M …)',
+  'set.singleKeysHint': 'Ausschalten, wenn Sie Spracheingabe nutzen: ein einzelner Buchstabe bewirkt dann nichts, außer auf einer Zeile im Modellbaum',
   'set.budget': 'Angezeigte Punkte einer Punktwolke (für danach geöffnete Wolken)',
   'set.budgetAuto': 'Automatisch (passend zu diesem Gerät)',
   'set.note': 'Wird in diesem Browser gespeichert und sofort verwendet.',

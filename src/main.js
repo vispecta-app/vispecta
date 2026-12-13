@@ -943,6 +943,9 @@ document.addEventListener('keydown', (e) => {
   // with Ctrl or Cmd held a letter is the browser's (Ctrl+F find, Ctrl+H history ...): no letter
   // shortcut then, only Ctrl+O to open a file (#155)
   if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key) && e.key.toLowerCase() !== 'o') return;
+  // single-character shortcuts can be turned off in Settings, for speech input (#205, WCAG 2.1.4);
+  // on a focused tree row F, H and I still work
+  if (!singleKeyShortcuts() && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('.node')) return;
   if (e.key === 'Escape') {
     if ($$('.menu-pop').some((p) => !p.hidden)) closeMenus();
     else if (state.pickPlaneMode) setPickPlaneMode(false);
@@ -1028,9 +1031,10 @@ function treeNode(model, node, { open = false, label = null, cls = null, rootMod
   const ids = groupChildren ? groupChildren.flatMap((c) => descendantIds(model, c)) : descendantIds(model, node);
 
   const caret = h('span', { class: 'caret', text: hasKids ? '▸' : '' });
-  const eye = h('button', { class: 'eye', title: t('tree.toggleVisibility') });
   const typeName = rootModel ? 'Model' : cls ?? model.typeName(id);
   const text = label ?? model.label(id);
+  // every eye says whose it is, and aria-pressed whether it is shown (#200)
+  const eye = h('button', { class: 'eye', title: t('tree.toggleVisibility'), 'aria-label': `${t('tree.toggleVisibility')}: ${text}` });
   const row = h('div', { class: `node${rootModel ? ' model-root' : ''}` },
     caret,
     ids.length ? eye : h('span', { class: 'eye' }),
@@ -1115,6 +1119,7 @@ function updateEye(entry) {
   const allHidden = entry.ids.every((x) => entry.model.isHidden(x));
   entry.eye.innerHTML = allHidden ? EYE_OFF : EYE;
   entry.eye.classList.toggle('off', allHidden);
+  entry.eye.setAttribute('aria-pressed', String(!allHidden));
   entry.row.classList.toggle('dim', allHidden);
 }
 
@@ -1232,7 +1237,7 @@ function renderClasses() {
     for (const [cls, ids] of [...m.classes].sort((a, b) => a[0].localeCompare(b[0]))) {
       const rowKey = `cls:${m.uid}:${cls}`;
       const allHidden = ids.every((x) => m.isHidden(x));
-      const eye = h('button', { class: `eye${allHidden ? ' off' : ''}`, title: t('classes.toggle') });
+      const eye = h('button', { class: `eye${allHidden ? ' off' : ''}`, title: t('classes.toggle'), 'aria-label': `${t('classes.toggle')}: ${cls}`, 'aria-pressed': String(!allHidden) });
       eye.innerHTML = allHidden ? EYE_OFF : EYE;
       eye.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1575,6 +1580,10 @@ for (const cb of $$('[data-spot-show]')) {
 // only language, theme, view cube, depth shading and the point budget, which have a button or a
 // card of their own too.
 const BUDGET_KEY = 'vispecta.pointBudget';
+const SINGLE_KEYS_KEY = 'vispecta.singleKeyShortcuts';
+function singleKeyShortcuts() {
+  try { return localStorage.getItem(SINGLE_KEYS_KEY) !== '0'; } catch { return true; }
+}
 function openSettings(section = null) {
   $('#settings-lang').value = getLang();
   let theme = null;
@@ -1582,6 +1591,7 @@ function openSettings(section = null) {
   $('#settings-theme').value = theme === 'dark' || theme === 'light' ? theme : 'auto';
   $('#settings-viewcube').checked = !viewCube.el.hidden;
   $('#settings-edl').checked = !!viewer.edl;
+  $('#settings-single-keys').checked = singleKeyShortcuts();
   let budget = null;
   try { budget = localStorage.getItem(BUDGET_KEY); } catch { /* ignore */ }
   $('#settings-budget').value = [...$('#settings-budget').options].some((o) => o.value === budget) ? budget : 'auto';
@@ -1605,6 +1615,9 @@ $('#settings-theme').addEventListener('change', (e) => {
 });
 $('#settings-viewcube').addEventListener('change', (e) => setViewCube(e.target.checked));
 $('#settings-edl').addEventListener('change', (e) => { setEdl(e.target.checked); renderModels(); });
+$('#settings-single-keys').addEventListener('change', (e) => {
+  try { localStorage.setItem(SINGLE_KEYS_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ }
+});
 $('#settings-budget').addEventListener('change', (e) => {
   try { localStorage.setItem(BUDGET_KEY, e.target.value === 'auto' ? '' : e.target.value); } catch { /* ignore */ }
 });

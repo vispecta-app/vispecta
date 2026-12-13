@@ -26,6 +26,8 @@ export default {
   'set.themeLight': 'Claro',
   'set.themeDark': 'Oscuro',
   'set.edl': 'Sombreado de profundidad de nubes de puntos (EDL)',
+  'set.singleKeys': 'Atajos de una sola tecla (F, H, I, M …)',
+  'set.singleKeysHint': 'Desactívelo si usa entrada por voz: una letra sola no hará nada, salvo en una fila del árbol del modelo',
   'set.budget': 'Puntos mostrados de una nube de puntos (para las nubes abiertas después)',
   'set.budgetAuto': 'Automático (adecuado a este dispositivo)',
   'set.note': 'Se guarda en este navegador y se aplica al instante.',

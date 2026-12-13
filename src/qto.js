@@ -149,7 +149,7 @@ export class QtoTable {
       ? h('div', { class: 'qto-wrap' }, h('table', { class: 'qto-table' }, thead, tbody, tfoot))
       : h('div', { class: 'empty-hint', text: t('qto.empty') });
     this.dialog.replaceChildren(
-      h('h2', { text: t('qto.title') }),
+      h('h2', { id: 'qto-dialog-title', text: t('qto.title') }),
       h('p', { class: 'muted small', text: t('qto.intro') }),
       controls, table,
       h('div', { class: 'dialog-btns' },

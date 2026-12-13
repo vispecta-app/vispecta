@@ -139,7 +139,7 @@ export class FilterPanel {
       }
     }
     return h('section', { class: 'flt-section' },
-      h('h3', { text: t('flt.colorBy') }),
+      h('h2', { text: t('flt.colorBy') }),
       sel,
       h('label', { class: 'chk' }, tone, h('span', { text: t('flt.toneDown') })),
       h('div', { class: 'flt-btns' },
@@ -273,7 +273,7 @@ export class FilterPanel {
     this.countEl = h('div', { class: 'flt-count' });
     const color = h('input', { type: 'color', value: '#e8590c', title: t('flt.colorAction') });
     const sec = h('section', { class: 'flt-section' },
-      h('h3', { text: t('flt.filter') }),
+      h('h2', { text: t('flt.filter') }),
       h('div', { class: 'match-row' }, h('span', { class: 'muted small', text: t('flt.match') }), match),
       list,
       h('button', { class: 'btn sm', text: `＋ ${t('flt.addRule')}`, onclick: () => { this.rules.push({ key: '', op: 'eq', value: '' }); this.render(); } }),

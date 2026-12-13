@@ -80,8 +80,12 @@ export function download(name, data, type = 'application/octet-stream') {
 }
 
 
+/** A message in the corner. It goes into a live region (#202): errors are announced at once, the rest
+ * politely; it stays while the pointer is on it, so it can be read to the end. */
 export function toast(msg, ok = false) {
   const el = h('div', { class: `toast${ok ? ' ok' : ''}`, text: msg });
-  document.body.append(el);
-  setTimeout(() => el.remove(), 6000);
+  ($(ok ? '#toasts-status' : '#toasts-alert') ?? document.body).append(el);
+  let timer = setTimeout(() => el.remove(), 6000);
+  el.addEventListener('mouseenter', () => clearTimeout(timer));
+  el.addEventListener('mouseleave', () => { timer = setTimeout(() => el.remove(), 3000); });
 }

@@ -26,6 +26,8 @@ export default {
   'set.themeLight': 'Lyst',
   'set.themeDark': 'Mørkt',
   'set.edl': 'Dybdeskygge på punktskyer (EDL)',
+  'set.singleKeys': 'Hurtigtaster med én tast (F, H, I, M …)',
+  'set.singleKeysHint': 'Slå av hvis du bruker taleinndata: en enkelt bokstav gjør da ingenting, unntatt på en rad i modelltreet',
   'set.budget': 'Punkter som vises av en punktsky (for punktskyer som åpnes etter dette)',
   'set.budgetAuto': 'Automatisk (passer til denne enheten)',
   'set.note': 'Lagres i denne nettleseren og brukes med en gang.',

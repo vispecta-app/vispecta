@@ -26,6 +26,8 @@ export default {
   'set.themeLight': 'Licht',
   'set.themeDark': 'Donker',
   'set.edl': 'Diepteschaduw van puntenwolken (EDL)',
+  'set.singleKeys': 'Sneltoetsen met één toets (F, H, I, M …)',
+  'set.singleKeysHint': 'Uitzetten als u spraakinvoer gebruikt: een losse letter doet dan niets, behalve op een rij in de modelboom',
   'set.budget': 'Getoonde punten van een puntenwolk (voor wolken die hierna worden geopend)',
   'set.budgetAuto': 'Automatisch (past bij dit apparaat)',
   'set.note': 'Bewaard in deze browser en direct toegepast.',

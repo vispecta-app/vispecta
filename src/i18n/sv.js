@@ -26,6 +26,8 @@ export default {
   'set.themeLight': 'Ljust',
   'set.themeDark': 'Mörkt',
   'set.edl': 'Djupskuggning av punktmoln (EDL)',
+  'set.singleKeys': 'Kortkommandon med en tangent (F, H, I, M …)',
+  'set.singleKeysHint': 'Stäng av om du använder röstinmatning: en enskild bokstav gör då ingenting, utom på en rad i modellträdet',
   'set.budget': 'Punkter som visas av ett punktmoln (för moln som öppnas efter detta)',
   'set.budgetAuto': 'Automatiskt (passar den här enheten)',
   'set.note': 'Sparas i den här webbläsaren och används direkt.',
