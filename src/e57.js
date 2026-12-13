@@ -11,7 +11,7 @@
 
 const PAGE = 1024, PAYLOAD = 1020;
 
-/** Reads an E57 file into a Sink (see pointcloud-worker.js). makeSink(total, bounds, opts) -> Sink. */
+/** Reads an E57 file into a Sink (see pointsink.js). makeSink(total, bounds, opts) -> Sink. */
 export async function readE57(file, makeSink, progress) {
   const head = new DataView(await file.slice(0, 48).arrayBuffer());
   const sig = String.fromCharCode(...new Uint8Array(head.buffer, 0, 8));

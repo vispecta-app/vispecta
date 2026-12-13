@@ -84,7 +84,7 @@ function inside(g, p) {
  * Runs a test. opts: {a, b (sets, see setElements), mode: 'hard' | 'clearance', tolerance (m, hard),
  * buffer (m, clearance), sameModel (pairs within one model too), onProgress}.
  * Returns {clashes: [{key, a: {model, id}, b: {model, id}, dist (m), overlap (m), point (world), box}],
- *          candidates, elements: [nA, nB], capped}.
+ *          candidates, elements: [nA, nB], capped, tested: {a: Set<element key>, b: Set<element key>}}.
  */
 export async function runClash(viewer, opts) {
   const { mode = 'hard', tolerance = 0, buffer = 0, sameModel = false, onProgress = () => {} } = opts;
@@ -186,26 +186,39 @@ export async function runClash(viewer, opts) {
   for (const c of clashes) c.key = clashKey(c);
   clashes.sort((p, q) => p.dist - q.dist || (q.overlap ?? 0) - (p.overlap ?? 0));
   onProgress(1);
-  return { clashes, candidates: pairs.length, elements: [A.length, B.length], capped };
+  // what was tested, by the same element keys as clashKey: a later merge resolves only these pairs (#187)
+  const tested = { a: new Set(A.map(elementKey)), b: new Set(B.map(elementKey)) };
+  return { clashes, candidates: pairs.length, elements: [A.length, B.length], capped, tested };
 }
+
+/** The key of an element in a clash key: its GlobalId, or model name and id. */
+const elementKey = (x) => guidOf(x.model, x.id) || `${x.model.name}#${x.id}`;
 
 /** The key of a clash: the GlobalIds of its pair, in order. */
 export function clashKey(c) {
-  const ga = guidOf(c.a.model, c.a.id) || `${c.a.model.name}#${c.a.id}`, gb = guidOf(c.b.model, c.b.id) || `${c.b.model.name}#${c.b.id}`;
+  const ga = elementKey(c.a), gb = elementKey(c.b);
   return ga < gb ? `${ga}|${gb}` : `${gb}|${ga}`;
+}
+
+/** Whether the new run tested the pair of a clash key: one element in set A, the other in set B. */
+function wasTested(key, tested) {
+  // shortcut: splits at the first '|'; a model name with '|' (no GlobalId) counts as not tested, kept as it was
+  const i = key.indexOf('|'), p = key.slice(0, i), q = key.slice(i + 1);
+  return (tested.a.has(p) && tested.b.has(q)) || (tested.a.has(q) && tested.b.has(p));
 }
 
 /**
  * A new run against the last one: a clash found again keeps its status ('new' becomes 'active') and
- * its note; one found for the first time is 'new'; one not found any more is 'resolved' (kept).
+ * its note; one found for the first time is 'new'; one not found any more is 'resolved' (kept), but
+ * only when the new run tested its pair (tested from runClash); the others stay as they were.
  */
-export function mergeRuns(prev, next) {
+export function mergeRuns(prev, next, tested = null) {
   const old = new Map((prev || []).map((c) => [c.key, c]));
   const out = next.map((c) => {
     const p = old.get(c.key);
     old.delete(c.key);
     return { ...c, status: !p ? 'new' : p.status === 'new' || p.status === 'resolved' ? 'active' : p.status, note: p?.note || '', found: p?.found || new Date().toISOString() };
   });
-  for (const p of old.values()) out.push({ ...p, status: 'resolved', gone: true });
+  for (const p of old.values()) out.push(!tested || wasTested(p.key, tested) ? { ...p, status: 'resolved', gone: true } : p);
   return out;
 }
