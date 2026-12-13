@@ -2,7 +2,7 @@
 // blockers, sight lines in 3D, CSV and BCF issues. The rays are in ../sight.js.
 import * as THREE from 'three';
 import { t, fmtNum, decimalSign } from '../i18n.js';
-import { formatStation } from '../alignment.js';
+import { formatStation, heightAt } from '../alignment.js';
 import { SIGHT_EXCLUDE, sightCheck } from '../sight.js';
 import { guidOf } from '../bcf.js';
 import { $, download, h, state, toast, viewer, withLoading } from './core.js';
@@ -55,6 +55,7 @@ export async function runSight() {
   if (!target?.length) return toast(t('sight.selectFirst'));
   const al = allAlignments()[+$('#sight-path').value];
   if (!al) return;
+  if (heightAt(al, 0) === null) return toast(t('sight.noHeights')); // the eye would sit at Z = 0 (#190)
   const num = (id, d) => { const v = +String($(id).value).replace(',', '.'); return Number.isFinite(v) && $(id).value !== '' ? v : d; };
   const opts = {
     targets: target, eye: num('#sight-eye', 2.2), offset: num('#sight-offset', 0), direction: +$('#sight-dir').value || 1,

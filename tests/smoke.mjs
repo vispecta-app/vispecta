@@ -207,6 +207,27 @@ async function main() {
     await idle(page);
     check('point cloud (XYZ) loads', await page.evaluate(() => window.onlineIfc.viewer.clouds[0].count) === 2000);
     {
+      // a CSV from Excel in Danish settings: ';' between columns, ',' as the decimal sign (#189);
+      // an ASCII PLY with float colours 0–1 (#193)
+      const dk = (x) => x.toFixed(2).replace('.', ',');
+      const csv = ['X;Y;Z', ...Array.from({ length: 500 }, (_, i) => `${dk(10 + (i % 25) * 0.5)};${dk(20 + Math.floor(i / 25) * 0.5)};${dk(1.25 + i * 0.001)}`)];
+      const ply = ['ply', 'format ascii 1.0', 'element vertex 400', 'property float x', 'property float y', 'property float z',
+        'property float red', 'property float green', 'property float blue', 'end_header',
+        ...Array.from({ length: 400 }, (_, i) => `${i % 20} ${Math.floor(i / 20)} 0.5 0.8 0.4 0.2`)];
+      await page.setInputFiles('#file-input', [{ name: 'smoke-dk.csv', mimeType: 'text/csv', buffer: Buffer.from(csv.join('\r\n')) }, { name: 'smoke.ply', mimeType: 'text/plain', buffer: Buffer.from(ply.join('\n')) }]);
+      await page.waitForFunction(() => window.onlineIfc.viewer.clouds.length === 3);
+      const pc = await page.evaluate(() => {
+        const { clouds } = window.onlineIfc.viewer;
+        const c = clouds.find((x) => x.name === 'smoke-dk.csv'), p = clouds.find((x) => x.name === 'smoke.ply');
+        const out = { csv: { count: c.count, rgb: !!c.rgb, min: c.min, max: c.max }, ply: { count: p.count, rgb: p.rgb && [...p.rgb.slice(0, 3)] } };
+        for (const x of [c, p]) window.onlineIfc.viewer.removeCloud(x);
+        return out;
+      });
+      const near = (a, b) => Math.abs(a - b) < 0.01;
+      check('point cloud: a CSV with decimal commas and ";" is read as x;y;z (#189)', pc.csv.count === 500 && !pc.csv.rgb && near(pc.csv.min[0], 10) && near(pc.csv.max[0], 22) && near(pc.csv.max[1], 29.5) && near(pc.csv.min[2], 1.25) && near(pc.csv.max[2], 1.749), JSON.stringify(pc.csv));
+      check('point cloud: an ASCII PLY with float colours is not black (#193)', pc.ply.count === 400 && JSON.stringify(pc.ply.rgb) === '[204,102,51]', JSON.stringify(pc.ply));
+    }
+    {
       // a long scan in time order, thinned: the grid's extent comes from the first rows; the points beyond it
       // must still be kept, spread along the whole line (#186)
       const { Sink } = await import('../src/pointsink.js');
@@ -1276,6 +1297,39 @@ ENDSEC;
     const classesDrain = await page2.evaluate(() => [...window.onlineIfc.viewer.models.find((x) => x.name === '04-Drainage.ifc').classes.keys()]);
     const drain = await sight('04-Drainage.ifc', classesDrain.includes('IfcPipeSegment') ? 'IfcPipeSegment' : classesDrain[0]);
     check('sight check: a mast is seen on the approach, a buried drain is hidden by the ground', mast.rects > 5 && mast.h > 40 && mast.lines && /Seen without a break from [1-9]/.test(mast.text) && drain.blockers > 0 && /Not seen/.test(drain.text), JSON.stringify({ mast, drain, classesDrain }));
+    // a line without design segments or heights (a stand-in, removed again): a curve to the right is
+    // reported as right (#191); the sight check stops with a message instead of an eye at Z = 0 (#190)
+    await page2.evaluate(() => {
+      const m = window.onlineIfc.viewer.models.find((x) => x.visible && x.alignments?.length);
+      const poly = [], cum = [];
+      for (let k = 0; k <= 60; k++) { const a = k * 0.01; poly.push([300 * Math.sin(a), 300 * Math.cos(a) - 300]); cum.push(k ? cum[k - 1] + Math.hypot(poly[k][0] - poly[k - 1][0], poly[k][1] - poly[k - 1][1]) : 0); }
+      m.alignments.push({ id: 'smoke-2d', model: m, name: 'Smoke 2D', poly, cum, length: cum.at(-1), vertical: [], horizontal: null, cant: null, referents: [], station0: 0 });
+      document.querySelector('[data-action="trackreport"]').click();
+      const sel = document.querySelector('#trk-path');
+      sel.value = [...sel.options].find((o) => o.textContent === 'Smoke 2D').value;
+      sel.dispatchEvent(new Event('change'));
+    });
+    const [turnDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="trk-csv"]').click())]);
+    const turnCsv = fs.readFileSync(await turnDl.path(), 'utf8');
+    const turns = { right: (turnCsv.match(/;right;/g) || []).length, left: (turnCsv.match(/;left;/g) || []).length };
+    check('track report: a drawn line curving right turns right, not left (#191)', turns.right > 10 && turns.left === 0, JSON.stringify(turns));
+    const noHeights = await page2.evaluate(() => {
+      document.querySelector('#trackreport-dialog').close();
+      const { viewer, state } = window.onlineIfc;
+      const m = viewer.models.find((x) => x.name === '06-Overhead-line.ifc');
+      state.selection.clear(); state.selection.set(m, new Set([m.classes.get('IfcColumn')[0]]));
+      document.querySelector('[data-action="sight"]').click();
+      document.querySelector('#sight-use').click();
+      const sel = document.querySelector('#sight-path');
+      sel.value = [...sel.options].find((o) => o.textContent === 'Smoke 2D').value;
+      document.querySelector('[data-action="sight-run"]').click();
+      const out = { toast: [...document.querySelectorAll('.toast')].at(-1)?.textContent || '', strip: !!document.querySelector('#sight-results .sight-strip') };
+      document.querySelector('#sight-dialog').close();
+      for (const x of viewer.models) if (x.alignments) x.alignments = x.alignments.filter((a) => a.id !== 'smoke-2d');
+      state.selection.clear();
+      return out;
+    });
+    check('sight check: an alignment without heights stops with a message (#190)', /has no heights/.test(noHeights.toast) && !noHeights.strip, JSON.stringify(noHeights));
     // ---------------------------------------------------------------- measure: angle, area, element (#139)
     const meas = await page2.evaluate(async () => {
       const { measure, viewer } = window.onlineIfc;

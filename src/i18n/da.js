@@ -878,6 +878,7 @@ export default {
   'sight.noTarget': "Intet markeret",
   'sight.running': "Tjekker sigtbarheden …",
   'sight.failed': "Sigtbarheden kunne ikke tjekkes: {error}",
+  'sight.noHeights': "Linjeføringen har ingen højder (intet længdeprofil), så førerens øje kan ikke placeres. Vælg en linjeføring med længdeprofil.",
   'sight.stripLabel': "Hvor målet ses",
   'sight.hint': "Markér målet, vælg spor og retning, og tryk Tjek.",
   'sight.ok': "nok til {req}",

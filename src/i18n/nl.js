@@ -1331,6 +1331,7 @@ export default {
   'sight.noTarget': "Niets geselecteerd",
   'sight.running': "Zichtbaarheid wordt gecontroleerd …",
   'sight.failed': "De zichtbaarheid kon niet worden gecontroleerd: {error}",
+  'sight.noHeights': "Het alignement heeft geen hoogtes (geen lengteprofiel), dus het oog van de machinist kan niet worden geplaatst. Kies een alignement met lengteprofiel.",
   'sight.stripLabel': "Waar het doel te zien is",
   'sight.hint': "Selecteer het doel, kies spoor en richting, en klik Controleren.",
   'sight.ok': "genoeg voor {req}",

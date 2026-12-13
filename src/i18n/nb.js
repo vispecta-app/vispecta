@@ -1331,6 +1331,7 @@ export default {
   'sight.noTarget': "Ingenting merket",
   'sight.running': "Kontrollerer sikten …",
   'sight.failed': "Sikten kunne ikke kontrolleres: {error}",
+  'sight.noHeights': "Linjeføringen har ingen høyder (ingen lengdeprofil), så førerens øye kan ikke plasseres. Velg en linjeføring med lengdeprofil.",
   'sight.stripLabel': "Hvor målet ses",
   'sight.hint': "Merk målet, velg spor og retning, og trykk Kontroller.",
   'sight.ok': "nok for {req}",

@@ -146,7 +146,9 @@ async function readLaz(file, h, sink) {
 async function readText(file, budget) {
   // first pass is skipped: the extent is unknown, so the grid is built from the first megabytes
   const firstBytes = await file.slice(0, 4 << 20).text();
-  const probe = parseLines(firstBytes.split(/\r?\n/).slice(0, 20000));
+  const head = firstBytes.split(/\r?\n/).slice(0, 20000);
+  const split = splitterFor(head);
+  const probe = parseLines(head, split);
   if (!probe.rows.length) throw new Error('No point coordinates found in the file');
   const cols = probe.cols;
   const estTotal = Math.round(probe.rows.length * (file.size / Math.max(1, firstBytes.length)));
@@ -161,19 +163,27 @@ async function readText(file, budget) {
     const text = rest + (await file.slice(off, off + CHUNK).text());
     const lines = text.split(/\r?\n/);
     rest = off + CHUNK < file.size ? lines.pop() : '';
-    for (const line of lines) addTextRow(sink, line, cols);
+    for (const line of lines) addTextRow(sink, line, cols, split);
     progress(Math.min(1, (off + CHUNK) / file.size));
   }
-  if (rest) addTextRow(sink, rest, cols);
+  if (rest) addTextRow(sink, rest, cols, split);
   return sink.result(file.name.split('.').pop().toUpperCase());
 }
 
 const SPLIT = /[\s,;]+/;
-function parseLines(lines) {
+// A file whose lines are split by ';' is read with ',' as the decimal sign: the CSV that Excel writes in
+// Danish, German or Swedish settings ("712345,67;6178901,23;12,5", #189).
+function splitterFor(lines) {
+  const data = lines.filter((l) => /\d/.test(l)).slice(0, 50);
+  const semi = data.length && data.filter((l) => l.includes(';')).length > data.length / 2;
+  return semi ? (line) => line.trim().replace(/,/g, '.').split(/[\s;]+/) : (line) => line.trim().split(SPLIT);
+}
+
+function parseLines(lines, split) {
   const rows = [];
   let n = 0;
   for (const line of lines) {
-    const p = line.trim().split(SPLIT).map(Number);
+    const p = split(line).map(Number);
     if (p.length < 3 || p.slice(0, 3).some((x) => !Number.isFinite(x))) continue;
     if (p.length === 1) continue;
     rows.push(p); n = Math.max(n, p.length);
@@ -184,9 +194,9 @@ function parseLines(lines) {
   return { rows, cols };
 }
 
-function addTextRow(sink, line, cols) {
+function addTextRow(sink, line, cols, split) {
   if (!line) return;
-  const p = line.trim().split(SPLIT);
+  const p = split(line);
   if (p.length < 3) return;
   const x = +p[0], y = +p[1], z = +p[2];
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
@@ -224,6 +234,9 @@ async function readPly(file, budget) {
   const ir = idx(['red', 'r']), ig = idx(['green', 'g']), ib = idx(['blue', 'b']);
   const ii = idx(['intensity', 'scalar_intensity', 'scalar_Intensity']);
   const ic = idx(['classification', 'class', 'scalar_classification', 'scalar_Classification']);
+  // float colours are 0–1 (#193)
+  const isFloat = props.map((q) => /^(float|double)/.test(q.type));
+  const rgbOf = (v, j) => Math.max(0, Math.min(255, isFloat[j] ? Math.round(v * 255) : v));
   if (format === 'ascii') {
     const text = (await file.text()).slice(headerLen);
     const rows = text.split(/\r?\n/).slice(0, count).map((l) => l.trim().split(/\s+/).map(Number));
@@ -231,7 +244,7 @@ async function readPly(file, budget) {
     const sink = new Sink(budget, count, b, { rgb: ir >= 0, intensity: ii >= 0, classes: ic >= 0 });
     for (const r of rows) {
       const s = sink.add(r[ix], r[iy], r[iz]); if (s < 0) continue;
-      if (sink.rgb) for (const [k, j] of [[0, ir], [1, ig], [2, ib]]) { const c = r[j] || 0; sink.rgb[s * 3 + k] = c; if (c > sink.rgbMax) sink.rgbMax = c; }
+      if (sink.rgb) for (const [k, j] of [[0, ir], [1, ig], [2, ib]]) { const c = rgbOf(r[j] || 0, j); sink.rgb[s * 3 + k] = c; if (c > sink.rgbMax) sink.rgbMax = c; }
       if (sink.int) sink.int[s] = r[ii] || 0;
       if (sink.cls) sink.cls[s] = r[ic] || 0;
     }
@@ -260,7 +273,7 @@ async function readPly(file, budget) {
     for (let k = 0; k < n; k++) {
       const o = k * stride;
       const s = sink.add(get(v, o, ix), get(v, o, iy), get(v, o, iz)); if (s < 0) continue;
-      if (sink.rgb) for (const [c, j] of [[0, ir], [1, ig], [2, ib]]) { let val = get(v, o, j); if (props[j].type.startsWith('float')) val *= 255; sink.rgb[s * 3 + c] = val; if (val > sink.rgbMax) sink.rgbMax = val; }
+      if (sink.rgb) for (const [c, j] of [[0, ir], [1, ig], [2, ib]]) { const val = rgbOf(get(v, o, j), j); sink.rgb[s * 3 + c] = val; if (val > sink.rgbMax) sink.rgbMax = val; }
       if (sink.int) sink.int[s] = get(v, o, ii);
       if (sink.cls) sink.cls[s] = get(v, o, ic);
     }

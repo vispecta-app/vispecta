@@ -20,11 +20,15 @@ export function radiusAt(al, s) {
     const k = k0 + ((k1 - k0) * (s - seg.s0)) / (seg.L || 1);
     return k > 1e-9 ? 1 / k : Infinity;
   }
-  // a line without design parameters: the circle through points 10 m before and after
+  return Math.abs(estimatedRadius(al, s));
+}
+
+// A line without design parameters: the circle through points 10 m before and after, + when it turns left (#191).
+function estimatedRadius(al, s) {
   const a = pointAt(al, s - 10), b = pointAt(al, s), c = pointAt(al, s + 10);
   const ab = Math.hypot(b.x - a.x, b.y - a.y), bc = Math.hypot(c.x - b.x, c.y - b.y), ca = Math.hypot(a.x - c.x, a.y - c.y);
-  const area2 = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
-  return area2 < 1e-6 ? Infinity : (ab * bc * ca) / (2 * area2);
+  const area2 = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  return Math.abs(area2) < 1e-6 ? Infinity : (ab * bc * ca) / (2 * area2);
 }
 
 function segAt(list, s) {
@@ -59,6 +63,7 @@ export function gradientAt(al, s) {
 
 /** Signed radius (m, + left as IFC; Infinity: straight) at s. */
 export function signedRadiusAt(al, s) {
+  if (!al.horizontal?.length) return estimatedRadius(al, s);
   const R = radiusAt(al, s);
   if (!Number.isFinite(R)) return Infinity;
   let seg = null;

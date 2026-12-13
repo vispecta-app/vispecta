@@ -1331,6 +1331,7 @@ export default {
   'sight.noTarget': "Inget markerat",
   'sight.running': "Kontrollerar sikten …",
   'sight.failed': "Sikten kunde inte kontrolleras: {error}",
+  'sight.noHeights': "Linjeföringen saknar höjder (ingen profil), så förarens öga kan inte placeras. Välj en linjeföring med profil.",
   'sight.stripLabel': "Var målet syns",
   'sight.hint': "Markera målet, välj spår och riktning och tryck Kontrollera.",
   'sight.ok': "räcker för {req}",
