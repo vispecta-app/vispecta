@@ -26,6 +26,8 @@ export default {
   'set.themeLight': 'Clair',
   'set.themeDark': 'Sombre',
   'set.edl': 'Ombrage de profondeur des nuages de points (EDL)',
+  'set.singleKeys': 'Raccourcis à une touche (F, H, I, M …)',
+  'set.singleKeysHint': 'À désactiver si vous utilisez la saisie vocale : une lettre seule ne fait alors rien, sauf sur une ligne de l’arborescence du modèle',
   'set.budget': 'Points affichés d\'un nuage de points (pour les nuages ouverts ensuite)',
   'set.budgetAuto': 'Automatique (adapté à cet appareil)',
   'set.note': 'Conservé dans ce navigateur et appliqué immédiatement.',

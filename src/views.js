@@ -204,7 +204,7 @@ export class ViewsPanel {
     fileInput.addEventListener('change', () => { if (fileInput.files[0]) this.openWorkspace(fileInput.files[0]); fileInput.value = ''; });
     const parts = [
       h('div', { class: 'flt-section' },
-        h('h3', { text: t('views.saveTitle') }),
+        h('h2', { text: t('views.saveTitle') }),
         h('div', { class: 'views-add' }, nameInput, h('button', { class: 'btn primary sm', text: t('views.save'), onclick: save }))),
     ];
     if (!this.views.length) parts.push(h('div', { class: 'empty-hint', text: t('views.empty') }));
@@ -215,7 +215,7 @@ export class ViewsPanel {
       ? h('button', { class: 'btn sm', text: t('views.restoreWs'), onclick: () => { this.apply(this.pendingCurrent); this.pendingCurrent = null; this.render(); } })
       : null;
     parts.push(h('div', { class: 'flt-section' },
-      h('h3', { text: t('views.wsTitle') }),
+      h('h2', { text: t('views.wsTitle') }),
       h('div', { class: 'muted small', text: t('views.wsDesc') }),
       h('div', { class: 'flt-btns' },
         h('button', { class: 'btn sm', text: t('views.wsSave'), onclick: () => { if (!this.ctx.viewer.models.length && !this.ctx.viewer.clouds?.length) return this.ctx.toast(t('msg.loadFirst')); this.saveWorkspace(); } }),

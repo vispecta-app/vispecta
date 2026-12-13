@@ -631,6 +631,69 @@ async function main() {
     const treeKb = { treeKb0, kbDown, kbOpen, kbChild, kbSel, kbMenu, kbBack };
     check('Structure tree with the keyboard: arrows, open, Enter selects, Shift+F10 menu (#199)', treeKb0.stops === 1 && treeKb0.role === 'tree' && /^tree:/.test(kbDown.key) && kbOpen.expanded === 'true' && +kbChild.level === +kbOpen.level + 1 &&
       kbSel.sel > 0 && kbSel.ariaSel === 'true' && kbMenu.open && kbMenu.inMenu && kbBack.key === kbChild.key, JSON.stringify(treeKb));
+    // show/hide buttons in the tree and the Classes list say whose they are and whether it is shown (#200)
+    const eyes = await page2.evaluate(async () => {
+      const all = [...document.querySelectorAll('#tree button.eye, #classes button.eye')];
+      const names = all.map((b) => b.getAttribute('aria-label') || '');
+      const b = document.querySelector('#tree button.eye');
+      const before = b.getAttribute('aria-pressed');
+      b.click();
+      await new Promise((r) => setTimeout(r, 50));
+      const after = document.querySelector(`#tree [data-key="${b.closest('.node').dataset.key}"] button.eye`).getAttribute('aria-pressed');
+      document.querySelector(`#tree [data-key="${b.closest('.node').dataset.key}"] button.eye`).click();
+      return { n: all.length, unique: new Set(names).size, named: names.every((x) => /^Show\/hide.*: \S/.test(x)), pressed: all.every((x) => ['true', 'false'].includes(x.getAttribute('aria-pressed'))), before, after };
+    });
+    check('tree: each show/hide button is named after its row and says if it is shown (#200)', eyes.n > 10 && eyes.unique > eyes.n / 2 && eyes.named && eyes.pressed && eyes.before === 'true' && eyes.after === 'false', JSON.stringify(eyes));
+    // toasts are put in live regions: errors in role=alert, the rest in role=status (#202)
+    const live = await page2.evaluate(() => ({
+      err: [...document.querySelectorAll('.toast')].find((x) => x.textContent.includes('crash.ifc'))?.parentElement.getAttribute('role'),
+      status: document.querySelector('#toasts-status')?.getAttribute('role'),
+    }));
+    check('toasts are announced: errors as alert, others as status (#202)', live.err === 'alert' && live.status === 'status', JSON.stringify(live));
+    // single-letter shortcuts can be turned off in Settings (#205)
+    const keysOff = async (on) => {
+      await page2.click('#settings-btn');
+      await page2.waitForSelector('#settings-dialog[open]');
+      if ((await page2.isChecked('#settings-single-keys')) !== on) await page2.click('#settings-single-keys');
+      await page2.evaluate(() => document.querySelector('#settings-dialog').close());
+      await page2.evaluate(() => document.activeElement?.blur());
+      const x0 = await page2.evaluate(() => window.onlineIfc.state.xray);
+      await page2.keyboard.press('x');
+      const x1 = await page2.evaluate(() => window.onlineIfc.state.xray);
+      if (x1 !== x0) await page2.keyboard.press('x');
+      return x1 !== x0;
+    };
+    const keysWhenOff = await keysOff(false), keysWhenOn = await keysOff(true);
+    check('single-letter shortcuts can be turned off in Settings (#205)', !keysWhenOff && keysWhenOn, JSON.stringify({ keysWhenOff, keysWhenOn }));
+    // every dialog is named by its title (#203), also the quantities dialog built in JS
+    await page2.keyboard.press('q');
+    await page2.waitForSelector('#qto-dialog[open]');
+    const dlgNames = await page2.evaluate(() => [...document.querySelectorAll('dialog')].map((d) => {
+      const id = d.getAttribute('aria-labelledby');
+      return { id: d.id, name: (d.getAttribute('aria-label') || (id && document.getElementById(id)?.textContent) || '').trim() };
+    }).filter((x) => !x.name).map((x) => x.id));
+    await page2.evaluate(() => document.querySelector('#qto-dialog').close());
+    check('every dialog has an accessible name from its title (#203)', dlgNames.length === 0, dlgNames.join(', '));
+    // axe-core with the rail sample loaded, beyond the start page (#204): the Views and Issues tabs, the
+    // Settings and IDS dialogs
+    await page2.evaluate(fs.readFileSync(path.join(ROOT, 'node_modules/axe-core/axe.min.js'), 'utf8'));
+    const axeRun = () => page2.evaluate(async () => {
+      const res = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, rules: { 'heading-order': { enabled: true } } });
+      return res.violations.filter((v) => ['serious', 'critical'].includes(v.impact) || v.id === 'heading-order').map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0].target.join(' ')}`);
+    });
+    const axe2 = {};
+    for (const tab of ['views', 'issues']) {
+      await page2.click(`.tab[data-tab="${tab}"]`);
+      axe2[tab] = await axeRun();
+    }
+    for (const [name, open] of [['settings', '#settings-btn'], ['ids', '[data-action="ids"]']]) {
+      await page2.evaluate((q) => document.querySelector(q).click(), open);
+      await page2.waitForSelector(`#${name}-dialog[open]`);
+      axe2[name] = await axeRun();
+      await page2.evaluate((q) => document.querySelector(q).close(), `#${name}-dialog`);
+    }
+    await page2.click('.tab[data-tab="tree"]');
+    check('accessibility with the rail sample: Views, Issues, Settings, IDS (axe-core, #204)', Object.values(axe2).every((v) => !v.length), JSON.stringify(axe2).slice(0, 600));
     // Python (#150): a model whose load failed in the worker is sent again with the next run, and the
     // chosen model stays the active one (the build has no Python runtime: a stand-in worker answers)
     const pyFail = await page2.evaluate(async () => {

@@ -126,6 +126,13 @@ export function initA11y({ t, canvas, closeMenus }) {
       f.setAttribute('aria-label', f.title);
       f.dataset.a11yTitle = '';
     }
+    // a dialog is named by its title (#203), also one built or rebuilt later in JS
+    for (const d of root.querySelectorAll('dialog:not([aria-label])')) {
+      const head = d.querySelector('h2');
+      if (!head) continue;
+      head.id ||= `${d.id || 'dialog'}-title`;
+      if (d.getAttribute('aria-labelledby') !== head.id) d.setAttribute('aria-labelledby', head.id);
+    }
   };
   fix(document);
   let pending = false;

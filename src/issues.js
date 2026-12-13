@@ -163,7 +163,7 @@ export class IssuesPanel {
     fileInput.addEventListener('change', () => { if (fileInput.files[0]) this.importFile(fileInput.files[0]); fileInput.value = ''; });
     const ver = h('select', { class: 'sm', title: t('bcf.versionTitle') }, ['2.1', '3.0'].map((v) => h('option', { value: v, text: `BCF ${v}`, selected: v === this.version })));
     ver.addEventListener('change', () => { this.version = ver.value; });
-    const filter = h('select', { class: 'sm' },
+    const filter = h('select', { class: 'sm', 'aria-label': t('bcf.statusLabel') },
       h('option', { value: 'all', text: t('bcf.filterAll'), selected: this.filter === 'all' }),
       h('option', { value: 'open', text: t('bcf.filterOpen'), selected: this.filter === 'open' }),
       h('option', { value: 'closed', text: t('bcf.filterClosed'), selected: this.filter === 'closed' }));
@@ -203,7 +203,7 @@ export class IssuesPanel {
     };
     setTimeout(() => title.focus(), 0);
     return h('div', { class: 'flt-section bcf-new' },
-      h('h3', { text: t('bcf.newTitle') }),
+      h('h2', { text: t('bcf.newTitle') }),
       h('p', { class: 'muted small', text: t('bcf.newHint') }),
       title, desc,
       h('div', { class: 'grid2' }, h('label', { class: 'field' }, h('span', { text: t('bcf.typeLabel') }), type), h('label', { class: 'field' }, h('span', { text: t('bcf.priority') }), prio)),

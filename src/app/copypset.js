@@ -76,9 +76,9 @@ export function openCopyPset(src, commit) {
       + (r.skipped ? ` ${t('cp.skipped', { n: r.skipped })}` : '') + (r.others ? ` ${t('edit.batchOthers', { n: r.others })}` : ''), true);
   });
 
-  dialog = h('dialog', { id: 'copy-pset-dialog' },
+  dialog = h('dialog', { id: 'copy-pset-dialog', 'aria-labelledby': 'copy-pset-dialog-title' },
     h('form', { method: 'dialog', class: 'dlg-x' }, h('button', { class: 'icon-btn', html: ICONS.close, title: t('common.close'), 'aria-label': t('common.close') })),
-    h('h2', { text: t('cp.title') }),
+    h('h2', { id: 'copy-pset-dialog-title', text: t('cp.title') }),
     h('p', { class: 'muted small', text: t('cp.source', { pset: src.name, element: src.model.label(src.elementId), cls: srcClass, n: src.count }) }),
     h('label', { class: 'field' }, h('span', { text: t('cp.name') }), name),
     warn,

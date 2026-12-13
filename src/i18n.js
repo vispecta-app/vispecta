@@ -22,6 +22,8 @@ const en = {
   'set.themeLight': 'Light',
   'set.themeDark': 'Dark',
   'set.edl': 'Depth shading of point clouds (EDL)',
+  'set.singleKeys': 'Single-key shortcuts (F, H, I, M …)',
+  'set.singleKeysHint': 'Turn off if you use speech input: a single letter then does nothing, except on a row in the model tree',
   'set.budget': 'Points shown of a point cloud (for clouds opened after this)',
   'set.budgetAuto': 'Automatic (fits this device)',
   'set.note': 'Kept in this browser and used at once.',
