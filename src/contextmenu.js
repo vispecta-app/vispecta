@@ -19,9 +19,19 @@ export class ContextMenu {
     window.addEventListener('resize', close);
     window.addEventListener('blur', close);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.el.hidden) { e.stopPropagation(); close(); } }, true);
+    // arrow keys, Home and End move between the items; Tab leaves the menu
+    this.el.addEventListener('keydown', (e) => {
+      const list = [...this.el.querySelectorAll('.ctx-item')], i = list.indexOf(document.activeElement);
+      const next = { ArrowDown: list[(i + 1) % list.length], ArrowUp: list[(i - 1 + list.length) % list.length], Home: list[0], End: list.at(-1) }[e.key];
+      if (next) { e.preventDefault(); next.focus(); } else if (e.key === 'Tab') { e.preventDefault(); close(); }
+    });
   }
 
-  close() { this.el.hidden = true; }
+  close() {
+    // keyboard users get their focus back where the menu was opened from (#199)
+    if (!this.el.hidden && this.el.contains(document.activeElement)) this.back?.focus?.({ preventScroll: true });
+    this.el.hidden = true;
+  }
 
   // ------------------------------------------------------------------ helpers
   /** Map(model -> ids) of all elements in all models matching fn(model, id). */
@@ -186,8 +196,10 @@ export class ContextMenu {
       });
       rows.push(row);
     }
+    if (this.el.hidden) this.back = document.activeElement;
     this.el.replaceChildren(...rows);
     this.el.hidden = false;
+    this.el.querySelector('.ctx-item')?.focus({ preventScroll: true });
     // keep it on screen
     const r = this.el.getBoundingClientRect();
     const px = Math.min(x, window.innerWidth - r.width - 6);

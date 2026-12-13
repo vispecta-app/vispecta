@@ -23,6 +23,8 @@ export function aciColor(i) {
 /**
  * The drawing as segments. db: the DwgDatabase of LibreDWG (plain objects, so testable in Node).
  */
+const TAU = Math.PI * 2;
+
 export function flatten(db) {
   const layerIdx = new Map(), layers = [];
   for (const l of db.tables?.LAYER?.entries || []) {
@@ -81,8 +83,10 @@ export function flatten(db) {
     if (closed && w.length > 2) seg(L, w[w.length - 1], w[0]);
   };
   const arcPts = (cx, cy, z, r, a0, a1, ccw = true) => {
+    if (!Number.isFinite(a0) || !Number.isFinite(a1)) return [];
+    // modulo, not a loop: adding 2π to a huge span changes nothing in floating point (#196)
     let span = a1 - a0;
-    if (ccw) { while (span <= 0) span += Math.PI * 2; } else { while (span >= 0) span -= Math.PI * 2; }
+    if (ccw) { if (span <= 0) span = (span % TAU) + TAU; } else if (span >= 0) span = (span % TAU) - TAU;
     const n = Math.max(4, Math.min(256, Math.ceil(Math.abs(span) / (Math.PI / 36))));
     const out = [];
     for (let i = 0; i <= n; i++) { const t = a0 + (span * i) / n; out.push([cx + r * Math.cos(t), cy + r * Math.sin(t), z]); }
@@ -150,7 +154,8 @@ export function flatten(db) {
         case 'ELLIPSE': {
           const mx = e.majorAxisEndPoint.x, my = e.majorAxisEndPoint.y, R = Math.hypot(mx, my), rr = R * e.axisRatio, rot = Math.atan2(my, mx);
           let a0 = e.startAngle || 0, a1 = e.endAngle ?? Math.PI * 2;
-          while (a1 <= a0) a1 += Math.PI * 2;
+          if (!Number.isFinite(a0) || !Number.isFinite(a1)) break;
+          if (a1 <= a0) a1 = a0 + ((a1 - a0) % TAU) + TAU;
           const n = Math.max(8, Math.ceil((a1 - a0) / (Math.PI / 36))), pts = [];
           for (let i = 0; i <= n; i++) {
             const t = a0 + ((a1 - a0) * i) / n, x = R * Math.cos(t), y = rr * Math.sin(t);

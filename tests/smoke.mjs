@@ -226,6 +226,16 @@ async function main() {
       const near = (a, b) => Math.abs(a - b) < 0.01;
       check('point cloud: a CSV with decimal commas and ";" is read as x;y;z (#189)', pc.csv.count === 500 && !pc.csv.rgb && near(pc.csv.min[0], 10) && near(pc.csv.max[0], 22) && near(pc.csv.max[1], 29.5) && near(pc.csv.min[2], 1.25) && near(pc.csv.max[2], 1.749), JSON.stringify(pc.csv));
       check('point cloud: an ASCII PLY with float colours is not black (#193)', pc.ply.count === 400 && JSON.stringify(pc.ply.rgb) === '[204,102,51]', JSON.stringify(pc.ply));
+      // a COPC file whose root hierarchy page points to itself twice: fails with a message instead of looping (#197)
+      const hs = 375, vlr = hs + 54, root = vlr + 160, cb = Buffer.alloc(root + 64), cv = new DataView(cb.buffer, cb.byteOffset, cb.length);
+      cb.write('LASF', 0); cv.setUint16(94, hs, true); cv.setUint32(96, root, true); cv.setUint32(100, 1, true); cv.setUint8(104, 6); cv.setUint16(105, 30, true);
+      cv.setBigUint64(247, 1000n, true); for (const o of [131, 139, 147]) cv.setFloat64(o, 0.01, true);
+      cb.write('copc', hs + 2); cv.setUint16(hs + 18, 1, true); cv.setUint16(hs + 20, 160, true);
+      cv.setFloat64(vlr + 24, 10, true); cv.setBigUint64(vlr + 40, BigInt(root), true); cv.setBigUint64(vlr + 48, 64n, true);
+      for (const o of [root, root + 32]) { cv.setBigUint64(o + 16, BigInt(root), true); cv.setInt32(o + 24, 64, true); cv.setInt32(o + 28, -1, true); }
+      await page.setInputFiles('#file-input', { name: 'loop.copc.laz', mimeType: 'application/octet-stream', buffer: cb });
+      const copcErr = await page.waitForFunction(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent).find((x) => x.includes('loop.copc.laz')), null, { timeout: 20000 }).then((h) => h.jsonValue()).catch(() => '');
+      check('COPC: a hierarchy page that points to itself fails with a message, not a hang (#197)', /Broken COPC hierarchy/.test(copcErr) && await page.evaluate(() => window.onlineIfc.viewer.clouds.length === 1), copcErr);
     }
     {
       // a long scan in time order, thinned: the grid's extent comes from the first rows; the points beyond it
@@ -577,6 +587,50 @@ async function main() {
     await page2.waitForFunction(() => window.onlineIfc.viewer.models.length === 9 && window.onlineIfc.viewer.clouds.length === 1, null, { timeout: 180000 });
     await idle(page2);
     const rail = await page2.evaluate(() => ({ cloud: window.onlineIfc.viewer.clouds[0].placement, terrain: window.onlineIfc.viewer.models.filter((m) => m.terrain).length }));
+    // IFC (#198): a file that fails in the geometry worker is not parsed again on the main thread; the error is
+    // shown (a stand-in worker fails after it has started)
+    const ifcFail = await page2.evaluate(async () => {
+      const RealWorker = window.Worker, { viewer } = window.onlineIfc, n0 = viewer.models.length;
+      window.Worker = class {
+        constructor(url, opts) { if (!/ifc-worker/.test(String(url))) return new RealWorker(url, opts); }
+        postMessage() { setTimeout(() => { this.onmessage?.({ data: { stage: 'parsing' } }); this.onmessage?.({ data: { error: 'stand-in crash' } }); }, 0); }
+        terminate() {}
+      };
+      try {
+        const ifc = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n";
+        await window.onlineIfc.openFiles([new File([ifc], 'crash.ifc')]);
+      } finally { window.Worker = RealWorker; }
+      return { toast: [...document.querySelectorAll('.toast')].map((x) => x.textContent).find((x) => x.includes('crash.ifc')) || '', added: viewer.models.length - n0 };
+    });
+    check('IFC: a file that fails in the worker is not parsed again on the main thread (#198)', /stand-in crash/.test(ifcFail.toast) && ifcFail.added === 0, JSON.stringify(ifcFail));
+    // Structure tree with the keyboard (#199): one tab stop, arrows move and open, Enter selects, Shift+F10 opens
+    // the menu with focus on it, Escape gives the focus back
+    await page2.click('.tab[data-tab="tree"]');
+    const treeKb0 = await page2.evaluate(() => {
+      window.onlineIfc.state.selection.clear();
+      const stops = document.querySelectorAll('#tree [role="treeitem"][tabindex="0"]');
+      stops[0]?.focus();
+      return { stops: stops.length, role: document.querySelector('#tree .tree')?.getAttribute('role') };
+    });
+    const focused = () => page2.evaluate(() => { const a = document.activeElement; return { key: a.dataset?.key || a.className, expanded: a.getAttribute('aria-expanded'), level: a.getAttribute('aria-level'), selected: a.getAttribute('aria-selected') }; });
+    await page2.keyboard.press('ArrowDown');
+    const kbDown = await focused();
+    // down to a closed row with children and open it
+    for (let i = 0; i < 40 && (await focused()).expanded !== 'false'; i++) await page2.keyboard.press('ArrowDown');
+    await page2.keyboard.press('ArrowRight');
+    const kbOpen = await focused();
+    await page2.keyboard.press('ArrowRight');
+    const kbChild = await focused();
+    await page2.keyboard.press('Enter');
+    const kbSel = await page2.evaluate(() => ({ sel: [...window.onlineIfc.state.selection.values()].reduce((n, s) => n + s.size, 0), ariaSel: document.activeElement.getAttribute('aria-selected') }));
+    await page2.keyboard.press('Shift+F10');
+    const kbMenu = await page2.evaluate(() => ({ open: !document.querySelector('.ctx-menu').hidden, inMenu: !!document.activeElement.closest('.ctx-menu') }));
+    await page2.keyboard.press('Escape');
+    const kbBack = await focused();
+    await page2.evaluate(() => { window.onlineIfc.state.selection.clear(); document.activeElement.blur(); });
+    const treeKb = { treeKb0, kbDown, kbOpen, kbChild, kbSel, kbMenu, kbBack };
+    check('Structure tree with the keyboard: arrows, open, Enter selects, Shift+F10 menu (#199)', treeKb0.stops === 1 && treeKb0.role === 'tree' && /^tree:/.test(kbDown.key) && kbOpen.expanded === 'true' && +kbChild.level === +kbOpen.level + 1 &&
+      kbSel.sel > 0 && kbSel.ariaSel === 'true' && kbMenu.open && kbMenu.inMenu && kbBack.key === kbChild.key, JSON.stringify(treeKb));
     // Python (#150): a model whose load failed in the worker is sent again with the next run, and the
     // chosen model stays the active one (the build has no Python runtime: a stand-in worker answers)
     const pyFail = await page2.evaluate(async () => {
@@ -994,6 +1048,11 @@ ENDSEC;
       const segs = res.layers.find((l) => l.name === 'M')?.segs || [], xs = [];
       for (let i = 0; i < segs.length; i += 3) xs.push(segs[i]);
       check('DWG/DXF: mirrored arcs, circles and polylines (extrusion 0, 0, -1) in their place, not at -X', xs.length > 0 && Math.min(...xs) >= 699995 - 1e-6 && Math.max(...xs) <= 700020 + 1e-6, `${Math.min(...xs)}…${Math.max(...xs)}`);
+      // arcs and ellipses with huge or infinite angles must not hang the worker (#196); a quarter arc keeps its 18 segments
+      const ell = { type: 'ELLIPSE', layer: 'H', center: { x: 0, y: 0 }, majorAxisEndPoint: { x: 2, y: 0 }, axisRatio: 0.5 }, arc = { type: 'ARC', layer: 'Q', center: { x: 0, y: 0 }, radius: 1 };
+      const t0 = Date.now();
+      const huge = flatten({ entities: [{ ...arc, layer: 'H', startAngle: 1e20, endAngle: 0 }, { ...arc, layer: 'H', startAngle: 0, endAngle: -Infinity }, { ...ell, startAngle: 1e20, endAngle: 0 }, { ...ell, startAngle: 0, endAngle: -Infinity }, { ...arc, startAngle: 0, endAngle: Math.PI / 2 }] });
+      check('DWG/DXF: an arc or ellipse with a huge angle does not hang the reader (#196)', Date.now() - t0 < 2000 && huge.layers.find((l) => l.name === 'Q')?.n === 18, JSON.stringify(huge.layers.map((l) => [l.name, l.n])));
     }
     const dxfMap = await page2.evaluate(() => {
       const v = window.onlineIfc.viewer, m = v.models.find((x) => x.name === '01-Alignment.ifc'), al = m.alignments[0];
@@ -1862,7 +1921,7 @@ ENDSEC;
     server.close();
   }
   // errors that are expected: the bad files (IFC, the BCF "zip bomb") are logged by the loaders on purpose
-  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large|simulated: out of memory/i.test(e));
+  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large|simulated: out of memory|stand-in crash|Broken COPC hierarchy/i.test(e));
   check('no page errors and no console errors', unexpected.length === 0, unexpected.slice(0, 5).join(' | '));
   console.log(`\n${failed ? 'FAILED' : 'OK'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   process.exit(failed ? 1 : 0);

@@ -354,6 +354,7 @@ label.swatch-dot input { position: absolute; inset: 0; width: 100%; height: 100%
 .node.selected { background: var(--accent-soft); }
 .node.model-root { font-weight: 600; }
 .node.dim { opacity: 0.45; }
+.node:focus-visible { outline-offset: -2px; }
 .node .caret { width: 14px; text-align: center; color: var(--muted); flex-shrink: 0; font-size: var(--fs-2xs); }
 .node .eye, .legend-row .eye { opacity: 0.55; border: 0; background: none; padding: 0 2px; display: inline-flex; color: inherit; }
 .node .eye:hover, .legend-row .eye:hover { opacity: 1; }

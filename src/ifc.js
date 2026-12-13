@@ -92,6 +92,9 @@ export async function loadIfcFile(file, opts = {}) {
       geo = await geometryInWorker(bytes, (frac, msg) => onProgress(msg || t('load.geometry', { name }), frac), name);
       geoFromWorker = true;
     } catch (e) {
+      // only a worker that never started falls back (#58): one that failed on this file would freeze the
+      // page and could break the shared web-ifc instance of the other models (#198)
+      if (e.started) throw e.message === 'not an IFC file' ? new Error(t('err.notIfc')) : e;
       console.warn('IFC worker, geometry on the main thread instead', e);
       geo = null;
     }
@@ -159,8 +162,11 @@ export async function loadIfcFile(file, opts = {}) {
 function geometryInWorker(bytes, onProgress, name) {
   return new Promise((resolve, reject) => {
     const w = new Worker(new URL('./ifc-worker.js', import.meta.url), { type: 'module' });
+    let started = false;
     const end = () => w.terminate();
+    const fail = (msg) => { end(); reject(Object.assign(new Error(msg), { started })); };
     w.onmessage = ({ data: d }) => {
+      if (d.stage) started = true;
       if (d.stage === 'parsing') onProgress(0.15, t('load.parsing', { name }));
       else if (d.stage === 'geometry') onProgress(0.3, t('load.geometry', { name }));
       else if (d.stage === 'picking') onProgress(0.75, t('load.building', { name }));
@@ -168,9 +174,9 @@ function geometryInWorker(bytes, onProgress, name) {
         const [done, total] = d.progress;
         onProgress(0.3 + 0.45 * (done / (total || 1)), t('load.geometryN', { name, done: done.toLocaleString(), total: total.toLocaleString() }));
       } else if (d.done) { end(); resolve(d.done); }
-      else if (d.error) { end(); reject(new Error(d.error)); }
+      else if (d.error) fail(d.error);
     };
-    w.onerror = (e) => { end(); reject(new Error(e.message || 'IFC worker failed')); };
+    w.onerror = (e) => fail(e.message || 'IFC worker failed');
     w.postMessage({ bytes }, [bytes.buffer]);
   });
 }

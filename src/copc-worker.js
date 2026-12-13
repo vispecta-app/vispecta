@@ -13,6 +13,7 @@ import { lasCrs } from './lascrs.js';
 
 let file = null, h = null, nodes = null, lazP = null, rgbScale = 0;
 const RGB_AT = { 7: 30, 8: 30 };
+const MAX_NODES = 1e6;
 
 self.onmessage = async ({ data }) => {
   try {
@@ -69,15 +70,19 @@ async function open(f) {
   if (!(fmt >= 6 && fmt <= 8)) throw new Error(`COPC point format ${fmt} is not supported`);
   // the whole hierarchy: pages that point to more pages
   nodes = new Map();
-  const pages = [[info.rootOffset, info.rootLength]];
+  const pages = [[info.rootOffset, info.rootLength]], seen = new Set();
   while (pages.length) {
     const [po, pl] = pages.shift();
+    // a page read twice (a loop) or an endless hierarchy would never finish (#197)
+    if (seen.has(po) || nodes.size > MAX_NODES) throw new Error('Broken COPC hierarchy (a page points back or there are too many nodes)');
+    seen.add(po);
     const b = await bytes(po, po + pl), dv = new DataView(b.buffer);
     for (let i = 0; i + 32 <= b.length; i += 32) {
       const d = dv.getInt32(i, true), x = dv.getInt32(i + 4, true), y = dv.getInt32(i + 8, true), z = dv.getInt32(i + 12, true);
       const offset = Number(dv.getBigUint64(i + 16, true)), length = dv.getInt32(i + 24, true), n = dv.getInt32(i + 28, true);
       if (n === -1) pages.push([offset, length]);
-      else if (n > 0) nodes.set(`${d}-${x}-${y}-${z}`, { d, x, y, z, offset, length, count: n });
+      // a node cannot hold more points than the file, nor ~100 per compressed byte (its arrays are sized from n)
+      else if (n > 0 && n <= count && n <= length * 100) nodes.set(`${d}-${x}-${y}-${z}`, { d, x, y, z, offset, length, count: n });
     }
   }
   h.origin = info.center.map((c) => Math.round(c));
