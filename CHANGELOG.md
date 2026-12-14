@@ -22,6 +22,9 @@ This file is updated when a release is made, from the pull requests merged since
 - **Setting for single-key shortcuts** ([#205](https://github.com/vispecta-app/vispecta/issues/205)) in *Settings →
   View*, on by default.
 - **Home button** next to Undo opens *My projects* ([#172](https://github.com/vispecta-app/vispecta/pull/172)).
+- **Python example: move the base point** ([#211](https://github.com/vispecta-app/vispecta/pull/211)): shifts a
+  model by an offset in metres (e.g. from 0,0,0 to 3000000,6000000,0) through its top placements, in the model's
+  own length unit, and opens the result as a new model.
 
 ### Changed
 - **Chainage jumps** ([#160](https://github.com/vispecta-app/vispecta/issues/160)): stations follow every km mark

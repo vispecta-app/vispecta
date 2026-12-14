@@ -217,7 +217,7 @@ export default {
   'ex.renameStoreys': 'Verdiepingen hernoemen op hoogte',
   'ex.exportCsv': 'Alle eigenschappen naar CSV exporteren',
   'ex.removeClass': 'Een klasse verwijderen (nieuw model)',
-  'ex.merge': 'Alle geladen modellen samenvoegen',
+  'ex.merge': 'Alle geladen modellen samenvoegen', 'ex.moveBasepoint': 'Basispunt verplaatsen (bijv. naar 3000000,6000000)',
   'load.reading': '{name} lezen…',
   'load.parsing': '{name} ontleden…',
   'load.geometry': 'Geometrie maken voor {name}…',

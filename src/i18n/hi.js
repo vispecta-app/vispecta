@@ -102,7 +102,7 @@ export default {
   'py.resetDone': 'Python सत्र रीसेट हो गया।', 'py.replaceScript': 'मौजूदा स्क्रिप्ट को उदाहरण से बदलें?',
   'ex.intro': 'शुरुआत', 'ex.countClasses': 'हर क्लास के एलिमेंट गिनें', 'ex.setPset': 'चयन पर प्रॉपर्टी सेट लगाएँ',
   'ex.missingProperty': 'बिना FireRating वाली दीवारें खोजें', 'ex.renameStoreys': 'ऊँचाई के अनुसार मंज़िलों का नाम बदलें',
-  'ex.exportCsv': 'सभी प्रॉपर्टी CSV में निर्यात करें', 'ex.removeClass': 'एक क्लास हटाएँ (नया मॉडल)', 'ex.merge': 'सभी लोड किए गए मॉडल मिलाएँ',
+  'ex.exportCsv': 'सभी प्रॉपर्टी CSV में निर्यात करें', 'ex.removeClass': 'एक क्लास हटाएँ (नया मॉडल)', 'ex.merge': 'सभी लोड किए गए मॉडल मिलाएँ', 'ex.moveBasepoint': 'बेस पॉइंट खिसकाएँ (जैसे 3000000,6000000 पर)',
   'load.reading': '{name} पढ़ा जा रहा है…', 'load.parsing': '{name} का विश्लेषण हो रहा है…', 'load.geometry': '{name} की ज्यामिति बन रही है…',
   'load.building': '{name} का 3D दृश्य बन रहा है…', 'load.structure': '{name} की स्थानिक संरचना पढ़ी जा रही है…', 'load.done': 'पूरा',
   'msg.chooseIfc': 'कृपया एक या अधिक .ifc फ़ाइलें चुनें।', 'msg.loadFailed': '{name} लोड नहीं हो सका: {error}',

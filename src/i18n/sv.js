@@ -217,7 +217,7 @@ export default {
   'ex.renameStoreys': 'Byt namn på våningsplan efter höjd',
   'ex.exportCsv': 'Exportera alla egenskaper till CSV',
   'ex.removeClass': 'Ta bort en klass (ny modell)',
-  'ex.merge': 'Slå ihop alla inlästa modeller',
+  'ex.merge': 'Slå ihop alla inlästa modeller', 'ex.moveBasepoint': 'Flytta baspunkten (t.ex. till 3000000,6000000)',
   'load.reading': 'Läser {name}…',
   'load.parsing': 'Tolkar {name}…',
   'load.geometry': 'Skapar geometri för {name}…',

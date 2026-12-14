@@ -217,7 +217,7 @@ export default {
   'ex.renameStoreys': 'Renommer les étages selon leur altitude',
   'ex.exportCsv': 'Exporter toutes les propriétés en CSV',
   'ex.removeClass': 'Supprimer une classe (nouveau modèle)',
-  'ex.merge': 'Fusionner tous les modèles chargés',
+  'ex.merge': 'Fusionner tous les modèles chargés', 'ex.moveBasepoint': 'Déplacer le point de base (p. ex. vers 3000000,6000000)',
   'load.reading': 'Lecture de {name}…',
   'load.parsing': 'Analyse de {name}…',
   'load.geometry': 'Génération de la géométrie de {name}…',
