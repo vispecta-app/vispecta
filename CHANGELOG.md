@@ -7,6 +7,62 @@ This file is updated when a release is made, from the pull requests merged since
 
 ## Unreleased
 
+## 2026.12.02 – 14.12.2026
+
+### Added
+- **LandXML alignments** ([#174](https://github.com/vispecta-app/vispecta/issues/174)): a dropped LandXML 1.2 file
+  with `<Alignments>` is converted in the browser to an IFC 4.3 `IfcAlignment` model (lines, arcs, clothoids,
+  vertical profile, station equations and rail cant), placed through the models' map conversion and downloadable
+  as `.ifc`. Unsupported parts (road superelevation, PI-only alignments, other spiral types …) are listed on import.
+- **Plan outline as DXF** ([#182](https://github.com/vispecta-app/vispecta/pull/182)): *Section ▸ Plan outline as
+  DXF* exports the footprint of the selected or visible elements as closed polylines on layer `OUTLINE`, in map
+  coordinates. New dependency: `clipper-lib` (Boost Software License).
+- **Keyboard access to the model tree** ([#199](https://github.com/vispecta-app/vispecta/issues/199)): the Structure
+  tree, its search results and the Classes list follow the WAI-ARIA tree pattern; the context menu takes the focus.
+- **Setting for single-key shortcuts** ([#205](https://github.com/vispecta-app/vispecta/issues/205)) in *Settings →
+  View*, on by default.
+- **Home button** next to Undo opens *My projects* ([#172](https://github.com/vispecta-app/vispecta/pull/172)).
+
+### Changed
+- **Chainage jumps** ([#160](https://github.com/vispecta-app/vispecta/issues/160)): stations follow every km mark
+  on the axis, not only the first. Jumps are reported from 1 cm as a note; measure "Δ station" is the distance
+  along the alignment.
+- **A LandXML file with alignments and no surface** opens as an alignment model instead of failing as a terrain.
+- **One CSV helper for all exports** ([#154](https://github.com/vispecta-app/vispecta/issues/154)): text is quoted
+  only where needed; text starting with `=`, `+` or `@` gets a leading `'` (**security**: no formulas in Excel).
+- **Offline cache:** the service worker caches every built asset at install (about 20 MB), so the app works
+  offline right after a deploy.
+- **Large models** (over 6 MB) are fingerprinted over every byte; their geometry cache is rebuilt once.
+- **Local dates** in drawings, reports and file names; **decimal file sizes** on model cards.
+- **Clash runs** keep the other mode's results; a clash is resolved only when the run tested both elements
+  ([#187](https://github.com/vispecta-app/vispecta/issues/187)).
+- **The sight check** refuses an alignment without heights ([#190](https://github.com/vispecta-app/vispecta/issues/190)).
+- **Accessibility** ([#200](https://github.com/vispecta-app/vispecta/issues/200)–[#204](https://github.com/vispecta-app/vispecta/issues/204)):
+  named show/hide buttons, a stronger focus ring and field borders, toasts in live regions and stacked, named
+  dialogs, labelled fields. The tree's eye buttons are no longer tab stops of their own.
+- **Interface:** toolbar icon-only below 1500 px and fitting at 1280 px, own icon set instead of emoji and glyphs,
+  one type scale, tabular figures only in number columns, no glow on the about page, press feedback, better
+  dark-theme contrast ([#169](https://github.com/vispecta-app/vispecta/pull/169),
+  [#171](https://github.com/vispecta-app/vispecta/pull/171), [#173](https://github.com/vispecta-app/vispecta/pull/173),
+  [#184](https://github.com/vispecta-app/vispecta/pull/184)).
+- **Camera flights** stop when the user drags or scrolls ([#170](https://github.com/vispecta-app/vispecta/pull/170)).
+- **The start screen and Open tooltip** list every loadable file type; the start screen picker accepts DWG/DXF
+  ([#181](https://github.com/vispecta-app/vispecta/pull/181)).
+
+### Fixed
+- A second same-size edit of a large model was not saved ([#185](https://github.com/vispecta-app/vispecta/pull/185)).
+- LandXML in feet without `gauge` gave cant about three times too steep.
+- Long text/PLY point clouds lost most points beyond the first rows' extent
+  ([#186](https://github.com/vispecta-app/vispecta/issues/186)).
+- Mirrored DWG/DXF entities (OCS) were drawn in the wrong place ([#188](https://github.com/vispecta-app/vispecta/issues/188)).
+- Point-cloud CSV with decimal commas ([#189](https://github.com/vispecta-app/vispecta/issues/189)), turn side in the
+  track report ([#191](https://github.com/vispecta-app/vispecta/issues/191)), æ/ø/å in DXF titles
+  ([#192](https://github.com/vispecta-app/vispecta/issues/192)), ASCII PLY float colours
+  ([#193](https://github.com/vispecta-app/vispecta/issues/193)).
+- **Security (denial of service):** DWG/DXF arcs with huge angles ([#196](https://github.com/vispecta-app/vispecta/issues/196)),
+  looping COPC hierarchies ([#197](https://github.com/vispecta-app/vispecta/issues/197)) and the IFC main-thread
+  fallback after a worker error ([#198](https://github.com/vispecta-app/vispecta/issues/198)) could hang the page.
+
 ## 2026.12.01 – 10.12.2026
 
 ### Added
