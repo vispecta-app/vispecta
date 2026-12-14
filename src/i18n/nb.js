@@ -217,7 +217,7 @@ export default {
   'ex.renameStoreys': 'Gi etasjer nye navn etter høyde',
   'ex.exportCsv': 'Eksporter alle egenskaper til CSV',
   'ex.removeClass': 'Fjern en klasse (ny modell)',
-  'ex.merge': 'Slå sammen alle innlastede modeller',
+  'ex.merge': 'Slå sammen alle innlastede modeller', 'ex.moveBasepoint': 'Flytt basispunktet (f.eks. til 3000000,6000000)',
   'load.reading': 'Leser {name}…',
   'load.parsing': 'Tolker {name}…',
   'load.geometry': 'Lager geometri for {name}…',

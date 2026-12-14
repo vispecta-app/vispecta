@@ -129,4 +129,36 @@ app.add_model(merged, "merged.ifc")
 app.download(merged, "merged.ifc")
 `,
   },
+  {
+    key: 'ex.moveBasepoint',
+    code: `# Moves the model's base point: everything is shifted by an offset in metres,
+# e.g. from 0,0,0 to 3000000,6000000,0. The result opens as a new model.
+import ifcopenshell.util.unit as unit
+
+DX, DY, DZ = 3000000.0, 6000000.0, 0.0  # offset in metres (x/Easting, y/Northing, z)
+
+result = ifcopenshell.file.from_string(model.to_string())
+scale = unit.calculate_unit_scale(result)  # model length unit -> metres (0.001 for mm)
+dx, dy, dz = DX / scale, DY / scale, DZ / scale
+
+# Only the top placements (not relative to another one) hold the base point;
+# everything else is placed relative to them and follows along.
+moved = 0
+for p in result.by_type("IfcLocalPlacement"):
+    rp = p.RelativePlacement
+    if p.PlacementRelTo is None and rp.is_a("IfcAxis2Placement3D"):
+        x, y, z = (list(rp.Location.Coordinates) + [0.0])[:3]
+        # new point and axis placement: the old ones may be shared with other entities
+        point = result.createIfcCartesianPoint((x + dx, y + dy, z + dz))
+        p.RelativePlacement = result.createIfcAxis2Placement3D(point, rp.Axis, rp.RefDirection)
+        moved += 1
+print("Moved", moved, "top placements by", (DX, DY, DZ), "m")
+
+if result.schema != "IFC2X3" and result.by_type("IfcMapConversion"):
+    print("Note: the model has an IfcMapConversion - check its Eastings/Northings.")
+
+app.add_model(result, "moved.ifc")
+# app.download(result, "moved.ifc")
+`,
+  },
 ];

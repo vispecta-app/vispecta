@@ -106,7 +106,7 @@ export default {
   'py.resetDone': 'Python-Sitzung zurückgesetzt.', 'py.replaceScript': 'Das aktuelle Skript durch das Beispiel ersetzen?',
   'ex.intro': 'Erste Schritte', 'ex.countClasses': 'Elemente pro Klasse zählen', 'ex.setPset': 'Eigenschaftssatz an der Auswahl setzen',
   'ex.missingProperty': 'Wände ohne FireRating finden', 'ex.renameStoreys': 'Geschosse nach Höhe umbenennen',
-  'ex.exportCsv': 'Alle Eigenschaften als CSV exportieren', 'ex.removeClass': 'Eine Klasse entfernen (neues Modell)', 'ex.merge': 'Alle geladenen Modelle zusammenführen',
+  'ex.exportCsv': 'Alle Eigenschaften als CSV exportieren', 'ex.removeClass': 'Eine Klasse entfernen (neues Modell)', 'ex.merge': 'Alle geladenen Modelle zusammenführen', 'ex.moveBasepoint': 'Basispunkt verschieben (z. B. nach 3000000,6000000)',
   'load.reading': '{name} wird gelesen…', 'load.parsing': '{name} wird analysiert…', 'load.geometry': 'Geometrie für {name} wird erzeugt…',
   'load.building': '3D-Ansicht für {name} wird aufgebaut…', 'load.structure': 'Räumliche Struktur von {name} wird gelesen…', 'load.done': 'Fertig',
   'msg.chooseIfc': 'Bitte eine oder mehrere .ifc-Dateien wählen.', 'msg.loadFailed': '{name} konnte nicht geladen werden: {error}',
