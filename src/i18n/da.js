@@ -106,7 +106,7 @@ export default {
   'py.resetDone': 'Python-sessionen er nulstillet.', 'py.replaceScript': 'Erstat det nuværende script med eksemplet?',
   'ex.intro': 'Kom i gang', 'ex.countClasses': 'Tæl elementer pr. klasse', 'ex.setPset': 'Sæt et egenskabssæt på markeringen',
   'ex.missingProperty': 'Find vægge uden FireRating', 'ex.renameStoreys': 'Omdøb etager efter kote',
-  'ex.exportCsv': 'Eksportér alle egenskaber til CSV', 'ex.removeClass': 'Fjern en klasse (ny model)', 'ex.merge': 'Flet alle indlæste modeller',
+  'ex.exportCsv': 'Eksportér alle egenskaber til CSV', 'ex.removeClass': 'Fjern en klasse (ny model)', 'ex.merge': 'Flet alle indlæste modeller', 'ex.moveBasepoint': 'Flyt basepunktet (fx til 3000000,6000000)',
   'load.reading': 'Læser {name}…', 'load.parsing': 'Fortolker {name}…', 'load.geometry': 'Genererer geometri for {name}…',
   'load.building': 'Bygger 3D-visning for {name}…', 'load.structure': 'Læser rumlig struktur for {name}…', 'load.done': 'Færdig',
   'msg.chooseIfc': 'Vælg venligst en eller flere .ifc-filer.', 'msg.loadFailed': 'Kunne ikke indlæse {name}: {error}',

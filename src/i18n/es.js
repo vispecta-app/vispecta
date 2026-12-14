@@ -217,7 +217,7 @@ export default {
   'ex.renameStoreys': 'Renombrar plantas según su cota',
   'ex.exportCsv': 'Exportar todas las propiedades a CSV',
   'ex.removeClass': 'Eliminar una clase (modelo nuevo)',
-  'ex.merge': 'Combinar todos los modelos cargados',
+  'ex.merge': 'Combinar todos los modelos cargados', 'ex.moveBasepoint': 'Mover el punto base (p. ej. a 3000000,6000000)',
   'load.reading': 'Leyendo {name}…',
   'load.parsing': 'Analizando {name}…',
   'load.geometry': 'Generando la geometría de {name}…',

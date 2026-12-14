@@ -115,7 +115,7 @@ const en = {
   'py.resetDone': 'Python session reset.', 'py.replaceScript': 'Replace the current script with the example?',
   'ex.intro': 'Getting started', 'ex.countClasses': 'Count elements per class', 'ex.setPset': 'Set a property set on the selection',
   'ex.missingProperty': 'Find walls missing FireRating', 'ex.renameStoreys': 'Rename storeys by elevation',
-  'ex.exportCsv': 'Export all properties to CSV', 'ex.removeClass': 'Remove a class (new model)', 'ex.merge': 'Merge all loaded models',
+  'ex.exportCsv': 'Export all properties to CSV', 'ex.removeClass': 'Remove a class (new model)', 'ex.merge': 'Merge all loaded models', 'ex.moveBasepoint': 'Move the base point (e.g. to 3000000,6000000)',
   // loading / messages
   'load.reading': 'Reading {name}…', 'load.parsing': 'Parsing {name}…', 'load.geometry': 'Generating geometry for {name}…',
   'load.building': 'Building 3D view for {name}…', 'load.structure': 'Reading spatial structure of {name}…', 'load.done': 'Done',

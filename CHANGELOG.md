@@ -7,6 +7,11 @@ This file is updated when a release is made, from the pull requests merged since
 
 ## Unreleased
 
+### Added
+- **Python example: move the base point**: shifts a model by an offset in metres (e.g. from 0,0,0 to
+  3000000,6000000,0) through its top placements, in the model's own length unit, and opens the result as a new
+  model.
+
 ## 2026.12.01 – 10.12.2026
 
 ### Added
