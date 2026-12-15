@@ -14,6 +14,8 @@ const SNAP_PERP_PX = 10; // perpendicular from the last point onto an edge
 // the cut is what is measured
 const CUT_BONUS_PX = 4;
 const SNAP_PROBES = [[8, 0], [-8, 0], [0, 8], [0, -8]];
+const PICK_PX = 6; // a click this near a measurement's line or point selects it
+const SEL_COLOR = 0xff9f1a; // --sel
 const COLORS = { distance: 0x2f7de1, chain: 0x8e44ad, spot: 0x1fa971, objects: 0xd35400, angle: 0x16a085, area: 0xc0392b, element: 0x6c5ce7 };
 
 let seq = 1;
@@ -34,6 +36,7 @@ export class MeasureTool extends EventTarget {
     this.items = []; // finished measurements
     this.current = null; // measurement in progress {type, points: []}
     this.hover = null; // {point, kind, hit}
+    this.selected = null; // id of the measurement clicked in the view: Delete or Backspace removes it
 
     this.group = new THREE.Group();
     this.group.renderOrder = 20;
@@ -177,6 +180,7 @@ export class MeasureTool extends EventTarget {
       this.#emit();
       return true;
     }
+    if (this.selected != null) { this.select(null); return true; }
     if (this.mode) { this.setMode(null); return true; }
     return false;
   }
@@ -192,6 +196,7 @@ export class MeasureTool extends EventTarget {
   }
 
   #discard(m) {
+    if (m.id === this.selected) this.selected = null;
     this.#disposeObjects(m);
     this.items = this.items.filter((x) => x !== m);
     if (this.current === m) this.current = null;
@@ -220,6 +225,45 @@ export class MeasureTool extends EventTarget {
     const m = this.items.find((x) => x.id === id);
     if (m) this.#discard(m);
     this.#emit();
+  }
+
+  /** Selects a finished measurement (null: none); it is drawn in the selection colour. */
+  select(id) {
+    if (id === this.selected) return;
+    const prev = this.items.find((x) => x.id === this.selected);
+    this.selected = id;
+    for (const m of [prev, this.items.find((x) => x.id === id)]) if (m?.objects) this.#redraw(m);
+    this.#emit();
+  }
+
+  /**
+   * The id of the finished measurement at a point of the view, or null: its label, or within a few
+   * pixels of its points and lines (not with labelsOnly, which keeps clicks near them for measuring).
+   */
+  pickAt(clientX, clientY, labelsOnly = false) {
+    for (const m of this.items) {
+      if (m === this.current || !m.objects) continue;
+      for (const { el } of m.objects.labels) {
+        const r = el.getBoundingClientRect();
+        if (r.width && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) return m.id;
+      }
+    }
+    if (labelsOnly) return null;
+    const rect = this.viewer.renderer.domElement.getBoundingClientRect();
+    const x = clientX - rect.left, y = clientY - rect.top;
+    let best = null, bestD = PICK_PX;
+    for (const m of this.items) {
+      if (m === this.current || !m.objects) continue;
+      const s = m.points.map((p) => this.viewer.toScreen(p));
+      if (m.type === 'area' && s.length >= 3) s.push(s[0]);
+      for (let i = 0; i < s.length; i++) {
+        const a = s[i], b = s[i + 1];
+        if (!a) continue;
+        const d = b ? segDist(x, y, a, b) : Math.hypot(x - a.x, y - a.y);
+        if (d < bestD) { bestD = d; best = m.id; }
+      }
+    }
+    return best;
   }
 
   clear() {
@@ -606,6 +650,13 @@ export class MeasureTool extends EventTarget {
         o.labels.push({ el, at: pts[pts.length - 1], offset: -22 });
       }
     }
+    this.#markSelected(m);
+  }
+
+  #markSelected(m) {
+    if (m.id !== this.selected) return;
+    for (const l of m.objects.lines) l.material.color.set(SEL_COLOR);
+    for (const x of [...m.objects.labels, ...m.objects.dots]) x.el.classList.add('sel');
   }
 
   #updateLabels() {
@@ -831,6 +882,13 @@ export class MeasureTool extends EventTarget {
     box.expandByScalar(Math.max(1, box.getSize(new THREE.Vector3()).length() * 0.3));
     this.viewer.fitBox(box);
   }
+}
+
+/** Distance on the screen from (x, y) to the segment a–b. */
+function segDist(x, y, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2)) : 0;
+  return Math.hypot(x - a.x - t * dx, y - a.y - t * dy);
 }
 
 /** The angle ABC in degrees (three points). */

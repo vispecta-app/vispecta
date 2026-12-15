@@ -132,7 +132,7 @@ export default {
   'measure.e': 'ईस्टिंग', 'measure.n': 'नॉर्थिंग', 'measure.h': 'ऊँचाई', 'measure.crs': 'निर्देशांक प्रणाली',
   'measure.aboveSea': 'Z + साइट संदर्भ ऊँचाई', 'measure.aboveStorey': 'मंज़िल {name} से ऊपर', 'measure.element': 'एलिमेंट',
   'measure.horizontal': 'क्षैतिज', 'measure.dz': 'ऊँचाई का अंतर (ΔZ)', 'measure.slope': 'ढलान', 'measure.segments': 'खंड',
-  'help.m': 'मापें (चालू/बंद)', 'help.measureKeys': 'मापते समय समाप्त करें / अंतिम बिंदु हटाएँ',
+  'help.m': 'मापें (चालू/बंद)', 'help.measureKeys': 'मापते समय समाप्त करें / अंतिम बिंदु हटाएँ', 'help.measureDelete': 'दृश्य में क्लिक किया गया माप हटाएँ',
   'common.cancel': 'रद्द करें', 'common.close': 'बंद करें',
   'tb.view': 'दृश्य', 'tb.viewTitle': 'कैमरा दृश्य और ज़ूम', 'tb.sectionTitle': 'सेक्शन प्लेन से मॉडल काटें',
   'tb.visibility': 'दृश्यता', 'tb.visibilityTitle': 'एलिमेंट छिपाएँ, अलग करें और दिखाएँ',

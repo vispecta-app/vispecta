@@ -307,7 +307,7 @@ export default {
   'measure.slope': 'Pente',
   'measure.segments': 'Segments',
   'help.m': 'Mesurer (activer/désactiver)',
-  'help.measureKeys': 'Terminer / annuler le dernier point pendant la mesure',
+  'help.measureKeys': 'Terminer / annuler le dernier point pendant la mesure', 'help.measureDelete': 'Supprimer la mesure cliquée dans la vue',
   'common.cancel': 'Annuler',
   'common.close': 'Fermer',
   'tb.view': 'Vue',
