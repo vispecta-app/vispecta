@@ -21,6 +21,8 @@ export class Orthophoto {
     this.flat = true;
     this.layers = []; // as a drawing has: none, so the drawing code (measure snap, projects) passes over it
     this.level = null; // m, IFC; null: the lowest point of the models
+    this.opacity = 1;
+    this.groupName = null; // pictures in the same group share height and opacity
     this.group = new THREE.Group();
     this.group.name = `orthophoto ${name}`;
     this.group.matrixAutoUpdate = false;
@@ -73,6 +75,13 @@ export class Orthophoto {
   }
   setVisible(b) { this.visible = b; this.group.visible = b; this.viewer.invalidate?.(); }
   setLevel(z) { this.level = Number.isFinite(z) ? z : null; this.build(); }
+  setOpacity(o) {
+    this.opacity = Math.min(1, Math.max(0.05, +o || 1));
+    this.material.opacity = this.opacity;
+    this.material.transparent = !!this.data.alpha || this.opacity < 1;
+    this.material.needsUpdate = true;
+    this.viewer.invalidate?.();
+  }
   setUnit() {}
   setOnTop() {}
   setLayer() {}

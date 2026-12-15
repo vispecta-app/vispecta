@@ -180,7 +180,9 @@ async function openFiles(files) {
   }
   if (tiffs.length) {
     const { isOrthophoto } = await import('./raster.js');
-    for (const f of tiffs) { if (await isOrthophoto(f)) await openCadFiles([f]); else await terrainFromGeoTiff(f); }
+    const orthos = [];
+    for (const f of tiffs) { if (await isOrthophoto(f)) orthos.push(f); else await terrainFromGeoTiff(f); }
+    if (orthos.length) await openCadFiles(orthos, { offerGroup: true });
   }
   for (const w of workspaces) await views.openWorkspace(w);
   for (const b of bcfs) {

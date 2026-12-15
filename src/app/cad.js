@@ -12,7 +12,9 @@ export const CAD_FILE = /\.(dwg|dxf)$/i;
 export const drawings = [];
 viewer.drawings = drawings;
 
-export async function openCadFiles(files) {
+/** offerGroup: several orthophotos opened together may be put in a group of their own. */
+export async function openCadFiles(files, { offerGroup = false } = {}) {
+  const before = new Set(drawings);
   for (const file of files) {
     if (/\.tiff?$/i.test(file.name)) { await openOrthophoto(file); continue; }
     const kind = /\.dxf$/i.test(file.name) ? 'dxf' : 'dwg';
@@ -35,7 +37,31 @@ export async function openCadFiles(files) {
       toast(t('cad.failed', { name: file.name, error: e.message || e }));
     }
   }
+  const orthos = drawings.filter((d) => d.ortho && !before.has(d));
+  if (offerGroup && orthos.length > 1 && confirm(t('ortho.groupAsk', { n: orthos.length }))) groupOrthophotos(orthos, newOrthoGroupName());
   afterModelsChanged();
+}
+
+// orthophoto groups: a name on each picture; the pictures of a group share height and opacity
+const orthoGroupNames = () => [...new Set(drawings.filter((d) => d.ortho && d.groupName).map((d) => d.groupName))];
+const orthoGroup = (d) => (d.groupName ? drawings.filter((x) => x.ortho && x.groupName === d.groupName) : [d]);
+function newOrthoGroupName() {
+  const names = orthoGroupNames();
+  let n = 1;
+  while (names.includes(t('mg.defaultName', { n }))) n++;
+  return t('mg.defaultName', { n });
+}
+/** Puts the pictures in the group `name` (null: no group); they take the height and opacity of its members. */
+export function groupOrthophotos(list, name) {
+  const lead = name && (drawings.find((x) => x.ortho && x.groupName === name && !list.includes(x)) || list[0]);
+  for (const d of list) {
+    d.groupName = name || null;
+    if (!lead) continue;
+    if (d.level !== lead.level) d.setLevel(lead.level);
+    if (d.opacity !== lead.opacity) d.setOpacity(lead.opacity);
+  }
+  renderModels();
+  projects.touch?.();
 }
 
 /**
@@ -120,17 +146,28 @@ function orthoCard(d) {
   const open = d.cardOpen ?? true;
   const vis = h('input', { type: 'checkbox', title: t('models.visible'), checked: d.visible });
   vis.addEventListener('change', () => { d.setVisible(vis.checked); renderModels(); projects.touch?.(); });
-  const level = h('input', { type: 'number', step: '0.1', class: 'num-sm', value: Number.isFinite(d.levelShown) ? String(Math.round(d.levelShown * 100) / 100) : '', title: t('ortho.levelTitle') });
-  level.addEventListener('change', () => { d.setLevel(level.value === '' ? null : +level.value); projects.touch?.(); });
+  const level = h('input', { type: 'number', step: '0.1', class: 'num-sm', value: Number.isFinite(d.levelShown) ? String(Math.round(d.levelShown * 100) / 100) : '', title: t(d.groupName ? 'ortho.levelGroupTitle' : 'ortho.levelTitle') });
+  level.addEventListener('change', () => { for (const x of orthoGroup(d)) x.setLevel(level.value === '' ? null : +level.value); renderModels(); projects.touch?.(); });
+  const opacity = h('input', { type: 'range', min: '0.05', max: '1', step: '0.05', value: String(d.opacity), title: t(d.groupName ? 'ortho.opacityGroupTitle' : 'models.transparency') });
+  const opVal = h('span', { class: 'muted', text: `${Math.round(d.opacity * 100)} %` });
+  opacity.addEventListener('input', () => { for (const x of orthoGroup(d)) x.setOpacity(+opacity.value); opVal.textContent = `${Math.round(+opacity.value * 100)} %`; });
+  opacity.addEventListener('change', () => { renderModels(); projects.touch?.(); });
+  const groupSel = h('select', { title: t('mg.group') },
+    h('option', { value: '', text: t('mg.none') }),
+    orthoGroupNames().map((g) => h('option', { value: g, text: g, selected: g === d.groupName })),
+    h('option', { value: '__new', text: t('mg.newOption') }));
+  groupSel.addEventListener('change', () => groupOrthophotos([d], groupSel.value === '__new' ? newOrthoGroupName() : groupSel.value || null));
   return h('div', { class: `card model-card cad-card ortho-card${open ? ' open' : ''}${d.visible ? '' : ' off'}`, 'data-uid': String(d.uid) },
     h('div', { class: 'card-head' },
       h('button', { class: `mg-caret${open ? ' open' : ''}`, 'aria-expanded': String(open), 'aria-label': t('models.details'), onclick: () => { d.cardOpen = !open; renderModels(); } }),
       vis, h('span', { class: 'pc-icon', 'aria-hidden': 'true', html: ICONS.drawing }),
       h('span', { class: 'card-title' }, h('span', { class: 'card-name', title: d.name, text: d.name }),
-        h('span', { class: 'card-file muted', text: t('ortho.meta', { w: fmtNum(d.data.W), h: fmtNum(d.data.H), c: fmtNum(+d.data.cell.toFixed(3)) }) }))),
+        h('span', { class: 'card-file muted', text: t('ortho.meta', { w: fmtNum(d.data.W), h: fmtNum(d.data.H), c: fmtNum(+d.data.cell.toFixed(3)) }) + (d.groupName ? ` · ${d.groupName}` : '') }))),
     open ? h('div', { class: 'card-body' },
       h('div', { class: 'card-meta', text: t(`cad.place.${d.placement}`) }),
+      h('div', { class: 'card-row' }, h('label', { text: t('mg.group') }), groupSel),
       h('div', { class: 'card-row' }, h('label', { text: t('cad.level') }), level, h('span', { class: 'muted', text: 'm' })),
+      h('div', { class: 'card-row' }, h('label', { text: t('models.transparency') }), opacity, opVal),
       h('div', { class: 'card-btns' },
         h('button', { class: 'btn sm', onclick: () => { const b = d.getBox(); if (!b.isEmpty()) viewer.fitBox(b); }, text: t('models.zoom') }),
         h('button', { class: 'btn sm danger', onclick: () => { if (confirm(t('cad.removeConfirm', { name: d.name }))) removeDrawing(d); }, text: t('models.remove') }))) : null);
