@@ -979,6 +979,22 @@ export function stitch(segs) {
 export const PAPERS = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], A0: [1189, 841] };
 export const SCALES = [10, 20, 50, 100, 200, 500, 1000, 2000];
 
+/**
+ * Bounds of the pages of a cross-section series: the same width (axis at the same place) and height on
+ * every page, the height centred on each page's own cut, so a rising or falling alignment does not
+ * push sections to the bottom edge or off the sheet. Pages without a cut get the middle of the rest.
+ */
+export function seriesBounds(list) {
+  const ok = list.filter((b) => Number.isFinite(b.minX));
+  const minX = Math.min(...ok.map((b) => b.minX)), maxX = Math.max(...ok.map((b) => b.maxX));
+  const h = Math.max(...ok.map((b) => b.maxY - b.minY));
+  const mid = (Math.min(...ok.map((b) => b.minY)) + Math.max(...ok.map((b) => b.maxY))) / 2;
+  return list.map((b) => {
+    const cy = Number.isFinite(b.minY) ? (b.minY + b.maxY) / 2 : mid;
+    return { minX, maxX, minY: cy - h / 2, maxY: cy + h / 2 };
+  });
+}
+
 /** Chooses scale/paper: opts {paper: 'A3'|'auto', scale: number|'fit'} -> {W, H, scale, ...} in mm. */
 export function layout(section, opts) {
   const b = section.bounds;
