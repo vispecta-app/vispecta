@@ -1638,6 +1638,20 @@ ENDSEC;
       return r;
     }, nModels + 1);
     check('GeoTIFF orthophoto (RGB) opens as a picture in map position, not as terrain', orthoRes.models === 0 && orthoRes.place === 'map' && orthoRes.size.join() === '120,80' && orthoRes.px.join() === '30,160,60,255' && orthoRes.off < 0.51 && orthoRes.card, JSON.stringify(orthoRes));
+    // two orthophotos opened together go in one group (accepted at import); height and opacity apply to the whole group
+    page2.once('dialog', (dlg) => dlg.accept());
+    await page2.setInputFiles('#file-input', [{ name: 'ortho_a.tif', mimeType: 'image/tiff', buffer: Buffer.from(ortho) }, { name: 'ortho_b.tif', mimeType: 'image/tiff', buffer: Buffer.from(ortho) }]);
+    await page2.waitForFunction(() => window.onlineIfc.viewer.drawings.filter((d) => d.ortho && d.groupName).length === 2, null, { timeout: 60000 });
+    const orthoGroup = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer, ds = v.drawings.filter((x) => x.ortho);
+      const card = document.querySelector(`.ortho-card[data-uid="${ds[0].uid}"]`);
+      const lvl = card.querySelector('input[type=number]'); lvl.value = '12.5'; lvl.dispatchEvent(new Event('change'));
+      const op = document.querySelector(`.ortho-card[data-uid="${ds[0].uid}"] input[type=range]`); op.value = '0.4'; op.dispatchEvent(new Event('input'));
+      const r = { groups: [...new Set(ds.map((d) => d.groupName))], levels: ds.map((d) => d.levelShown), opacity: ds.map((d) => d.material.opacity), transparent: ds.every((d) => d.material.transparent) };
+      for (const d of ds) { v.drawings.splice(v.drawings.indexOf(d), 1); d.dispose(); }
+      return r;
+    });
+    check('orthophotos opened together form a group sharing height and opacity', orthoGroup.groups.length === 1 && !!orthoGroup.groups[0] && orthoGroup.levels.every((z) => z === 12.5) && orthoGroup.opacity.every((o) => Math.abs(o - 0.4) < 1e-9) && orthoGroup.transparent, JSON.stringify(orthoGroup));
     check('terrain contours (auto)', !!cont && cont.levels > 5, cont?.dbg || (cont ? `${cont.levels} levels every ${cont.interval} m` : 'no contour option'));
 
     // ---------------------------------------------------------------- COPC streaming (#52): the survey as cloud-optimised LAZ
