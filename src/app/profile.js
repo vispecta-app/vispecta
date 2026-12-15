@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { t, fmtNum } from '../i18n.js';
 import { pointAt, heightAt, project, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
-import { computeSection, computeProfile, layout, toSvg, toPdf, toPdfPages, toDxf, renderBackground } from '../drawing.js';
+import { computeSection, computeProfile, layout, seriesBounds, toSvg, toPdf, toPdfPages, toDxf, renderBackground } from '../drawing.js';
 import { $, $$, ICONS, download, h, toast, viewer, withLoading } from './core.js';
 import { annotOptions } from './drawing.js';
 import { setOrtho, walk } from '../main.js';
@@ -141,20 +141,15 @@ export async function exportSeries(entry, opts, baseName, file, withBackground) 
         entry.stationLabel = `${t('st.axis')} ${fmtSt(stations[i].st)}`;
         items.push({ st: stations[i].st, s: stations[i].s, section: computeSection(viewer, entry, { annot }) });
       }
-      // the same extent and scale on every page, with the axis at the same place
-      const u = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+      if (!items.some((it) => Number.isFinite(it.section.bounds.minX))) throw new Error(t('drw.empty'));
       const pads = { padTopMm: items[0]?.section.padTopMm || 0, padBottomMm: items[0]?.section.padBottomMm || 0 };
-      for (const { section: sc } of items) {
-        if (!Number.isFinite(sc.bounds.minX)) continue;
-        u.minX = Math.min(u.minX, sc.bounds.minX); u.maxX = Math.max(u.maxX, sc.bounds.maxX);
-        u.minY = Math.min(u.minY, sc.bounds.minY); u.maxY = Math.max(u.maxY, sc.bounds.maxY);
-      }
-      if (!Number.isFinite(u.minX)) throw new Error(t('drw.empty'));
-      const lay = layout({ bounds: u, ...pads }, opts);
+      seriesBounds(items.map((it) => it.section.bounds)).forEach((b, i) => { items[i].section.bounds = b; });
+      const first = layout({ bounds: items[0].section.bounds, ...pads }, opts);
+      if (!first.fits) toast(t('drw.tooBig', { scale: first.scale }));
       const pages = [];
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
-        it.section.bounds = { ...u };
+        const lay = layout({ bounds: it.section.bounds, ...pads }, { ...opts, scale: first.scale });
         let background = null;
         if (withBackground) {
           progress(t('ser.background', { i: i + 1, n: items.length }), i / items.length);

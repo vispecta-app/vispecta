@@ -15,6 +15,7 @@ import { stationAt, sAtStation, stationMarks, stationJumps } from '../src/alignm
 import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 import { csvRow } from '../src/csv.js';
 import { fingerprint } from '../src/store.js';
+import { seriesBounds } from '../src/drawing.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -197,6 +198,37 @@ async function main() {
     const [dl] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
     const svg = fs.readFileSync(await dl.path(), 'utf8');
     check('SVG drawing of the section', svg.includes('<svg') && svg.length > 2000, `${svg.length} bytes`);
+    {
+      // a series of cross sections along the track: every page's cut lies inside the frame, also where
+      // the track rises or falls along the series (the cuts were placed by the union of all heights)
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await page.selectOption('#drw-format', 'pdf');
+      await page.selectOption('#drw-paper', 'A4');
+      await page.evaluate(() => {
+        const set = (q, v) => { const el = document.querySelector(q); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+        set('#drw-scale', '100'); set('#drw-bg', false); set('#ser-on', true); set('#ser-step', '20');
+        set('#ser-from', document.querySelector('#ser-from').value); // keep the plane's station as the start
+      });
+      const [dlS] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
+      const pdf = fs.readFileSync(await dlS.path(), 'latin1');
+      const heights = [...pdf.matchAll(/\/MediaBox \[0 0 [\d.]+ ([\d.]+)\]/g)].map((x) => +x[1]);
+      const streams = [...pdf.matchAll(/stream\n([\s\S]*?)\nendstream/g)].map((x) => x[1]).filter((s) => s.startsWith('1 J 1 j'));
+      const k = 72 / 25.4, frame = 7.5 * k;
+      const spans = streams.map((s, i) => {
+        const lines = s.split('\n');
+        const end = lines.findIndex((l) => l.startsWith('0 0 0 RG '));
+        const ys = lines.slice(0, end).filter((l) => /^-?[\d.]+ -?[\d.]+ m /.test(l)).flatMap((l) => [...l.matchAll(/-?[\d.]+ (-?[\d.]+) [ml]\b/g)].map((x) => +x[1]));
+        return { lo: Math.min(...ys), hi: Math.max(...ys), H: heights[i] };
+      });
+      check('section series PDF: every page has its cut inside the frame', spans.length >= 2 && spans.every((p) => p.lo > frame && p.hi < p.H - frame),
+        `${spans.length} pages, y ${spans.map((p) => `${p.lo.toFixed(0)}–${p.hi.toFixed(0)}`).join(' ')}`);
+      // a track that rises 20 m along the series: each page is centred on its own cut, all the same size
+      const sb = seriesBounds([{ minX: -5, maxX: 5, minY: 0, maxY: 4 }, { minX: -6, maxX: 4, minY: 20, maxY: 23 }, { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }]);
+      check('section series: pages keep one width and height but follow the height of their own cut',
+        sb.every((b) => b.minX === -6 && b.maxX === 5 && b.maxY - b.minY === 4) && sb[0].minY === 0 && sb[1].minY === 19.5 && sb[2].minY === 9.5, JSON.stringify(sb));
+      await page.evaluate(() => { const el = document.querySelector('#ser-on'); el.checked = false; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    }
     await page.keyboard.press('Escape');
 
     // ---------------------------------------------------------------- point cloud (XYZ made here)
