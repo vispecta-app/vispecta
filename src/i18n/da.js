@@ -838,7 +838,12 @@ export default {
   'rep.comments': "Kommentarer",
   'rep.done': "Rapport med {n} sag(er) gemt.",
   // drawings (#135), sight (#136), track report (#137), measure, quality check (#138)
-  'cad.title': "Tegninger (DWG/DXF)",
+  'cad.title': "Tegninger og ortofotos",
+  'ortho.reading': "Læser ortofotoet {name} …",
+  'ortho.loaded': "{name}: ortofoto {w} × {h} px, {c} m pr. pixel, lagt fladt under modellerne.",
+  'ortho.failed': "Ortofotoet {name} kunne ikke læses: {error}",
+  'ortho.meta': "Ortofoto · {w} × {h} px · {c} m/px",
+  'ortho.levelTitle': "Ortofotoets højde (m, som modellerne); tom: under modellerne",
   'cad.loading': "Læser {name} …",
   'cad.empty': "{name} har intet at tegne i model space.",
   'cad.loaded': "{name}: {n} linjer på {layers} lag.",

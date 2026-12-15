@@ -838,7 +838,12 @@ export default {
   'rep.comments': "Kommentare",
   'rep.done': "Bericht mit {n} Thema/Themen gespeichert.",
   // drawings (#135), sight (#136), track report (#137), measure, quality check (#138)
-  'cad.title': "Zeichnungen (DWG/DXF)",
+  'cad.title': "Zeichnungen und Orthofotos",
+  'ortho.reading': "Orthofoto {name} wird gelesen …",
+  'ortho.loaded': "{name}: Orthofoto {w} × {h} px, {c} m pro Pixel, flach unter die Modelle gelegt.",
+  'ortho.failed': "Das Orthofoto {name} konnte nicht gelesen werden: {error}",
+  'ortho.meta': "Orthofoto · {w} × {h} px · {c} m/px",
+  'ortho.levelTitle': "Höhe des Orthofotos (m, wie die Modelle); leer: unter den Modellen",
   'cad.loading': "{name} wird gelesen …",
   'cad.empty': "{name} hat im Modellbereich nichts zu zeichnen.",
   'cad.loaded': "{name}: {n} Linien auf {layers} Layern.",

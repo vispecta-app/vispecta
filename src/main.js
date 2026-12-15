@@ -156,9 +156,16 @@ async function openFiles(files) {
   for (const f of xmls) { try { if (/<LandXML\b/i.test(await f.slice(0, 4096).text())) landxmls.push(f); } catch { /* not readable */ } }
   const idss = all.filter((f) => /\.ids$/i.test(f.name) || (/\.xml$/i.test(f.name) && $('#ids-dialog').open));
   const clouds = all.filter((f) => CLOUD_FILE.test(f.name)); // point clouds (#27)
-  const tiffs = all.filter((f) => /\.tiff?$/i.test(f.name)); // height models (DHM GeoTIFF, #92)
+  const tiffs = all.filter((f) => /\.tiff?$/i.test(f.name)); // height models (DHM GeoTIFF, #92) or orthophotos
+  // world files (.tfw …) go with the TIFF of the same name: the georeference of an orthophoto without GeoTIFF tags
+  const worlds = all.filter((f) => /\.(tfw|tifw|tiffw|wld)$/i.test(f.name));
+  for (const w of worlds) {
+    const base = w.name.replace(/\.[^.]+$/, '').toLowerCase();
+    const tif = tiffs.find((f) => f.name.replace(/\.[^.]+$/, '').toLowerCase() === base);
+    if (tif) tif.__world = await w.text();
+  }
   const cads = all.filter((f) => CAD_FILE.test(f.name)); // DWG / DXF drawings (#135)
-  const rest = all.filter((f) => ![list, workspaces, bcfs, idss, clouds, landxmls, tiffs, cads].some((g) => g.includes(f)));
+  const rest = all.filter((f) => ![list, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads].some((g) => g.includes(f)));
   if (rest.length) toast(t('msg.unknownFiles', { names: rest.map((f) => f.name).join(', ') }));
   if (!list.length && !workspaces.length && !bcfs.length && !idss.length && !clouds.length && !landxmls.length && !tiffs.length && !cads.length) return;
   if (list.length) await openIfcFiles(list);
@@ -171,7 +178,10 @@ async function openFiles(files) {
     if (hasAlignments) await alignmentsFromLandXml(f, text);
     if (hasSurface || !hasAlignments) await terrainFromLandXml(f);
   }
-  for (const f of tiffs) await terrainFromGeoTiff(f);
+  if (tiffs.length) {
+    const { isOrthophoto } = await import('./raster.js');
+    for (const f of tiffs) { if (await isOrthophoto(f)) await openCadFiles([f]); else await terrainFromGeoTiff(f); }
+  }
   for (const w of workspaces) await views.openWorkspace(w);
   for (const b of bcfs) {
     await issues.importFile(b);

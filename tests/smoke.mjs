@@ -1622,6 +1622,22 @@ ENDSEC;
     const dhm = await page2.evaluate(() => { const m = window.onlineIfc.viewer.models.at(-1); return { terrain: !!m.terrain, tris: m.buckets.reduce((n, b) => n + b.index.length / 3, 0) }; });
     // 59 × 39 cells, two triangles each, less the cell with the no-data corner (one triangle left)
     check('GeoTIFF height model opens as terrain', dhm.terrain && dhm.tris === 59 * 39 * 2 - 1, `${dhm.tris} triangles`);
+    // an orthophoto as GeoTIFF (RGB, 8 bit) over the same 60 × 40 m: a picture with the drawings, not a terrain
+    const OW = 120, OH = 80, rgb = new Uint8Array(OW * OH * 3);
+    for (let i = 0; i < OW * OH; i++) { rgb[i * 3] = 30; rgb[i * 3 + 1] = 160; rgb[i * 3 + 2] = 60; }
+    const ortho = writeArrayBuffer(rgb, { width: OW, height: OH, SamplesPerPixel: 3, BitsPerSample: [8, 8, 8], PhotometricInterpretation: 2, ModelPixelScale: [0.5, 0.5, 0], ModelTiepoint: [0, 0, 0, 680180, 6150040, 0], ProjectedCSTypeGeoKey: 25832 });
+    await page2.setInputFiles('#file-input', { name: 'ortho.tif', mimeType: 'image/tiff', buffer: Buffer.from(ortho) });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.drawings?.some((d) => d.ortho), null, { timeout: 60000 });
+    const orthoRes = await page2.evaluate((n) => {
+      const v = window.onlineIfc.viewer, d = v.drawings.find((x) => x.ortho), ter = v.models.at(-1);
+      const b = d.getBox(), tb = new b.constructor().setFromObject(ter.group);
+      // the picture covers the terrain in plan (60 × 40 m; the terrain's points are the 1 m pixel centres)
+      const off = Math.max(Math.abs(b.min.x - tb.min.x), Math.abs(b.max.x - tb.max.x), Math.abs(b.min.z - tb.min.z), Math.abs(b.max.z - tb.max.z));
+      const r = { models: v.models.length - n, place: d.placement, size: [d.data.W, d.data.H], px: Array.from(d.data.rgba.slice(0, 4)), off, card: !!document.querySelector('.ortho-card') };
+      v.drawings.splice(v.drawings.indexOf(d), 1); d.dispose();
+      return r;
+    }, nModels + 1);
+    check('GeoTIFF orthophoto (RGB) opens as a picture in map position, not as terrain', orthoRes.models === 0 && orthoRes.place === 'map' && orthoRes.size.join() === '120,80' && orthoRes.px.join() === '30,160,60,255' && orthoRes.off < 0.51 && orthoRes.card, JSON.stringify(orthoRes));
     check('terrain contours (auto)', !!cont && cont.levels > 5, cont?.dbg || (cont ? `${cont.levels} levels every ${cont.interval} m` : 'no contour option'));
 
     // ---------------------------------------------------------------- COPC streaming (#52): the survey as cloud-optimised LAZ

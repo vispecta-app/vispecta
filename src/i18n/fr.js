@@ -1291,7 +1291,12 @@ export default {
   'rep.comments': "Commentaires",
   'rep.done': "Rapport de {n} sujet(s) enregistré.",
   // drawings (#135), sight (#136), track report (#137), measure, quality check (#138)
-  'cad.title': "Dessins (DWG/DXF)",
+  'cad.title': "Dessins et orthophotos",
+  'ortho.reading': "Lecture de l’orthophoto {name} …",
+  'ortho.loaded': "{name} : orthophoto {w} × {h} px, {c} m par pixel, posée à plat sous les modèles.",
+  'ortho.failed': "L’orthophoto {name} n’a pas pu être lue : {error}",
+  'ortho.meta': "Orthophoto · {w} × {h} px · {c} m/px",
+  'ortho.levelTitle': "Hauteur de l’orthophoto (m, comme les modèles) ; vide : sous les modèles",
   'cad.loading': "Lecture de {name} …",
   'cad.empty': "{name} n’a rien à dessiner dans l’espace objet.",
   'cad.loaded': "{name} : {n} lignes sur {layers} calques.",

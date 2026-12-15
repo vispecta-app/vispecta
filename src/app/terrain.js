@@ -40,7 +40,7 @@ function isTerrainModel(m) {
 // it is shown, cut in sections (an open surface: a terrain line, no cut face), drawn in PDF/SVG/DXF
 // and profiles, saved in projects and downloaded with *Download IFC*. It is coloured by height.
 let terrainCloud = null;
-function runTerrainWorker(msg, label) {
+export function runTerrainWorker(msg, label) {
   return withLoading((progress) => new Promise((resolve, reject) => {
     const w = new Worker(new URL('../terrain-worker.js', import.meta.url), { type: 'module' });
     progress(label, 0);

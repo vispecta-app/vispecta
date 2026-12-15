@@ -760,7 +760,12 @@ const en = {
   'models.aliasTitle': 'Give the model an alias (or double click the name) – the file name stays visible',
   'models.details': 'Show / hide the details',
   // drawings (#135), sight (#136), track report (#137), measure, quality check (#138)
-  'cad.title': "Drawings (DWG/DXF)",
+  'cad.title': "Drawings and orthophotos",
+  'ortho.reading': "Reading the orthophoto {name} …",
+  'ortho.loaded': "{name}: orthophoto {w} × {h} px, {c} m per pixel, laid flat under the models.",
+  'ortho.failed': "The orthophoto {name} could not be read: {error}",
+  'ortho.meta': "Orthophoto · {w} × {h} px · {c} m/px",
+  'ortho.levelTitle': "Height of the orthophoto (m, as the models); empty: under the models",
   'cad.loading': "Reading {name} …",
   'cad.empty': "{name} has nothing to draw in its model space.",
   'cad.loaded': "{name}: {n} lines on {layers} layers.",
