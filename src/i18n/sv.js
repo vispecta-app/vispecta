@@ -1291,7 +1291,12 @@ export default {
   'rep.comments': "Kommentarer",
   'rep.done': "Rapport med {n} ärende(n) sparad.",
   // drawings (#135), sight (#136), track report (#137), measure, quality check (#138)
-  'cad.title': "Ritningar (DWG/DXF)",
+  'cad.title': "Ritningar och ortofoton",
+  'ortho.reading': "Läser ortofotot {name} …",
+  'ortho.loaded': "{name}: ortofoto {w} × {h} px, {c} m per pixel, lagt plant under modellerna.",
+  'ortho.failed': "Ortofotot {name} kunde inte läsas: {error}",
+  'ortho.meta': "Ortofoto · {w} × {h} px · {c} m/px",
+  'ortho.levelTitle': "Ortofotots höjd (m, som modellerna); tom: under modellerna",
   'cad.loading': "Läser {name} …",
   'cad.empty': "{name} har inget att rita i modellrymden.",
   'cad.loaded': "{name}: {n} linjer på {layers} lager.",

@@ -7,6 +7,7 @@
 //   or {geotiff: ArrayBuffer, toIfc: [16] or null, clip: [e0, n0, e1, n1] (map) or null, maxCells, name, georef}
 //      – a height model such as the Danish DHM/Terræn (#92): the raster, resampled to at most maxCells
 //      cells, as a regular TIN (two triangles per cell, none where there is no data)
+//   or {ortho: File, world: text or null, maxSize} – an orthophoto: {rgba, w, h, corners, crs …}, see raster.js
 // Output: {done: {ifc: string, points, triangles, source, origin, min, max}} or {error}.
 //
 // Steps for a cloud: the ground points (class 2 when the file has it, else the shown points) are
@@ -18,8 +19,9 @@
 // holes where there is no data. The result is written as an IFC 4.3 file: an IfcGeographicElement
 // (TERRAIN) with an IfcTriangulatedFaceSet, which Vispecta then opens like any model.
 import Delaunator from 'delaunator';
-import { fromArrayBuffer } from 'geotiff';
+import { fromArrayBuffer, fromBlob } from 'geotiff';
 import { addDefs, converter, normalizeCrs } from './crs.js';
+import { readOrthophoto } from './raster.js';
 
 /**
  * The conversion into the project's coordinate system (#107): crs = {to, defs, from?} from the app,
@@ -35,6 +37,12 @@ function crsConv(crs, detected) {
 
 self.onmessage = async ({ data }) => {
   try {
+    if (data.ortho) {
+      const img = await (await fromBlob(data.ortho)).getImage();
+      const res = await readOrthophoto(img, data);
+      self.postMessage({ done: res }, [res.rgba.buffer]);
+      return;
+    }
     const res = data.landxml ? fromLandXml(data) : data.geotiff ? await fromGeoTiff(data) : fromCloud(data);
     self.postMessage({ done: res });
   } catch (e) {

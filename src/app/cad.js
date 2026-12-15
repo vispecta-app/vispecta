@@ -2,6 +2,8 @@
 // level, on top), and keeping them in place when models come and go.
 import { t, fmtNum } from '../i18n.js';
 import { CadDrawing, readCad } from '../cad.js';
+import { Orthophoto } from '../orthophoto.js';
+import { runTerrainWorker } from './terrain.js';
 import { ICONS, h, toast, viewer, withLoading } from './core.js';
 import { renderModels } from './browser.js';
 import { afterModelsChanged, projects } from '../main.js';
@@ -12,6 +14,7 @@ viewer.drawings = drawings;
 
 export async function openCadFiles(files) {
   for (const file of files) {
+    if (/\.tiff?$/i.test(file.name)) { await openOrthophoto(file); continue; }
     const kind = /\.dxf$/i.test(file.name) ? 'dxf' : 'dwg';
     try {
       const data = await withLoading(async (progress) => {
@@ -35,6 +38,27 @@ export async function openCadFiles(files) {
   afterModelsChanged();
 }
 
+/**
+ * An orthophoto (a GeoTIFF picture, not heights): read in the terrain worker, at most 4096 px a side,
+ * and kept with the drawings. file.__world: the text of its world file (.tfw), if one came with it.
+ */
+async function openOrthophoto(file) {
+  try {
+    const maxSize = Math.min(4096, viewer.renderer?.capabilities?.maxTextureSize || 4096);
+    const data = await runTerrainWorker({ ortho: file, world: file.__world || null, maxSize }, t('ortho.reading', { name: file.name }));
+    const d = new Orthophoto(viewer, file.name, data);
+    d.world = file.__world || null;
+    drawings.push(d);
+    projects.drawingAdded?.(d, file);
+    const b = d.getBox();
+    if (!b.isEmpty() && !viewer.models.length) viewer.fitBox(b);
+    toast(t('ortho.loaded', { name: file.name, w: fmtNum(data.W), h: fmtNum(data.H), c: fmtNum(+data.cell.toFixed(3)) }), true);
+  } catch (e) {
+    console.error(e);
+    toast(t('ortho.failed', { name: file.name, error: e.message || e }));
+  }
+}
+
 export function removeDrawing(d, { quiet = false } = {}) {
   d.dispose();
   drawings.splice(drawings.indexOf(d), 1);
@@ -54,6 +78,7 @@ export function drawingsAfterModels() {
 }
 
 export function cadCard(d) {
+  if (d.ortho) return orthoCard(d);
   const open = d.cardOpen ?? true;
   const vis = h('input', { type: 'checkbox', title: t('models.visible'), checked: d.visible });
   vis.addEventListener('change', () => { d.setVisible(vis.checked); renderModels(); projects.touch?.(); });
@@ -90,3 +115,23 @@ export function cadCard(d) {
         h('button', { class: 'btn sm danger', onclick: () => { if (confirm(t('cad.removeConfirm', { name: d.name }))) removeDrawing(d); }, text: t('models.remove') }))) : null);
 }
 
+
+function orthoCard(d) {
+  const open = d.cardOpen ?? true;
+  const vis = h('input', { type: 'checkbox', title: t('models.visible'), checked: d.visible });
+  vis.addEventListener('change', () => { d.setVisible(vis.checked); renderModels(); projects.touch?.(); });
+  const level = h('input', { type: 'number', step: '0.1', class: 'num-sm', value: Number.isFinite(d.levelShown) ? String(Math.round(d.levelShown * 100) / 100) : '', title: t('ortho.levelTitle') });
+  level.addEventListener('change', () => { d.setLevel(level.value === '' ? null : +level.value); projects.touch?.(); });
+  return h('div', { class: `card model-card cad-card ortho-card${open ? ' open' : ''}${d.visible ? '' : ' off'}`, 'data-uid': String(d.uid) },
+    h('div', { class: 'card-head' },
+      h('button', { class: `mg-caret${open ? ' open' : ''}`, 'aria-expanded': String(open), 'aria-label': t('models.details'), onclick: () => { d.cardOpen = !open; renderModels(); } }),
+      vis, h('span', { class: 'pc-icon', 'aria-hidden': 'true', html: ICONS.drawing }),
+      h('span', { class: 'card-title' }, h('span', { class: 'card-name', title: d.name, text: d.name }),
+        h('span', { class: 'card-file muted', text: t('ortho.meta', { w: fmtNum(d.data.W), h: fmtNum(d.data.H), c: fmtNum(+d.data.cell.toFixed(3)) }) }))),
+    open ? h('div', { class: 'card-body' },
+      h('div', { class: 'card-meta', text: t(`cad.place.${d.placement}`) }),
+      h('div', { class: 'card-row' }, h('label', { text: t('cad.level') }), level, h('span', { class: 'muted', text: 'm' })),
+      h('div', { class: 'card-btns' },
+        h('button', { class: 'btn sm', onclick: () => { const b = d.getBox(); if (!b.isEmpty()) viewer.fitBox(b); }, text: t('models.zoom') }),
+        h('button', { class: 'btn sm danger', onclick: () => { if (confirm(t('cad.removeConfirm', { name: d.name }))) removeDrawing(d); }, text: t('models.remove') }))) : null);
+}

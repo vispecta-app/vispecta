@@ -268,7 +268,7 @@ export class ProjectManager extends EventTarget {
       const clouds = viewer.clouds.map((c) => this.clouds.get(c)).filter(Boolean).map(({ name, size, key, handle }) => ({ name, size, key: key || null, handle: handle || null }));
       // drawings: the file and how it is shown (unit, height, on top, layers off)
       const drawings = (viewer.drawings || []).filter((d) => this.drawings.get(d)?.key).map((d) => ({
-        name: d.name, key: this.drawings.get(d).key, visible: d.visible, unit: d.unit, level: d.level, onTop: d.onTop, off: d.layers.filter((l) => !l.on).map((l) => l.name),
+        name: d.name, key: this.drawings.get(d).key, world: d.world || undefined, visible: d.visible, unit: d.unit, level: d.level, onTop: d.onTop, off: d.layers.filter((l) => !l.on).map((l) => l.name),
       }));
       // clouds of the project that were not found when it was opened stay in it
       for (const m of this.missingClouds || []) if (!clouds.some((c) => c.name === m.name)) clouds.push(m);
@@ -435,7 +435,7 @@ export class ProjectManager extends EventTarget {
       const dFiles = [];
       for (const d of rec.drawings || []) {
         const fr = d.key ? await store.get('files', d.key).catch(() => null) : null;
-        if (fr) { const f = new File([fr.blob], d.name); f.__key = d.key; dFiles.push(f); }
+        if (fr) { const f = new File([fr.blob], d.name); f.__key = d.key; if (d.world) f.__world = d.world; dFiles.push(f); }
       }
       if (dFiles.length) await this.ctx.openDrawings?.(dFiles);
       for (const d of viewer.drawings || []) {

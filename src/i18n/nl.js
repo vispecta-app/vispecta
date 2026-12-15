@@ -1291,7 +1291,12 @@ export default {
   'rep.comments': "Opmerkingen",
   'rep.done': "Rapport met {n} issue(s) opgeslagen.",
   // drawings (#135), sight (#136), track report (#137), measure, quality check (#138)
-  'cad.title': "Tekeningen (DWG/DXF)",
+  'cad.title': "Tekeningen en orthofoto’s",
+  'ortho.reading': "Orthofoto {name} wordt gelezen …",
+  'ortho.loaded': "{name}: orthofoto {w} × {h} px, {c} m per pixel, plat onder de modellen gelegd.",
+  'ortho.failed': "De orthofoto {name} kon niet worden gelezen: {error}",
+  'ortho.meta': "Orthofoto · {w} × {h} px · {c} m/px",
+  'ortho.levelTitle': "Hoogte van de orthofoto (m, als de modellen); leeg: onder de modellen",
   'cad.loading': "{name} wordt gelezen …",
   'cad.empty': "{name} heeft niets te tekenen in de modelruimte.",
   'cad.loaded': "{name}: {n} lijnen op {layers} lagen.",

@@ -1291,7 +1291,12 @@ export default {
   'rep.comments': "Comentarios",
   'rep.done': "Informe de {n} incidencia(s) guardado.",
   // drawings (#135), sight (#136), track report (#137), measure, quality check (#138)
-  'cad.title': "Planos (DWG/DXF)",
+  'cad.title': "Planos y ortofotos",
+  'ortho.reading': "Leyendo la ortofoto {name} …",
+  'ortho.loaded': "{name}: ortofoto de {w} × {h} px, {c} m por píxel, colocada plana debajo de los modelos.",
+  'ortho.failed': "No se pudo leer la ortofoto {name}: {error}",
+  'ortho.meta': "Ortofoto · {w} × {h} px · {c} m/px",
+  'ortho.levelTitle': "Altura de la ortofoto (m, como los modelos); vacío: debajo de los modelos",
   'cad.loading': "Leyendo {name} …",
   'cad.empty': "{name} no tiene nada que dibujar en el espacio modelo.",
   'cad.loaded': "{name}: {n} líneas en {layers} capas.",
