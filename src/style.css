@@ -422,7 +422,9 @@ label.swatch-dot input { position: absolute; inset: 0; width: 100%; height: 100%
 .bcf-status.resolved { background: #167a50; }
 .bcf-status.closed { background: #4d6b6e; }
 .bcf-body { padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--border); }
-.bcf-desc { white-space: pre-wrap; }
+.bcf-views { display: flex; gap: 4px; flex-wrap: wrap; }
+.bcf-view { padding: 0; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); min-width: 44px; min-height: 44px; cursor: pointer; }
+.bcf-view .bcf-thumb { display: block; }
 .bcf-comments { display: flex; flex-direction: column; gap: 4px; }
 .bcf-comment { background: var(--panel); border-radius: 6px; padding: 4px 7px; white-space: pre-wrap; }
 .bcf-actions { border-top: 1px solid var(--border); padding-top: 6px; }
