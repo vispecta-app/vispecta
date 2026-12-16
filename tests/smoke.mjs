@@ -1100,6 +1100,29 @@ async function main() {
     const rmd = strFromU8(rz['report.md']), rhtml = strFromU8(rz['report.html']);
     const rep = { files: Object.keys(rz).sort().join(','), station: /station \d/.test(rmd), notes: /Cloud: Ret her/.test(rmd), escaped: !/<img src=x/.test(rhtml) && /&lt;img src=x/.test(rhtml), md: /\\\| 12/.test(rmd), img: /data:image\/png;base64,/.test(rhtml) };
     check('issue report: Markdown and HTML with snapshot, station and the annotations (HTML escaped)', rep.files === 'images/01-1.png,report.html,report.md' && rep.station && rep.notes && rep.escaped && rep.md && rep.img, JSON.stringify(rep));
+    // editing an issue: title, description, labels, due date and an extra view, all in the BCF file
+    const edit = await page2.evaluate(() => {
+      const { issues } = window.onlineIfc, tp = issues.topics[0], root = issues.ctx.root;
+      issues.openGuid = tp.guid; issues.render();
+      const body = root.querySelector('.bcf-card.open .bcf-body');
+      const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('change')); };
+      const [title, , labels] = body.querySelectorAll('input[type="text"]');
+      // the fields of one render: the title re-renders the card, the other fields still write to the issue
+      set(labels, 'OCS, Review, OCS');
+      set(body.querySelector('textarea'), 'New description');
+      set(body.querySelector('input[type="date"]'), '2026-12-24');
+      set(title, 'Mast 12 edited');
+      const before = tp.viewpoints.length;
+      [...root.querySelectorAll('.bcf-card.open button')].find((b) => b.textContent === 'Add current view').click();
+      return { before, after: tp.viewpoints.length, thumbs: root.querySelectorAll('.bcf-card.open .bcf-view').length, title: tp.title, desc: tp.description, labels: tp.labels.join('|'), due: tp.dueDate };
+    });
+    const [editDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => window.onlineIfc.issues.export())]);
+    const ez = unzipSync(new Uint8Array(fs.readFileSync(await editDl.path())));
+    const emk = strFromU8(ez[Object.keys(ez).find((n) => n.endsWith('markup.bcf'))]);
+    edit.xml = { vps: (emk.match(/<Viewpoints /g) || []).length, bcfv: Object.keys(ez).filter((n) => n.endsWith('.bcfv')).length, labels: (emk.match(/<Labels>/g) || []).length, due: /<DueDate>2026-12-24T00:00:00Z<\/DueDate>/.test(emk), title: /<Title>Mast 12 edited<\/Title>/.test(emk) };
+    check('BCF: an issue can be edited (title, description, labels, due date) and get an extra view; all exported',
+      edit.after === edit.before + 1 && edit.thumbs === edit.after && edit.title === 'Mast 12 edited' && edit.desc === 'New description' && edit.labels === 'OCS|Review' && edit.due === '2026-12-24T00:00:00Z'
+      && edit.xml.vps === edit.after && edit.xml.bcfv === edit.after && edit.xml.labels === 2 && edit.xml.due && edit.xml.title, JSON.stringify(edit));
     await page2.evaluate(() => { const { notes, issues, state } = window.onlineIfc; notes.clear(); issues.topics.length = 0; issues.render(); state.selection.clear(); });
     // split (#129): five elements of the overhead line as a new IFC file, opened in the view
     const nBeforeSplit = await page2.evaluate(() => {
