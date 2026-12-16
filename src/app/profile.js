@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { t, fmtNum } from '../i18n.js';
 import { pointAt, heightAt, project, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
 import { computeSection, computeProfile, layout, seriesBounds, toSvg, toPdf, toPdfPages, toDxf, renderBackground } from '../drawing.js';
-import { $, $$, ICONS, download, h, toast, viewer, withLoading } from './core.js';
+import { $, $$, ICONS, download, h, markInvalid, toast, viewer, withLoading } from './core.js';
 import { annotOptions } from './drawing.js';
 import { setOrtho, walk } from '../main.js';
 import { allAlignments, alnLabel, renderPlanes, secViewer, sectionLetter, setStationPlane } from './sections.js';
@@ -49,7 +49,10 @@ async function computeProfileNow() {
   const al = profilePath();
   if (!al) { toast(t('prof.noPath')); return null; }
   const from = parseStation($('#prof-from').value), to = parseStation($('#prof-to').value);
-  if (from === null || to === null) { toast(t('st.bad', { v: from === null ? $('#prof-from').value : $('#prof-to').value })); return null; }
+  if (from === null || to === null) {
+    for (const [v, id] of [[from, '#prof-from'], [to, '#prof-to']]) if (v === null) markInvalid($(id));
+    toast(t('st.bad', { v: from === null ? $('#prof-from').value : $('#prof-to').value })); return null;
+  }
   const exag = +$('#prof-exag').value || 1;
   const colors = $('#prof-colors').value;
   const opts = { paper: $('#prof-paper').value, scale: 'fit', fill: $('#prof-fill').checked, mono: colors === 'mono', colors };
@@ -221,7 +224,7 @@ export function drivePose() {
   viewer.camera.lookAt(T);
   viewer.controls.update?.();
   const now = performance.now();
-  if (now - drive.shown > 120 || !drive.playing) { $('#drive-station').value = fmtSt(stationAt(al, drive.s)); drive.shown = now; }
+  if (now - drive.shown > 120 || !drive.playing) { $('#drive-station').value = fmtSt(stationAt(al, drive.s)); $('#drive-station').removeAttribute('aria-invalid'); drive.shown = now; }
 }
 
 function driveTick(now) {
@@ -256,7 +259,8 @@ $('#drive-path').addEventListener('change', (e) => {
 });
 $('#drive-station').addEventListener('change', (e) => {
   const v = parseStation(e.target.value);
-  if (v === null || !drive.al) { toast(t('st.bad', { v: e.target.value })); return drivePose(); }
+  if (v === null) { markInvalid(e.target); return toast(t('st.bad', { v: e.target.value })); } // the text stays, marked, to be corrected (#223)
+  if (!drive.al) { toast(t('st.bad', { v: e.target.value })); return drivePose(); }
   drive.s = sAtStation(drive.al, v, drive.s);
   drivePose();
 });

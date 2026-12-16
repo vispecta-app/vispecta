@@ -513,6 +513,17 @@ async function main() {
     await page.evaluate(() => document.activeElement?.blur());
     await page.keyboard.press('e');
     await page.waitForSelector('#props .sec-copy');
+    // the GUID copy button keeps its width when it says "Copied", and goes back by itself (#223)
+    const copyBtn = await page.evaluate(async () => {
+      navigator.clipboard.writeText = async () => {};
+      const b = document.querySelector('#props .guid-copy');
+      const w0 = b.getBoundingClientRect().width;
+      b.click();
+      const r = { w0, w1: b.getBoundingClientRect().width, done: b.classList.contains('done') };
+      r.back = await new Promise((res) => setTimeout(() => res(!b.classList.contains('done')), 1700));
+      return r;
+    });
+    check('GUID copy button keeps its width and returns to "Copy" (#223)', copyBtn.done && copyBtn.back && Math.abs(copyBtn.w0 - copyBtn.w1) < 0.5, JSON.stringify(copyBtn));
     await page.evaluate((name) => [...document.querySelectorAll('#props details.sec')].find((d) => d.querySelector('summary span').textContent === name).querySelector('.sec-copy').click(), cpSrc.pset);
     await page.waitForSelector('#copy-pset-dialog[open]');
     await page.evaluate(() => { for (const o of document.querySelectorAll('#cp-target option')) o.selected = /^(IfcProject|IfcSite) /.test(o.textContent.replace(/\u00a0/g, ' ').trim()); document.querySelector('#cp-target').dispatchEvent(new Event('change')); });
@@ -1359,7 +1370,24 @@ ENDSEC;
     await setLang('da');
     await page2.waitForFunction(() => document.documentElement.lang === 'da');
     await page2.evaluate(() => document.querySelector('[data-action="corridor"]').click());
+    // a station that cannot be read marks its own field; the message in the corner folds away when it goes (#223)
+    await page2.fill('#cor-left', '1'); await page2.fill('#cor-right', '1');
+    await page2.fill('#cor-from', 'xyz'); await page2.fill('#cor-to', '12+103.5');
+    await page2.click('[data-action="cor-find"]');
+    const badSt = await page2.evaluate(async () => {
+      const from = document.querySelector('#cor-from'), to = document.querySelector('#cor-to');
+      const el = [...document.querySelectorAll('.toast')].find((x) => x.textContent.includes('xyz'));
+      const r = { from: from.getAttribute('aria-invalid'), to: to.getAttribute('aria-invalid'), toast: !!el };
+      if (!el) return r;
+      el.dispatchEvent(new Event('mouseenter')); el.dispatchEvent(new Event('mouseleave'));
+      r.folded = await new Promise((res) => new MutationObserver((_, o) => { if (el.classList.contains('out')) { o.disconnect(); res(true); } }).observe(el, { attributes: true }));
+      r.gone = await new Promise((res) => setTimeout(() => res(!el.isConnected), 400));
+      return r;
+    });
     for (const [id, v] of [['left', '1'], ['right', '1'], ['from', '12+103.3'], ['to', '12+103.5']]) await page2.fill(`#cor-${id}`, v);
+    badSt.cleared = await page2.$eval('#cor-from', (x) => !x.hasAttribute('aria-invalid'));
+    check('a bad station sets aria-invalid on its field until the next input; the toast folds and is removed (#223)',
+      badSt.from === 'true' && badSt.to === null && badSt.toast && badSt.folded && badSt.gone && badSt.cleared, JSON.stringify(badSt));
     await page2.click('[data-action="cor-find"]');
     await page2.waitForSelector('#cor-results button');
     await idle(page2);

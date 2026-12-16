@@ -2,6 +2,8 @@
 import { PythonEngine } from './python.js';
 import { EXAMPLES } from './examples.js';
 import { t } from './i18n.js';
+import { ICONS } from './icons.js';
+import { dropToast } from './app/core.js';
 
 const $ = (s) => document.querySelector(s);
 const STORE_KEY = 'onlineifc.script';
@@ -113,9 +115,23 @@ export class PythonPanel {
     this.status.className = `py-status ${cls || ''}`;
   }
 
-  /** The running Python job in the corner, where messages appear too (null removes it): the panel may be closed. */
-  #showJob(text) {
-    if (!text) { this.job?.remove(); this.job = null; return; }
+  /** The running Python job in the corner, where messages appear too (null removes it): the panel may be closed.
+   * With ok, the bar turns into a check for a moment before the job goes (#223). */
+  #showJob(text, ok = false) {
+    if (!text) {
+      const job = this.job;
+      this.job = null;
+      job?.querySelector('.bar')?.remove(); // no longer running, also while it fades out
+      if (job && ok) {
+        job.classList.add('done');
+        const mark = document.createElement('span');
+        mark.className = 'job-done';
+        mark.innerHTML = ICONS.check;
+        this.jobText.before(mark);
+        setTimeout(() => dropToast(job), 1200);
+      } else dropToast(job);
+      return;
+    }
     if (!this.job) {
       this.jobText = document.createElement('span');
       const bar = document.createElement('div');
@@ -165,7 +181,7 @@ export class PythonPanel {
       return null;
     } finally {
       this.jobTitle = null;
-      this.#showJob(null);
+      this.#showJob(null, !!res?.ok);
     }
     if (!res.ok) {
       this.#write(res.error || 'Error', 'err');
