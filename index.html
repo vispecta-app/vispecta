@@ -155,6 +155,7 @@
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="plane-station"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12M12 5v14M9 12h6"/></svg></span><span class="mi-text"><b data-i18n="st.menu"></b><small data-i18n="st.menuDesc"></small></span></button>
           <button class="menu-item" data-action="corridor"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20C8 14 12 10 20 4" stroke-dasharray="3 2"/><path d="M8 20c3-4 7-8 12-12M4 16C7 11 10 8 16 4"/></svg></span><span class="mi-text"><b data-i18n="cor.menu"></b><small data-i18n="cor.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="station-sets"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12"/><path d="M6 13v8M12 9v10M18 5v10"/></svg></span><span class="mi-text"><b data-i18n="sset.menu"></b><small data-i18n="sset.menuDesc"></small></span></button>
           <button class="menu-item" data-action="sight"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M19 3v5M17 5h4"/></svg></span><span class="mi-text"><b data-i18n="sight.menu"></b><small data-i18n="sight.menuDesc"></small></span></button>
           <button class="menu-item" data-action="profile"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 4-7 5 5M3 21h18"/></svg></span><span class="mi-text"><b data-i18n="prof.menu"></b><small data-i18n="prof.menuDesc"></small></span></button>
           <button class="menu-item" data-action="drive"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 21l3-18M18 21l-3-18M7.5 12h9M8.5 6h7M6.8 17h10.4"/></svg></span><span class="mi-text"><b data-i18n="drive.menu"></b><small data-i18n="drive.menuDesc"></small></span></button>
@@ -558,7 +559,11 @@
         </select></label>
       <fieldset class="series" id="drw-series" hidden>
         <label class="chk"><input type="checkbox" id="ser-on" /> <b data-i18n="ser.on"></b></label>
-        <div class="grid3">
+        <div class="ser-src">
+          <label class="field"><span data-i18n="ser.stations"></span><select id="ser-set"></select></label>
+          <button class="btn" id="ser-sets" type="button" data-i18n="sset.edit"></button>
+        </div>
+        <div class="grid3" id="ser-range">
           <label class="field"><span data-i18n="ser.from"></span><input id="ser-from" type="text" inputmode="decimal" /></label>
           <label class="field"><span data-i18n="ser.to"></span><input id="ser-to" type="text" inputmode="decimal" /></label>
           <label class="field"><span data-i18n="ser.step"></span><input id="ser-step" type="number" min="0.1" step="any" value="25" /></label>
@@ -677,6 +682,46 @@
         <button class="btn" data-action="cor-clear" data-i18n="cor.clear"></button>
         <button class="btn" data-action="cor-show" data-i18n="cor.show"></button>
         <button class="btn primary" data-action="cor-find" data-i18n="cor.find"></button>
+      </div>
+    </dialog>
+
+    <dialog id="sset-dialog" class="wide">
+      <h2 data-i18n="sset.title"></h2>
+      <p class="muted small" data-i18n="sset.intro"></p>
+      <div class="grid2">
+        <label class="field"><span data-i18n="prof.path"></span><select id="sset-path"></select></label>
+        <label class="field"><span data-i18n="sset.set"></span><select id="sset-pick"></select></label>
+      </div>
+      <div class="sset-row">
+        <label class="field"><span data-i18n="sset.name"></span><input id="sset-name" type="text" /></label>
+        <button class="btn" id="sset-new" type="button" data-i18n="sset.new"></button>
+        <button class="btn" id="sset-del" type="button" data-i18n="sset.delete"></button>
+      </div>
+      <label class="field"><span data-i18n="sset.list"></span><textarea id="sset-text" rows="9" spellcheck="false" data-i18n-title="sset.listTitle"></textarea></label>
+      <p class="muted small" id="sset-info" aria-live="polite"></p>
+      <fieldset class="sset-box">
+        <legend data-i18n="sset.fromElements"></legend>
+        <div class="sset-row">
+          <label class="field"><span data-i18n="sset.labelFrom"></span><input id="sset-label" type="text" value="Name" data-i18n-title="sset.labelFromTitle" /></label>
+          <label class="field"><span data-i18n="sset.maxDist"></span><input id="sset-maxdist" type="text" inputmode="decimal" value="25" /></label>
+          <button class="btn" id="sset-elements" type="button" data-i18n="sset.addSelected"></button>
+        </div>
+      </fieldset>
+      <fieldset class="sset-box">
+        <legend data-i18n="sset.roundTitle"></legend>
+        <div class="sset-row">
+          <label class="field"><span data-i18n="ser.from"></span><input id="sset-from" type="text" inputmode="decimal" /></label>
+          <label class="field"><span data-i18n="ser.to"></span><input id="sset-to" type="text" inputmode="decimal" /></label>
+          <label class="field"><span data-i18n="ser.step"></span><input id="sset-step" type="text" inputmode="decimal" value="1000" list="sset-steps" /></label>
+          <datalist id="sset-steps"><option value="1000"></option><option value="100"></option><option value="50"></option><option value="25"></option></datalist>
+          <button class="btn" id="sset-round" type="button" data-i18n="sset.addRound"></button>
+        </div>
+      </fieldset>
+      <input type="file" id="sset-file" accept=".csv,.txt,text/csv,text/plain" hidden />
+      <div class="dialog-btns">
+        <button class="btn" id="sset-import" type="button" data-i18n="sset.import"></button>
+        <button class="btn" id="sset-csv" type="button" data-i18n="sset.export"></button>
+        <button class="btn" id="sset-recompute" type="button" data-i18n="sset.recompute" data-i18n-title="sset.recomputeTitle"></button>
       </div>
     </dialog>
 

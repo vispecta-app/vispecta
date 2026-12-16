@@ -55,6 +55,7 @@ import { annotEdits, exportDrawing, exportPlanOutline, openDrawingDialog, render
 import { closeDrive, drive, drivePose, exportProfile, openDrive, openProfileDialog, profilePath, setDrivePlaying, showProfile } from './app/profile.js';
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
 import { addStationPlane, allAlignments, autoSecView, renderPlanes, secViewer } from './app/sections.js';
+import { openSetsDialog, setsFromJSON, setsToJSON, stationSets } from './app/stationsets.js';
 import { groupOf, modelTitle, newModelGroup, renderModels } from './app/browser.js';
 import { crsChanged, projectCrsChosen, setProjectCrsChosen } from './app/crs.js';
 import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
@@ -793,6 +794,7 @@ document.addEventListener('click', (e) => {
     'reset-all': () => resetView({ all: true }),
     'open-samples': () => openSamples(btn.dataset.sample),
     corridor: () => openCorridorDialog(),
+    'station-sets': () => openSetsDialog(),
     sight: () => openSightDialog(),
     ...clashActions,
     qc: () => openQcDialog(),
@@ -1690,6 +1692,7 @@ export const projects = new ProjectManager({
   clearModels: () => {
     lineEditor.end(false);
     drawnPaths.length = 0;
+    stationSets.length = 0;
     state.modelGroups = [];
     for (const m of [...viewer.models]) viewer.removeModel(m);
     for (const c of [...viewer.clouds]) viewer.removeCloud(c); // a project holds its point clouds too (#52)
@@ -1723,6 +1726,7 @@ export const projects = new ProjectManager({
     corridor: corridor.def ? { path: corridor.def.al.name, drawn: !!corridor.def.al.drawn, offsets: corridor.def.offsets, from: corridor.def.from, to: corridor.def.to } : null, // (#26)
     annotations: notes.items.length ? notes.toJSON() : undefined, // notes and arrows in the view (#130)
     clash: clashState(), // clash results with their status (#144)
+    stationSets: stationSets.length ? setsToJSON() : undefined, // cross-section sets (#218)
   }),
   setExtra: (x) => {
     // drawing presets of the project join the ones in this browser (#51)
@@ -1756,6 +1760,7 @@ export const projects = new ProjectManager({
     updateAlignments();
     const cd = x?.corridor, cal = cd && allAlignments().find((a) => a.name === cd.path && !!a.drawn === cd.drawn);
     if (cal) corridor.set({ al: cal, offsets: cd.offsets, from: cd.from, to: cd.to }); else corridor.clear();
+    setsFromJSON(x?.stationSets);
     notes.fromJSON(x?.annotations || []);
     restoreClashes(x?.clash || null);
     renderModels();
