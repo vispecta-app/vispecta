@@ -56,7 +56,7 @@ import { closeDrive, drive, drivePose, exportProfile, openDrive, openProfileDial
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
 import { addStationPlane, allAlignments, autoSecView, renderPlanes, secViewer } from './app/sections.js';
 import { groupOf, modelTitle, newModelGroup, renderModels } from './app/browser.js';
-import { crsChanged, projectCrsChosen, setProjectCrsChosen } from './app/crs.js';
+import { crsChanged, projectCrsChosen, setProjectCrsChosen, updateCrsChip } from './app/crs.js';
 import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
 import { CLOUD_FILE, cloudSettings, cloudsChanged, fileHandles, fileId, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
 import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCorridorHits, showCorridor } from './app/corridor.js';
@@ -1719,7 +1719,7 @@ export const projects = new ProjectManager({
     cloudSlab: viewer.cloudSlab,
     // the project's coordinate system and the definitions of the user's own systems (#107)
     projectCrs: viewer.projectCrs || null, projectCrsChosen,
-    crsDefs: customDefs([viewer.projectCrs, ...viewer.models.map((m) => m.crs), ...viewer.clouds.map((c) => c.crs)].filter(Boolean)),
+    crsDefs: customDefs([viewer.projectCrs, ...viewer.models.map((m) => m.crs), ...viewer.clouds.map((c) => c.crs), ...(viewer.drawings || []).map((d) => d.ortho && d.data.crs)].filter(Boolean)),
     corridor: corridor.def ? { path: corridor.def.al.name, drawn: !!corridor.def.al.drawn, offsets: corridor.def.offsets, from: corridor.def.from, to: corridor.def.to } : null, // (#26)
     annotations: notes.items.length ? notes.toJSON() : undefined, // notes and arrows in the view (#130)
     clash: clashState(), // clash results with their status (#144)
@@ -2117,6 +2117,7 @@ export const python = new PythonPanel({
 // ======================================================================= status
 export function renderStatus() {
   viewer.invalidate(); // the status changes with almost every change of the scene
+  updateCrsChip();
   const models = viewer.models.length;
   const cloudPts = viewer.clouds.reduce((n, c) => n + c.count, 0);
   if (!models && !cloudPts) { $('#statusbar').textContent = t('status.ready'); return; }
