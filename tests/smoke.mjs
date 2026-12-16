@@ -758,13 +758,16 @@ async function main() {
         }
         terminate() {}
       };
+      // the running job is shown in the corner with a progress bar while Python works
+      const corner = {};
+      engine.addEventListener('state', ({ state }) => { corner[state] = !!document.querySelector('#toasts-status .toast.job [role=progressbar][aria-label]'); });
       try {
         const [a, b] = [...viewer.models].sort((x, y) => x.fileSize - y.fileSize);
         const r1 = await engine.run('pass', { models: [a, b], active: b });
         const r2 = await engine.run('pass', { models: [a, b], active: b });
         const r3 = await engine.run('pass', { models: [a, b], active: b });
         const sent = posted.filter((m) => m.type === 'run').map((m) => m.models.filter((x) => x.bytes).map((x) => x.key).sort().join());
-        return { r: [r1.ok, r2.ok, r3.ok], sent, both: [String(a.uid), String(b.uid)].sort().join(), active: posted.filter((m) => m.type === 'run').map((m) => m.active === String(b.uid)) };
+        return { r: [r1.ok, r2.ok, r3.ok], sent, both: [String(a.uid), String(b.uid)].sort().join(), active: posted.filter((m) => m.type === 'run').map((m) => m.active === String(b.uid)), corner };
       } finally {
         engine.stop();
         window.Worker = RealWorker;
@@ -772,6 +775,7 @@ async function main() {
     });
     check('Python: after a failed load the models are sent again, and the chosen model stays `model` (#150)',
       pyFail.r?.join() === 'false,true,true' && pyFail.sent[0] === pyFail.both && pyFail.sent[1] === pyFail.both && pyFail.sent[2] === '' && pyFail.active.every(Boolean), JSON.stringify(pyFail));
+    check('Python: a running job shows a progress bar in the corner, gone when done', pyFail.corner?.loading && pyFail.corner?.running && pyFail.corner?.ready === false, JSON.stringify(pyFail.corner));
     // Ctrl+H and Ctrl+F are the browser's (#155): they neither hide the selection nor zoom to it; H still hides
     const selectOne = () => page2.evaluate(() => {
       const { viewer, state } = window.onlineIfc, m = viewer.models.find((x) => x.name === '05-Bridge.ifc');
