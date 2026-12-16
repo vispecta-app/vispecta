@@ -540,6 +540,19 @@ async function main() {
     const same = (a) => JSON.stringify(a) === JSON.stringify(cpSrc.rows);
     check('copy a property set to IfcProject and IfcSite (Pset_ warning shown)', cpWarn && same(cp.project) && same(cp.site) && cp.sites >= 1, `${cpSrc.pset}: ${JSON.stringify({ project: !!cp.project, site: !!cp.site, sites: cp.sites })}`);
     check('copy again merges; into another model; kept when saved and opened again', cp.again.merged === 1 && cp.again.created === 0 && cp.cross.created === 1 && cp.cross.rows === cpSrc.rows.length && same(cp.reopened), JSON.stringify({ again: cp.again, cross: cp.cross, reopened: !!cp.reopened }));
+    // the original file changed or synced on disk after it was opened: reads throw NotFoundError, so
+    // IDS/Python, merge, split and save use the model in memory instead of failing
+    const stale = await page.evaluate(async () => {
+      const m = window.onlineIfc.viewer.models.find((x) => x.getBytes && !x.changes.length && x.sourceBlob);
+      if (!m) return null;
+      const keep = m.sourceBlob, gone = () => Promise.reject(new DOMException('A requested file or directory could not be found at the time an operation was processed.', 'NotFoundError'));
+      m.sourceBlob = { size: keep.size, slice: () => ({ arrayBuffer: gone }), arrayBuffer: gone };
+      const text = new TextDecoder().decode(await m.getBytes());
+      const res = { name: m.name, ifc: /ISO-10303-21/.test(text) && /END-ISO-10303-21/.test(text), dropped: m.sourceBlob === null, file: await m.sourceFile() };
+      m.sourceBlob = keep;
+      return res;
+    });
+    check('original file no longer readable on disk: the model in memory is used (IDS NotFoundError)', stale?.ifc && stale.dropped && stale.file === null, JSON.stringify(stale));
     await page.keyboard.press('e');
 
     // ---------------------------------------------------------------- settings (⚙): what is set once, in one place
