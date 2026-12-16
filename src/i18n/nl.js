@@ -1306,6 +1306,8 @@ export default {
   'ortho.groupAsk': "De {n} samen geopende orthofoto's in één groep zetten? Een groep deelt hoogte en dekking.",
   'ortho.levelGroupTitle': "Hoogte van alle orthofoto's in de groep (m, als de modellen); leeg: onder de modellen",
   'ortho.opacityGroupTitle': "Dekking van alle orthofoto's in de groep",
+  'ortho.drape': "Over het terrein draperen",
+  'ortho.drapeTitle': "Toon de afbeelding op elk terrein dat ze bedekt (alleen 3D-weergave). Uit, of waar geen terrein is, ligt ze vlak op haar hoogte.",
   'cad.loading': "{name} wordt gelezen …",
   'cad.empty': "{name} heeft niets te tekenen in de modelruimte.",
   'cad.loaded': "{name}: {n} lijnen op {layers} lagen.",

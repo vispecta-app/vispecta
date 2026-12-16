@@ -853,6 +853,8 @@ export default {
   'ortho.groupAsk': "Skal de {n} ortofotos, der blev åbnet sammen, samles i én gruppe? En gruppe deler højde og gennemsigtighed.",
   'ortho.levelGroupTitle': "Højde for alle ortofotos i gruppen (m, som modellerne); tom: under modellerne",
   'ortho.opacityGroupTitle': "Gennemsigtighed for alle ortofotos i gruppen",
+  'ortho.drape': "Drapér på terrænet",
+  'ortho.drapeTitle': "Vis billedet på alle terræner, det dækker (kun 3D-visningen). Slået fra, eller hvor der ikke er noget terræn, ligger det fladt i sin højde.",
   'cad.loading': "Læser {name} …",
   'cad.empty': "{name} har intet at tegne i model space.",
   'cad.loaded': "{name}: {n} linjer på {layers} lag.",

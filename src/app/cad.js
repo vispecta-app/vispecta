@@ -42,7 +42,7 @@ export async function openCadFiles(files, { offerGroup = false } = {}) {
   afterModelsChanged();
 }
 
-// orthophoto groups: a name on each picture; the pictures of a group share height and opacity
+// orthophoto groups: a name on each picture; the pictures of a group share height, opacity and draping
 const orthoGroupNames = () => [...new Set(drawings.filter((d) => d.ortho && d.groupName).map((d) => d.groupName))];
 const orthoGroup = (d) => (d.groupName ? drawings.filter((x) => x.ortho && x.groupName === d.groupName) : [d]);
 function newOrthoGroupName() {
@@ -59,6 +59,7 @@ export function groupOrthophotos(list, name) {
     if (!lead) continue;
     if (d.level !== lead.level) d.setLevel(lead.level);
     if (d.opacity !== lead.opacity) d.setOpacity(lead.opacity);
+    if (d.drape !== lead.drape) d.setDrape(lead.drape);
   }
   renderModels();
   projects.touch?.();
@@ -96,6 +97,7 @@ export function removeDrawing(d, { quiet = false } = {}) {
 const replace = () => { for (const d of drawings) d.build(); };
 viewer.addEventListener('crschanged', replace);
 viewer.addEventListener('modelremoved', () => setTimeout(replace, 0));
+viewer.addEventListener('modelmoved', (e) => { if (e.model?.terrain) for (const d of drawings) if (d.ortho) d.build(); }); // the drape follows the terrain
 
 let lastModels = 0;
 /** Called after models change: a drawing opened before the models is placed again with them. */
@@ -157,6 +159,8 @@ function orthoCard(d) {
     orthoGroupNames().map((g) => h('option', { value: g, text: g, selected: g === d.groupName })),
     h('option', { value: '__new', text: t('mg.newOption') }));
   groupSel.addEventListener('change', () => groupOrthophotos([d], groupSel.value === '__new' ? newOrthoGroupName() : groupSel.value || null));
+  const drape = h('input', { type: 'checkbox', checked: d.drape });
+  drape.addEventListener('change', () => { for (const x of orthoGroup(d)) x.setDrape(drape.checked); renderModels(); projects.touch?.(); });
   return h('div', { class: `card model-card cad-card ortho-card${open ? ' open' : ''}${d.visible ? '' : ' off'}`, 'data-uid': String(d.uid) },
     h('div', { class: 'card-head' },
       h('button', { class: `mg-caret${open ? ' open' : ''}`, 'aria-expanded': String(open), 'aria-label': t('models.details'), onclick: () => { d.cardOpen = !open; renderModels(); } }),
@@ -166,7 +170,8 @@ function orthoCard(d) {
     open ? h('div', { class: 'card-body' },
       h('div', { class: 'card-meta', text: t(`cad.place.${d.placement}`) }),
       h('div', { class: 'card-row' }, h('label', { text: t('mg.group') }), groupSel),
-      h('div', { class: 'card-row' }, h('label', { text: t('cad.level') }), level, h('span', { class: 'muted', text: 'm' })),
+      h('label', { class: 'card-row check', title: t('ortho.drapeTitle') }, drape, h('span', { text: t('ortho.drape') })),
+      d.drapes.length ? null : h('div', { class: 'card-row' }, h('label', { text: t('cad.level') }), level, h('span', { class: 'muted', text: 'm' })),
       h('div', { class: 'card-row' }, h('label', { text: t('models.transparency') }), opacity, opVal),
       h('div', { class: 'card-btns' },
         h('button', { class: 'btn sm', onclick: () => { const b = d.getBox(); if (!b.isEmpty()) viewer.fitBox(b); }, text: t('models.zoom') }),

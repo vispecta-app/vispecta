@@ -1306,6 +1306,8 @@ export default {
   'ortho.groupAsk': "¿Poner las {n} ortofotos abiertas juntas en un grupo? Un grupo comparte altura y opacidad.",
   'ortho.levelGroupTitle': "Altura de todas las ortofotos del grupo (m, como los modelos); vacío: debajo de los modelos",
   'ortho.opacityGroupTitle': "Opacidad de todas las ortofotos del grupo",
+  'ortho.drape': "Drapear sobre el terreno",
+  'ortho.drapeTitle': "Mostrar la imagen sobre cada terreno que cubre (solo vista 3D). Desactivado, o donde no hay terreno, queda plana a su altura.",
   'cad.loading': "Leyendo {name} …",
   'cad.empty': "{name} no tiene nada que dibujar en el espacio modelo.",
   'cad.loaded': "{name}: {n} líneas en {layers} capas.",

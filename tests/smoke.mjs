@@ -1706,9 +1706,22 @@ ENDSEC;
       // the picture covers the terrain in plan (60 × 40 m; the terrain's points are the 1 m pixel centres)
       const off = Math.max(Math.abs(b.min.x - tb.min.x), Math.abs(b.max.x - tb.max.x), Math.abs(b.min.z - tb.min.z), Math.abs(b.max.z - tb.max.z));
       const r = { models: v.models.length - n, place: d.placement, size: [d.data.W, d.data.H], px: Array.from(d.data.rgba.slice(0, 4)), off, card: !!document.querySelector('.ortho-card') };
+      // draped on the terrain (#178): 1 m pixel centres of the height model -> 0.5 m inside the picture's edges;
+      // the highest point (south-east corner) near u = v = 1
+      const b0 = ter.buckets[0], uv = b0.geometry.getAttribute(d.uvName), P = b0.geometry.getAttribute('position');
+      if (uv) {
+        let hi = 0;
+        for (let i = 1; i < P.count; i++) if (P.getY(i) > P.getY(hi)) hi = i;
+        const us = [], ws = [];
+        for (let i = 0; i < uv.count; i++) { us.push(uv.getX(i)); ws.push(uv.getY(i)); }
+        r.drape = { n: d.drapes.length, flatHidden: !d.mesh.visible, u: [Math.min(...us), Math.max(...us)], w: [Math.min(...ws), Math.max(...ws)], hi: [uv.getX(hi), uv.getY(hi)], onTerrain: d.drapes.some(([, o]) => o.parent === b0.mesh) };
+      }
       v.drawings.splice(v.drawings.indexOf(d), 1); d.dispose();
+      r.cleaned = !b0.geometry.getAttribute(d.uvName) && !b0.mesh.children.length;
       return r;
     }, nModels + 1);
+    const near = (a, b) => Math.abs(a - b) < 2e-3, dr = orthoRes.drape;
+    check('orthophoto draped on the terrain it covers, in map position (#178)', !!dr && dr.n >= 1 && dr.flatHidden && dr.onTerrain && near(dr.u[0], 0.5 / 60) && near(dr.u[1], 59.5 / 60) && near(dr.w[0], 0.5 / 40) && near(dr.w[1], 39.5 / 40) && near(dr.hi[0], 59.5 / 60) && near(dr.hi[1], 39.5 / 40) && orthoRes.cleaned, JSON.stringify(dr));
     check('GeoTIFF orthophoto (RGB) opens as a picture in map position, not as terrain', orthoRes.models === 0 && orthoRes.place === 'map' && orthoRes.size.join() === '120,80' && orthoRes.px.join() === '30,160,60,255' && orthoRes.off < 0.51 && orthoRes.card, JSON.stringify(orthoRes));
     // two orthophotos opened together go in one group (accepted at import); height and opacity apply to the whole group
     page2.once('dialog', (dlg) => dlg.accept());
@@ -1716,14 +1729,17 @@ ENDSEC;
     await page2.waitForFunction(() => window.onlineIfc.viewer.drawings.filter((d) => d.ortho && d.groupName).length === 2, null, { timeout: 60000 });
     const orthoGroup = await page2.evaluate(() => {
       const v = window.onlineIfc.viewer, ds = v.drawings.filter((x) => x.ortho);
+      const was = ds.map((d) => d.drapes.length > 0);
+      // draping off on one card turns it off for the group; the height field is shown again
+      const dr = document.querySelector(`.ortho-card[data-uid="${ds[0].uid}"] .check input[type=checkbox]`); dr.checked = false; dr.dispatchEvent(new Event('change'));
       const card = document.querySelector(`.ortho-card[data-uid="${ds[0].uid}"]`);
       const lvl = card.querySelector('input[type=number]'); lvl.value = '12.5'; lvl.dispatchEvent(new Event('change'));
       const op = document.querySelector(`.ortho-card[data-uid="${ds[0].uid}"] input[type=range]`); op.value = '0.4'; op.dispatchEvent(new Event('input'));
-      const r = { groups: [...new Set(ds.map((d) => d.groupName))], levels: ds.map((d) => d.levelShown), opacity: ds.map((d) => d.material.opacity), transparent: ds.every((d) => d.material.transparent) };
+      const r = { groups: [...new Set(ds.map((d) => d.groupName))], levels: ds.map((d) => d.levelShown), opacity: ds.map((d) => d.material.opacity), transparent: ds.every((d) => d.material.transparent), draped: was, flat: ds.map((d) => !d.drape && !d.drapes.length && d.mesh.visible) };
       for (const d of ds) { v.drawings.splice(v.drawings.indexOf(d), 1); d.dispose(); }
       return r;
     });
-    check('orthophotos opened together form a group sharing height and opacity', orthoGroup.groups.length === 1 && !!orthoGroup.groups[0] && orthoGroup.levels.every((z) => z === 12.5) && orthoGroup.opacity.every((o) => Math.abs(o - 0.4) < 1e-9) && orthoGroup.transparent, JSON.stringify(orthoGroup));
+    check('orthophotos opened together form a group sharing draping, height and opacity', orthoGroup.groups.length === 1 && !!orthoGroup.groups[0] && orthoGroup.levels.every((z) => z === 12.5) && orthoGroup.opacity.every((o) => Math.abs(o - 0.4) < 1e-9) && orthoGroup.transparent && orthoGroup.draped.every(Boolean) && orthoGroup.flat.every(Boolean), JSON.stringify(orthoGroup));
     check('terrain contours (auto)', !!cont && cont.levels > 5, cont?.dbg || (cont ? `${cont.levels} levels every ${cont.interval} m` : 'no contour option'));
 
     // ---------------------------------------------------------------- COPC streaming (#52): the survey as cloud-optimised LAZ

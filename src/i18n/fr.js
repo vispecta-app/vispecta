@@ -1306,6 +1306,8 @@ export default {
   'ortho.groupAsk': "Mettre les {n} orthophotos ouvertes ensemble dans un groupe ? Un groupe partage hauteur et opacité.",
   'ortho.levelGroupTitle': "Hauteur de toutes les orthophotos du groupe (m, comme les modèles) ; vide : sous les modèles",
   'ortho.opacityGroupTitle': "Opacité de toutes les orthophotos du groupe",
+  'ortho.drape': "Draper sur le terrain",
+  'ortho.drapeTitle': "Afficher l'image sur chaque terrain qu'elle couvre (vue 3D uniquement). Désactivée, ou sans terrain, elle reste à plat à sa hauteur.",
   'cad.loading': "Lecture de {name} …",
   'cad.empty': "{name} n’a rien à dessiner dans l’espace objet.",
   'cad.loaded': "{name} : {n} lignes sur {layers} calques.",

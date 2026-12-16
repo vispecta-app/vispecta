@@ -2,6 +2,9 @@
 // DWG/DXF drawings as a 2D base in plan. Like a flat drawing it lies at a level of its own (default:
 // under the models). Map coordinates go into the project's system when one is chosen, then through
 // the models' map conversion (inverse IfcMapConversion) when they have one.
+// Draped (#178): shown on every terrain it covers instead of flat. The terrain's own geometry gets a
+// texture coordinate per vertex (its map position, back into the picture's system), and a second mesh
+// with the picture is drawn on it. Display only: the IFC, sections and drawings are unchanged.
 import * as THREE from 'three';
 import { converter } from './crs.js';
 
@@ -22,7 +25,9 @@ export class Orthophoto {
     this.layers = []; // as a drawing has: none, so the drawing code (measure snap, projects) passes over it
     this.level = null; // m, IFC; null: the lowest point of the models
     this.opacity = 1;
-    this.groupName = null; // pictures in the same group share height and opacity
+    this.groupName = null; // pictures in the same group share height, opacity and draping
+    this.drape = true; // on the terrains it covers; flat where there is none
+    this.drapes = []; // [bucket geometry, overlay mesh] on terrains
     this.group = new THREE.Group();
     this.group.name = `orthophoto ${name}`;
     this.group.matrixAutoUpdate = false;
@@ -36,6 +41,14 @@ export class Orthophoto {
     tex.needsUpdate = true;
     this.texture = tex;
     this.material = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: !!data.alpha, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    // the drape: the picture by the per-vertex attribute uvName of the terrain, nothing outside it
+    this.uvName = `ortho_${this.uid}`;
+    this.drapeMaterial = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: !!data.alpha, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    this.drapeMaterial.onBeforeCompile = (sh) => {
+      sh.vertexShader = `attribute vec2 ${this.uvName};\n${sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv = ${this.uvName};`)}`;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'if (any(lessThan(vMapUv, vec2(0.0))) || any(greaterThan(vMapUv, vec2(1.0)))) discard;\n#include <map_fragment>');
+    };
+    this.drapeMaterial.customProgramCacheKey = () => this.uvName;
     this.mesh = null;
     this.build();
   }
@@ -65,21 +78,63 @@ export class Orthophoto {
     this.mesh.frustumCulled = false;
     this.group.add(this.mesh);
     // IFC (Z up, relative to the first corner at height z) -> viewer
-    this.group.matrix.copy(v.referenceMatrix || new THREE.Matrix4())
-      .multiply(new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1))
-      .multiply(new THREE.Matrix4().makeTranslation(O.x, O.y, z));
+    this.toIfc = toIfc;
+    this.ifcToWorld = (v.referenceMatrix || new THREE.Matrix4()).clone().multiply(new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1));
+    this.group.matrix.copy(this.ifcToWorld).multiply(new THREE.Matrix4().makeTranslation(O.x, O.y, z));
     this.group.matrixWorldNeedsUpdate = true;
     this.group.updateMatrixWorld(true);
+    this.#buildDrapes(conv && converter(v.projectCrs, this.data.crs));
     this.group.visible = this.visible;
     v.invalidate?.();
   }
-  setVisible(b) { this.visible = b; this.group.visible = b; this.viewer.invalidate?.(); }
+  /** Puts the picture on the terrains it covers (model.terrain), and hides the flat quad when it is on one. */
+  #buildDrapes(back) {
+    for (const [g, o] of this.drapes) { o.parent?.remove(o); g.deleteAttribute(this.uvName); }
+    this.drapes = [];
+    const terrains = this.drape ? this.viewer.models.filter((m) => m.terrain) : [];
+    if (terrains.length) {
+      // viewer -> IFC -> map coordinates (project system): the inverse of the quad's placement (build)
+      const toMap = new THREE.Matrix4().copy(this.ifcToWorld).multiply(this.toIfc || new THREE.Matrix4()).invert();
+      const [c0, c1, , c3] = this.data.corners;
+      const ex = [c1[0] - c0[0], c1[1] - c0[1]], ey = [c3[0] - c0[0], c3[1] - c0[1]], det = ex[0] * ey[1] - ex[1] * ey[0];
+      const p = new THREE.Vector3(), M = new THREE.Matrix4();
+      for (const m of terrains) {
+        m.group.updateMatrixWorld(true);
+        for (const b of m.buckets) {
+          M.copy(toMap).multiply(b.mesh.matrixWorld);
+          const P = b.geometry.getAttribute('position'), uv = new Float32Array(P.count * 2);
+          let inside = false;
+          for (let i = 0; i < P.count; i++) {
+            p.fromBufferAttribute(P, i).applyMatrix4(M);
+            const [e, n] = back ? back(p.x, p.y) : [p.x, p.y];
+            const dx = e - c0[0], dy = n - c0[1];
+            const u = (dx * ey[1] - dy * ey[0]) / det, w = (ex[0] * dy - ex[1] * dx) / det;
+            uv[i * 2] = u; uv[i * 2 + 1] = w;
+            if (u >= 0 && u <= 1 && w >= 0 && w <= 1) inside = true;
+          }
+          if (!inside) continue;
+          b.geometry.setAttribute(this.uvName, new THREE.BufferAttribute(uv, 2));
+          const o = new THREE.Mesh(b.geometry, this.drapeMaterial);
+          o.raycast = () => {};
+          o.userData.drape = true;
+          o.visible = this.visible;
+          b.mesh.add(o);
+          this.drapes.push([b.geometry, o]);
+        }
+      }
+    }
+    this.mesh.visible = !this.drapes.length;
+  }
+  setVisible(b) { this.visible = b; this.group.visible = b; for (const [, o] of this.drapes) o.visible = b; this.viewer.invalidate?.(); }
   setLevel(z) { this.level = Number.isFinite(z) ? z : null; this.build(); }
   setOpacity(o) {
     this.opacity = Math.min(1, Math.max(0.05, +o || 1));
     this.material.opacity = this.opacity;
     this.material.transparent = !!this.data.alpha || this.opacity < 1;
     this.material.needsUpdate = true;
+    this.drapeMaterial.opacity = this.opacity;
+    this.drapeMaterial.transparent = this.material.transparent;
+    this.drapeMaterial.needsUpdate = true;
     this.viewer.invalidate?.();
   }
   setUnit() {}
@@ -90,7 +145,12 @@ export class Orthophoto {
     this.mesh.geometry.computeBoundingBox();
     return this.mesh.geometry.boundingBox.clone().applyMatrix4(this.group.matrixWorld);
   }
+  /** On the terrains (true) or flat at its level. */
+  setDrape(on) { this.drape = !!on; this.build(); }
   dispose() {
+    this.drape = false;
+    this.#buildDrapes(null);
+    this.drapeMaterial.dispose();
     this.mesh?.geometry.dispose();
     this.material.dispose();
     this.texture.dispose();
