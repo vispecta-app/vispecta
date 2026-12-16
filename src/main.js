@@ -1985,7 +1985,7 @@ async function runMerge() {
   let res;
   try {
     const sources = [];
-    for (const m of models) sources.push({ name: m.name, blob: m.changes.length || !m.sourceBlob ? new Blob([await m.getBytes()]) : m.sourceBlob });
+    for (const m of models) sources.push({ name: m.name, blob: (await m.sourceFile()) || new Blob([await m.getBytes()]) });
     res = await withLoading((progress) => mergeIfcBlobs(sources, (f, file) => progress(t('merge.progress', { name: file || '' }), f)));
   } catch (e) {
     console.error(e);
@@ -2057,7 +2057,7 @@ async function runSplit() {
       let i = 0;
       for (const [m, ids] of sets) {
         // as merge: the original file unless properties were edited in the viewer
-        const blob = m.changes?.length || !m.sourceBlob ? new Blob([await m.getBytes()]) : m.sourceBlob;
+        const blob = (await m.sourceFile()) || new Blob([await m.getBytes()]);
         const res = await splitIfcBlob(blob, ids, (f) => progress(t('split.progress', { name: modelTitle(m) }), (i + f) / sets.size), what === 'visible' ? m.hidden : undefined);
         results.push({ name: `${m.name.replace(/\.ifc$/i, '')}${suffix}.ifc`, ...res });
         i++;
