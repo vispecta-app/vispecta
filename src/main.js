@@ -54,7 +54,7 @@ import { comparison, dropStaleChecks, endComparison, openCompareDialog, openIdsD
 import { annotEdits, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
 import { closeDrive, drive, drivePose, exportProfile, openDrive, openProfileDialog, profilePath, setDrivePlaying, showProfile } from './app/profile.js';
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
-import { addStationPlane, allAlignments, autoSecView, renderPlanes, secViewer } from './app/sections.js';
+import { addStationPlane, allAlignments, alnLabel, autoSecView, renderPlanes, secViewer } from './app/sections.js';
 import { groupOf, modelTitle, newModelGroup, renderModels } from './app/browser.js';
 import { crsChanged, projectCrsChosen, setProjectCrsChosen } from './app/crs.js';
 import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
@@ -1652,6 +1652,8 @@ const qto = new QtoTable({
   viewer, h, toast, download, state, addCloseX,
   ensureIndex: () => filters.ensureIndex(),
   setSelection: (map) => filters.ctx.setSelection(new Map([...map].map(([m, ids]) => [m, ids]))),
+  alignments: () => allAlignments(), alnLabel, drawnPaths,
+  drawArea: (onDone) => { viewer.setView('top'); startLineTool(onDone); },
 }, $('#qto-dialog'));
 
 // ======================================================================= issues
