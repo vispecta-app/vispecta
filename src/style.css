@@ -732,6 +732,11 @@ body.sv-popup { margin: 0; height: 100vh; background: var(--bg); }
   padding: 10px 14px; border-radius: var(--r); box-shadow: var(--shadow);
 }
 .toast.ok { border-left-color: var(--ok); }
+/* a Python job in the corner: the bar slides, its progress is not known */
+.toast.job { border-left-color: var(--accent); }
+.toast.job .bar > div { width: 35%; animation: job-slide 1.4s ease-in-out infinite; }
+@keyframes job-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .toast.job .bar > div { width: 100%; animation: pulse 1.5s infinite; } }
 
 /* ============================================================ 8 dialogs */
 dialog {

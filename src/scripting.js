@@ -19,11 +19,16 @@ export class PythonPanel {
     this.open = false;
 
     this.engine.addEventListener('output', ({ stream, text }) => this.#write(text, stream === 'stderr' ? 'err' : ''));
-    this.engine.addEventListener('status', ({ key, vars }) => this.#setStatus(t(key, vars), 'busy'));
+    this.engine.addEventListener('status', ({ key, vars }) => { this.#setStatus(t(key, vars), 'busy'); this.#showJob(t(key, vars)); });
     this.engine.addEventListener('state', ({ state, error }) => {
-      $('[data-action="py-stop"]').hidden = !(state === 'running' || state === 'loading');
-      $('[data-action="py-run"]').disabled = state === 'running' || state === 'loading';
-      if (state === 'ready') this.#setStatus(t('py.ready', { version: this.engine.version, python: this.engine.pythonVersion }), 'ok');
+      const busy = state === 'running' || state === 'loading';
+      $('[data-action="py-stop"]').hidden = !busy;
+      $('[data-action="py-run"]').disabled = busy;
+      if (state === 'running') this.#showJob(this.jobTitle || t('py.running'));
+      else if (state === 'loading') this.#showJob(t('py.loadingRuntime'));
+      else if (!this.jobTitle) this.#showJob(null); // between loading and the run of a script the job goes on
+      if (state === 'running') this.#setStatus(t('py.running'), 'busy');
+      else if (state === 'ready') this.#setStatus(t('py.ready', { version: this.engine.version, python: this.engine.pythonVersion }), 'ok');
       else if (state === 'error') { this.#setStatus(t('py.loadFailed'), 'err'); if (error) this.#write(`${t('py.loadFailed')}: ${error}\n`, 'err'); }
       else if (state === 'idle') this.#setStatus(t('py.notLoaded'), '');
     });
@@ -108,6 +113,24 @@ export class PythonPanel {
     this.status.className = `py-status ${cls || ''}`;
   }
 
+  /** The running Python job in the corner, where messages appear too (null removes it): the panel may be closed. */
+  #showJob(text) {
+    if (!text) { this.job?.remove(); this.job = null; return; }
+    if (!this.job) {
+      this.jobText = document.createElement('span');
+      const bar = document.createElement('div');
+      bar.className = 'bar';
+      bar.setAttribute('role', 'progressbar'); // no aria-valuenow: how far Python has come is not known
+      bar.append(document.createElement('div'));
+      this.job = document.createElement('div');
+      this.job.className = 'toast job';
+      this.job.append(this.jobText, bar);
+      ($('#toasts-status') ?? document.body).append(this.job);
+    }
+    this.jobText.textContent = `Python · ${text}`;
+    this.job.querySelector('[role=progressbar]').setAttribute('aria-label', this.jobText.textContent);
+  }
+
   #write(text, cls = '') {
     const span = document.createElement('span');
     if (cls) span.className = cls;
@@ -134,11 +157,15 @@ export class PythonPanel {
     this.#write(`>>> ${title || t('py.runningScript')}  (${new Date().toLocaleTimeString()})`, 'info');
     const started = performance.now();
     let res;
+    this.jobTitle = title || t('py.runningScript');
     try {
       res = await this.engine.run(code, { ...this.getContext(), files });
     } catch (e) {
       this.#write(String(e.message || e), 'err');
       return null;
+    } finally {
+      this.jobTitle = null;
+      this.#showJob(null);
     }
     if (!res.ok) {
       this.#write(res.error || 'Error', 'err');
