@@ -38,11 +38,19 @@ export function parseWorldFile(text) {
 /** The affine of a GeoTIFF (ModelTransformation, or tie point and pixel scale), null without one. */
 export function geoAffine(img) {
   const mt = img.fileDirectory.getValue('ModelTransformation');
-  if (mt?.length >= 8) return [mt[0], mt[1], mt[3], mt[4], mt[5], mt[7]];
-  try {
-    const [oe, on] = img.getOrigin(), [re, rn] = img.getResolution();
-    return [re, 0, oe, 0, rn, on];
-  } catch { return null; }
+  let a;
+  if (mt?.length >= 8) a = [mt[0], mt[1], mt[3], mt[4], mt[5], mt[7]];
+  else {
+    try {
+      const [oe, on] = img.getOrigin(), [re, rn] = img.getResolution();
+      a = [re, 0, oe, 0, rn, on];
+    } catch { return null; }
+  }
+  // RasterPixelIsPoint (#253): the tie point is the centre of pixel 0, not its corner
+  let point = false;
+  try { point = img.getGeoKeys()?.GTRasterTypeGeoKey === 2; } catch { point = false; }
+  if (point) { a[2] -= (a[0] + a[1]) / 2; a[5] -= (a[3] + a[4]) / 2; }
+  return a;
 }
 
 /**

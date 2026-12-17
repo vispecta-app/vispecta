@@ -21,7 +21,7 @@
 import Delaunator from 'delaunator';
 import { fromArrayBuffer, fromBlob } from 'geotiff';
 import { addDefs, converter, normalizeCrs } from './crs.js';
-import { readOrthophoto } from './raster.js';
+import { geoAffine, readOrthophoto } from './raster.js';
 
 /**
  * The conversion into the project's coordinate system (#107): crs = {to, defs, from?} from the app,
@@ -160,8 +160,9 @@ async function fromGeoTiff({ geotiff, toIfc, clip, maxCells = 1500000, name, geo
     clip = [Math.min(...c.map((p) => p[0])), Math.min(...c.map((p) => p[1])), Math.max(...c.map((p) => p[0])), Math.max(...c.map((p) => p[1]))];
   }
   const W = img.getWidth(), H = img.getHeight();
-  const [oe, on] = img.getOrigin();
-  const [re, rn] = img.getResolution(); // rn is negative for north-up rasters
+  const aff = geoAffine(img);
+  if (!aff || aff[1] || aff[3]) throw new Error('no north-up georeference (GeoTIFF tags)');
+  const [re, , oe, , rn, on] = aff; // rn is negative for north-up rasters
   const nodata = img.getGDALNoData();
   // the window in pixels: the clip (the models with a margin) when it overlaps the raster, else all of it
   let px0 = 0, py0 = 0, px1 = W, py1 = H;
