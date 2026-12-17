@@ -116,6 +116,10 @@ export function cadCard(d) {
   unit.addEventListener('change', () => { d.setUnit(+unit.value); renderModels(); projects.touch?.(); });
   const top = h('input', { type: 'checkbox', checked: d.onTop });
   top.addEventListener('change', () => { d.setOnTop(top.checked); projects.touch?.(); });
+  const opacity = h('input', { type: 'range', min: '0.05', max: '1', step: '0.05', value: String(d.opacity), title: t('models.transparency') });
+  const opVal = h('span', { class: 'muted', text: `${Math.round(d.opacity * 100)} %` });
+  opacity.addEventListener('input', () => { d.setOpacity(+opacity.value); opVal.textContent = `${Math.round(+opacity.value * 100)} %`; });
+  opacity.addEventListener('change', () => projects.touch?.());
   const level = h('input', { type: 'number', step: '0.1', class: 'num-sm', value: d.levelShown !== null && d.levelShown !== undefined ? String(Math.round(d.levelShown * 100) / 100) : '', title: t('cad.levelTitle') });
   level.addEventListener('change', () => { d.setLevel(level.value === '' ? null : +level.value); projects.touch?.(); });
   const layers = h('div', { class: 'pc-classes cad-layers' }, d.layers.map((l, i) => {
@@ -137,6 +141,7 @@ export function cadCard(d) {
       h('div', { class: 'card-row' }, h('label', { text: t('cad.unit') }), unit),
       d.flat ? h('div', { class: 'card-row' }, h('label', { text: t('cad.level') }), level, h('span', { class: 'muted', text: 'm' })) : null,
       h('label', { class: 'card-row check', title: t('cad.onTopTitle') }, top, h('span', { text: t('cad.onTop') })),
+      h('div', { class: 'card-row cad-opacity' }, h('label', { text: t('models.transparency') }), opacity, opVal),
       h('div', { class: 'card-row' }, h('label', { text: t('cad.layers') }),
         h('button', { class: 'link', text: t('cad.allOn'), onclick: () => allLayers(true) }), h('button', { class: 'link', text: t('cad.allOff'), onclick: () => allLayers(false) })),
       layers,
