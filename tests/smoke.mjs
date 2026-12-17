@@ -1807,8 +1807,8 @@ ENDSEC;
       r.cleaned = !b0.geometry.getAttribute(d.uvName) && !b0.mesh.children.length;
       return r;
     }, nModels + 1);
-    const near = (a, b) => Math.abs(a - b) < 2e-3, dr = orthoRes.drape;
-    check('orthophoto draped on the terrain it covers, in map position (#178)', !!dr && dr.n >= 1 && dr.flatHidden && dr.onTerrain && near(dr.u[0], 0.5 / 60) && near(dr.u[1], 59.5 / 60) && near(dr.w[0], 0.5 / 40) && near(dr.w[1], 39.5 / 40) && near(dr.hi[0], 59.5 / 60) && near(dr.hi[1], 39.5 / 40) && orthoRes.cleaned, JSON.stringify(dr));
+    const nearUv = (a, b) => Math.abs(a - b) < 2e-3, dr = orthoRes.drape;
+    check('orthophoto draped on the terrain it covers, in map position (#178)', !!dr && dr.n >= 1 && dr.flatHidden && dr.onTerrain && nearUv(dr.u[0], 0.5 / 60) && nearUv(dr.u[1], 59.5 / 60) && nearUv(dr.w[0], 0.5 / 40) && nearUv(dr.w[1], 39.5 / 40) && nearUv(dr.hi[0], 59.5 / 60) && nearUv(dr.hi[1], 39.5 / 40) && orthoRes.cleaned, JSON.stringify(dr));
     check('GeoTIFF orthophoto (RGB) opens as a picture in map position, not as terrain', orthoRes.models === 0 && orthoRes.place === 'map' && orthoRes.size.join() === '120,80' && orthoRes.px.join() === '30,160,60,255' && orthoRes.off < 0.51 && orthoRes.card, JSON.stringify(orthoRes));
     // two orthophotos opened together go in one group (accepted at import); height and opacity apply to the whole group
     page2.once('dialog', (dlg) => dlg.accept());
