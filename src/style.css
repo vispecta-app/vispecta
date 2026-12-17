@@ -698,6 +698,7 @@ body.py-open .planes-panel { max-height: calc(100% - 60px); }
 .sv-ctrl { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; cursor: default; }
 .sv-ctrl input { font-size: var(--fs-sm); padding-inline: 6px; }
 .sv-station { width: 96px; font-variant-numeric: tabular-nums; }
+.sv-set { max-width: 140px; font-size: var(--fs-sm); }
 .sv-step { width: 56px; }
 .sv-steplbl { display: flex; align-items: center; gap: 3px; font-size: var(--fs-sm); color: var(--muted); }
 .sv-body { flex: 1; min-height: 0; background: #fff; cursor: grab; touch-action: none; }

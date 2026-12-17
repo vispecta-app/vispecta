@@ -9,6 +9,7 @@ import { projects } from '../main.js';
 import { AXIS_LABEL, planMarks, secViewer, sectionLetter, stationText } from './sections.js';
 import { exportSeries, updateSeriesUi } from './profile.js';
 import { today } from '../format.js';
+import { stationSets } from './stationsets.js';
 
 // ====================================================================== plan outline
 /**
@@ -52,7 +53,8 @@ export function planeLabel(p, i) {
   return p.boxPart ? `${t('planes.boxPart')} ${p.axis.toUpperCase()} ${p.boxPart}` : `${i + 1}. ${t(AXIS_LABEL[p.axis])} (${viewer.getPlanePos(p).toFixed(2)} m)`;
 }
 
-export function openDrawingDialog(plane = null) {
+/** plane: the one to draw; set: a cross-section set to export as a series (else the one the plane steps through, #264). */
+export function openDrawingDialog(plane = null, set = null) {
   const planes = viewer.planes.filter((p) => p.enabled);
   if (!planes.length) return toast(t('drw.noPlane'));
   $('#drw-plane').replaceChildren(...planes.map((p, i) => h('option', { value: String(p.id), text: planeLabel(p, i), selected: plane ? p === plane : i === 0 })));
@@ -62,9 +64,14 @@ export function openDrawingDialog(plane = null) {
   $('#drw-name').value = `${m ? m.name.replace(/\.ifc$/i, '') : 'Model'} – ${pSel.station ? `${t('st.section')} ${sectionLetter(pSel)}–${sectionLetter(pSel)} (${stationText(pSel)})` : t(AXIS_LABEL[pSel.axis] || 'planes.face')}`;
   restoreDrawingOptions();
   updateSeriesUi();
+  const series = pSel.station && (set || pSel.stepSet);
+  if (series) {
+    $('#ser-set').value = String(stationSets.indexOf(series));
+    if ($('#ser-set').value) { $('#ser-on').checked = true; $('#ser-range').hidden = true; }
+  }
   renderAnnotClasses();
   updateAnnotUi();
-  $('#drawing-dialog').showModal();
+  if (!$('#drawing-dialog').open) $('#drawing-dialog').showModal();
 }
 const DRW_OPTS = 'onlineifc.drawingOptions';
 // fields of the label content and number formats (#49), remembered with the other options

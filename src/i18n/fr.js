@@ -1628,6 +1628,11 @@ export default {
   'crs.country': "Pays",
   'crs.countryTitle': "N’afficher dans les listes que les systèmes de coordonnées d’un pays (plus les systèmes européens, mondiaux et ajoutés). Mémorisé dans ce navigateur.",
   'crs.countryAll': "Tous les pays",
+  'sset.series': "Exporter la série …",
+  'sset.seriesTitle': "Une page de dessin par station de cet ensemble (dialogue de dessin 2D)",
+  'sset.seriesNoPlane': "Créez d’abord un profil en travers sur cet axe (menu Coupe → Profil en travers à un PK).",
+  'set.crs': "Systèmes de coordonnées",
+  'set.crsOpen': "Systèmes du projet, d’affichage et d’export …",
   'mi.transparentDesc': "Éléments sélectionnés transparents, le reste reste inchangé",
   'mi.solid': "Réinitialiser la transparence",
 };

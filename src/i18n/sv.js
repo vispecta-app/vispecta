@@ -1628,6 +1628,11 @@ export default {
   'crs.country': "Land",
   'crs.countryTitle': "Visa bara ett lands koordinatsystem (plus de europeiska, globala och tillagda) i listorna. Sparas i den här webbläsaren.",
   'crs.countryAll': "Alla länder",
+  'sset.series': "Exportera serie …",
+  'sset.seriesTitle': "En ritningssida per station i denna uppsättning (2D-ritningsdialogen)",
+  'sset.seriesNoPlane': "Gör först en tvärsektion på denna linjeföring (menyn Snitt → Tvärsektion vid sektion).",
+  'set.crs': "Koordinatsystem",
+  'set.crsOpen': "Projekt-, visnings- och exportsystem …",
   'mi.transparentDesc': "Valda element genomskinliga, resten förblir som det är",
   'mi.solid': "Återställ genomskinlighet",
 };

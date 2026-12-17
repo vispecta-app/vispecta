@@ -1175,6 +1175,11 @@ export default {
   'crs.country': "Land",
   'crs.countryTitle': "Nur die Koordinatensysteme eines Landes (dazu die europaweiten, weltweiten und hinzugefügten) in den Listen zeigen. Wird in diesem Browser gespeichert.",
   'crs.countryAll': "Alle Länder",
+  'sset.series': "Serie exportieren …",
+  'sset.seriesTitle': "Eine Zeichnungsseite je Station dieses Satzes (2D-Zeichnungsdialog)",
+  'sset.seriesNoPlane': "Zuerst einen Querschnitt auf dieser Trasse anlegen (Menü Schnitt → Querschnitt an Station).",
+  'set.crs': "Koordinatensysteme",
+  'set.crsOpen': "Projekt-, Anzeige- und Exportsysteme …",
   'mi.transparentDesc': "Ausgewählte Elemente durchsichtig, der Rest bleibt wie er ist",
   'mi.solid': "Transparenz zurücksetzen",
 };

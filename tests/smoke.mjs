@@ -102,6 +102,12 @@ async function main() {
     await page.waitForTimeout(500);
     const startJs = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name.split('/').pop()).filter((n) => /\.js$/.test(n)));
     check('start screen without web-ifc', startJs.length > 0 && !startJs.some((n) => /web-ifc/.test(n)), startJs.join(', '));
+    // the coordinate system overview is in Settings, also before any file is open (#268)
+    await page.click('#settings-btn');
+    await page.click('[data-action="crs-overview"]');
+    const crsFromSettings = await page.evaluate(() => ({ crs: !!document.querySelector('#crs-dialog[open]'), settings: document.querySelector('#settings-dialog').open }));
+    await page.evaluate(() => document.querySelector('#crs-dialog')?.close());
+    check('Settings opens the coordinate system overview before a file is open (#268)', crsFromSettings.crs && !crsFromSettings.settings, JSON.stringify(crsFromSettings));
     // the other languages are a small file each, loaded when chosen
     await page.selectOption('#lang-select', 'sv');
     await page.waitForFunction(() => document.documentElement.lang === 'sv');
@@ -304,9 +310,31 @@ async function main() {
         return { before, after: document.querySelector('.plane-row.station .val input').value, label: document.querySelector('.plane-row.station .pl-setlabel')?.textContent || '' };
       });
       check('station section steps to the next station of its set', stepped.after !== stepped.before && stepped.label.startsWith(stepped.after), JSON.stringify(stepped));
+      // the section window names the set and offers the set picker (#267)
+      const svSet = await page.evaluate(() => {
+        const v = document.querySelector('.secview'), sel = v?.querySelector('.sv-set');
+        const r = { open: !!v && !v.hidden, title: v?.querySelector('.sv-title').textContent || '', shown: !!sel && !sel.hidden, value: sel?.value };
+        sel.value = ''; sel.dispatchEvent(new Event('change'));
+        r.off = document.querySelector('.plane-row.station .pl-set select').value;
+        sel.value = '0'; sel.dispatchEvent(new Event('change'));
+        r.on = document.querySelector('.plane-row.station .pl-set select').value;
+        return r;
+      });
+      check('section window shows the set and picks it (#267)', svSet.open && svSet.title.includes(' · ') && svSet.shown && svSet.value === '0' && svSet.off === '' && svSet.on === '0', JSON.stringify(svSet));
       // the series: one page per station of the set, with the label in the title
       await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
       await page.waitForSelector('#drawing-dialog[open]');
+      // opened from a row that steps through a set: series ticked, that set preselected (#264)
+      const presel = await page.evaluate(() => ({ on: document.querySelector('#ser-on').checked, set: document.querySelector('#ser-set').value, range: document.querySelector('#ser-range').hidden }));
+      check('2D dialog from a row stepping through a set preselects the series of that set (#264)', presel.on && presel.set !== '' && presel.range, JSON.stringify(presel));
+      // the sets dialog opens the same dialog with its set (#264)
+      const fromSets = await page.evaluate(() => {
+        document.querySelector('#drawing-dialog').close();
+        document.querySelector('[data-action="station-sets"]').click();
+        document.querySelector('#sset-series').click();
+        return { drw: document.querySelector('#drawing-dialog').open, sets: document.querySelector('#sset-dialog').open, on: document.querySelector('#ser-on').checked, set: document.querySelector('#ser-set').value };
+      });
+      check('sets dialog: Export series opens the 2D dialog with the set (#264)', fromSets.drw && !fromSets.sets && fromSets.on && fromSets.set !== '', JSON.stringify(fromSets));
       await page.selectOption('#drw-format', 'pdf');
       await page.evaluate(() => {
         const s2 = (q, v) => { const el = document.querySelector(q); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
