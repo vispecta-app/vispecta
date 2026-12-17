@@ -2225,7 +2225,12 @@ ENDSEC;
     check('geometry cache keeps the positions as loaded, not as converted', warp.warped && warp.cached && warp.moved > 0 && warp.offOriginal === 0, JSON.stringify(warp));
     check('UTM 33N point cloud converted point by point', c1.crs[1] === 'EPSG:25833' && c1.near < 0.002, `${(c1.near * 1000).toFixed(2)} mm`);
     await page2.click('.tab[data-tab="models"]');
-    await page2.evaluate(() => { const sel = document.querySelector('.crs-bar select'); sel.value = 'EPSG:25833'; sel.dispatchEvent(new Event('change')); });
+    check('model browser has no project coordinate system bar (status bar chip opens the overview)', await page2.evaluate(() => !document.querySelector('#model-list .crs-bar, #project-crs')));
+    await page2.evaluate(() => {
+      document.querySelector('#crs-chip').click();
+      const sel = document.querySelector('#crs-ov-project'); sel.value = 'EPSG:25833'; sel.dispatchEvent(new Event('change'));
+      document.querySelector('#crs-dialog').close();
+    });
     await page2.waitForTimeout(800);
     const c2 = await crsCheck();
     check('project switched to UTM 33N: everything still on top of each other', c2.project === 'EPSG:25833' && c2.d < 0.01 && c2.near < 0.002, `${(c2.d * 1000).toFixed(1)} mm, ${(c2.near * 1000).toFixed(2)} mm`);
@@ -2324,15 +2329,18 @@ ENDSEC;
     check('coordinate system rule by file name for a file that does not name its system (#228)', !rule.detected && rule.crs === 'EPSG:25833' && rule.saved === 'RULE-*.ifc=EPSG:25833', JSON.stringify(rule));
     // country filter: one country's systems plus Europe-wide, worldwide and added; the chosen one stays
     const cf = await page2.evaluate(async () => {
-      const groups = () => [...document.querySelectorAll('#project-crs optgroup')].map((g) => g.label).join('|');
+      document.querySelector('#crs-chip').click();
+      const groups = () => [...document.querySelectorAll('#crs-ov-project optgroup')].map((g) => g.label).join('|');
       const all = groups();
-      const c = document.querySelector('#crs-country'); c.value = 'se'; c.dispatchEvent(new Event('change'));
+      const c = document.querySelector('#crs-ov-country'); c.value = 'se'; c.dispatchEvent(new Event('change'));
       await new Promise((r) => setTimeout(r, 50));
-      const se = groups(), keeps = document.querySelector('#project-crs').value, n = document.querySelectorAll('#project-crs option[value="EPSG:3006"]').length;
+      const se = groups(), keeps = document.querySelector('#crs-ov-project').value, n = document.querySelectorAll('#crs-ov-project option[value="EPSG:3006"]').length;
       const saved = localStorage.getItem('vispecta.crs.country');
-      const c2 = document.querySelector('#crs-country'); c2.value = ''; c2.dispatchEvent(new Event('change'));
+      const c2 = document.querySelector('#crs-ov-country'); c2.value = ''; c2.dispatchEvent(new Event('change'));
       await new Promise((r) => setTimeout(r, 50));
-      return { all, se, keeps, n, saved, back: groups() === all };
+      const back = groups() === all;
+      document.querySelector('#crs-dialog').close();
+      return { all, se, keeps, n, saved, back };
     });
     check('coordinate system lists filter by country', cf.se.split('|').length === 4 && cf.all.split('|').length > 10 && cf.keeps === 'EPSG:25833' && cf.n === 1 && cf.saved === 'se' && cf.back, JSON.stringify(cf));
     // LandXML in UTM 33N (the exported terrain, converted here) lands on the terrain

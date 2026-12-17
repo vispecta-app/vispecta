@@ -1594,7 +1594,6 @@ export default {
   'clash.crossing': "skär",
   'notes.hint.stop': "Klicka på verktyget igen eller tryck Esc för att sluta.",
   'crs.grpEu': "Europa",
-  'crs.overview': "Översikt",
   'crs.overviewTitle': "Koordinatsystem i projektet",
   'crs.overviewHint': "Alla modeller, punktmoln och ortofoton med sitt koordinatsystem och hur de räknas om. Kryssa i flera för att ändra dem på en gång.",
   'crs.chipTitle': "Projektets koordinatsystem – klicka för översikten",
