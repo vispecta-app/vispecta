@@ -1631,4 +1631,6 @@ export default {
   'crs.countryAll': "Todos los países",
   'set.crs': "Sistemas de coordenadas",
   'set.crsOpen': "Sistemas del proyecto, de visualización y de exportación …",
+  'mi.transparentDesc': "Elementos seleccionados transparentes, el resto queda igual",
+  'mi.solid': "Restablecer la transparencia",
 };

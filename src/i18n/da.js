@@ -1178,4 +1178,6 @@ export default {
   'crs.countryAll': "Alle lande",
   'set.crs': "Koordinatsystemer",
   'set.crsOpen': "Projekt-, visnings- og eksportsystemer …",
+  'mi.transparentDesc': "Valgte elementer gennemsigtige, resten forbliver som det er",
+  'mi.solid': "Nulstil gennemsigtighed",
 };

@@ -1631,4 +1631,6 @@ export default {
   'crs.countryAll': "Alle landen",
   'set.crs': "Coördinatenstelsels",
   'set.crsOpen': "Project-, weergave- en exportstelsels …",
+  'mi.transparentDesc': "Geselecteerde elementen doorzichtig, de rest blijft zoals het is",
+  'mi.solid': "Transparantie herstellen",
 };

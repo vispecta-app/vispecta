@@ -494,6 +494,8 @@ const en = {
   'mi.storeyCutDesc': 'Section 1.2 m above the storey floor',
   'mi.xray': 'X-ray',
   'mi.xrayDesc': 'Everything see-through except the selection',
+  'mi.transparentDesc': "Selected elements see-through, the rest stays as it is",
+  'mi.solid': "Reset transparency",
   'msg.xrayHint': 'X-ray: select elements to keep them solid',
   'msg.storeyShown': 'Showing storey {name}',
   'msg.walkHelp': 'Walk mode: W/A/S/D move, drag to look, Q/E down/up, Shift faster, wheel = speed, Esc exits',
