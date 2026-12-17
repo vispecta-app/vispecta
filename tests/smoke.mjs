@@ -178,6 +178,26 @@ async function main() {
     });
     check('section window opens for a station section', sv.open, `${sv.paths} shapes`);
     check('section window draws the cut', sv.paths > 0);
+    // wheel zoom over empty space: the nearby probe (up to 48 picks) runs once per gesture (#227)
+    const wheelPicks = await page.evaluate(() => {
+      const v = window.onlineIfc.viewer, el = v.renderer.domElement, r = el.getBoundingClientRect();
+      const cam = v.camera.position.clone(), tgt = v.controls.target.clone();
+      let spot = null;
+      for (const [fx, fy] of [[0.02, 0.02], [0.98, 0.02], [0.5, 0.02], [0.02, 0.98], [0.98, 0.98]]) {
+        const x = r.left + r.width * fx, y = r.top + r.height * fy;
+        if (!v.pick(x, y)) { spot = [x, y]; break; }
+      }
+      if (!spot) return { spot: false };
+      const pick = v.pick, wheel = () => el.dispatchEvent(new WheelEvent('wheel', { deltaY: 10, clientX: spot[0], clientY: spot[1], bubbles: true, cancelable: true }));
+      let n = 0;
+      v.pick = function (...a) { n++; return pick.apply(this, a); };
+      wheel(); const first = n;
+      for (let i = 0; i < 9; i++) wheel();
+      v.pick = pick;
+      v.camera.position.copy(cam); v.controls.target.copy(tgt); v.controls.update();
+      return { spot: true, first, rest: n - first };
+    });
+    check('wheel zoom over empty space probes nearby depth once per gesture (#227)', !wheelPicks.spot || wheelPicks.rest === 9, JSON.stringify(wheelPicks));
     // the wheel zooms the section window (the 3D view's own wheel must not take it)
     const svW = async () => page.evaluate(() => +document.querySelector('.secview .sv-svg').getAttribute('viewBox').split(' ')[2]);
     const svBox = await page.evaluate(() => { const r = document.querySelector('.secview .sv-svg').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
@@ -1080,6 +1100,23 @@ async function main() {
       if (h?.kind === 'perp' && Math.hypot(h.p[0] - f.f[0], h.p[1] - f.f[1], h.p[2] - f.f[2]) < 0.002) perp++;
     }
     check('measuring snaps perpendicular from the last point onto an edge', feet.length > 0 && perp === feet.length, `${perp} of ${feet.length} feet`);
+    // the cut follows positions warped in place and a model raised by its matrix (#225)
+    const cutFollows = await page2.evaluate(async () => {
+      const v = window.onlineIfc.viewer, cl = v.cutlines;
+      window.onlineIfc.measure.cancel(); window.onlineIfc.measure.setMode(null);
+      const maxY = () => { const c = cl.snapData()?.corners || []; let m = -Infinity; for (let i = 1; i < c.length; i += 3) m = Math.max(m, c[i]); return m; };
+      const settle = async () => { for (let i = 0; i < 20; i++) { v.renderFrame({ still: true }); await new Promise((r) => setTimeout(r, 50)); if (cl.ready) break; } return maxY(); };
+      const ms = v.models.filter((x) => x.buckets?.length && !x.buckets.some((b) => b.positions0)); // all, so the highest corner moves too
+      const y0 = await settle();
+      for (const m of ms) m.warpPositions((x, y, z) => [x, y + 2, z]);
+      const yWarp = await settle();
+      for (const m of ms) { m.warpPositions(null); m.group.matrix.elements[13] += 3; m.group.matrixWorldNeedsUpdate = true; m.group.updateMatrixWorld(true); }
+      const yMove = await settle();
+      for (const m of ms) { m.group.matrix.elements[13] -= 3; m.group.matrixWorldNeedsUpdate = true; m.group.updateMatrixWorld(true); }
+      await settle();
+      return { y0, yWarp, yMove };
+    });
+    check('3D cut follows positions changed in place and a model raised (#225)', Math.abs(cutFollows.yWarp - cutFollows.y0 - 2) < 0.01 && Math.abs(cutFollows.yMove - cutFollows.y0 - 3) < 0.01, JSON.stringify(cutFollows));
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; window.onlineIfc.measure.cancel(); window.onlineIfc.measure.setMode(null); v.removePlane(window.__snapPlane); v.fitAll?.(); });
 
     // two elements under the mouse: for the object distance and the annotations
@@ -1863,13 +1900,18 @@ ENDSEC;
         const us = [], ws = [];
         for (let i = 0; i < uv.count; i++) { us.push(uv.getX(i)); ws.push(uv.getY(i)); }
         r.drape = { n: d.drapes.length, flatHidden: !d.mesh.visible, u: [Math.min(...us), Math.max(...us)], w: [Math.min(...ws), Math.max(...ws)], hi: [uv.getX(hi), uv.getY(hi)], onTerrain: d.drapes.some(([, o]) => o.parent === b0.mesh) };
+        // height colours on the terrain hide the drape, off shows it again
+        const hc0 = ter.heightColors;
+        ter.setHeightColors('default'); const onTer = d.drapes.filter(([, o]) => o.parent?.userData.model === ter); r.drape.hcHides = onTer.length > 0 && onTer.every(([, o]) => !o.visible);
+        ter.setHeightColors(false); r.drape.hcShows = onTer.every(([, o]) => o.visible);
+        ter.setHeightColors(hc0);
       }
       v.drawings.splice(v.drawings.indexOf(d), 1); d.dispose();
       r.cleaned = !b0.geometry.getAttribute(d.uvName) && !b0.mesh.children.length;
       return r;
     }, nModels + 1);
     const nearUv = (a, b) => Math.abs(a - b) < 2e-3, dr = orthoRes.drape;
-    check('orthophoto draped on the terrain it covers, in map position (#178)', !!dr && dr.n >= 1 && dr.flatHidden && dr.onTerrain && nearUv(dr.u[0], 0.5 / 60) && nearUv(dr.u[1], 59.5 / 60) && nearUv(dr.w[0], 0.5 / 40) && nearUv(dr.w[1], 39.5 / 40) && nearUv(dr.hi[0], 59.5 / 60) && nearUv(dr.hi[1], 39.5 / 40) && orthoRes.cleaned, JSON.stringify(dr));
+    check('orthophoto draped on the terrain it covers, in map position (#178); height colours hide it', !!dr && dr.n >= 1 && dr.flatHidden && dr.hcHides && dr.hcShows && dr.onTerrain && nearUv(dr.u[0], 0.5 / 60) && nearUv(dr.u[1], 59.5 / 60) && nearUv(dr.w[0], 0.5 / 40) && nearUv(dr.w[1], 39.5 / 40) && nearUv(dr.hi[0], 59.5 / 60) && nearUv(dr.hi[1], 39.5 / 40) && orthoRes.cleaned, JSON.stringify(dr));
     check('GeoTIFF orthophoto (RGB) opens as a picture in map position, not as terrain', orthoRes.models === 0 && orthoRes.place === 'map' && orthoRes.size.join() === '120,80' && orthoRes.px.join() === '30,160,60,255' && orthoRes.off < 0.51 && orthoRes.card, JSON.stringify(orthoRes));
     // two orthophotos opened together go in one group (accepted at import); height and opacity apply to the whole group
     page2.once('dialog', (dlg) => dlg.accept());
@@ -2107,6 +2149,21 @@ ENDSEC;
       out.hWarn = document.querySelector('#crs-ov-heights')?.textContent || '';
       const hs2 = hRow().querySelector('.crs-height'); hs2.value = ''; hs2.dispatchEvent(new Event('change'));
       out.hCloud = c.heightSys;
+      // #229: two more display systems; a spot measurement lists its coordinates in them too
+      for (const [i, code] of [[0, 'EPSG:25833'], [1, 'EPSG:3035']]) {
+        const s = document.querySelector(`#crs-ov-display${i}`);
+        s.value = code; s.dispatchEvent(new Event('change'));
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      const v = window.onlineIfc.viewer, ms = window.onlineIfc.measure;
+      out.display = v.displayCrs.join();
+      const ref = v.models[0], P = ref.getBox().getCenter(v.camera.position.clone()), ifc = v.toIfc(P);
+      const fake = { type: 'spot', points: [P], info: { ifc, map: ref.toMap(ifc) } };
+      ms.items.push(fake);
+      const lines = ms.rows().at(-1).lines;
+      ms.items.splice(ms.items.indexOf(fake), 1);
+      const num = (re) => +String(lines.find(([k]) => re.test(k))?.[1] ?? 'x').replace(/[^\d.-]/g, '');
+      out.spot = { e: num(/^Easting$/), e33: num(/^Easting · EPSG:25833$/), n3035: num(/^Northing · EPSG:3035$/) };
       d.close();
       return out;
     });
@@ -2114,15 +2171,42 @@ ENDSEC;
     check('height system per source: read from the IFC, a warning when sources differ (#230)', ov.hIfc === 'DVR90' && !/Ellipsoidal/.test(ov.hWarn0) && /DVR90/.test(ov.hWarn) && /Ellipsoidal/.test(ov.hWarn) && ov.hCloud === null, JSON.stringify({ hIfc: ov.hIfc, hWarn0: ov.hWarn0, hWarn: ov.hWarn, hCloud: ov.hCloud }));
     check('coordinate system overview: project system in the status bar, sources listed, several changed at once (#219)',
       /UTM zone 33N/.test(ov.chip) && ov.open && /model/.test(ov.kinds) && /cloud/.test(ov.kinds) && ov.bulk === 'EPSG:25832' && ov.back === 'EPSG:25833' && c2b.near < 0.002, JSON.stringify(ov));
+    check('extra display systems: a spot measurement also gives its coordinates in them (#229)',
+      ov.display === 'EPSG:25833,EPSG:3035' && Number.isFinite(ov.spot.e33) && Math.abs(ov.spot.e33 - ov.spot.e) > 1000 && ov.spot.n3035 > 3e6, JSON.stringify({ display: ov.display, spot: ov.spot }));
     const c3 = await page2.evaluate(async () => {
       const { viewer: v, projects: pm } = window.onlineIfc;
       await pm.saveNow();
       const id = pm.current.id;
       await pm.close();
       await pm.open(id);
-      return v.projectCrs;
+      const shown = v.displayCrs.join();
+      v.displayCrs = [];
+      return { crs: v.projectCrs, shown };
     });
-    check('the project keeps its coordinate system', c3 === 'EPSG:25833', String(c3));
+    check('the project keeps its coordinate system and its display systems (#229)', c3.crs === 'EPSG:25833' && c3.shown === 'EPSG:25833,EPSG:3035', JSON.stringify(c3));
+    // #228: a rule by file name gives a new file that does not name its system one; a hand choice is remembered
+    await page2.evaluate(async () => {
+      document.querySelector('#crs-chip').click();
+      const d = document.querySelector('#crs-dialog');
+      d.querySelector('#crs-rule-add').click();
+      const row = d.querySelector('.crs-rule:last-of-type');
+      const inp = row.querySelector('.crs-rule-pattern'); inp.value = 'RULE-*.ifc'; inp.dispatchEvent(new Event('change'));
+      const sel = row.querySelector('select'); sel.value = 'EPSG:25833'; sel.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      d.close();
+    });
+    const noCrs = fs.readFileSync(path.join(FIX, 'alignment-utm33.ifc'), 'utf8').replace("IFCPROJECTEDCRS('EPSG:25833','ETRS89 / UTM zone 33N'", "IFCPROJECTEDCRS('Local grid','Local grid'");
+    await page2.setInputFiles('#file-input', { name: 'rule-km1.ifc', mimeType: 'application/x-step', buffer: Buffer.from(noCrs) });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'rule-km1.ifc'));
+    const rule = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer, m = v.models.find((x) => x.name === 'rule-km1.ifc');
+      const out = { detected: m.crsDetected, crs: m.crs, toast: [...document.querySelectorAll('.toast')].some((x) => /from a rule/.test(x.textContent)) };
+      out.saved = JSON.parse(localStorage.getItem('vispecta.crsRules')).rules.map((r) => `${r.pattern}=${r.code}`).join();
+      localStorage.removeItem('vispecta.crsRules');
+      return out;
+    });
+    await page2.evaluate(() => { const v = window.onlineIfc.viewer; v.removeModel(v.models.find((x) => x.name === 'rule-km1.ifc')); });
+    check('coordinate system rule by file name for a file that does not name its system (#228)', !rule.detected && rule.crs === 'EPSG:25833' && rule.saved === 'RULE-*.ifc=EPSG:25833', JSON.stringify(rule));
     // LandXML in UTM 33N (the exported terrain, converted here) lands on the terrain
     const tr = proj4('+proj=utm +zone=32 +ellps=GRS80 +units=m +no_defs', '+proj=utm +zone=33 +ellps=GRS80 +units=m +no_defs');
     const lx33 = lxml.replace(/<CoordinateSystem[^>]*\/>/, '<CoordinateSystem name="ETRS89 / UTM zone 33N" epsgCode="25833"/>')

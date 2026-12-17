@@ -154,9 +154,12 @@ export function trackTables(al, ctx) {
     const m = ctx.toMap ? ctx.toMap({ x: p.x, y: p.y, z: z ?? 0 }) : { x: p.x, y: p.y };
     const R = signedRadiusAt(al, s), g = gradientAt(al, s);
     const c = al.cant?.segs?.length ? cantAt(al, s) : null;
-    rows.push([st(s), r(m.x, 3), r(m.y, 3), z === null ? null : r(z, 3), Number.isFinite(R) ? r(Math.abs(R), 1) : null, Number.isFinite(R) ? side(R) : '', g === null ? null : r(g, 2), c ? r(Math.abs(c.left - c.right) * 1000, 1) : null]);
+    const extra = ctx.toMap && ctx.extra ? ctx.extra(m.x, m.y).flatMap((x) => [r(x.e, 3), r(x.n, 3)]) : [];
+    rows.push([st(s), r(m.x, 3), r(m.y, 3), z === null ? null : r(z, 3), Number.isFinite(R) ? r(Math.abs(R), 1) : null, Number.isFinite(R) ? side(R) : '', g === null ? null : r(g, 2), c ? r(Math.abs(c.left - c.right) * 1000, 1) : null, ...extra]);
   }
-  const stations = { key: 'stations', name: t('trk.stations'), header: [t('aln.station'), ctx.toMap ? 'E (m)' : 'X (m)', ctx.toMap ? 'N (m)' : 'Y (m)', `${t('trk.height')} (m)`, 'R (m)', t('trk.turn'), 'i (‰)', 'D (mm)'], rows };
+  // the extra display systems (#229) as the last columns, so the others keep their place
+  const extraHead = (ctx.toMap && ctx.extraCodes || []).flatMap((code) => [`E (m) ${code}`, `N (m) ${code}`]);
+  const stations = { key: 'stations', name: t('trk.stations'), header: [t('aln.station'), ctx.toMap ? 'E (m)' : 'X (m)', ctx.toMap ? 'N (m)' : 'Y (m)', `${t('trk.height')} (m)`, 'R (m)', t('trk.turn'), 'i (‰)', 'D (mm)', ...extraHead], rows };
   // a cut list must not look complete (#152): the report and every export say where it ends
   if (ss.length > kept.length) {
     const to = st(kept[kept.length - 1]);

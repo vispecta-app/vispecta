@@ -21,6 +21,27 @@ export function planeAxes(entry) {
  * Coordinates are 2D in metres: plan sections use real IFC X/Y, vertical sections use
  * (distance along the section, IFC Z).
  */
+const box = new THREE.Box3();
+const boxCache = new WeakMap(); // bucket -> {version, boxes}
+
+/** Local boxes of a bucket's elements, [minX, minY, minZ, maxX, maxY, maxZ] each; again when its positions change. */
+function itemBoxes(b) {
+  const version = b.geometry.getAttribute('position')?.version ?? 0;
+  const c = boxCache.get(b);
+  if (c?.version === version) return c.boxes;
+  const P = b.positions, I = b.index, boxes = new Float32Array(b.items.length * 6);
+  b.items.forEach((it, n) => {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let k = it.start; k < it.start + it.count; k++) {
+      const v = I[k] * 3, x = P[v], y = P[v + 1], z = P[v + 2];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+    }
+    boxes.set([x0, y0, z0, x1, y1, z1], n * 6);
+  });
+  boxCache.set(b, { version, boxes });
+  return boxes;
+}
+
 export function computeSection(viewer, entry, { marks = [], annot = null } = {}) {
   const ax = planeAxes(entry);
   const plane = entry.plane.clone();
@@ -51,9 +72,16 @@ export function computeSection(viewer, entry, { marks = [], annot = null } = {})
     const modelCol = m.overrideColor ? `#${m.overrideColor.getHexString()}` : null;
     for (const b of m.buckets) {
       const P = b.positions, I = b.index;
+      // only buckets and elements whose box the plane crosses (#226: a series has up to 500 sections)
+      if (!b.geometry.boundingBox) b.geometry.computeBoundingBox();
+      if (!plane.intersectsBox(box.copy(b.geometry.boundingBox).applyMatrix4(mw))) continue;
+      const boxes = itemBoxes(b);
       const origCol = `#${b.color.getHexString()}`;
-      for (const it of b.items) {
+      for (let n = 0; n < b.items.length; n++) {
+        const it = b.items[n];
         if (m.hidden.has(it.id) || (m.elementOpacity.get(it.id) ?? 1) < 0.1) continue;
+        box.min.fromArray(boxes, n * 6); box.max.fromArray(boxes, n * 6 + 3);
+        if (!plane.intersectsBox(box.applyMatrix4(mw))) continue;
         const cls = m.typeName(it.id) || 'IfcElement';
         let segs = null;
         for (let k = it.start; k + 2 < it.start + it.count; k += 3) {

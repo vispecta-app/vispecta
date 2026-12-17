@@ -237,6 +237,8 @@ export class IfcModel {
       }
       this.heightRange = [lo, hi];
     }
+    // a draped orthophoto (#178) would cover the height colours: hidden while they are on
+    for (const b of this.buckets) for (const o of b.mesh.children) if (o.userData.drape) o.visible = !mode && o.userData.ortho.visible;
     for (const b of this.buckets) this.#applyMaterial(b);
   }
 

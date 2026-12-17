@@ -29,6 +29,7 @@ export class Viewer extends EventTarget {
     this.models = [];
     this.clouds = []; // point clouds (#27)
     this.projectCrs = null; // the project's map coordinate system, e.g. 'EPSG:25832' (#107)
+    this.displayCrs = []; // up to two more systems coordinates are also shown and exported in (#229)
 
     // No preserveDrawingBuffer (it costs on many GPUs, most on phones): everything that reads the
     // canvas – screenshot, issue snapshots, view thumbnails – renders a frame right before reading.
@@ -567,6 +568,7 @@ export class Viewer extends EventTarget {
   }
 
   #flight = 0;
+  #wheelNear = null; // {x, y, time, point}: the nearby depth of a wheel gesture over empty space (#227)
 
   #cancelFlight() { this.#flight++; this.flying = false; }
 
@@ -733,7 +735,17 @@ export class Viewer extends EventTarget {
     else {
       // Nothing under the cursor (thin elements, gaps): zoom towards the depth of the nearest
       // geometry around the cursor, so the camera does not fly past or through the model.
-      const near = this.#nearbyDepth(e.clientX, e.clientY, ray);
+      // up to 48 more picks: once per gesture, then the same world point while the cursor stays (#227)
+      const now = performance.now(), c = this.#wheelNear;
+      let near;
+      if (c && now - c.time < 150 && Math.hypot(c.x - e.clientX, c.y - e.clientY) < 4) {
+        c.time = now;
+        near = c.point ? c.point.clone().sub(ray.origin).dot(ray.direction) : null;
+        if (near !== null && near <= 0) near = null;
+      } else {
+        near = this.#nearbyDepth(e.clientX, e.clientY, ray);
+        this.#wheelNear = { x: e.clientX, y: e.clientY, time: now, point: near === null ? null : ray.at(near, new THREE.Vector3()) };
+      }
       const box = this.sceneBox();
       const d = near ?? Math.max(cam.distanceTo(this.controls.target), box.isEmpty() ? 0 : box.distanceToPoint(cam), 0.5);
       P = ray.at(d, new THREE.Vector3());

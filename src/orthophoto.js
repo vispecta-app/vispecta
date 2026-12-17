@@ -117,7 +117,8 @@ export class Orthophoto {
           const o = new THREE.Mesh(b.geometry, this.drapeMaterial);
           o.raycast = () => {};
           o.userData.drape = true;
-          o.visible = this.visible;
+          o.userData.ortho = this;
+          o.visible = this.visible && !m.heightColors; // height colours chosen on the terrain win over the picture
           b.mesh.add(o);
           this.drapes.push([b.geometry, o]);
         }
@@ -125,7 +126,7 @@ export class Orthophoto {
     }
     this.mesh.visible = !this.drapes.length;
   }
-  setVisible(b) { this.visible = b; this.group.visible = b; for (const [, o] of this.drapes) o.visible = b; this.viewer.invalidate?.(); }
+  setVisible(b) { this.visible = b; this.group.visible = b; for (const [, o] of this.drapes) o.visible = b && !o.parent?.userData.model?.heightColors; this.viewer.invalidate?.(); }
   setLevel(z) { this.level = Number.isFinite(z) ? z : null; this.build(); }
   setOpacity(o) {
     this.opacity = Math.min(1, Math.max(0.05, +o || 1));

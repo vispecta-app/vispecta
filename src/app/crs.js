@@ -6,8 +6,9 @@ import { $, ICONS, h, toast, viewer, withLoading } from './core.js';
 import { secViewer } from './sections.js';
 import { renderModels } from './browser.js';
 import { cloudsChanged } from './clouds.js';
-import { projects, updateAlignments } from '../main.js';
 import { HEIGHT_SYSTEMS, heightSystemsIn } from '../heights.js';
+import { projects, updateAlignments, measure } from '../main.js';
+import { loadRules, saveRules, ruleCrs, rememberCrs } from '../crsrules.js';
 
 // ------------------------------------------------- coordinate systems (#107)
 // The project's map coordinate system: chosen by hand, or else the first model's (or cloud's).
@@ -95,9 +96,20 @@ function crsNoteText(src) {
   return `${t('crs.converted', { to: crsName(viewer.projectCrs) })} ${how}${note ? ` ${t(`crs.note.${note}`)}` : ''} ${t('crs.heights')}`;
 }
 
+/**
+ * A new file that does not state its system: the one remembered for its name, or a rule's (#228).
+ * Returns the system, or null.
+ */
+export function crsFromRules(name) {
+  const code = ruleCrs(name);
+  if (code) toast(t('crs.ruleApplied', { name, crs: crsName(code) }), true);
+  return code;
+}
+
 /** The coordinate system row on a model's or cloud's card. */
 export function crsRow(src, onChange) {
-  const sel = crsSelect(src.crs, { none: t('crs.unknown'), detected: normalizeCrs(src.crsDetected ?? src.fileCrs), onChange });
+  const detected = normalizeCrs(src.crsDetected ?? src.fileCrs);
+  const sel = crsSelect(src.crs, { none: t('crs.unknown'), detected, onChange: (v) => { rememberCrs(src.name, v, detected); onChange(v); } });
   const note = crsNoteText(src);
   return [h('div', { class: 'card-row' }, h('label', { text: t('crs.label'), title: t('crs.labelTitle') }), sel),
     note ? h('div', { class: 'card-meta crs-note', text: note }) : null];
@@ -147,7 +159,7 @@ function farKm(s, all) {
 
 /** Sets the system of some sources and places everything again. */
 function setSourcesCrs(list, code) {
-  for (const s of list) s.set(code);
+  for (const s of list) { s.set(code); rememberCrs(s.obj.name, code, normalizeCrs(s.obj.crsDetected ?? s.obj.fileCrs)); } // remembered for the next time (#228)
   crsChanged();
   for (const o of orthos()) o.build();
   renderModels();
@@ -206,13 +218,41 @@ function fillOverview() {
   // heights are not converted (#230): say so when the sources name different height systems
   const hs = heightSystemsIn(all.filter((s) => s.kind !== 'ortho').map((s) => s.obj.heightSys));
   sync();
+  // up to two more systems coordinates are also shown and exported in (#229), saved with the project
+  const shown = [0, 1].map((i) => {
+    const sel = crsSelect(viewer.displayCrs[i] || null, { none: t('crs.displayNone'), onChange: (v) => {
+      const list = [viewer.displayCrs[0] || null, viewer.displayCrs[1] || null];
+      list[i] = v;
+      viewer.displayCrs = [...new Set(list.filter(Boolean))];
+      measure.refresh();
+      projects.touch?.();
+      fillOverview();
+    } });
+    sel.id = `crs-ov-display${i}`;
+    sel.setAttribute('aria-label', t('crs.display'));
+    return sel;
+  });
+  // rules for new files by name (#228), kept in this browser
+  const rules = loadRules();
+  const saveAll = () => saveRules(rules);
+  const ruleRows = rules.rules.map((r, i) => h('div', { class: 'crs-bar crs-rule' },
+    h('input', { type: 'text', class: 'crs-rule-pattern', value: r.pattern, placeholder: '*_DKTM2*', 'aria-label': t('crs.rulePattern'), onchange: (e) => { r.pattern = e.target.value; saveAll(); } }),
+    crsSelect(r.code || null, { none: t('crs.unknown'), onChange: (v) => { r.code = v; saveAll(); } }),
+    h('button', { class: 'icon-btn', html: ICONS.close, title: t('crs.ruleRemove'), 'aria-label': t('crs.ruleRemove'), onclick: () => { rules.rules.splice(i, 1); saveAll(); fillOverview(); } })));
+  const rulesBox = h('details', { class: 'crs-rules', open: rules.rules.length > 0 },
+    h('summary', { text: t('crs.rules') }),
+    h('p', { class: 'muted small', text: t('crs.rulesHint', { n: Object.keys(rules.names).length }) }),
+    ruleRows,
+    h('button', { class: 'btn xs', id: 'crs-rule-add', text: t('crs.ruleAdd'), onclick: () => { rules.rules.push({ pattern: '', code: null }); saveAll(); fillOverview(); } }));
   $('.crs-ov-body', dialog).replaceChildren(
     h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-project', text: t('crs.project'), title: t('crs.projectTitle') }), proj),
     hs.length > 1 ? h('div', { class: 'warn small', id: 'crs-ov-heights', role: 'status', text: t('crs.heightsDiffer', { list: hs.map((c) => (c === 'ELL' ? t('crs.heightEll') : HEIGHT_SYSTEMS[c])).join(', ') }) }) : null,
+    h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-display0', text: t('crs.display'), title: t('crs.displayTitle') }), shown),
     h('table', { class: 'crs-ov-table' },
       h('thead', {}, h('tr', {}, h('th', {}, allBox), h('th', { text: t('crs.colSource') }), h('th', { text: t('crs.colSystem') }), h('th', { text: t('crs.colHeight') }), h('th', { text: t('crs.colStatus') }))),
       h('tbody', {}, rows)),
-    h('div', { class: 'dialog-btns' }, bulk, apply));
+    h('div', { class: 'dialog-btns' }, bulk, apply),
+    rulesBox);
 }
 
 /** The overview of all sources and their systems; change one or several at once, or the project's. */
