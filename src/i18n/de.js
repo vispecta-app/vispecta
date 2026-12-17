@@ -1176,4 +1176,6 @@ export default {
   'crs.country': "Land",
   'crs.countryTitle': "Nur die Koordinatensysteme eines Landes (dazu die europaweiten, weltweiten und hinzugefügten) in den Listen zeigen. Wird in diesem Browser gespeichert.",
   'crs.countryAll': "Alle Länder",
+  'mi.transparentDesc': "Ausgewählte Elemente durchsichtig, der Rest bleibt wie er ist",
+  'mi.solid': "Transparenz zurücksetzen",
 };

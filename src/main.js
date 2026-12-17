@@ -713,6 +713,11 @@ document.addEventListener('click', (e) => {
     'sel-show': () => setSelectionVisible(true),
     'sel-isolate': () => isolateSelected(),
     'sel-clear': () => clearSelection(),
+    'sel-transparent': () => {
+      if (!state.selection.size) return toast(t('msg.selectFirst'));
+      for (const [m, set] of state.selection) m.setElementOpacity(set, 0.25); // same as the right-click menu
+      for (const r of $$('[data-sel-opacity]')) r.value = '0.25';
+    },
     'sel-opacity-reset': () => {
       if (state.selection.size) for (const [m, set] of state.selection) m.setElementOpacity(set, 1);
       else for (const m of viewer.models) m.resetElementOpacity();

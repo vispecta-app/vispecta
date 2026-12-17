@@ -838,6 +838,20 @@ async function main() {
       if (x1 !== x0) await page2.keyboard.press('x');
       return x1 !== x0;
     };
+    // transparency is also in the Visibility menu, next to X-ray (#269)
+    const transp = await page2.evaluate(() => {
+      const { viewer, state } = window.onlineIfc;
+      const m = viewer.models.find((x) => x.elementIds?.size), id = [...m.elementIds][0];
+      state.selection.clear(); state.selection.set(m, new Set([id]));
+      const pop = document.querySelector('[data-pop="visibility"]');
+      pop.querySelector('[data-action="sel-transparent"]').click();
+      const on = m.elementOpacity.get(id);
+      pop.querySelector('[data-action="sel-opacity-reset"]').click();
+      const off = m.elementOpacity.has(id);
+      state.selection.clear();
+      return { on, off };
+    });
+    check('Visibility menu makes the selection transparent and solid again (#269)', transp.on === 0.25 && !transp.off, JSON.stringify(transp));
     const keysWhenOff = await keysOff(false), keysWhenOn = await keysOff(true);
     check('single-letter shortcuts can be turned off in Settings (#205)', !keysWhenOff && keysWhenOn, JSON.stringify({ keysWhenOff, keysWhenOn }));
     // every dialog is named by its title (#203), also the quantities dialog built in JS
