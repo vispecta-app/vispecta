@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { t, fmtNum } from './i18n.js';
 import { formatStation } from './alignment.js';
+import { inDisplaySystems } from './crs.js';
 import { MeshBVH } from 'three-mesh-bvh';
 
 const SNAP_VERTEX_PX = 12;
@@ -714,6 +715,10 @@ export class MeasureTool extends EventTarget {
         if (info.map) {
           lines.push([t('measure.e'), this.fmtCoord(info.map.e)], [t('measure.n'), this.fmtCoord(info.map.n)], [t('measure.h'), this.fmtCoord(info.map.h)]);
           if (info.map.crs) lines.push([t('measure.crs'), info.map.crs]);
+          const from = this.viewer.models[0]?.crs || this.viewer.projectCrs;
+          for (const x of inDisplaySystems(this.viewer.displayCrs, from, info.map.e, info.map.n)) {
+            lines.push([`${t('measure.e')} · ${x.code}`, this.fmtCoord(x.e)], [`${t('measure.n')} · ${x.code}`, this.fmtCoord(x.n)]);
+          }
         } else if (info.refElevation !== undefined) {
           lines.push([t('measure.aboveSea'), this.fmtCoord(info.ifc.z + info.refElevation)]);
         }

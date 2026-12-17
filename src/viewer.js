@@ -29,6 +29,7 @@ export class Viewer extends EventTarget {
     this.models = [];
     this.clouds = []; // point clouds (#27)
     this.projectCrs = null; // the project's map coordinate system, e.g. 'EPSG:25832' (#107)
+    this.displayCrs = []; // up to two more systems coordinates are also shown and exported in (#229)
 
     // No preserveDrawingBuffer (it costs on many GPUs, most on phones): everything that reads the
     // canvas – screenshot, issue snapshots, view thumbnails – renders a frame right before reading.

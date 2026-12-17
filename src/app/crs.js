@@ -6,7 +6,7 @@ import { $, ICONS, h, toast, viewer, withLoading } from './core.js';
 import { secViewer } from './sections.js';
 import { renderModels } from './browser.js';
 import { cloudsChanged } from './clouds.js';
-import { projects, updateAlignments } from '../main.js';
+import { projects, updateAlignments, measure } from '../main.js';
 
 // ------------------------------------------------- coordinate systems (#107)
 // The project's map coordinate system: chosen by hand, or else the first model's (or cloud's).
@@ -193,8 +193,23 @@ function fillOverview() {
       h('td', { class: 'small' }, note, far ? h('div', { class: 'warn', text: t('crs.far', { km: fmtNum(+far.toFixed(1)) }) }) : null));
   });
   sync();
+  // up to two more systems coordinates are also shown and exported in (#229), saved with the project
+  const shown = [0, 1].map((i) => {
+    const sel = crsSelect(viewer.displayCrs[i] || null, { none: t('crs.displayNone'), onChange: (v) => {
+      const list = [viewer.displayCrs[0] || null, viewer.displayCrs[1] || null];
+      list[i] = v;
+      viewer.displayCrs = [...new Set(list.filter(Boolean))];
+      measure.refresh();
+      projects.touch?.();
+      fillOverview();
+    } });
+    sel.id = `crs-ov-display${i}`;
+    sel.setAttribute('aria-label', t('crs.display'));
+    return sel;
+  });
   $('.crs-ov-body', dialog).replaceChildren(
     h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-project', text: t('crs.project'), title: t('crs.projectTitle') }), proj),
+    h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-display0', text: t('crs.display'), title: t('crs.displayTitle') }), shown),
     h('table', { class: 'crs-ov-table' },
       h('thead', {}, h('tr', {}, h('th', {}, allBox), h('th', { text: t('crs.colSource') }), h('th', { text: t('crs.colSystem') }), h('th', { text: t('crs.colStatus') }))),
       h('tbody', {}, rows)),

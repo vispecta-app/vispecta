@@ -2099,21 +2099,40 @@ ENDSEC;
       sel.value = 'EPSG:25833'; sel.dispatchEvent(new Event('change'));
       await new Promise((r) => setTimeout(r, 50));
       out.back = c.crs;
+      // #229: two more display systems; a spot measurement lists its coordinates in them too
+      for (const [i, code] of [[0, 'EPSG:25833'], [1, 'EPSG:3035']]) {
+        const s = document.querySelector(`#crs-ov-display${i}`);
+        s.value = code; s.dispatchEvent(new Event('change'));
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      const v = window.onlineIfc.viewer, ms = window.onlineIfc.measure;
+      out.display = v.displayCrs.join();
+      const ref = v.models[0], P = ref.getBox().getCenter(v.camera.position.clone()), ifc = v.toIfc(P);
+      const fake = { type: 'spot', points: [P], info: { ifc, map: ref.toMap(ifc) } };
+      ms.items.push(fake);
+      const lines = ms.rows().at(-1).lines;
+      ms.items.splice(ms.items.indexOf(fake), 1);
+      const num = (re) => +String(lines.find(([k]) => re.test(k))?.[1] ?? 'x').replace(/[^\d.-]/g, '');
+      out.spot = { e: num(/^Easting$/), e33: num(/^Easting · EPSG:25833$/), n3035: num(/^Northing · EPSG:3035$/) };
       d.close();
       return out;
     });
     const c2b = await crsCheck();
     check('coordinate system overview: project system in the status bar, sources listed, several changed at once (#219)',
       /UTM zone 33N/.test(ov.chip) && ov.open && /model/.test(ov.kinds) && /cloud/.test(ov.kinds) && ov.bulk === 'EPSG:25832' && ov.back === 'EPSG:25833' && c2b.near < 0.002, JSON.stringify(ov));
+    check('extra display systems: a spot measurement also gives its coordinates in them (#229)',
+      ov.display === 'EPSG:25833,EPSG:3035' && Number.isFinite(ov.spot.e33) && Math.abs(ov.spot.e33 - ov.spot.e) > 1000 && ov.spot.n3035 > 3e6, JSON.stringify({ display: ov.display, spot: ov.spot }));
     const c3 = await page2.evaluate(async () => {
       const { viewer: v, projects: pm } = window.onlineIfc;
       await pm.saveNow();
       const id = pm.current.id;
       await pm.close();
       await pm.open(id);
-      return v.projectCrs;
+      const shown = v.displayCrs.join();
+      v.displayCrs = [];
+      return { crs: v.projectCrs, shown };
     });
-    check('the project keeps its coordinate system', c3 === 'EPSG:25833', String(c3));
+    check('the project keeps its coordinate system and its display systems (#229)', c3.crs === 'EPSG:25833' && c3.shown === 'EPSG:25833,EPSG:3035', JSON.stringify(c3));
     // LandXML in UTM 33N (the exported terrain, converted here) lands on the terrain
     const tr = proj4('+proj=utm +zone=32 +ellps=GRS80 +units=m +no_defs', '+proj=utm +zone=33 +ellps=GRS80 +units=m +no_defs');
     const lx33 = lxml.replace(/<CoordinateSystem[^>]*\/>/, '<CoordinateSystem name="ETRS89 / UTM zone 33N" epsgCode="25833"/>')

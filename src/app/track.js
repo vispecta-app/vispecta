@@ -7,6 +7,7 @@ import { tablesToCsv, tablesToPdf, tablesToXlsx, trackTables } from '../trackrep
 import { $, download, h, setCheck, toast, viewer } from './core.js';
 import { allAlignments, alnLabel } from './sections.js';
 import { today } from '../format.js';
+import { converter } from '../crs.js';
 
 // ------------------------------------------------------------------ labels in 3D
 const layer = document.createElement('div');
@@ -103,7 +104,12 @@ function current() {
   const limits = {};
   for (const k of LIMITS) { const v = +String($(`#trk-${k}`).value).replace(',', '.'); if (v > 0) limits[k] = v; }
   try { localStorage.setItem('vispecta.trackLimits', JSON.stringify(limits)); } catch { /* ignore */ }
-  const tables = trackTables(al, { t, fmt: formatStation, toMap, step, limits, num: fmtNum });
+  // the extra display systems (#229): columns only for those the reference model's system converts into
+  const from = ref?.crs || viewer.projectCrs;
+  const convs = toMap ? viewer.displayCrs.filter((c) => c && c !== from).map((c) => [c, converter(from, c)]).filter(([, f]) => f) : [];
+  const extraCodes = convs.map(([c]) => c);
+  const extra = (e, n) => convs.map(([code, f]) => { const [x, y] = f(e, n); return { code, e: x, n: y }; });
+  const tables = trackTables(al, { t, fmt: formatStation, toMap, step, limits, num: fmtNum, extra, extraCodes });
   return { al, tables, title: `${t('trk.title')} – ${al.name}`, sub: `${formatStation(stationAt(al, 0))} – ${formatStation(stationAt(al, al.length))} · ${num(al.length, 1)} m · ${today()}` };
 }
 
