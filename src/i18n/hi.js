@@ -492,6 +492,8 @@ export default {
   'ctx.isolateEl': 'केवल यह तत्व दिखाएँ',
   'ctx.isolateSel': 'केवल {n} चुने हुए दिखाएँ',
   'ctx.transparent': 'पारदर्शी बनाएँ',
+  'ctx.opaque': 'अपारदर्शी बनाएँ',
+  'ctx.opaqueAll': 'सभी को अपारदर्शी बनाएँ',
   'ctx.zoom': 'ज़ूम करें',
   'ctx.copyGuid': 'GlobalId कॉपी करें',
   'ctx.copied': 'कॉपी किया: {text}',

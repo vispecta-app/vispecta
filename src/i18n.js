@@ -614,6 +614,8 @@ const en = {
   'ctx.isolateEl': 'Show only this element',
   'ctx.isolateSel': 'Show only the {n} selected',
   'ctx.transparent': 'Make transparent',
+  'ctx.opaque': 'Make opaque',
+  'ctx.opaqueAll': 'Make all opaque',
   'ctx.zoom': 'Zoom to',
   'ctx.copyGuid': 'Copy GlobalId',
   'ctx.copied': 'Copied: {text}',

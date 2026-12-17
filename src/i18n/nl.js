@@ -958,6 +958,8 @@ export default {
   'ctx.isolateEl': 'Alleen dit element tonen',
   'ctx.isolateSel': 'Alleen de {n} geselecteerde tonen',
   'ctx.transparent': 'Transparant maken',
+  'ctx.opaque': 'Ondoorzichtig maken',
+  'ctx.opaqueAll': 'Alles ondoorzichtig maken',
   'ctx.zoom': 'Inzoomen op',
   'ctx.copyGuid': 'GlobalId kopiëren',
   'ctx.copied': 'Gekopieerd: {text}',
