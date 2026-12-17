@@ -174,6 +174,12 @@ async function main() {
       sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await page.waitForTimeout(800);
+    // the alignment picker gets the row's full width and the full name as tooltip
+    const alnPick = await page.evaluate(() => {
+      const sel = document.querySelector('.plane-row.station select.pl-aln'), row = sel?.closest('.plane-row');
+      return { w: sel?.offsetWidth || 0, rw: row?.clientWidth || 0, title: sel?.title || '', text: sel?.selectedOptions[0]?.textContent || '' };
+    });
+    check('section alignment picker uses the full row width with the name as tooltip', alnPick.w >= alnPick.rw - 2 && alnPick.title === alnPick.text, JSON.stringify(alnPick));
     const sv = await page.evaluate(() => {
       const el = document.querySelector('.secview');
       return { open: !!el && el.offsetParent !== null, paths: el ? el.querySelectorAll('svg path, svg polygon, svg polyline').length : 0 };
