@@ -57,7 +57,7 @@ import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, li
 import { addStationPlane, allAlignments, alnLabel, autoSecView, renderPlanes, secViewer } from './app/sections.js';
 import { openSetsDialog, setsFromJSON, setsToJSON, stationSets } from './app/stationsets.js';
 import { groupOf, modelTitle, newModelGroup, renderModels } from './app/browser.js';
-import { crsChanged, projectCrsChosen, setProjectCrsChosen, updateCrsChip } from './app/crs.js';
+import { crsChanged, openCrsOverview, projectCrsChosen, setProjectCrsChosen, updateCrsChip } from './app/crs.js';
 import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
 import { CLOUD_FILE, cloudSettings, cloudsChanged, fileHandles, fileId, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
 import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCorridorHits, showCorridor } from './app/corridor.js';
@@ -728,6 +728,7 @@ document.addEventListener('click', (e) => {
       applyTheme();
     },
     settings: () => openSettings(btn.dataset.settings),
+    'crs-overview': () => { $('#settings-dialog').close(); openCrsOverview(); }, // also before any file is open (#268)
     projects: () => openProjectsDialog(),
     'project-rename': async () => {
       if (!projects.current) { await projects.saveNow(); if (!projects.current) return toast(t('proj.off')); }

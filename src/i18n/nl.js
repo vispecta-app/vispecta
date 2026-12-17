@@ -1632,6 +1632,8 @@ export default {
   'sset.series': "Serie exporteren …",
   'sset.seriesTitle': "Eén tekenblad per station van deze set (2D-tekeningdialoog)",
   'sset.seriesNoPlane': "Maak eerst een dwarsdoorsnede op dit tracé (menu Doorsnede → Dwarsdoorsnede op metrering).",
+  'set.crs': "Coördinatenstelsels",
+  'set.crsOpen': "Project-, weergave- en exportstelsels …",
   'mi.transparentDesc': "Geselecteerde elementen doorzichtig, de rest blijft zoals het is",
   'mi.solid': "Transparantie herstellen",
 };

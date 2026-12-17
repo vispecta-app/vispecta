@@ -1179,6 +1179,8 @@ export default {
   'sset.series': "Eksportér serie …",
   'sset.seriesTitle': "Én tegningsside pr. station i dette sæt (2D-tegningsdialogen)",
   'sset.seriesNoPlane': "Lav først et tværsnit på denne linjeføring (menuen Snit → Tværsnit ved station).",
+  'set.crs': "Koordinatsystemer",
+  'set.crsOpen': "Projekt-, visnings- og eksportsystemer …",
   'mi.transparentDesc': "Valgte elementer gennemsigtige, resten forbliver som det er",
   'mi.solid': "Nulstil gennemsigtighed",
 };

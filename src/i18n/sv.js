@@ -1632,6 +1632,8 @@ export default {
   'sset.series': "Exportera serie …",
   'sset.seriesTitle': "En ritningssida per station i denna uppsättning (2D-ritningsdialogen)",
   'sset.seriesNoPlane': "Gör först en tvärsektion på denna linjeföring (menyn Snitt → Tvärsektion vid sektion).",
+  'set.crs': "Koordinatsystem",
+  'set.crsOpen': "Projekt-, visnings- och exportsystem …",
   'mi.transparentDesc': "Valda element genomskinliga, resten förblir som det är",
   'mi.solid': "Återställ genomskinlighet",
 };

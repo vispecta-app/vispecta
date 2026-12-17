@@ -1179,6 +1179,8 @@ export default {
   'sset.series': "Serie exportieren …",
   'sset.seriesTitle': "Eine Zeichnungsseite je Station dieses Satzes (2D-Zeichnungsdialog)",
   'sset.seriesNoPlane': "Zuerst einen Querschnitt auf dieser Trasse anlegen (Menü Schnitt → Querschnitt an Station).",
+  'set.crs': "Koordinatensysteme",
+  'set.crsOpen': "Projekt-, Anzeige- und Exportsysteme …",
   'mi.transparentDesc': "Ausgewählte Elemente durchsichtig, der Rest bleibt wie er ist",
   'mi.solid': "Transparenz zurücksetzen",
 };
