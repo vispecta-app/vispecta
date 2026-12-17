@@ -2099,10 +2099,19 @@ ENDSEC;
       sel.value = 'EPSG:25833'; sel.dispatchEvent(new Event('change'));
       await new Promise((r) => setTimeout(r, 50));
       out.back = c.crs;
+      // #230: height system per source, read from the IFC; a warning when the sources differ
+      const hRow = () => [...document.querySelectorAll('#crs-dialog .crs-ov-table tbody tr')].find((r) => r.textContent.includes('survey-utm33.las'));
+      out.hIfc = window.onlineIfc.viewer.models.find((m) => m.name === 'alignment-utm33.ifc')?.heightSysDetected;
+      out.hWarn0 = document.querySelector('#crs-ov-heights')?.textContent || '';
+      const hs = hRow().querySelector('.crs-height'); hs.value = 'ELL'; hs.dispatchEvent(new Event('change'));
+      out.hWarn = document.querySelector('#crs-ov-heights')?.textContent || '';
+      const hs2 = hRow().querySelector('.crs-height'); hs2.value = ''; hs2.dispatchEvent(new Event('change'));
+      out.hCloud = c.heightSys;
       d.close();
       return out;
     });
     const c2b = await crsCheck();
+    check('height system per source: read from the IFC, a warning when sources differ (#230)', ov.hIfc === 'DVR90' && !/Ellipsoidal/.test(ov.hWarn0) && /DVR90/.test(ov.hWarn) && /Ellipsoidal/.test(ov.hWarn) && ov.hCloud === null, JSON.stringify({ hIfc: ov.hIfc, hWarn0: ov.hWarn0, hWarn: ov.hWarn, hCloud: ov.hCloud }));
     check('coordinate system overview: project system in the status bar, sources listed, several changed at once (#219)',
       /UTM zone 33N/.test(ov.chip) && ov.open && /model/.test(ov.kinds) && /cloud/.test(ov.kinds) && ov.bulk === 'EPSG:25832' && ov.back === 'EPSG:25833' && c2b.near < 0.002, JSON.stringify(ov));
     const c3 = await page2.evaluate(async () => {

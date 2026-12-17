@@ -961,7 +961,7 @@ export class IfcModel {
           a /= len; b /= len;
           out.map = {
             eastings: num(mc.Eastings), northings: num(mc.Northings), height: num(mc.OrthogonalHeight),
-            a, b, scale: num(mc.Scale, 1), mapScale, crs: fmtValue(crs.Name) || '',
+            a, b, scale: num(mc.Scale, 1), mapScale, crs: fmtValue(crs.Name) || '', vdatum: fmtValue(crs.VerticalDatum) || '', // (#230)
           };
         }
       }

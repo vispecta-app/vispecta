@@ -4,6 +4,7 @@
 // Float32 offsets). The viewer places it with one matrix: source coordinates -> IFC coordinates
 // (as they are, or through the IfcMapConversion of the models when the cloud is in map
 // coordinates) -> viewer coordinates. See Viewer.placeCloud.
+import { normalizeHeight } from './heights.js';
 import * as THREE from 'three';
 import { normalizeCrs } from './crs.js';
 
@@ -65,6 +66,7 @@ export class PointCloud {
     this.scans = d.scans || 0;       // E57: scan positions in the file
     this.fileCrs = d.crs || null;    // the coordinate system written in the file (WKT or a code), #107
     this.crs = normalizeCrs(d.crs);  // its EPSG code (or one chosen on the card); null: not known
+    this.heightSys = normalizeHeight(d.crs); // the height system a compound WKT names (#230)
     this.dataCrs = this.crs;         // the system the points are in now (converted into the project's)
     this.hiddenClasses = new Set();
     this.visible = true;

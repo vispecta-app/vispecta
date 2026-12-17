@@ -112,12 +112,13 @@ export async function streamAlong(al, s0, s1) {
 
 /** Settings of a cloud as stored in projects and workspaces. */
 export function cloudSettings(c) {
-  return { name: c.name, crs: c.crs || null, alias: c.alias || null, visible: c.visible, mode: c.mode, pointSize: c.pointSize, share: c.share, hidden: [...c.hiddenClasses] };
+  return { name: c.name, crs: c.crs || null, heightSys: c.heightSys || null, alias: c.alias || null, visible: c.visible, mode: c.mode, pointSize: c.pointSize, share: c.share, hidden: [...c.hiddenClasses] };
 }
 function applyCloudSettings(c, x) {
   if (!x) return;
   c.alias = x.alias || null;
   if ('crs' in x && (x.crs || null) !== c.crs) c.crs = x.crs || null;
+  if ('heightSys' in x) c.heightSys = x.heightSys || null; // (#230)
   if (typeof x.visible === 'boolean') c.setVisible(x.visible);
   if (x.mode) c.setMode(x.mode);
   if (x.pointSize > 0) c.setPointSize(x.pointSize, viewer.renderer.getPixelRatio());
