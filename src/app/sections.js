@@ -13,6 +13,7 @@ import { renderStatus } from '../main.js';
 import { hasScene, refineClouds } from './clouds.js';
 import { planContourMarks } from './terrain.js';
 import { today } from '../format.js';
+import { openSetsDialog, setsFor, stepInSet } from './stationsets.js';
 
 // ====================================================================== sections
 export const AXIS_LABEL = { x: 'planes.x', y: 'planes.plan', z: 'planes.y', custom: 'planes.face' };
@@ -197,7 +198,7 @@ function openSecView(p, { popOut = false } = {}) {
     title: (pl) => planeLabel(pl, viewer.planes.indexOf(pl)),
     station: (pl) => (pl.station ? stationText(pl) : viewer.getPlanePos(pl).toFixed(3)),
     step: (pl, dir) => {
-      if (pl.station) setStationPlane(pl, pl.station.al, pl.station.s + dir * planeStep());
+      if (pl.station) stepStation(pl, dir);
       else viewer.setPlanePos(pl, viewer.getPlanePos(pl) + dir * planeStep());
       renderPlanes();
     },
@@ -403,6 +404,36 @@ function stationRow(p) {
         list.map((a, i2) => h('option', { value: String(i2), text: alnLabel(a), selected: a === al }))))
     : h('span', { class: 'pl-name', title: al.name }, h('b', { text: label }), ` · ${al.name}`);
   upd();
-  return planeRow(p, { name, slider, posInput, unit: 'km', step: (dir) => moveTo(p.station.s + dir * planeStep()), cls: 'station' });
+  const row = planeRow(p, { name, slider, posInput, unit: 'km', step: (dir) => { stepStation(p, dir); upd(); }, cls: 'station' });
+  // step through a cross-section set instead of the interval (#218)
+  const sets = setsFor(al);
+  if (p.stepSet && !sets.includes(p.stepSet)) p.stepSet = null;
+  if (sets.length) row.append(h('div', { class: 'pl-set' },
+    h('label', { class: 'pl-setpick' }, h('span', { text: t('sset.stepBy') }),
+      h('select', { onchange: (e) => { p.stepSet = sets[+e.target.value] || null; if (p.stepSet) stepStation(p, 0); renderPlanes(); } },
+        h('option', { value: '', text: t('sset.interval', { step: fmtNum(planeStep()) }) }),
+        sets.map((x, i) => h('option', { value: String(i), text: x.name, selected: x === p.stepSet })))),
+    p.stepSet ? h('span', { class: 'muted small pl-setlabel', text: setLabel(p) }) : null,
+    h('button', { class: 'btn xs', text: '…', title: t('sset.edit'), onclick: () => openSetsDialog(al) })));
+  return row;
 }
+
+/** Label of the set station the plane is at ('' between them). */
+function setLabel(p) {
+  const it = p.stepSet?.items.find((x) => Math.abs(x.s - p.station.s) < 1e-3);
+  return it ? `${formatStation(it.st)}${it.label ? ` · ${it.label}` : ''}` : '';
+}
+
+/** Steps a station plane by the interval, or to the next / previous station of its set (dir 0: the nearest). */
+export function stepStation(p, dir) {
+  const set = p.stepSet;
+  if (!set) return setStationPlane(p, p.station.al, p.station.s + dir * planeStep());
+  if (!set.items.length) return;
+  const it = dir ? stepInSet(set, p.station.s, dir)
+    : set.items.reduce((a, b) => (Math.abs(b.s - p.station.s) < Math.abs(a.s - p.station.s) ? b : a));
+  if (!it) return toast(t(dir > 0 ? 'sset.last' : 'sset.first'));
+  setStationPlane(p, p.station.al, it.s);
+  renderPlanes();
+}
+$('#sset-dialog').addEventListener('close', () => { renderPlanes(); secViewer?.planesChanged?.(); });
 

@@ -10,6 +10,7 @@ import { setOrtho, walk } from '../main.js';
 import { allAlignments, alnLabel, renderPlanes, secViewer, sectionLetter, setStationPlane } from './sections.js';
 import { hasScene, streamAlong } from './clouds.js';
 import { today } from '../format.js';
+import { openSetsDialog, setsFor, stationSets } from './stationsets.js';
 
 // ------------------------------------------------------------------ longitudinal profile
 let profileResult = null; // {section, info, opts}
@@ -116,22 +117,38 @@ export function updateSeriesUi() {
     $('#ser-to').value = fmtSt(stationAt(entry.station.al, Math.min(entry.station.s + 10 * step, entry.station.al.length)));
   }
   box.dataset.forPlane = String(entry.id);
+  // the stations: every interval from–to, or a cross-section set of this alignment (#218)
+  const pick = $('#ser-set'), was = stationSets[+pick.value];
+  pick.replaceChildren(h('option', { value: '', text: t('ser.interval') }),
+    ...setsFor(entry.station.al).map((x) => h('option', { value: String(stationSets.indexOf(x)), text: `${x.name} (${x.items.length})`, selected: x === was })));
+  $('#ser-range').hidden = !!pick.value;
 }
 $('#drw-plane').addEventListener('change', updateSeriesUi);
+$('#ser-set').addEventListener('change', () => { $('#ser-range').hidden = !!$('#ser-set').value; });
+$('#ser-sets').addEventListener('click', () => {
+  const entry = viewer.planes.find((p) => String(p.id) === $('#drw-plane').value);
+  openSetsDialog(entry?.station?.al);
+});
+$('#sset-dialog').addEventListener('close', () => { if ($('#drawing-dialog').open) updateSeriesUi(); });
 
-/** One PDF page per station from–to with the given interval, all at the same scale. */
+/** One PDF page per station from–to with the given interval (or of a set, #218), all at the same scale. */
 export async function exportSeries(entry, opts, baseName, file, withBackground) {
   const al = entry.station.al;
   const sOrig = entry.station.s;
-  const from = parseStation($('#ser-from').value), to = parseStation($('#ser-to').value);
-  const step = Math.abs(+$('#ser-step').value);
-  if (from === null || to === null || !(step > 0)) return toast(t('ser.bad'));
-  // every step along the alignment from the first station; stations right on both sides of a jump (#160)
-  const sf = sAtStation(al, from), stt = sAtStation(al, to);
-  const lo = Math.max(Math.min(sf, stt), 0), hi = Math.min(Math.max(sf, stt), al.length);
+  const set = stationSets[+$('#ser-set').value];
   const stations = [];
-  for (let s = lo; s <= hi + 1e-6 && stations.length < 500; s += step) stations.push({ s, st: stationAt(al, s) });
-  if (!stations.length) return toast(t('st.outside', { from: fmtSt(stationAt(al, 0)), to: fmtSt(stationAt(al, al.length)) }));
+  if (set && $('#ser-set').value) {
+    for (const it of set.items) if (stations.length < 500) stations.push({ s: it.s, st: it.st, label: it.label });
+  } else {
+    const from = parseStation($('#ser-from').value), to = parseStation($('#ser-to').value);
+    const step = Math.abs(+$('#ser-step').value);
+    if (from === null || to === null || !(step > 0)) return toast(t('ser.bad'));
+    // every step along the alignment from the first station; stations right on both sides of a jump (#160)
+    const sf = sAtStation(al, from), stt = sAtStation(al, to);
+    const lo = Math.max(Math.min(sf, stt), 0), hi = Math.min(Math.max(sf, stt), al.length);
+    for (let s = lo; s <= hi + 1e-6 && stations.length < 500; s += step) stations.push({ s, st: stationAt(al, s) });
+  }
+  if (!stations.length) return toast(set ? t('sset.empty') : t('st.outside', { from: fmtSt(stationAt(al, 0)), to: fmtSt(stationAt(al, al.length)) }));
   const letter = sectionLetter(entry);
   const annot = annotOptions();
   const items = [];
@@ -142,7 +159,7 @@ export async function exportSeries(entry, opts, baseName, file, withBackground) 
         await new Promise((r) => setTimeout(r, 0));
         setStationPlane(entry, al, stations[i].s);
         entry.stationLabel = `${t('st.axis')} ${fmtSt(stations[i].st)}`;
-        items.push({ st: stations[i].st, s: stations[i].s, section: computeSection(viewer, entry, { annot }) });
+        items.push({ st: stations[i].st, s: stations[i].s, label: stations[i].label, section: computeSection(viewer, entry, { annot }) });
       }
       if (!items.some((it) => Number.isFinite(it.section.bounds.minX))) throw new Error(t('drw.empty'));
       const pads = { padTopMm: items[0]?.section.padTopMm || 0, padBottomMm: items[0]?.section.padBottomMm || 0 };
@@ -162,7 +179,7 @@ export async function exportSeries(entry, opts, baseName, file, withBackground) 
         }
         pages.push({
           section: it.section, lay,
-          info: { title: `${baseName} – ${t('st.section')} ${letter}–${letter} ${fmtSt(it.st)}`, subtitle: `${t('ser.page', { i: i + 1, n: items.length })} · ${al.name} · ${viewer.models.filter((m) => m.visible).map((m) => m.name).join(', ')}`, date: today() },
+          info: { title: `${baseName} – ${t('st.section')} ${letter}–${letter} ${fmtSt(it.st)}${it.label ? ` – ${it.label}` : ''}`, subtitle: `${t('ser.page', { i: i + 1, n: items.length })} · ${al.name} · ${viewer.models.filter((m) => m.visible).map((m) => m.name).join(', ')}`, date: today() },
           opts: { ...opts, background },
         });
       }

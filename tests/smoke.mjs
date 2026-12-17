@@ -231,6 +231,67 @@ async function main() {
       await page.evaluate(() => { const el = document.querySelector('#ser-on'); el.checked = false; el.dispatchEvent(new Event('change', { bubbles: true })); });
     }
     await page.keyboard.press('Escape');
+    {
+      // cross-section sets (#218): typed list, round stations, elements, series PDF per set station,
+      // stepping through the set and saving it with the project
+      const set = (q, v) => page.evaluate(([q2, v2]) => { const el = document.querySelector(q2); el.value = v2; el.dispatchEvent(new Event('change', { bubbles: true })); }, [q, v]);
+      await page.evaluate(() => document.querySelector('[data-action="station-sets"]').click());
+      await page.waitForSelector('#sset-dialog[open]');
+      await page.evaluate(() => { const sel = document.querySelector('#sset-path'); sel.value = [...sel.options].find((o) => /Track/.test(o.textContent)).value; sel.dispatchEvent(new Event('change')); });
+      const st0 = await page.evaluate(() => document.querySelector('.plane-row.station .val input').value);
+      await set('#sset-text', `${st0}\tMast 1\nnot a station`);
+      const typed = await page.evaluate(() => ({ info: document.querySelector('#sset-info').textContent, text: document.querySelector('#sset-text').value }));
+      check('cross-section set: typed stations are read, other lines reported', /^1\b/.test(typed.info) && /2/.test(typed.info) && typed.text.includes('Mast 1'), typed.info);
+      await set('#sset-step', '20');
+      const range = await page.evaluate(() => [document.querySelector('#sset-from').value, document.querySelector('#sset-to').value]);
+      await page.evaluate(() => document.querySelector('#sset-round').click());
+      const nRound = await page.evaluate(() => document.querySelector('#sset-text').value.split('\n').length);
+      check('cross-section set: round stations added in station order', nRound > 3, `${nRound} lines, ${range.join(' – ')}`);
+      // elements: the selection projected onto the track, with name and GlobalId; Recompute keeps them in place
+      const elems = await page.evaluate(() => {
+        const { viewer, state } = window.onlineIfc;
+        const m = viewer.models.find((x) => /Track/.test(x.name) && x.buckets.some((b) => b.items.length)) || viewer.models.find((x) => x.buckets.some((b) => b.items.length));
+        state.selection.clear(); state.selection.set(m, new Set([...new Set(m.buckets.flatMap((b) => b.items.map((it) => it.id)))].slice(0, 3)));
+        return 3;
+      });
+      await set('#sset-maxdist', '');
+      await page.evaluate(() => document.querySelector('#sset-elements').click());
+      await page.waitForFunction(() => /\t[0-9A-Za-z_$]{22}$/m.test(document.querySelector('#sset-text').value), null, { timeout: 20000 }).catch(() => {});
+      const withGuid = await page.evaluate(() => document.querySelector('#sset-text').value.split('\n').filter((l) => /\t[0-9A-Za-z_$]{22}$/.test(l)).length);
+      check('cross-section set: selected elements get their station and GlobalId', withGuid === elems, `${withGuid} of ${elems} · ${await page.evaluate(() => document.querySelector('#sset-info').textContent)}`);
+      const recomputeOn = await page.evaluate(() => !document.querySelector('#sset-recompute').disabled);
+      await page.evaluate(() => document.querySelector('#sset-recompute').click());
+      const total = await page.evaluate(() => document.querySelector('#sset-text').value.split('\n').length);
+      check('cross-section set: Recompute is offered for element stations and keeps the list', recomputeOn && total === nRound + elems, `${total} stations`);
+      const extra = await page.evaluate(() => window.onlineIfc.projects.ctx.getExtra().stationSets);
+      check('cross-section set is saved with the project', extra?.length === 1 && extra[0].items.length === total && extra[0].path === 'Track', JSON.stringify(extra?.map((x) => [x.name, x.path, x.items.length])));
+      await page.keyboard.press('Escape');
+      // stepping through the set from the station section
+      await page.waitForSelector('.plane-row.station .pl-set select');
+      const stepped = await page.evaluate(() => {
+        const sel = document.querySelector('.plane-row.station .pl-set select');
+        sel.value = '0'; sel.dispatchEvent(new Event('change'));
+        const before = document.querySelector('.plane-row.station .val input').value;
+        document.querySelector('.plane-row.station .pl-pos .step:last-of-type').click();
+        return { before, after: document.querySelector('.plane-row.station .val input').value, label: document.querySelector('.plane-row.station .pl-setlabel')?.textContent || '' };
+      });
+      check('station section steps to the next station of its set', stepped.after !== stepped.before && stepped.label.startsWith(stepped.after), JSON.stringify(stepped));
+      // the series: one page per station of the set, with the label in the title
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await page.selectOption('#drw-format', 'pdf');
+      await page.evaluate(() => {
+        const s2 = (q, v) => { const el = document.querySelector(q); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+        s2('#drw-bg', false); s2('#ser-on', true);
+        s2('#ser-set', [...document.querySelector('#ser-set').options].find((o) => o.value !== '').value);
+      });
+      const rangeHidden = await page.evaluate(() => document.querySelector('#ser-range').hidden);
+      const [dlSet] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
+      const pdfSet = fs.readFileSync(await dlSet.path(), 'latin1');
+      const pages = (pdfSet.match(/\/Type \/Page\b/g) || []).length;
+      check('section series from a set: one page per station, with its label', rangeHidden && pages === total && pdfSet.includes('Mast 1'), `${pages} pages of ${total}`);
+      await page.evaluate(() => { const sel = document.querySelector('.plane-row.station .pl-set select'); sel.value = ''; sel.dispatchEvent(new Event('change')); });
+    }
 
     // ---------------------------------------------------------------- point cloud (XYZ made here)
     const lines = [];
