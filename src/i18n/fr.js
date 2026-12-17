@@ -1629,6 +1629,8 @@ export default {
   'crs.country': "Pays",
   'crs.countryTitle': "N’afficher dans les listes que les systèmes de coordonnées d’un pays (plus les systèmes européens, mondiaux et ajoutés). Mémorisé dans ce navigateur.",
   'crs.countryAll': "Tous les pays",
+  'set.crs': "Systèmes de coordonnées",
+  'set.crsOpen': "Systèmes du projet, d’affichage et d’export …",
   'mi.transparentDesc': "Éléments sélectionnés transparents, le reste reste inchangé",
   'mi.solid': "Réinitialiser la transparence",
 };

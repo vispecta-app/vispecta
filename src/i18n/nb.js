@@ -1629,6 +1629,8 @@ export default {
   'crs.country': "Land",
   'crs.countryTitle': "Vis bare ett lands koordinatsystemer (pluss de europeiske, globale og tillagte) i listene. Huskes i denne nettleseren.",
   'crs.countryAll': "Alle land",
+  'set.crs': "Koordinatsystemer",
+  'set.crsOpen': "Prosjekt-, visnings- og eksportsystemer …",
   'mi.transparentDesc': "Valgte elementer gjennomsiktige, resten forblir som det er",
   'mi.solid': "Tilbakestill gjennomsiktighet",
 };

@@ -16,6 +16,8 @@ const en = {
   'set.sections': 'Sections',
   'set.measure': 'Measuring',
   'set.view': 'View',
+  'set.crs': "Coordinate systems",
+  'set.crsOpen': "Project, display and export systems …",
   'set.unit': 'Unit for lengths',
   'set.theme': 'Theme',
   'set.themeAuto': 'Like the system',

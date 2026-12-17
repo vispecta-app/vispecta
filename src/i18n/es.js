@@ -1629,6 +1629,8 @@ export default {
   'crs.country': "País",
   'crs.countryTitle': "Mostrar en las listas solo los sistemas de coordenadas de un país (más los europeos, mundiales y añadidos). Se recuerda en este navegador.",
   'crs.countryAll': "Todos los países",
+  'set.crs': "Sistemas de coordenadas",
+  'set.crsOpen': "Sistemas del proyecto, de visualización y de exportación …",
   'mi.transparentDesc': "Elementos seleccionados transparentes, el resto queda igual",
   'mi.solid': "Restablecer la transparencia",
 };

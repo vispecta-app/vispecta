@@ -1629,6 +1629,8 @@ export default {
   'crs.country': "Land",
   'crs.countryTitle': "Alleen de coördinatenstelsels van één land (plus de Europese, wereldwijde en toegevoegde) in de lijsten tonen. Onthouden in deze browser.",
   'crs.countryAll': "Alle landen",
+  'set.crs': "Coördinatenstelsels",
+  'set.crsOpen': "Project-, weergave- en exportstelsels …",
   'mi.transparentDesc': "Geselecteerde elementen doorzichtig, de rest blijft zoals het is",
   'mi.solid': "Transparantie herstellen",
 };

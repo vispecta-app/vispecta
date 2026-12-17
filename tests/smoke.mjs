@@ -102,6 +102,12 @@ async function main() {
     await page.waitForTimeout(500);
     const startJs = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name.split('/').pop()).filter((n) => /\.js$/.test(n)));
     check('start screen without web-ifc', startJs.length > 0 && !startJs.some((n) => /web-ifc/.test(n)), startJs.join(', '));
+    // the coordinate system overview is in Settings, also before any file is open (#268)
+    await page.click('#settings-btn');
+    await page.click('[data-action="crs-overview"]');
+    const crsFromSettings = await page.evaluate(() => ({ crs: !!document.querySelector('#crs-dialog[open]'), settings: document.querySelector('#settings-dialog').open }));
+    await page.evaluate(() => document.querySelector('#crs-dialog')?.close());
+    check('Settings opens the coordinate system overview before a file is open (#268)', crsFromSettings.crs && !crsFromSettings.settings, JSON.stringify(crsFromSettings));
     // the other languages are a small file each, loaded when chosen
     await page.selectOption('#lang-select', 'sv');
     await page.waitForFunction(() => document.documentElement.lang === 'sv');
