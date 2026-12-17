@@ -1092,6 +1092,9 @@ header.toolbar.more-left::before, header.toolbar.more-right::after { opacity: 1;
 .crs-bar { display: flex; align-items: center; gap: 8px; padding: 2px 2px 10px; }
 .crs-bar label { font-size: var(--fs-sm); color: var(--muted, #6b7280); white-space: nowrap; }
 .crs-bar .crs-select, .card-row .crs-select { flex: 1; min-width: 0; max-width: 100%; }
+.crs-rules { margin-top: 12px; }
+.crs-rules summary { cursor: pointer; font-size: var(--fs-sm); }
+.crs-rule-pattern { flex: 1; min-width: 0; }
 .crs-note { font-size: var(--fs-sm); line-height: 1.35; }
 
 /* welcome on phones: the view cube waits until something is open (it covered the heading), and the
