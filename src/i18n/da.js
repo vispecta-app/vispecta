@@ -1176,4 +1176,6 @@ export default {
   'crs.country': "Land",
   'crs.countryTitle': "Vis kun ét lands koordinatsystemer (plus de europæiske, globale og tilføjede) i listerne. Huskes i denne browser.",
   'crs.countryAll': "Alle lande",
+  'set.crs': "Koordinatsystemer",
+  'set.crsOpen': "Projekt-, visnings- og eksportsystemer …",
 };
