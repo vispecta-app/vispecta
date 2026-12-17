@@ -7,7 +7,7 @@ import { afterModelsChanged, causeText, projects, refreshVisibilityUi, renderSta
 import { CONTOUR_INTERVALS, openVolumeDialog, setContours, terrainLandXml } from './terrain.js';
 import { cloudCard } from './clouds.js';
 import { cadCard, drawings } from './cad.js';
-import { crsChanged, crsRow, projectCrsBar } from './crs.js';
+import { crsChanged, crsRow } from './crs.js';
 import { csvRow } from '../csv.js';
 import { fmtBytes } from '../format.js';
 
@@ -71,7 +71,6 @@ export function renderModels() {
   list.replaceChildren();
   $('#models-empty').hidden = viewer.models.length + viewer.clouds.length + drawnPaths.length + drawings.length > 0;
   $('#model-actions').hidden = viewer.models.length === 0;
-  if (viewer.models.length || viewer.clouds.length) list.append(projectCrsBar());
   // groups whose models are all gone stay until removed; models of a removed group are loose
   const loose = viewer.models.filter((m) => !groupOf(m));
   for (const g of state.modelGroups) list.append(groupSection(g, viewer.models.filter((m) => m.groupId === g.id)));

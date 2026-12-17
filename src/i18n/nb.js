@@ -1594,7 +1594,6 @@ export default {
   'clash.crossing': "skjærer",
   'notes.hint.stop': "Klikk på verktøyet igjen eller trykk Esc for å stoppe.",
   'crs.grpEu': "Europa",
-  'crs.overview': "Oversikt",
   'crs.overviewTitle': "Koordinatsystemer i prosjektet",
   'crs.overviewHint': "Alle modeller, punktskyer og ortofoto med koordinatsystem og hvordan de regnes om. Kryss av flere for å endre dem samtidig.",
   'crs.chipTitle': "Prosjektets koordinatsystem – klikk for oversikten",

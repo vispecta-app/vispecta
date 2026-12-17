@@ -398,13 +398,14 @@ function stationRow(p) {
   const list = allAlignments();
   const letter = sectionLetter(p);
   const label = `${t('st.section')} ${letter}–${letter}`;
-  const name = list.length > 1
-    ? h('span', { class: 'pl-name pl-pick' }, h('b', { text: label }),
-      h('select', { title: t('st.alignment'), onchange: (e) => { const a = list[+e.target.value]; const r = project(a, viewer.toIfc(p.anchor)); setStationPlane(p, a, r.s); renderPlanes(); } },
-        list.map((a, i2) => h('option', { value: String(i2), text: alnLabel(a), selected: a === al }))))
-    : h('span', { class: 'pl-name', title: al.name }, h('b', { text: label }), ` · ${al.name}`);
+  // the alignment gets its own full-width line so long names stay readable
+  const aln = list.length > 1
+    ? h('select', { class: 'pl-aln', title: alnLabel(al), 'aria-label': t('st.alignment'), onchange: (e) => { const a = list[+e.target.value]; const r = project(a, viewer.toIfc(p.anchor)); setStationPlane(p, a, r.s); renderPlanes(); } },
+      list.map((a, i2) => h('option', { value: String(i2), text: alnLabel(a), selected: a === al })))
+    : h('div', { class: 'pl-aln muted small', text: al.name, title: al.name });
   upd();
-  const row = planeRow(p, { name, slider, posInput, unit: 'km', step: (dir) => { stepStation(p, dir); upd(); }, cls: 'station' });
+  const row = planeRow(p, { name: label, slider, posInput, unit: 'km', step: (dir) => { stepStation(p, dir); upd(); }, cls: 'station' });
+  row.children[0].after(aln);
   // step through a cross-section set instead of the interval (#218)
   const sets = setsFor(al);
   if (p.stepSet && !sets.includes(p.stepSet)) p.stepSet = null;
@@ -413,7 +414,7 @@ function stationRow(p) {
       h('select', { onchange: (e) => { p.stepSet = sets[+e.target.value] || null; if (p.stepSet) stepStation(p, 0); renderPlanes(); } },
         h('option', { value: '', text: t('sset.interval', { step: fmtNum(planeStep()) }) }),
         sets.map((x, i) => h('option', { value: String(i), text: x.name, selected: x === p.stepSet })))),
-    p.stepSet ? h('span', { class: 'muted small pl-setlabel', text: setLabel(p) }) : null,
+    p.stepSet ? h('span', { class: 'muted small pl-setlabel', text: setLabel(p), title: setLabel(p) }) : null,
     h('button', { class: 'btn xs', text: '…', title: t('sset.edit'), onclick: () => openSetsDialog(al) })));
   return row;
 }
