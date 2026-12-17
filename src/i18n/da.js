@@ -125,7 +125,7 @@ export default {
   'measure.title': 'Mål', 'measure.distance': 'Afstand', 'measure.chain': 'Længde', 'measure.spot': 'Punkt',
   'measure.distanceTitle': 'Afstand punkt til punkt med vandret og lodret komposant',
   'measure.chainTitle': 'Længde gennem flere punkter (polylinje)', 'measure.spotTitle': 'Koordinat og kote for et punkt',
-  'measure.snapLabel': 'Fang hjørner og kanter', 'measure.copy': 'Kopiér alle', 'measure.clear': 'Fjern alle',
+  'measure.snapLabel': 'Fang hjørner og kanter', 'measure.copy': 'Kopiér alle', 'measure.copyOne': 'Kopiér dette mål', 'measure.clear': 'Fjern alle',
   'measure.copied': 'Målingerne er kopieret til udklipsholderen.', 'measure.zoomTo': 'Zoom til måling', 'measure.remove': 'Fjern måling',
   'measure.inProgress': 'i gang',
   'measure.hint.distance': 'Klik på to punkter. Esc afbryder.',

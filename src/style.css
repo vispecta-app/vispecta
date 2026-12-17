@@ -662,6 +662,7 @@ body.py-open .planes-panel { max-height: calc(100% - 60px); }
 .measure-foot { display: flex; justify-content: space-between; border-top: 1px solid var(--border); padding: 5px 0; }
 .m-item { border-top: 1px solid var(--border); padding: 6px 0; }
 .m-item-head { display: flex; align-items: center; gap: 6px; }
+.m-item-head .mg-caret { width: 20px; height: 20px; margin: -3px -4px -3px -4px; }
 .m-swatch { width: 10px; height: 10px; border-radius: 50%; background: var(--m-color); flex-shrink: 0; }
 .m-title { flex: 1; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-title:hover { color: var(--accent); }

@@ -277,7 +277,7 @@ export default {
   'measure.chainTitle': 'Longitud a lo largo de varios puntos (polilínea)',
   'measure.spotTitle': 'Coordenadas y cota de un punto',
   'measure.snapLabel': 'Forzar a esquinas y aristas',
-  'measure.copy': 'Copiar todo',
+  'measure.copy': 'Copiar todo', 'measure.copyOne': 'Copiar esta medición',
   'measure.clear': 'Quitar todo',
   'measure.copied': 'Mediciones copiadas al portapapeles.',
   'measure.zoomTo': 'Acercar a la medición',

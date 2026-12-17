@@ -136,7 +136,7 @@ const en = {
   'measure.title': 'Measure', 'measure.distance': 'Distance', 'measure.chain': 'Length', 'measure.spot': 'Spot',
   'measure.distanceTitle': 'Point to point distance with horizontal and vertical components',
   'measure.chainTitle': 'Length along several points (polyline)', 'measure.spotTitle': 'Coordinates and elevation of a point',
-  'measure.snapLabel': 'Snap to corners and edges', 'measure.copy': 'Copy all', 'measure.clear': 'Remove all',
+  'measure.snapLabel': 'Snap to corners and edges', 'measure.copy': 'Copy all', 'measure.copyOne': 'Copy this measurement', 'measure.clear': 'Remove all',
   'measure.copied': 'Measurements copied to the clipboard.', 'measure.zoomTo': 'Zoom to measurement', 'measure.remove': 'Remove measurement',
   'measure.inProgress': 'in progress',
   'measure.hint.distance': 'Click two points. Esc cancels.',
