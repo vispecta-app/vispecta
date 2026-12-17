@@ -1863,6 +1863,14 @@ ENDSEC;
     const lxml = fs.readFileSync(await lx.path(), 'utf8');
     const nP = (lxml.match(/<P id=/g) || []).length, nF = (lxml.match(/<F>/g) || []).length;
     check('LandXML export of the terrain', /<LandXML\b/.test(lxml) && nP > 1000 && nF > 1000 && /epsgCode="25832"/.test(lxml), `${nP} points, ${nF} faces`);
+    // the same in a chosen export system (#229): UTM 33 eastings lie far west of UTM 32 ones here
+    await page2.evaluate(() => { window.onlineIfc.viewer.exportCrs = 'EPSG:25833'; });
+    const [lxDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => [...document.querySelectorAll('.model-card.open button')].find((b) => /LandXML/.test(b.textContent)).click())]);
+    await page2.evaluate(() => { window.onlineIfc.viewer.exportCrs = null; });
+    const lxmlEx = fs.readFileSync(await lxDl.path(), 'utf8');
+    const firstE = (x) => +(/<P id="1">\S+ (\S+)/.exec(x)?.[1] ?? NaN);
+    check('LandXML export in the chosen export system (#229)', /epsgCode="25833"/.test(lxmlEx) && firstE(lxml) - firstE(lxmlEx) > 100000 && (lxmlEx.match(/<P id=/g) || []).length === nP,
+      JSON.stringify({ e32: firstE(lxml), e33: firstE(lxmlEx) }));
     // plan outline as DXF: the footprint seen from above, in map coordinates (UTM 32)
     const outlineDxf = async () => {
       const [dl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="plan-outline"]').click())]);
@@ -2165,8 +2173,12 @@ ENDSEC;
         s.value = code; s.dispatchEvent(new Event('change'));
         await new Promise((r) => setTimeout(r, 50));
       }
+      const ex = document.querySelector('#crs-ov-export');
+      ex.value = 'EPSG:3035'; ex.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
       const v = window.onlineIfc.viewer, ms = window.onlineIfc.measure;
       out.display = v.displayCrs.join();
+      out.exportCrs = v.exportCrs;
       const ref = v.models[0], P = ref.getBox().getCenter(v.camera.position.clone()), ifc = v.toIfc(P);
       const fake = { type: 'spot', points: [P], info: { ifc, map: ref.toMap(ifc) } };
       ms.items.push(fake);
@@ -2189,11 +2201,12 @@ ENDSEC;
       const id = pm.current.id;
       await pm.close();
       await pm.open(id);
-      const shown = v.displayCrs.join();
+      const shown = v.displayCrs.join(), exp = v.exportCrs;
       v.displayCrs = [];
-      return { crs: v.projectCrs, shown };
+      v.exportCrs = null;
+      return { crs: v.projectCrs, shown, exp };
     });
-    check('the project keeps its coordinate system and its display systems (#229)', c3.crs === 'EPSG:25833' && c3.shown === 'EPSG:25833,EPSG:3035', JSON.stringify(c3));
+    check('the project keeps its coordinate system, its display systems and its export system (#229)', ov.exportCrs === 'EPSG:3035' && c3.crs === 'EPSG:25833' && c3.shown === 'EPSG:25833,EPSG:3035' && c3.exp === 'EPSG:3035', JSON.stringify({ ...c3, set: ov.exportCrs }));
     // #228: a rule by file name gives a new file that does not name its system one; a hand choice is remembered
     await page2.evaluate(async () => {
       document.querySelector('#crs-chip').click();

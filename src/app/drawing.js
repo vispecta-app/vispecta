@@ -26,8 +26,13 @@ export async function exportPlanOutline() {
       return { loops: outlineLoops(tris), elements, map };
     });
   } catch (e) { console.error(e); return toast(t('drw.failed', { error: e.message || e })); }
-  const { loops, elements, map } = res;
+  const { elements, map } = res;
+  let { loops } = res;
   if (!loops.length) return toast(t('outl.empty'));
+  const area = loops.reduce((s, l) => s + loopArea(l), 0);
+  // in the chosen export system (#229)
+  const conv = map && viewer.exportConverter().f;
+  if (conv) loops = loops.map((l) => l.map(([x, y]) => conv(x, y)));
   const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   for (const l of loops) for (const [x, y] of l) {
     bounds.minX = Math.min(bounds.minX, x); bounds.maxX = Math.max(bounds.maxX, x);
@@ -38,7 +43,6 @@ export async function exportPlanOutline() {
   const section = { layers: new Map([['OUTLINE', { loops, open: [] }]]), bounds, marks: [] };
   const file = (names[0] || 'model').replace(/[^\w\-æøåÆØÅäöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '_') || 'model';
   download(`${file}_outline.dxf`, toDxf(section, info), 'application/dxf');
-  const area = loops.reduce((s, l) => s + loopArea(l), 0);
   toast(t(map ? 'outl.doneMap' : 'outl.done', { loops: loops.length, elements, area: fmtNum(Math.round(area)) }), true);
 }
 
