@@ -41,6 +41,10 @@
   --r: 8px;
   --r-lg: 12px;
   --ctl: 28px; /* height of buttons and fields */
+  /* motion (#223): short and quiet, only to explain a state change; exits use --dur-out */
+  --dur-fast: 150ms;
+  --dur-out: 90ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
   --fs: 13px;
   --fs-sm: 12px;
   --fs-xs: 11px;
@@ -202,7 +206,10 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 .toolbar > .btn.primary { margin-right: 2px; }
 select.lang { background: var(--panel-2); padding: 0 6px; }
 .about-btn { font-style: italic; font-family: Georgia, serif; font-weight: 700; }
-:root[data-theme="dark"] .ic-dark, :root:not([data-theme="dark"]) .ic-light { display: none; }
+/* the theme icons are stacked and cross-fade with a small turn instead of a hard swap (#223) */
+#theme-btn { display: inline-grid; place-items: center; }
+#theme-btn > svg { grid-area: 1 / 1; transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), visibility var(--dur-fast); }
+:root[data-theme="dark"] .ic-dark, :root:not([data-theme="dark"]) .ic-light { opacity: 0; transform: scale(0.8) rotate(-45deg); visibility: hidden; }
 
 .menu { position: relative; }
 .caret-down { font-size: var(--fs-2xs); color: var(--muted); margin-left: -2px; }
@@ -460,6 +467,13 @@ label.swatch-dot input { position: absolute; inset: 0; width: 100%; height: 100%
 .prop-head .name { font-size: var(--fs-lg); font-weight: 600; margin: 2px 0; word-break: break-word; }
 .prop-head .guid { color: var(--muted); font-size: var(--fs-xs); display: flex; gap: 6px; align-items: center; }
 .prop-head .guid button { border: 0; background: none; color: var(--accent); padding: 0; font-size: var(--fs-xs); }
+/* a button whose label swaps (Copy → Copied, #223): both labels share one cell, so the width never changes */
+.swap-btn { display: inline-grid; }
+.swap-btn > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 3px; transition: opacity var(--dur-fast) var(--ease-out), visibility var(--dur-fast); }
+.swap-btn:not(.done) > span:last-child, .swap-btn.done > span:first-child { opacity: 0; visibility: hidden; }
+.swap-btn svg { width: 12px; height: 12px; }
+.swap-btn.done svg path { stroke-dasharray: 22; animation: draw-check 250ms var(--ease-out) both; }
+@keyframes draw-check { from { stroke-dashoffset: 22; } to { stroke-dashoffset: 0; } }
 details.sec { border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px; overflow: hidden; }
 details.sec > summary { cursor: pointer; padding: 6px 9px; background: var(--panel-2); font-weight: 600; list-style: none; display: flex; gap: 6px; align-items: center; }
 details.sec > summary::before { content: '▸'; color: var(--muted); font-size: var(--fs-2xs); transition: transform 0.1s; }
@@ -742,6 +756,15 @@ body.sv-popup { margin: 0; height: 100vh; background: var(--bg); }
   padding: 10px 14px; border-radius: var(--r); box-shadow: var(--shadow);
 }
 .toast.ok { border-left-color: var(--ok); }
+/* in: slide up and fade; out (.out, set by dropToast): fade and fold the height, so the stack below does not jump (#223) */
+.toast { transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+@starting-style { .toast { opacity: 0; transform: translateY(8px); } }
+.toast.out { opacity: 0; overflow: hidden; height: 0 !important; padding-block: 0; border-block-width: 0; margin-bottom: -8px;
+  transition: opacity var(--dur-out) ease-in, height var(--dur-fast) var(--ease-out), padding var(--dur-fast) var(--ease-out), margin var(--dur-fast) var(--ease-out); }
+.toast.job.done { border-left-color: var(--ok); }
+.toast.job .job-done { display: inline-flex; vertical-align: -3px; margin-right: 6px; color: var(--ok); }
+.toast.job .job-done svg { width: 16px; height: 16px; }
+.toast.job .job-done path { stroke-dasharray: 22; animation: draw-check 250ms var(--ease-out) both; }
 /* a Python job in the corner: the bar slides, its progress is not known */
 .toast.job { border-left-color: var(--accent); }
 .toast.job .bar > div { width: 35%; animation: job-slide 1.4s ease-in-out infinite; }
@@ -1138,3 +1161,30 @@ body.model-dragging .mgroup.drop { outline: 2px dashed var(--accent); }
 .clash-row2 .clash-status { flex: none; }
 .clash-row2 .clash-names { margin-top: 0; flex: 1; min-width: 0; }
 #loading-stop { margin-top: 10px; }
+
+/* ============================================================ motion (#223)
+   Menus and dialogs fade in and grow from 0.97 so it is clear where they came from; menus fade out faster.
+   [hidden] still hides them: display is transitioned discretely, so a11y.js and the code that toggles
+   hidden are untouched. Only opacity and transform move, never layout or the 3D view. */
+.menu-pop, .ctx-menu {
+  transform-origin: top left;
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), display var(--dur-fast) allow-discrete;
+}
+.menu-pop[hidden], .ctx-menu[hidden] { opacity: 0; transform: scale(0.97); transition-duration: var(--dur-out); }
+@starting-style { .menu-pop:not([hidden]), .ctx-menu:not([hidden]) { opacity: 0; transform: scale(0.97); } }
+dialog[open] { transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+@starting-style { dialog[open] { opacity: 0; transform: scale(0.97); } }
+
+/* a field with a value that cannot be read (a station, #223): red border and one short shake; cleared on the next input */
+input[aria-invalid="true"] { border-color: var(--danger) !important; outline-color: var(--danger); }
+input.shake { animation: shake 200ms var(--ease-out); }
+@keyframes shake { 25% { transform: translateX(-3px); } 50% { transform: translateX(3px); } 75% { transform: translateX(-2px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  /* no movement, at most a fade */
+  #theme-btn > svg, :root[data-theme="dark"] .ic-dark, :root:not([data-theme="dark"]) .ic-light { transform: none; }
+  .menu-pop[hidden], .ctx-menu[hidden] { transform: none; }
+  @starting-style { .menu-pop:not([hidden]), .ctx-menu:not([hidden]), dialog[open], .toast { transform: none; } }
+  .toast.out { transition: opacity var(--dur-out) ease-in; }
+  .swap-btn.done svg path, .toast.job .job-done path, input.shake { animation: none; }
+}

@@ -1313,7 +1313,13 @@ async function renderProps({ keepScroll = false } = {}) {
     }
     if (token !== propsToken) return;
     if (data) {
-      const guidBtn = h('button', { text: t('props.copy'), onclick: () => { navigator.clipboard?.writeText(data.guid); guidBtn.textContent = t('props.copied'); } });
+      // both labels share one cell, so the button keeps its width; "Copied" with a check goes back after 1.5 s (#223)
+      const guidBtn = h('button', { class: 'swap-btn guid-copy', onclick: () => {
+        navigator.clipboard?.writeText(data.guid);
+        guidBtn.classList.add('done');
+        clearTimeout(guidBtn.timer);
+        guidBtn.timer = setTimeout(() => guidBtn.classList.remove('done'), 1500);
+      } }, h('span', { text: t('props.copy') }), h('span', { html: ICONS.check }, t('props.copied')));
       parts.push(h('div', { class: 'prop-head' },
         h('div', { class: 'cls', text: data.cls }),
         h('div', { class: 'name', text: data.name || `#${id}` }),

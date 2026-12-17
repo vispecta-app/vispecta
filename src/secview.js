@@ -11,7 +11,7 @@ const niceSteps = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 20
 export class SectionViewer {
   /**
    * ctx: {t, h, compute(plane) -> section, title(plane) -> string, station(plane) -> string|null,
-   *       step(plane, dir), setStation(plane, text) -> bool, getStep() -> m, setStep(m), colors() -> opts,
+   *       step(plane, dir), setStation(plane, text, input) -> bool (marks input when the text is not a station), getStep() -> m, setStep(m), colors() -> opts,
    *       planes() -> current plane list, container (element to dock into)}
    */
   constructor(ctx) {
@@ -74,7 +74,7 @@ export class SectionViewer {
     this.el.hidden = true;
     this.ctx.container.append(this.el);
 
-    this.stationIn.addEventListener('change', () => { if (this.plane && !this.ctx.setStation(this.plane, this.stationIn.value)) this.#updateHead(); });
+    this.stationIn.addEventListener('change', () => { if (this.plane && !this.ctx.setStation(this.plane, this.stationIn.value, this.stationIn)) this.#updateHead(); });
     this.stationIn.addEventListener('keydown', (e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); this.step(e.key === 'ArrowUp' ? 1 : -1); } });
     this.stepIn.addEventListener('change', () => { const v = +this.stepIn.value; if (v > 0) this.ctx.setStep(v); });
     this.onKey = (e) => {
@@ -240,7 +240,7 @@ export class SectionViewer {
     if (!p) return;
     this.titleEl.textContent = this.ctx.title(p);
     const st = this.ctx.station(p);
-    if (document.activeElement !== this.stationIn && this.win?.document.activeElement !== this.stationIn) this.stationIn.value = st ?? '';
+    if (document.activeElement !== this.stationIn && this.win?.document.activeElement !== this.stationIn) { this.stationIn.value = st ?? ''; this.stationIn.removeAttribute('aria-invalid'); }
     this.stepIn.value = String(this.ctx.getStep());
     if (this.win) this.win.document.title = `${this.ctx.title(p)} – Vispecta`;
   }
