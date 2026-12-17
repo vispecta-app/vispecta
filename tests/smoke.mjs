@@ -304,6 +304,17 @@ async function main() {
         return { before, after: document.querySelector('.plane-row.station .val input').value, label: document.querySelector('.plane-row.station .pl-setlabel')?.textContent || '' };
       });
       check('station section steps to the next station of its set', stepped.after !== stepped.before && stepped.label.startsWith(stepped.after), JSON.stringify(stepped));
+      // the section window names the set and offers the set picker (#267)
+      const svSet = await page.evaluate(() => {
+        const v = document.querySelector('.secview'), sel = v?.querySelector('.sv-set');
+        const r = { open: !!v && !v.hidden, title: v?.querySelector('.sv-title').textContent || '', shown: !!sel && !sel.hidden, value: sel?.value };
+        sel.value = ''; sel.dispatchEvent(new Event('change'));
+        r.off = document.querySelector('.plane-row.station .pl-set select').value;
+        sel.value = '0'; sel.dispatchEvent(new Event('change'));
+        r.on = document.querySelector('.plane-row.station .pl-set select').value;
+        return r;
+      });
+      check('section window shows the set and picks it (#267)', svSet.open && svSet.title.includes(' · ') && svSet.shown && svSet.value === '0' && svSet.off === '' && svSet.on === '0', JSON.stringify(svSet));
       // the series: one page per station of the set, with the label in the title
       await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
       await page.waitForSelector('#drawing-dialog[open]');
