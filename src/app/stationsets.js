@@ -56,7 +56,6 @@ function renderSet() {
   $('#sset-text').value = cur ? stationListText(cur.items, formatStation) : '';
   $('#sset-info').textContent = cur ? t('sset.count', { n: cur.items.length }) : t('sset.empty');
   for (const id of ['#sset-del', '#sset-csv', '#sset-series', '#sset-overview', '#sset-recompute']) $(id).disabled = !cur;
-  for (const id of ['#sset-del', '#sset-csv', '#sset-series', '#sset-recompute']) $(id).disabled = !cur;
   $('#sset-recompute').disabled = !cur?.items.some((it) => it.guid);
 }
 
@@ -199,8 +198,6 @@ $('#sset-csv').addEventListener('click', () => {
 $('#sset-series').addEventListener('click', () => {
   if (!cur) return;
   const plane = planeFor(cur);
-  const on = viewer.planes.filter((p) => p.enabled && p.station?.al === cur.al);
-  const plane = on.find((p) => p.stepSet === cur) || on[0];
   if (!plane) return toast(t('sset.seriesNoPlane'));
   const set = cur;
   $('#sset-dialog').close();
