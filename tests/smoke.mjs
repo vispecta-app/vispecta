@@ -178,6 +178,26 @@ async function main() {
     });
     check('section window opens for a station section', sv.open, `${sv.paths} shapes`);
     check('section window draws the cut', sv.paths > 0);
+    // wheel zoom over empty space: the nearby probe (up to 48 picks) runs once per gesture (#227)
+    const wheelPicks = await page.evaluate(() => {
+      const v = window.onlineIfc.viewer, el = v.renderer.domElement, r = el.getBoundingClientRect();
+      const cam = v.camera.position.clone(), tgt = v.controls.target.clone();
+      let spot = null;
+      for (const [fx, fy] of [[0.02, 0.02], [0.98, 0.02], [0.5, 0.02], [0.02, 0.98], [0.98, 0.98]]) {
+        const x = r.left + r.width * fx, y = r.top + r.height * fy;
+        if (!v.pick(x, y)) { spot = [x, y]; break; }
+      }
+      if (!spot) return { spot: false };
+      const pick = v.pick, wheel = () => el.dispatchEvent(new WheelEvent('wheel', { deltaY: 10, clientX: spot[0], clientY: spot[1], bubbles: true, cancelable: true }));
+      let n = 0;
+      v.pick = function (...a) { n++; return pick.apply(this, a); };
+      wheel(); const first = n;
+      for (let i = 0; i < 9; i++) wheel();
+      v.pick = pick;
+      v.camera.position.copy(cam); v.controls.target.copy(tgt); v.controls.update();
+      return { spot: true, first, rest: n - first };
+    });
+    check('wheel zoom over empty space probes nearby depth once per gesture (#227)', !wheelPicks.spot || wheelPicks.rest === 9, JSON.stringify(wheelPicks));
     // the wheel zooms the section window (the 3D view's own wheel must not take it)
     const svW = async () => page.evaluate(() => +document.querySelector('.secview .sv-svg').getAttribute('viewBox').split(' ')[2]);
     const svBox = await page.evaluate(() => { const r = document.querySelector('.secview .sv-svg').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
