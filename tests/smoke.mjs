@@ -2114,6 +2114,29 @@ ENDSEC;
       return v.projectCrs;
     });
     check('the project keeps its coordinate system', c3 === 'EPSG:25833', String(c3));
+    // #228: a rule by file name gives a new file that does not name its system one; a hand choice is remembered
+    await page2.evaluate(async () => {
+      document.querySelector('#crs-chip').click();
+      const d = document.querySelector('#crs-dialog');
+      d.querySelector('#crs-rule-add').click();
+      const row = d.querySelector('.crs-rule:last-of-type');
+      const inp = row.querySelector('.crs-rule-pattern'); inp.value = 'RULE-*.ifc'; inp.dispatchEvent(new Event('change'));
+      const sel = row.querySelector('select'); sel.value = 'EPSG:25833'; sel.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      d.close();
+    });
+    const noCrs = fs.readFileSync(path.join(FIX, 'alignment-utm33.ifc'), 'utf8').replace("IFCPROJECTEDCRS('EPSG:25833','ETRS89 / UTM zone 33N'", "IFCPROJECTEDCRS('Local grid','Local grid'");
+    await page2.setInputFiles('#file-input', { name: 'rule-km1.ifc', mimeType: 'application/x-step', buffer: Buffer.from(noCrs) });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'rule-km1.ifc'));
+    const rule = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer, m = v.models.find((x) => x.name === 'rule-km1.ifc');
+      const out = { detected: m.crsDetected, crs: m.crs, toast: [...document.querySelectorAll('.toast')].some((x) => /from a rule/.test(x.textContent)) };
+      out.saved = JSON.parse(localStorage.getItem('vispecta.crsRules')).rules.map((r) => `${r.pattern}=${r.code}`).join();
+      localStorage.removeItem('vispecta.crsRules');
+      return out;
+    });
+    await page2.evaluate(() => { const v = window.onlineIfc.viewer; v.removeModel(v.models.find((x) => x.name === 'rule-km1.ifc')); });
+    check('coordinate system rule by file name for a file that does not name its system (#228)', !rule.detected && rule.crs === 'EPSG:25833' && rule.saved === 'RULE-*.ifc=EPSG:25833', JSON.stringify(rule));
     // LandXML in UTM 33N (the exported terrain, converted here) lands on the terrain
     const tr = proj4('+proj=utm +zone=32 +ellps=GRS80 +units=m +no_defs', '+proj=utm +zone=33 +ellps=GRS80 +units=m +no_defs');
     const lx33 = lxml.replace(/<CoordinateSystem[^>]*\/>/, '<CoordinateSystem name="ETRS89 / UTM zone 33N" epsgCode="25833"/>')

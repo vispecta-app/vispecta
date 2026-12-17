@@ -11,7 +11,7 @@ import { SurfaceIndex, cutFill } from '../volumes.js';
 import { $, $$, download, h, markInvalid, state, toast, viewer, withLoading } from './core.js';
 import { allAlignments, alnLabel, clipSegment, secViewer } from './sections.js';
 import { modelTitle, renderModels } from './browser.js';
-import { crsChanged } from './crs.js';
+import { crsChanged, crsFromRules } from './crs.js';
 import { afterModelsChanged, checkCoordinates, checkUnits, projects } from '../main.js';
 import { hasScene } from './clouds.js';
 import { readLandXmlAlignments, transformAlignments } from '../landxml-alignment.js';
@@ -497,6 +497,7 @@ export async function openIfcFiles(list, keys = null, { fit = true } = {}) {
         const model = await loadIfcFile(file, { onProgress: (msg, frac) => progress(prefix + msg, (i + frac) / list.length), geometryCache: key ? projects.geometryCacheFor(key) : null });
         model.indexCache = key ? projects.indexCacheFor(key) : null; // the filter index, kept per file (#61)
         model.crs = model.crsDetected = normalizeCrs(model.georef?.map?.crs); // its map coordinate system (#107)
+        if (!model.crs && !keys) model.crs = crsFromRules(file.name); // not when a project opens it (#228)
         viewer.addModel(model);
         checkUnits(model);
         if (key) projects.modelAdded(model, file, key);
