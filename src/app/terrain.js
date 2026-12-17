@@ -8,7 +8,7 @@ import { readAlignments, formatStation, parseStation, stationAt, sAtStation } fr
 import { crsName, normalizeCrs, customDefs } from '../crs.js';
 import { contourLines, planLength } from '../contours.js';
 import { SurfaceIndex, cutFill } from '../volumes.js';
-import { $, $$, download, h, state, toast, viewer, withLoading } from './core.js';
+import { $, $$, download, h, markInvalid, state, toast, viewer, withLoading } from './core.js';
 import { allAlignments, alnLabel, clipSegment, secViewer } from './sections.js';
 import { modelTitle, renderModels } from './browser.js';
 import { crsChanged } from './crs.js';
@@ -182,7 +182,10 @@ export async function runVolumes() {
   if (!al || !existing) return;
   if (!design.length) return toast(t('vol.noDesign'));
   const from = parseStation($('#vol-from').value), to = parseStation($('#vol-to').value);
-  if (from === null || to === null) return toast(t('st.bad', { v: from === null ? $('#vol-from').value : $('#vol-to').value }));
+  if (from === null || to === null) {
+    for (const [v, id] of [[from, '#vol-from'], [to, '#vol-to']]) if (v === null) markInvalid($(id));
+    return toast(t('st.bad', { v: from === null ? $('#vol-from').value : $('#vol-to').value }));
+  }
   const num = (id, d) => { const v = +String($(id).value).replace(',', '.'); return Number.isFinite(v) && v >= 0 ? v : d; };
   const grid = Math.max(0.1, num('#vol-grid', 0.5)), bin = Math.max(1, num('#vol-bin', 20));
   const sf = sAtStation(al, from), stt = sAtStation(al, to);

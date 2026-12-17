@@ -1,10 +1,11 @@
 // Coordinate systems in the UI (#107, #63 moved out of main.js): the project's system, the
 // system of each model and cloud, and placing everything again when they change.
-import { t, fmtNum } from '../i18n.js';
+import { t, fmtNum, getLang } from '../i18n.js';
 import { crsOptions, crsName, crsNote, crsKnown, normalizeCrs, defineCrs } from '../crs.js';
-import { h, toast, viewer, withLoading } from './core.js';
+import { $, ICONS, h, toast, viewer, withLoading } from './core.js';
 import { secViewer } from './sections.js';
 import { renderModels } from './browser.js';
+import { cloudsChanged } from './clouds.js';
 import { projects, updateAlignments } from '../main.js';
 
 // ------------------------------------------------- coordinate systems (#107)
@@ -39,10 +40,17 @@ export function crsChanged({ quiet = false } = {}) {
   viewer.invalidate(500);
 }
 
+// group names: Denmark, Germany, Europe and "added" are texts; other groups are ISO country codes (#219)
+const FIXED_GROUPS = { dk: 'crs.grpDk', de: 'crs.grpDe', eu: 'crs.grpEu', custom: 'crs.grpCustom' };
+function groupLabel(g) {
+  if (FIXED_GROUPS[g]) return t(FIXED_GROUPS[g]);
+  try { return new Intl.DisplayNames([getLang()], { type: 'region' }).of(g.toUpperCase()); } catch { return g.toUpperCase(); }
+}
+
 /** A select of coordinate systems: none, the built-in ones, the user's own, and "other EPSG code…". */
 function crsSelect(value, { none, detected = null, onChange }) {
   const opts = crsOptions();
-  const groups = [['dk', t('crs.grpDk')], ['de', t('crs.grpDe')], ['custom', t('crs.grpCustom')]];
+  const groups = [...new Set(['dk', 'de', 'eu', ...opts.map((o) => o.group), 'custom'])].sort((a, b) => (a === 'custom') - (b === 'custom')).map((g) => [g, groupLabel(g)]);
   const label = (o) => `${o.code.startsWith('PROJ:') ? '' : `${o.code} · `}${o.name}${o.code === detected ? ` (${t('crs.fromFile')})` : ''}`;
   const sel = h('select', { class: 'crs-select' },
     h('option', { value: '', text: none, selected: !value }),
@@ -69,7 +77,9 @@ function setProjectCrs(code) {
   projectCrsChosen = true;
   crsChanged();
   renderModels();
+  updateCrsChip();
   projects.touch?.();
+  if (dialog?.open) fillOverview();
 }
 
 /** The line under a source's coordinate system: what is done with it. */
@@ -96,6 +106,112 @@ export function crsRow(src, onChange) {
 export function projectCrsBar() {
   const sel = crsSelect(viewer.projectCrs, { none: t('crs.projectNone'), onChange: setProjectCrs });
   sel.id = 'project-crs';
-  return h('div', { class: 'crs-bar' }, h('label', { for: 'project-crs', text: t('crs.project'), title: t('crs.projectTitle') }), sel);
+  return h('div', { class: 'crs-bar' }, h('label', { for: 'project-crs', text: t('crs.project'), title: t('crs.projectTitle') }), sel,
+    h('button', { class: 'btn xs', id: 'crs-overview-btn', text: t('crs.overview'), title: t('crs.overviewHint'), onclick: openCrsOverview }));
+}
+
+// ------------------------------------------------- overview and quick switch (#219)
+/** The status bar button: the project's system, always in sight; a click opens the overview. */
+export function updateCrsChip() {
+  const chip = $('#crs-chip');
+  if (!chip) return;
+  chip.hidden = !(viewer.models.length || viewer.clouds.length || orthos().length);
+  chip.textContent = viewer.projectCrs ? crsName(viewer.projectCrs) : t('crs.projectNone');
+  chip.title = `${t('crs.chipTitle')}${viewer.projectCrs ? ` (${viewer.projectCrs})` : ''}`;
+}
+
+$('#crs-chip')?.addEventListener('click', () => openCrsOverview());
+
+const orthos = () => (viewer.drawings || []).filter((d) => d.ortho);
+
+/** Every source with a map coordinate system: models (terrain among them), clouds and orthophotos. */
+function crsSources() {
+  return [
+    ...viewer.models.map((m) => ({ obj: m, name: m.displayName, kind: m.terrain ? 'terrain' : 'model', info: m, set: (v) => { m.crs = v; } })),
+    ...viewer.clouds.map((c) => ({ obj: c, name: c.label, kind: 'cloud', info: c, set: (v) => { c.crs = v; } })),
+    ...orthos().map((o) => ({ obj: o, name: o.name, kind: 'ortho', info: { crs: o.data.crs || null }, set: (v) => { o.data.crs = v; } })),
+  ];
+}
+
+/** Distance (km) from a source to the nearest other one, when far enough to suggest a wrong system. */
+const boxGap = (a, b) => Math.hypot(...['x', 'y', 'z'].map((k) => Math.max(0, a.min[k] - b.max[k], b.min[k] - a.max[k])));
+function farKm(s, all) {
+  const box = (x) => { const b = x.kind !== 'ortho' && x.obj.getBox ? x.obj.getBox() : null; return b && !b.isEmpty() ? b : null; };
+  const b = box(s);
+  if (!b) return null;
+  let d = Infinity;
+  for (const o of all) { const ob = o === s ? null : box(o); if (ob) d = Math.min(d, boxGap(b, ob)); }
+  return Number.isFinite(d) && d > 5000 ? d / 1000 : null;
+}
+
+/** Sets the system of some sources and places everything again. */
+function setSourcesCrs(list, code) {
+  for (const s of list) s.set(code);
+  crsChanged();
+  for (const o of orthos()) o.build();
+  renderModels();
+  cloudsChanged();
+  updateCrsChip();
+  projects.touch?.();
+  fillOverview();
+}
+
+let dialog = null;
+const picked = new Set(); // sources ticked in the overview
+
+function fillOverview() {
+  const all = crsSources();
+  for (const o of [...picked]) if (!all.some((s) => s.obj === o)) picked.delete(o);
+  const proj = crsSelect(viewer.projectCrs, { none: t('crs.projectNone'), onChange: setProjectCrs });
+  proj.id = 'crs-ov-project';
+  const allBox = h('input', { type: 'checkbox', 'aria-label': t('crs.selectAll') });
+  let bulkCode = null;
+  const bulk = crsSelect(null, { none: t('crs.unknown'), onChange: (v) => { bulkCode = v; } });
+  bulk.id = 'crs-ov-bulk';
+  const chosen = () => all.filter((s) => picked.has(s.obj));
+  const apply = h('button', { class: 'btn primary', id: 'crs-ov-apply', onclick: () => setSourcesCrs(chosen(), bulkCode) });
+  const boxes = [];
+  const sync = () => {
+    const n = chosen().length;
+    apply.textContent = t('crs.applySel', { n });
+    apply.disabled = !n;
+    allBox.checked = n > 0 && n === all.length;
+    allBox.indeterminate = n > 0 && n < all.length;
+    boxes.forEach(([b, s]) => { b.checked = picked.has(s.obj); });
+  };
+  allBox.addEventListener('change', () => { for (const s of all) allBox.checked ? picked.add(s.obj) : picked.delete(s.obj); sync(); });
+  const rows = all.map((s) => {
+    const box = h('input', { type: 'checkbox', 'aria-label': s.name });
+    boxes.push([box, s]);
+    box.addEventListener('change', () => { box.checked ? picked.add(s.obj) : picked.delete(s.obj); sync(); });
+    const far = farKm(s, all);
+    const note = crsNoteText(s.info) || (s.info.crs ? '' : t('crs.unknown'));
+    return h('tr', { 'data-kind': s.kind },
+      h('td', {}, box),
+      h('td', {}, h('div', { text: s.name }), h('div', { class: 'muted small', text: t(`crs.kind.${s.kind}`) })),
+      h('td', {}, crsSelect(s.info.crs, { none: t('crs.unknown'), detected: normalizeCrs(s.obj.crsDetected ?? s.obj.fileCrs), onChange: (v) => setSourcesCrs([s], v) })),
+      h('td', { class: 'small' }, note, far ? h('div', { class: 'warn', text: t('crs.far', { km: fmtNum(+far.toFixed(1)) }) }) : null));
+  });
+  sync();
+  $('.crs-ov-body', dialog).replaceChildren(
+    h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-project', text: t('crs.project'), title: t('crs.projectTitle') }), proj),
+    h('table', { class: 'crs-ov-table' },
+      h('thead', {}, h('tr', {}, h('th', {}, allBox), h('th', { text: t('crs.colSource') }), h('th', { text: t('crs.colSystem') }), h('th', { text: t('crs.colStatus') }))),
+      h('tbody', {}, rows)),
+    h('div', { class: 'dialog-btns' }, bulk, apply));
+}
+
+/** The overview of all sources and their systems; change one or several at once, or the project's. */
+export function openCrsOverview() {
+  dialog?.remove();
+  dialog = h('dialog', { id: 'crs-dialog', 'aria-labelledby': 'crs-dialog-title' },
+    h('form', { method: 'dialog', class: 'dlg-x' }, h('button', { class: 'icon-btn', html: ICONS.close, title: t('common.close'), 'aria-label': t('common.close') })),
+    h('h2', { id: 'crs-dialog-title', text: t('crs.overviewTitle') }),
+    h('p', { class: 'muted small', text: t('crs.overviewHint') }),
+    h('div', { class: 'crs-ov-body' }));
+  dialog.addEventListener('close', () => { dialog?.remove(); dialog = null; });
+  document.body.append(dialog);
+  fillOverview();
+  dialog.showModal();
 }
 

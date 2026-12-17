@@ -269,7 +269,7 @@ export class ProjectManager extends EventTarget {
       // drawings: the file and how it is shown (unit, height, on top, layers off)
       const drawings = (viewer.drawings || []).filter((d) => this.drawings.get(d)?.key).map((d) => ({
         name: d.name, key: this.drawings.get(d).key, world: d.world || undefined, visible: d.visible, unit: d.unit, level: d.level, onTop: d.onTop, off: d.layers.filter((l) => !l.on).map((l) => l.name),
-        group: d.groupName || undefined, opacity: d.opacity < 1 ? d.opacity : undefined, drape: d.ortho && !d.drape ? false : undefined,
+        group: d.groupName || undefined, opacity: d.opacity < 1 ? d.opacity : undefined, crs: d.ortho ? d.data.crs || null : undefined, drape: d.ortho && !d.drape ? false : undefined,
       }));
       // clouds of the project that were not found when it was opened stay in it
       for (const m of this.missingClouds || []) if (!clouds.some((c) => c.name === m.name)) clouds.push(m);
@@ -446,7 +446,7 @@ export class ProjectManager extends EventTarget {
         if (Number.isFinite(s.unit) && s.unit > 0) d.unit = s.unit;
         if (s.level === null || Number.isFinite(s.level)) d.level = s.level;
         d.onTop = s.onTop !== false;
-        if (d.ortho) { d.groupName = s.group || null; if (Number.isFinite(s.opacity)) d.setOpacity(s.opacity); d.drape = s.drape !== false; }
+        if (d.ortho) { d.groupName = s.group || null; if (Number.isFinite(s.opacity)) d.setOpacity(s.opacity); if ('crs' in s) d.data.crs = s.crs || null; d.drape = s.drape !== false; }
         d.build();
         if (s.visible === false) d.setVisible(false);
       }

@@ -85,7 +85,28 @@ export function download(name, data, type = 'application/octet-stream') {
 export function toast(msg, ok = false) {
   const el = h('div', { class: `toast${ok ? ' ok' : ''}`, text: msg });
   ($(ok ? '#toasts-status' : '#toasts-alert') ?? document.body).append(el);
-  let timer = setTimeout(() => el.remove(), 6000);
+  let timer = setTimeout(() => dropToast(el), 6000);
   el.addEventListener('mouseenter', () => clearTimeout(timer));
-  el.addEventListener('mouseleave', () => { timer = setTimeout(() => el.remove(), 3000); });
+  el.addEventListener('mouseleave', () => { timer = setTimeout(() => dropToast(el), 3000); });
+}
+
+/** Takes a toast away: it fades and folds its height first, so the stack does not jump (#223). */
+export function dropToast(el) {
+  if (!el?.isConnected || el.classList.contains('out')) return;
+  el.style.height = `${el.offsetHeight}px`;
+  void el.offsetHeight; // start the fold from the measured height
+  el.classList.add('out');
+  setTimeout(() => el.remove(), 200);
+}
+
+/** Marks a field whose value could not be read: aria-invalid, a red border and one short shake,
+ * until the next input (#223). The caller still shows the message. */
+export function markInvalid(input) {
+  if (!input) return;
+  input.setAttribute('aria-invalid', 'true');
+  input.classList.remove('shake');
+  void input.offsetWidth; // restart the shake
+  input.classList.add('shake');
+  input.addEventListener('animationend', () => input.classList.remove('shake'), { once: true });
+  input.addEventListener('input', () => input.removeAttribute('aria-invalid'), { once: true });
 }
