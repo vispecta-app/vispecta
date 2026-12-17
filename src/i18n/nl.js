@@ -1623,6 +1623,7 @@ export default {
   'crs.kind.ortho': "Orthofoto",
   'crs.selectAll': "Alles selecteren",
   'crs.applySel': "Toepassen op de geselecteerde ({n})",
+  'crs.bulkLabel': "Zet de aangevinkte op",
   'crs.far': "{km} km van de andere bronnen – controleer het coördinatenstelsel.",
   'crs.note.helmert': "Ouder datum, omgerekend met de EPSG-parameters: tot ongeveer een meter, niet voor uitzetten.",
   'crs.grpWorld': "Wereldwijd",

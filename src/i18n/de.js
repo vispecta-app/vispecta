@@ -1170,6 +1170,7 @@ export default {
   'crs.kind.ortho': "Orthofoto",
   'crs.selectAll': "Alle auswählen",
   'crs.applySel': "Auf die ausgewählten anwenden ({n})",
+  'crs.bulkLabel': "Die markierten setzen auf",
   'crs.far': "{km} km von den anderen Quellen entfernt – Koordinatensystem prüfen.",
   'crs.note.helmert': "Älteres Datum, mit den EPSG-Parametern umgerechnet: bis etwa ein Meter, nicht zum Abstecken.",
   'crs.grpWorld': "Weltweit",
