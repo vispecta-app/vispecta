@@ -1705,7 +1705,7 @@ export const projects = new ProjectManager({
     for (const m of [...viewer.models]) viewer.removeModel(m);
     for (const c of [...viewer.clouds]) viewer.removeCloud(c); // a project holds its point clouds too (#52)
     for (const d of [...drawings]) removeDrawing(d, { quiet: true }); // and its drawings
-    viewer.projectCrs = null; setProjectCrsChosen(false); // and its coordinate system (#107)
+    viewer.projectCrs = null; viewer.displayCrs = []; setProjectCrsChosen(false); // and its coordinate system (#107)
     state.selection.clear();
     state.treeKeys.clear();
     state.active = null;
@@ -1730,7 +1730,8 @@ export const projects = new ProjectManager({
     cloudSlab: viewer.cloudSlab,
     // the project's coordinate system and the definitions of the user's own systems (#107)
     projectCrs: viewer.projectCrs || null, projectCrsChosen,
-    crsDefs: customDefs([viewer.projectCrs, ...viewer.models.map((m) => m.crs), ...viewer.clouds.map((c) => c.crs), ...(viewer.drawings || []).map((d) => d.ortho && d.data.crs)].filter(Boolean)),
+    displayCrs: viewer.displayCrs.length ? viewer.displayCrs : undefined, // extra display systems (#229)
+    crsDefs: customDefs([viewer.projectCrs, ...viewer.displayCrs, ...viewer.models.map((m) => m.crs), ...viewer.clouds.map((c) => c.crs), ...(viewer.drawings || []).map((d) => d.ortho && d.data.crs)].filter(Boolean)),
     corridor: corridor.def ? { path: corridor.def.al.name, drawn: !!corridor.def.al.drawn, offsets: corridor.def.offsets, from: corridor.def.from, to: corridor.def.to } : null, // (#26)
     annotations: notes.items.length ? notes.toJSON() : undefined, // notes and arrows in the view (#130)
     clash: clashState(), // clash results with their status (#144)
@@ -1763,6 +1764,7 @@ export const projects = new ProjectManager({
     if (x?.stationFormat) applyStationFormat(x.stationFormat);
     addDefs(x?.crsDefs);
     if (x && 'projectCrs' in x) { viewer.projectCrs = x.projectCrs || null; setProjectCrsChosen(x.projectCrsChosen); }
+    viewer.displayCrs = Array.isArray(x?.displayCrs) ? x.displayCrs.filter((c) => typeof c === 'string').slice(0, 2) : [];
     restoreCloudSettings(x?.clouds || [], { slab: x?.cloudSlab });
     crsChanged({ quiet: true });
     updateAlignments();

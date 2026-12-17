@@ -194,6 +194,22 @@ export function converter(from, to) {
 }
 
 /**
+ * Map coordinates (e, n) in the system `from` in the extra display systems (#229): [{code, e, n}];
+ * a system that cannot be converted into is left out.
+ */
+export function inDisplaySystems(codes, from, e, n) {
+  const out = [];
+  for (const code of codes || []) {
+    if (!code || code === from) continue;
+    const f = converter(from, code);
+    if (!f) continue;
+    const [x, y] = f(e, n);
+    if (Number.isFinite(x) && Number.isFinite(y)) out.push({ code, e: x, n: y });
+  }
+  return out;
+}
+
+/**
  * The 2D similarity transform (x' = a·x − b·y + tx, y' = b·x + a·y + ty) closest to `fn` over a
  * box [x0, y0, x1, y1] (least squares on a 7 × 7 grid), and its largest deviation from `fn` there (m).
  * Coordinates are taken relative to the box centre, so large map coordinates keep their precision.
