@@ -1625,4 +1625,8 @@ export default {
   'crs.applySel': "Aplicar a los seleccionados ({n})",
   'crs.far': "A {km} km de las demás fuentes – compruebe el sistema de coordenadas.",
   'crs.note.helmert': "Datum antiguo, convertido con los parámetros EPSG: hasta aproximadamente un metro, no para replanteo.",
+  'crs.grpWorld': "Mundial",
+  'crs.country': "País",
+  'crs.countryTitle': "Mostrar en las listas solo los sistemas de coordenadas de un país (más los europeos, mundiales y añadidos). Se recuerda en este navegador.",
+  'crs.countryAll': "Todos los países",
 };

@@ -1089,9 +1089,10 @@ header.toolbar.more-left::before, header.toolbar.more-right::after { opacity: 1;
 .tabs::after { order: 8; right: 28px; margin-left: -24px; background: linear-gradient(to left, var(--panel), transparent); }
 .tabs.more-left::before, .tabs.more-right::after { opacity: 1; }
 /* coordinate systems (#107): the project's system at the top of the model browser, one per card */
-.crs-bar { display: flex; align-items: center; gap: 8px; padding: 2px 2px 10px; }
+.crs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 2px 10px; }
 .crs-bar label { font-size: var(--fs-sm); color: var(--muted, #6b7280); white-space: nowrap; }
-.crs-bar .crs-select, .card-row .crs-select { flex: 1; min-width: 0; max-width: 100%; }
+.crs-bar .crs-select, .card-row .crs-select { flex: 1 1 12em; min-width: 0; max-width: 100%; }
+.crs-bar .crs-country { flex: 0 1 auto; min-width: 0; max-width: 9em; }
 .crs-rules { margin-top: 12px; }
 .crs-rules summary { cursor: pointer; font-size: var(--fs-sm); }
 .crs-rule-pattern { flex: 1; min-width: 0; }

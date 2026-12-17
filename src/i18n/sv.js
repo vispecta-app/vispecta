@@ -1625,4 +1625,8 @@ export default {
   'crs.applySel': "Använd på de markerade ({n})",
   'crs.far': "{km} km från de andra källorna – kontrollera koordinatsystemet.",
   'crs.note.helmert': "Äldre datum, omräknat med EPSG-parametrarna: upp till ungefär en meter, inte för utsättning.",
+  'crs.grpWorld': "Globalt",
+  'crs.country': "Land",
+  'crs.countryTitle': "Visa bara ett lands koordinatsystem (plus de europeiska, globala och tillagda) i listorna. Sparas i den här webbläsaren.",
+  'crs.countryAll': "Alla länder",
 };

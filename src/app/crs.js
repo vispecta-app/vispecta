@@ -42,17 +42,42 @@ export function crsChanged({ quiet = false } = {}) {
   viewer.invalidate(500);
 }
 
-// group names: Denmark, Germany, Europe and "added" are texts; other groups are ISO country codes (#219)
-const FIXED_GROUPS = { dk: 'crs.grpDk', de: 'crs.grpDe', eu: 'crs.grpEu', custom: 'crs.grpCustom' };
+// group names: Denmark, Germany, Europe, worldwide and "added" are texts; other groups are ISO country codes (#219)
+const FIXED_GROUPS = { dk: 'crs.grpDk', de: 'crs.grpDe', eu: 'crs.grpEu', world: 'crs.grpWorld', custom: 'crs.grpCustom' };
 function groupLabel(g) {
   if (FIXED_GROUPS[g]) return t(FIXED_GROUPS[g]);
   try { return new Intl.DisplayNames([getLang()], { type: 'region' }).of(g.toUpperCase()); } catch { return g.toUpperCase(); }
 }
 
+// The country filter: with a country chosen, the lists show its systems and the Europe-wide,
+// worldwide and added ones. Kept in this browser.
+const COUNTRY_KEY = 'vispecta.crs.country';
+const ALWAYS = new Set(['eu', 'world', 'custom']);
+let country = '';
+try { country = localStorage.getItem(COUNTRY_KEY) || ''; } catch { /* ignore */ }
+const shownGroup = (g) => !country || g === country || ALWAYS.has(g);
+
+/** The country filter select; a change shows the lists again. */
+function countrySelect(id) {
+  const countries = [...new Set(crsOptions().map((o) => o.group))].filter((g) => !ALWAYS.has(g))
+    .map((g) => [g, groupLabel(g)]).sort((a, b) => a[1].localeCompare(b[1], getLang()));
+  if (country && !countries.some(([g]) => g === country)) country = '';
+  const sel = h('select', { class: 'crs-country', id, title: t('crs.countryTitle'), 'aria-label': t('crs.country'),
+    onchange: () => {
+      country = sel.value;
+      try { localStorage.setItem(COUNTRY_KEY, country); } catch { /* ignore */ }
+      renderModels();
+      if (dialog?.open) fillOverview();
+    } },
+  h('option', { value: '', text: t('crs.countryAll'), selected: !country }),
+  countries.map(([g, name]) => h('option', { value: g, text: name, selected: g === country })));
+  return sel;
+}
+
 /** A select of coordinate systems: none, the built-in ones, the user's own, and "other EPSG code…". */
 function crsSelect(value, { none, detected = null, onChange }) {
-  const opts = crsOptions();
-  const groups = [...new Set(['dk', 'de', 'eu', ...opts.map((o) => o.group), 'custom'])].sort((a, b) => (a === 'custom') - (b === 'custom')).map((g) => [g, groupLabel(g)]);
+  const opts = crsOptions().filter((o) => shownGroup(o.group) || o.code === value || o.code === detected); // the current and the file's system stay
+  const groups = [...new Set(['dk', 'de', 'eu', ...opts.map((o) => o.group), 'world', 'custom'])].sort((a, b) => (a === 'custom') - (b === 'custom')).map((g) => [g, groupLabel(g)]);
   const label = (o) => `${o.code.startsWith('PROJ:') ? '' : `${o.code} · `}${o.name}${o.code === detected ? ` (${t('crs.fromFile')})` : ''}`;
   const sel = h('select', { class: 'crs-select' },
     h('option', { value: '', text: none, selected: !value }),
@@ -119,7 +144,7 @@ export function crsRow(src, onChange) {
 export function projectCrsBar() {
   const sel = crsSelect(viewer.projectCrs, { none: t('crs.projectNone'), onChange: setProjectCrs });
   sel.id = 'project-crs';
-  return h('div', { class: 'crs-bar' }, h('label', { for: 'project-crs', text: t('crs.project'), title: t('crs.projectTitle') }), sel,
+  return h('div', { class: 'crs-bar' }, h('label', { for: 'project-crs', text: t('crs.project'), title: t('crs.projectTitle') }), sel, countrySelect('crs-country'),
     h('button', { class: 'btn xs', id: 'crs-overview-btn', text: t('crs.overview'), title: t('crs.overviewHint'), onclick: openCrsOverview }));
 }
 
@@ -248,8 +273,8 @@ function fillOverview() {
     ruleRows,
     h('button', { class: 'btn xs', id: 'crs-rule-add', text: t('crs.ruleAdd'), onclick: () => { rules.rules.push({ pattern: '', code: null }); saveAll(); fillOverview(); } }));
   $('.crs-ov-body', dialog).replaceChildren(
-    h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-project', text: t('crs.project'), title: t('crs.projectTitle') }), proj),
-    hs.length > 1 ? h('div', { class: 'warn small', id: 'crs-ov-heights', role: 'status', text: t('crs.heightsDiffer', { list: hs.map((c) => (c === 'ELL' ? t('crs.heightEll') : HEIGHT_SYSTEMS[c])).join(', ') }) }) : null,
+    h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-project', text: t('crs.project'), title: t('crs.projectTitle') }), proj, countrySelect('crs-ov-country')),
+    hs.length > 1 ? h('div', { class: 'warn small', id: 'crs-ov-heights', role: 'status', text: t('crs.heightsDiffer', { list: hs.map((c) => (c === 'ELL' ? t('crs.heightEll') : HEIGHT_SYSTEMS[c])).join(', ') }) }) : '', // replaceChildren would show a null as text
     h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-display0', text: t('crs.display'), title: t('crs.displayTitle') }), shown),
     h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-export', text: t('crs.export'), title: t('crs.exportTitle') }), exportSel),
     h('table', { class: 'crs-ov-table' },

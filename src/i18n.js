@@ -1026,6 +1026,10 @@ const en = {
   'crs.applySel': "Apply to the selected ({n})",
   'crs.far': "{km} km from the other sources – check the coordinate system.",
   'crs.note.helmert': "Older datum, converted with the EPSG parameters: up to about a metre, not for setting out.",
+  'crs.grpWorld': "Worldwide",
+  'crs.country': "Country",
+  'crs.countryTitle': "Show only one country’s coordinate systems (plus the Europe-wide, worldwide and added ones) in the lists. Remembered in this browser.",
+  'crs.countryAll': "All countries",
   // clash detection (#144)
   'clash.crossing': "intersect",
   'clash.grouped': "Group by element A",

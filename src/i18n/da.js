@@ -1172,4 +1172,8 @@ export default {
   'crs.applySel': "Brug på de valgte ({n})",
   'crs.far': "{km} km fra de andre kilder – tjek koordinatsystemet.",
   'crs.note.helmert': "Ældre datum, omregnet med EPSG-parametrene: op til ca. en meter, ikke til afsætning.",
+  'crs.grpWorld': "Global",
+  'crs.country': "Land",
+  'crs.countryTitle': "Vis kun ét lands koordinatsystemer (plus de europæiske, globale og tilføjede) i listerne. Huskes i denne browser.",
+  'crs.countryAll': "Alle lande",
 };

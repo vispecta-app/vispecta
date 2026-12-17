@@ -2230,6 +2230,19 @@ ENDSEC;
     });
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; v.removeModel(v.models.find((x) => x.name === 'rule-km1.ifc')); });
     check('coordinate system rule by file name for a file that does not name its system (#228)', !rule.detected && rule.crs === 'EPSG:25833' && rule.saved === 'RULE-*.ifc=EPSG:25833', JSON.stringify(rule));
+    // country filter: one country's systems plus Europe-wide, worldwide and added; the chosen one stays
+    const cf = await page2.evaluate(async () => {
+      const groups = () => [...document.querySelectorAll('#project-crs optgroup')].map((g) => g.label).join('|');
+      const all = groups();
+      const c = document.querySelector('#crs-country'); c.value = 'se'; c.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      const se = groups(), keeps = document.querySelector('#project-crs').value, n = document.querySelectorAll('#project-crs option[value="EPSG:3006"]').length;
+      const saved = localStorage.getItem('vispecta.crs.country');
+      const c2 = document.querySelector('#crs-country'); c2.value = ''; c2.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      return { all, se, keeps, n, saved, back: groups() === all };
+    });
+    check('coordinate system lists filter by country', cf.se.split('|').length === 4 && cf.all.split('|').length > 10 && cf.keeps === 'EPSG:25833' && cf.n === 1 && cf.saved === 'se' && cf.back, JSON.stringify(cf));
     // LandXML in UTM 33N (the exported terrain, converted here) lands on the terrain
     const tr = proj4('+proj=utm +zone=32 +ellps=GRS80 +units=m +no_defs', '+proj=utm +zone=33 +ellps=GRS80 +units=m +no_defs');
     const lx33 = lxml.replace(/<CoordinateSystem[^>]*\/>/, '<CoordinateSystem name="ETRS89 / UTM zone 33N" epsgCode="25833"/>')
