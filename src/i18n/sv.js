@@ -1636,4 +1636,8 @@ export default {
   'set.crsOpen': "Projekt-, visnings- och exportsystem …",
   'mi.transparentDesc': "Valda element genomskinliga, resten förblir som det är",
   'mi.solid': "Återställ genomskinlighet",
+  'qto.scopeBox': "Inom snittlådan (i plan)",
+  'qto.noBox': "Gör först en snittlåda (menyn Snitt).",
+  'qto.boundBox': "Snittlåda: {area} m² i plan. Dess topp och botten begränsar inte mängderna.",
+  'qto.planesNote': "Snittplan begränsar inte mängderna. Välj snittlådan, ett ritat område eller ett sektionsintervall för att bara räkna en del av modellen.",
 };

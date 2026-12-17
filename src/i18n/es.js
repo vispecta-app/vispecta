@@ -1636,4 +1636,8 @@ export default {
   'set.crsOpen': "Sistemas del proyecto, de visualización y de exportación …",
   'mi.transparentDesc': "Elementos seleccionados transparentes, el resto queda igual",
   'mi.solid': "Restablecer la transparencia",
+  'qto.scopeBox': "Dentro de la caja de sección (en planta)",
+  'qto.noBox': "Primero cree una caja de sección (menú Sección).",
+  'qto.boundBox': "Caja de sección: {area} m² en planta. Su parte superior e inferior no limitan las cantidades.",
+  'qto.planesNote': "Los planos de sección no limitan las cantidades. Para contar solo una parte del modelo, elija la caja de sección, un área dibujada o un intervalo de PK.",
 };

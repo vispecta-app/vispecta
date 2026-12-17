@@ -1183,4 +1183,8 @@ export default {
   'set.crsOpen': "Projekt-, visnings- og eksportsystemer …",
   'mi.transparentDesc': "Valgte elementer gennemsigtige, resten forbliver som det er",
   'mi.solid': "Nulstil gennemsigtighed",
+  'qto.scopeBox': "Inden for snitboksen (i plan)",
+  'qto.noBox': "Lav først en snitboks (Snit-menuen).",
+  'qto.boundBox': "Snitboks: {area} m² i plan. Dens top og bund begrænser ikke mængderne.",
+  'qto.planesNote': "Snitplaner begrænser ikke mængderne. Vælg snitboksen, et tegnet område eller et stationsinterval for kun at tælle en del af modellen.",
 };
