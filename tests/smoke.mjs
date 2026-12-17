@@ -338,6 +338,15 @@ async function main() {
         return { moved, dropped };
       });
       check('cross-section set follows a replaced model and leaves with a removed one', swap.moved === 1 && swap.dropped === 0, JSON.stringify(swap));
+      // the sets are also in the Section menu, under Cross section at station (#270)
+      const fromSection = await page.evaluate(() => {
+        const b = document.querySelector('[data-pop="section"] [data-action="plane-station"] + [data-action="station-sets"]');
+        b?.click();
+        const open = document.querySelector('#sset-dialog').open;
+        document.querySelector('#sset-dialog').close();
+        return open;
+      });
+      check('Section menu opens the cross-section sets (#270)', fromSection === true);
     }
 
     // ---------------------------------------------------------------- point cloud (XYZ made here)
