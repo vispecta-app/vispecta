@@ -443,6 +443,7 @@ export async function terrainFromGeoTiff(file) {
 export function terrainLandXml(m) {
   const tris = terrainTriangles(m);
   const fromIfc = viewer.mapToIfcMatrix()?.invert() || null;
+  const exp = viewer.exportConverter(); // in the chosen export system (#229)
   const v = new THREE.Vector3();
   const ids = new Map(), pts = [], faces = [];
   const r3 = (x) => (Math.round(x * 1000) / 1000).toFixed(3);
@@ -451,6 +452,7 @@ export function terrainLandXml(m) {
     for (let k = 0; k < 3; k++) {
       v.set(tris[i + 3 * k], tris[i + 3 * k + 1], tris[i + 3 * k + 2]);
       if (fromIfc) v.applyMatrix4(fromIfc);
+      if (fromIfc && exp.f) { const [e, n] = exp.f(v.x, v.y); v.x = e; v.y = n; }
       const key = `${r3(v.y)} ${r3(v.x)} ${r3(v.z)}`; // LandXML: northing easting elevation
       let id = ids.get(key);
       if (id === undefined) { id = pts.length + 1; ids.set(key, id); pts.push(key); }
@@ -459,8 +461,8 @@ export function terrainLandXml(m) {
     if (f[0] !== f[1] && f[1] !== f[2] && f[0] !== f[2]) faces.push(f.join(' '));
   }
   const nm = esc(m.alias || m.name.replace(/\.ifc$/i, ''));
-  const crs = viewer.projectCrs || viewer.mapModel()?.georef?.map?.crs;
-  const epsg = /^EPSG:(\d+)$/.exec(viewer.projectCrs || '')?.[1];
+  const crs = exp.f ? exp.crs : viewer.projectCrs || viewer.mapModel()?.georef?.map?.crs;
+  const epsg = /^EPSG:(\d+)$/.exec(exp.f ? exp.crs : viewer.projectCrs || '')?.[1];
   const now = new Date();
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2" date="${today(now)}" time="${now.toTimeString().slice(0, 8)}">

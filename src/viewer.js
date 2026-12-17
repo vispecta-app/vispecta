@@ -30,6 +30,7 @@ export class Viewer extends EventTarget {
     this.clouds = []; // point clouds (#27)
     this.projectCrs = null; // the project's map coordinate system, e.g. 'EPSG:25832' (#107)
     this.displayCrs = []; // up to two more systems coordinates are also shown and exported in (#229)
+    this.exportCrs = null; // the system map coordinates are exported in (DXF plan outline, LandXML); null = as they are (#229)
 
     // No preserveDrawingBuffer (it costs on many GPUs, most on phones): everything that reads the
     // canvas – screenshot, issue snapshots, view thumbnails – renders a frame right before reading.
@@ -260,6 +261,17 @@ export class Viewer extends EventTarget {
   /** The IfcMapConversion used for map coordinates: of the reference model, else of any model. */
   /** The model whose IfcMapConversion is used for map coordinates, or null. */
   mapModel() { return this.#mapModel(); }
+
+  /**
+   * The map coordinates of exports (#229): {crs, f}, where f(e, n) -> [e, n] converts from the map coordinates
+   * mapToIfcMatrix() works in into the chosen export system; f is null when they stay as they are.
+   */
+  exportConverter() {
+    const mm = this.mapModel();
+    const from = this.projectCrs || mm?.crs || mm?.georef?.map?.crs || null;
+    const f = this.exportCrs && from && this.exportCrs !== from ? converter(from, this.exportCrs) : null;
+    return f ? { crs: this.exportCrs, f } : { crs: from, f: null };
+  }
 
   /** Map coordinates (E, N, H in metres) -> IFC coordinates, as a matrix; null without a map conversion. */
   mapToIfcMatrix() {

@@ -219,6 +219,9 @@ function fillOverview() {
     sel.setAttribute('aria-label', t('crs.display'));
     return sel;
   });
+  // the system map coordinates are exported in (#229), saved with the project
+  const exportSel = crsSelect(viewer.exportCrs, { none: t('crs.exportAsIs'), onChange: (v) => { viewer.exportCrs = v; projects.touch?.(); } });
+  exportSel.id = 'crs-ov-export';
   // rules for new files by name (#228), kept in this browser
   const rules = loadRules();
   const saveAll = () => saveRules(rules);
@@ -234,6 +237,7 @@ function fillOverview() {
   $('.crs-ov-body', dialog).replaceChildren(
     h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-project', text: t('crs.project'), title: t('crs.projectTitle') }), proj),
     h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-display0', text: t('crs.display'), title: t('crs.displayTitle') }), shown),
+    h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-export', text: t('crs.export'), title: t('crs.exportTitle') }), exportSel),
     h('table', { class: 'crs-ov-table' },
       h('thead', {}, h('tr', {}, h('th', {}, allBox), h('th', { text: t('crs.colSource') }), h('th', { text: t('crs.colSystem') }), h('th', { text: t('crs.colStatus') }))),
       h('tbody', {}, rows)),
