@@ -35,10 +35,13 @@ export class SectionViewer {
     this.stationIn = h('input', { type: 'text', inputmode: 'decimal', class: 'sv-station', title: t('st.title') });
     this.stepIn = h('input', { type: 'number', min: '0.01', step: 'any', class: 'sv-step', title: t('planes.stepTitle') });
     const btn = (text, title, fn, cls = '') => h('button', { class: `btn xs ${cls}`, [text.startsWith('<') ? 'html' : 'text']: text, title, 'aria-label': title, onclick: fn });
+    // the cross-section set the station section steps through (#267); hidden when the alignment has none
+    this.setSel = h('select', { class: 'sv-set', title: t('sset.stepBy'), 'aria-label': t('sset.stepBy'), onchange: () => { if (this.plane) { this.ctx.setStepSet?.(this.plane, this.setSel.value); this.update(); } } });
     this.popBtn = btn(ICONS.popOut, t('sv.popOut'), () => (this.win ? this.dock() : this.popOut()));
     this.head = h('div', { class: 'sv-head' },
       this.titleEl,
       h('span', { class: 'sv-ctrl' },
+        this.setSel,
         btn('‹', t('sv.prev'), () => this.step(-1), 'step'),
         this.stationIn,
         btn('›', t('sv.next'), () => this.step(1), 'step'),
@@ -239,6 +242,10 @@ export class SectionViewer {
     const p = this.plane;
     if (!p) return;
     this.titleEl.textContent = this.ctx.title(p);
+    this.titleEl.title = this.titleEl.textContent;
+    const sets = this.ctx.sets?.(p) || [];
+    this.setSel.hidden = !sets.length;
+    this.setSel.replaceChildren(...sets.map((o) => this.ctx.h('option', o)));
     const st = this.ctx.station(p);
     if (document.activeElement !== this.stationIn && this.win?.document.activeElement !== this.stationIn) { this.stationIn.value = st ?? ''; this.stationIn.removeAttribute('aria-invalid'); }
     this.stepIn.value = String(this.ctx.getStep());
