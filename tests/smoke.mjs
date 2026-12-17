@@ -346,6 +346,20 @@ async function main() {
       const pdfSet = fs.readFileSync(await dlSet.path(), 'latin1');
       const pages = (pdfSet.match(/\/Type \/Page\b/g) || []).length;
       check('section series from a set: one page per station, with its label', rangeHidden && pages === total && pdfSet.includes('Mast 1'), `${pages} pages of ${total}`);
+      // DXF: one file per station in a zip, named with station and label (#265)
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await page.selectOption('#drw-format', 'dxf');
+      await page.evaluate(() => {
+        const s2 = (q, v) => { const el = document.querySelector(q); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+        s2('#drw-bg', false); s2('#ser-on', true);
+        s2('#ser-set', [...document.querySelector('#ser-set').options].find((o) => o.value !== '').value);
+      });
+      const [dlDxf] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
+      const dxfZip = (await import('fflate')).unzipSync(new Uint8Array(fs.readFileSync(await dlDxf.path())));
+      const dxfNames = Object.keys(dxfZip);
+      check('section series as DXF: a zip with one file per station (#265)', dlDxf.suggestedFilename().endsWith('.zip') && dxfNames.length === total && dxfNames.every((n) => n.endsWith('.dxf')) && dxfNames.some((n) => n.includes('Mast_1')) && new TextDecoder().decode(dxfZip[dxfNames[0]]).includes('ENTITIES'), dxfNames.slice(0, 3).join(', '));
+      await page.selectOption('#drw-format', 'pdf').catch(() => {});
       await page.evaluate(() => { const sel = document.querySelector('.plane-row.station .pl-set select'); sel.value = ''; sel.dispatchEvent(new Event('change')); });
       // the set's own CSV reads back without a note about its header line (#252)
       const back = parseStationList(stationSetCsv([{ st: 1200, label: 'Mast 1', guid: '' }, { st: 1250.5, label: '', guid: '' }], String), (v) => (Number.isFinite(+v) && v !== '' ? +v : null));
