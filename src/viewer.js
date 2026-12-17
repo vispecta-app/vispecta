@@ -805,7 +805,9 @@ export class Viewer extends EventTarget {
    * axis: 'x' | 'y' | 'z' | 'custom'. Normalen peger mod den side der bevares.
    */
   addPlane(axis, { normal = null, point = null } = {}) {
-    const box = this.sceneBox();
+    // centre of the models: stray points in a point cloud (noise) must not lift the plane above them
+    let box = this.sceneBox({ clouds: false });
+    if (box.isEmpty()) box = this.sceneBox();
     const center = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
     let n;
     if (axis === 'x') n = new THREE.Vector3(-1, 0, 0);
