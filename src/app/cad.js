@@ -79,7 +79,7 @@ async function openOrthophoto(file) {
     projects.drawingAdded?.(d, file);
     const b = d.getBox();
     if (!b.isEmpty() && !viewer.models.length) viewer.fitBox(b);
-    toast(t('ortho.loaded', { name: file.name, w: fmtNum(data.W), h: fmtNum(data.H), c: fmtNum(+data.cell.toFixed(3)) }), true);
+    toast(t(d.drapes.length ? 'ortho.loadedDraped' : 'ortho.loaded', { name: file.name, w: fmtNum(data.W), h: fmtNum(data.H), c: fmtNum(+data.cell.toFixed(3)) }), true);
   } catch (e) {
     console.error(e);
     toast(t('ortho.failed', { name: file.name, error: e.message || e }));

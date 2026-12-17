@@ -1360,6 +1360,7 @@ export default {
   'cad.title': "Ritningar och ortofoton",
   'ortho.reading': "Läser ortofotot {name} …",
   'ortho.loaded': "{name}: ortofoto {w} × {h} px, {c} m per pixel, lagt plant under modellerna.",
+  'ortho.loadedDraped': "{name}: ortofoto {w} × {h} px, {c} m per pixel, lagt på terrängen.",
   'ortho.failed': "Ortofotot {name} kunde inte läsas: {error}",
   'ortho.meta': "Ortofoto · {w} × {h} px · {c} m/px",
   'ortho.levelTitle': "Ortofotots höjd (m, som modellerna); tom: under modellerna",

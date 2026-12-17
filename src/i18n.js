@@ -829,6 +829,7 @@ const en = {
   'cad.title': "Drawings and orthophotos",
   'ortho.reading': "Reading the orthophoto {name} …",
   'ortho.loaded': "{name}: orthophoto {w} × {h} px, {c} m per pixel, laid flat under the models.",
+  'ortho.loadedDraped': "{name}: orthophoto {w} × {h} px, {c} m per pixel, draped on the terrain.",
   'ortho.failed': "The orthophoto {name} could not be read: {error}",
   'ortho.meta': "Orthophoto · {w} × {h} px · {c} m/px",
   'ortho.levelTitle': "Height of the orthophoto (m, as the models); empty: under the models",

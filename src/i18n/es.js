@@ -1360,6 +1360,7 @@ export default {
   'cad.title': "Planos y ortofotos",
   'ortho.reading': "Leyendo la ortofoto {name} …",
   'ortho.loaded': "{name}: ortofoto de {w} × {h} px, {c} m por píxel, colocada plana debajo de los modelos.",
+  'ortho.loadedDraped': "{name}: ortofoto de {w} × {h} px, {c} m por píxel, colocada sobre el terreno.",
   'ortho.failed': "No se pudo leer la ortofoto {name}: {error}",
   'ortho.meta': "Ortofoto · {w} × {h} px · {c} m/px",
   'ortho.levelTitle': "Altura de la ortofoto (m, como los modelos); vacío: debajo de los modelos",
