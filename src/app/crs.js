@@ -6,6 +6,7 @@ import { $, ICONS, h, toast, viewer, withLoading } from './core.js';
 import { secViewer } from './sections.js';
 import { renderModels } from './browser.js';
 import { cloudsChanged } from './clouds.js';
+import { HEIGHT_SYSTEMS, heightSystemsIn } from '../heights.js';
 import { projects, updateAlignments, measure } from '../main.js';
 import { loadRules, saveRules, ruleCrs, rememberCrs } from '../crsrules.js';
 
@@ -168,6 +169,15 @@ function setSourcesCrs(list, code) {
   fillOverview();
 }
 
+/** The height system of a source (#230): named by hand or as its file says; not converted. */
+function heightSelect(s) {
+  const sel = h('select', { class: 'crs-height', 'aria-label': `${t('crs.colHeight')} – ${s.name}`,
+    onchange: () => { s.obj.heightSys = sel.value || null; projects.touch?.(); fillOverview(); } },
+  h('option', { value: '', text: t('crs.heightUnknown'), selected: !s.obj.heightSys }),
+  Object.entries(HEIGHT_SYSTEMS).map(([code, name]) => h('option', { value: code, text: code === 'ELL' ? t('crs.heightEll') : name, selected: code === s.obj.heightSys })));
+  return sel;
+}
+
 let dialog = null;
 const picked = new Set(); // sources ticked in the overview
 
@@ -202,8 +212,11 @@ function fillOverview() {
       h('td', {}, box),
       h('td', {}, h('div', { text: s.name }), h('div', { class: 'muted small', text: t(`crs.kind.${s.kind}`) })),
       h('td', {}, crsSelect(s.info.crs, { none: t('crs.unknown'), detected: normalizeCrs(s.obj.crsDetected ?? s.obj.fileCrs), onChange: (v) => setSourcesCrs([s], v) })),
+      h('td', {}, s.kind === 'ortho' ? null : heightSelect(s)),
       h('td', { class: 'small' }, note, far ? h('div', { class: 'warn', text: t('crs.far', { km: fmtNum(+far.toFixed(1)) }) }) : null));
   });
+  // heights are not converted (#230): say so when the sources name different height systems
+  const hs = heightSystemsIn(all.filter((s) => s.kind !== 'ortho').map((s) => s.obj.heightSys));
   sync();
   // up to two more systems coordinates are also shown and exported in (#229), saved with the project
   const shown = [0, 1].map((i) => {
@@ -236,10 +249,11 @@ function fillOverview() {
     h('button', { class: 'btn xs', id: 'crs-rule-add', text: t('crs.ruleAdd'), onclick: () => { rules.rules.push({ pattern: '', code: null }); saveAll(); fillOverview(); } }));
   $('.crs-ov-body', dialog).replaceChildren(
     h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-project', text: t('crs.project'), title: t('crs.projectTitle') }), proj),
+    hs.length > 1 ? h('div', { class: 'warn small', id: 'crs-ov-heights', role: 'status', text: t('crs.heightsDiffer', { list: hs.map((c) => (c === 'ELL' ? t('crs.heightEll') : HEIGHT_SYSTEMS[c])).join(', ') }) }) : null,
     h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-display0', text: t('crs.display'), title: t('crs.displayTitle') }), shown),
     h('div', { class: 'crs-bar' }, h('label', { for: 'crs-ov-export', text: t('crs.export'), title: t('crs.exportTitle') }), exportSel),
     h('table', { class: 'crs-ov-table' },
-      h('thead', {}, h('tr', {}, h('th', {}, allBox), h('th', { text: t('crs.colSource') }), h('th', { text: t('crs.colSystem') }), h('th', { text: t('crs.colStatus') }))),
+      h('thead', {}, h('tr', {}, h('th', {}, allBox), h('th', { text: t('crs.colSource') }), h('th', { text: t('crs.colSystem') }), h('th', { text: t('crs.colHeight') }), h('th', { text: t('crs.colStatus') }))),
       h('tbody', {}, rows)),
     h('div', { class: 'dialog-btns' }, bulk, apply),
     rulesBox);

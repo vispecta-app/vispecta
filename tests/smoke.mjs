@@ -765,6 +765,16 @@ async function main() {
     const kbMenu = await page2.evaluate(() => ({ open: !document.querySelector('.ctx-menu').hidden, inMenu: !!document.activeElement.closest('.ctx-menu') }));
     await page2.keyboard.press('Escape');
     const kbBack = await focused();
+    // "Make transparent" in the row menu turns into "Make opaque", which takes the transparency off again
+    const clickItem = (label) => page2.evaluate((l) => { const b = [...document.querySelectorAll('.ctx-menu .ctx-item')].find((b) => b.textContent.trim() === l); if (!b) return 'missing'; b.click(); return 'ok'; }, label);
+    const nOpaque = () => page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + m.elementOpacity.size, 0));
+    await page2.keyboard.press('Shift+F10');
+    const opT = await clickItem('Make transparent');
+    const opOn = await nOpaque();
+    await page2.keyboard.press('Shift+F10');
+    const opO = await clickItem('Make opaque');
+    const opOff = await nOpaque();
+    check('row menu: "Make opaque" removes the transparency "Make transparent" set', opT !== 'missing' && opO !== 'missing' && opOn > 0 && opOff === 0, JSON.stringify({ opT, opO, opOn, opOff }));
     await page2.evaluate(() => { window.onlineIfc.state.selection.clear(); document.activeElement.blur(); });
     const treeKb = { treeKb0, kbDown, kbOpen, kbChild, kbSel, kbMenu, kbBack };
     check('Structure tree with the keyboard: arrows, open, Enter selects, Shift+F10 menu (#199)', treeKb0.stops === 1 && treeKb0.role === 'tree' && /^tree:/.test(kbDown.key) && kbOpen.expanded === 'true' && +kbChild.level === +kbOpen.level + 1 &&
@@ -2149,6 +2159,14 @@ ENDSEC;
       sel.value = 'EPSG:25833'; sel.dispatchEvent(new Event('change'));
       await new Promise((r) => setTimeout(r, 50));
       out.back = c.crs;
+      // #230: height system per source, read from the IFC; a warning when the sources differ
+      const hRow = () => [...document.querySelectorAll('#crs-dialog .crs-ov-table tbody tr')].find((r) => r.textContent.includes('survey-utm33.las'));
+      out.hIfc = window.onlineIfc.viewer.models.find((m) => m.name === 'alignment-utm33.ifc')?.heightSysDetected;
+      out.hWarn0 = document.querySelector('#crs-ov-heights')?.textContent || '';
+      const hs = hRow().querySelector('.crs-height'); hs.value = 'ELL'; hs.dispatchEvent(new Event('change'));
+      out.hWarn = document.querySelector('#crs-ov-heights')?.textContent || '';
+      const hs2 = hRow().querySelector('.crs-height'); hs2.value = ''; hs2.dispatchEvent(new Event('change'));
+      out.hCloud = c.heightSys;
       // #229: two more display systems; a spot measurement lists its coordinates in them too
       for (const [i, code] of [[0, 'EPSG:25833'], [1, 'EPSG:3035']]) {
         const s = document.querySelector(`#crs-ov-display${i}`);
@@ -2172,6 +2190,7 @@ ENDSEC;
       return out;
     });
     const c2b = await crsCheck();
+    check('height system per source: read from the IFC, a warning when sources differ (#230)', ov.hIfc === 'DVR90' && !/Ellipsoidal/.test(ov.hWarn0) && /DVR90/.test(ov.hWarn) && /Ellipsoidal/.test(ov.hWarn) && ov.hCloud === null, JSON.stringify({ hIfc: ov.hIfc, hWarn0: ov.hWarn0, hWarn: ov.hWarn, hCloud: ov.hCloud }));
     check('coordinate system overview: project system in the status bar, sources listed, several changed at once (#219)',
       /UTM zone 33N/.test(ov.chip) && ov.open && /model/.test(ov.kinds) && /cloud/.test(ov.kinds) && ov.bulk === 'EPSG:25832' && ov.back === 'EPSG:25833' && c2b.near < 0.002, JSON.stringify(ov));
     check('extra display systems: a spot measurement also gives its coordinates in them (#229)',
