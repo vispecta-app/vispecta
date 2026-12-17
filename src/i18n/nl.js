@@ -307,7 +307,7 @@ export default {
   'measure.slope': 'Helling',
   'measure.segments': 'Segmenten',
   'help.m': 'Meten (aan/uit)',
-  'help.measureKeys': 'Afronden / laatste punt ongedaan maken tijdens het meten',
+  'help.measureKeys': 'Afronden / laatste punt ongedaan maken tijdens het meten', 'help.measureDelete': 'De in de weergave aangeklikte meting verwijderen',
   'common.cancel': 'Annuleren',
   'common.close': 'Sluiten',
   'tb.view': 'Beeld',

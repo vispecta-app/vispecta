@@ -137,7 +137,7 @@ export default {
   'measure.e': 'Easting (Ø)', 'measure.n': 'Northing (N)', 'measure.h': 'Kote', 'measure.crs': 'Koordinatsystem',
   'measure.aboveSea': 'Z + grundens referencekote', 'measure.aboveStorey': 'Over etage {name}', 'measure.element': 'Element',
   'measure.horizontal': 'Vandret', 'measure.dz': 'Højdeforskel (ΔZ)', 'measure.slope': 'Hældning', 'measure.segments': 'Segmenter',
-  'help.m': 'Mål (til/fra)', 'help.measureKeys': 'Afslut / fortryd sidste punkt under måling',
+  'help.m': 'Mål (til/fra)', 'help.measureKeys': 'Afslut / fortryd sidste punkt under måling', 'help.measureDelete': 'Slet den måling, der er klikket på i visningen',
   'common.cancel': 'Annullér', 'common.close': 'Luk',
   'tb.view': 'Visning',
   'tb.viewTitle': 'Kameravisninger og zoom',

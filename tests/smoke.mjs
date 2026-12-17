@@ -1797,6 +1797,31 @@ ENDSEC;
       return { types: [angle?.type, area?.type, el?.type].join(','), rows, vol: el?.volume, size: el?.size, log, pts, collapsed, opened };
     });
     check('measure: angle, area and an element’s volume and size', meas.types === 'angle,area,element' && meas.rows.some((r) => /^Angle 1: [\d.,]+°/.test(r)) && meas.rows.some((r) => /^Area 2: [\d.,]+ m²/.test(r)) && meas.vol > 0 && meas.size.every((x) => x > 0), JSON.stringify(meas));
+    // a measurement clicked in the view is selected; Delete removes it, not while typing in a field
+    const measDel = await page2.evaluate((pts) => {
+      const { measure, viewer } = window.onlineIfc;
+      measure.snapOn = false;
+      measure.setMode('distance');
+      measure.handleClick(...pts[0]); measure.handleClick(...pts[1]);
+      measure.setMode(null); measure.snapOn = true;
+      const m = measure.items.at(-1);
+      viewer.render?.();
+      const rect = viewer.renderer.domElement.getBoundingClientRect();
+      const [a, b] = m.points.map((p) => viewer.toScreen(p));
+      const x = rect.left + a.x + (b.x - a.x) * 0.2, y = rect.top + a.y + (b.y - a.y) * 0.2; // on the line, off the label
+      const picked = measure.pickAt(x, y);
+      measure.select(picked);
+      const lineSel = m.objects.lines[0].material.color.getHex() === 0xff9f1a && m.objects.labels.every((l) => l.el.classList.contains('sel'));
+      const key = (target) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
+      const inp = document.createElement('input'); document.body.append(inp);
+      key(inp); inp.remove();
+      const afterInput = measure.items.includes(m);
+      key(document.body);
+      const out = { picked: picked === m.id, lineSel, afterInput, removed: !measure.items.includes(m), selected: measure.selected };
+      measure.clear();
+      return out;
+    }, meas.pts);
+    check('measure: click a measurement in the view to select it, Delete removes it', measDel.picked && measDel.lineSel && measDel.afterInput && measDel.removed && measDel.selected === null, JSON.stringify(measDel));
     check('measure: the list is collapsed; a caret opens one measurement with its own copy button', meas.collapsed.items === 3 && meas.collapsed.tables === 0 && meas.opened.tables === 1 && meas.opened.copy && meas.opened.single, JSON.stringify({ c: meas.collapsed, o: meas.opened }));
     // ---------------------------------------------------------------- clash detection (#144)
     const clashRun = async (a, b, mode, val) => {

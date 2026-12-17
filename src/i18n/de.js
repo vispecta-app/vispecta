@@ -137,7 +137,7 @@ export default {
   'measure.e': 'Rechtswert (E)', 'measure.n': 'Hochwert (N)', 'measure.h': 'Höhe', 'measure.crs': 'Koordinatensystem',
   'measure.aboveSea': 'Z + Referenzhöhe des Grundstücks', 'measure.aboveStorey': 'Über Geschoss {name}', 'measure.element': 'Element',
   'measure.horizontal': 'Horizontal', 'measure.dz': 'Höhenunterschied (ΔZ)', 'measure.slope': 'Neigung', 'measure.segments': 'Segmente',
-  'help.m': 'Messen (ein/aus)', 'help.measureKeys': 'Beim Messen beenden / letzten Punkt entfernen',
+  'help.m': 'Messen (ein/aus)', 'help.measureKeys': 'Beim Messen beenden / letzten Punkt entfernen', 'help.measureDelete': 'Die in der Ansicht angeklickte Messung löschen',
   'common.cancel': 'Abbrechen', 'common.close': 'Schließen',
   'tb.view': 'Ansicht',
   'tb.viewTitle': 'Kameraansichten und Zoom',

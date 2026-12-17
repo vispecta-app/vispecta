@@ -307,7 +307,7 @@ export default {
   'measure.slope': 'Lutning',
   'measure.segments': 'Segment',
   'help.m': 'Mät (på/av)',
-  'help.measureKeys': 'Avsluta / ångra sista punkten under mätning',
+  'help.measureKeys': 'Avsluta / ångra sista punkten under mätning', 'help.measureDelete': 'Ta bort mätningen som klickats i vyn',
   'common.cancel': 'Avbryt',
   'common.close': 'Stäng',
   'tb.view': 'Vy',

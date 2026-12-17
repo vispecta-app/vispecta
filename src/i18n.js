@@ -148,7 +148,7 @@ const en = {
   'measure.e': 'Easting', 'measure.n': 'Northing', 'measure.h': 'Height', 'measure.crs': 'Coordinate system',
   'measure.aboveSea': 'Z + site reference elevation', 'measure.aboveStorey': 'Above storey {name}', 'measure.element': 'Element',
   'measure.horizontal': 'Horizontal', 'measure.dz': 'Height difference (ΔZ)', 'measure.slope': 'Slope', 'measure.segments': 'Segments',
-  'help.m': 'Measure (on/off)', 'help.measureKeys': 'Finish / undo last point while measuring',
+  'help.m': 'Measure (on/off)', 'help.measureKeys': 'Finish / undo last point while measuring', 'help.measureDelete': 'Remove the measurement clicked in the view',
   'common.cancel': 'Cancel', 'common.close': 'Close',
   'tb.view': 'View',
   'tb.viewTitle': 'Camera views and zoom',

@@ -607,7 +607,10 @@ function selectionCount() {
 viewer.addEventListener('pick', ({ hit, originalEvent: e }) => {
   if (lineTool.active) { lineToolClick(hit, e); return; }
   if (measure.mode && !state.pickPlaneMode) {
-    measure.handleClick(e.clientX, e.clientY);
+    // while measuring only a label selects a measurement: a click near its points starts a new one
+    const id = measure.current ? null : measure.pickAt(e.clientX, e.clientY, true);
+    measure.select(id);
+    if (id == null) measure.handleClick(e.clientX, e.clientY);
     return;
   }
   if (notes.mode && !state.pickPlaneMode) { notesClick(e); return; }
@@ -622,6 +625,9 @@ viewer.addEventListener('pick', ({ hit, originalEvent: e }) => {
     setPickPlaneMode(false);
     return;
   }
+  const mid = measure.pickAt(e.clientX, e.clientY);
+  measure.select(mid);
+  if (mid != null) return;
   const additive = e.ctrlKey || e.metaKey || e.shiftKey;
   if (!hit) { if (!additive) clearSelection(); return; }
   select(hit.model, [hit.id], { activeId: hit.id, additive, toggle: additive });
@@ -957,6 +963,11 @@ document.addEventListener('keydown', (e) => {
   // with Ctrl or Cmd held a letter is the browser's (Ctrl+F find, Ctrl+H history ...): no letter
   // shortcut then, only Ctrl+O to open a file (#155)
   if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key) && e.key.toLowerCase() !== 'o') return;
+  if ((e.key === 'Delete' || e.key === 'Backspace') && measure.selected != null && !measure.current) {
+    e.preventDefault();
+    measure.remove(measure.selected);
+    return;
+  }
   // single-character shortcuts can be turned off in Settings, for speech input (#205, WCAG 2.1.4);
   // on a focused tree row F, H and I still work
   if (!singleKeyShortcuts() && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('.node')) return;
@@ -1530,12 +1541,12 @@ function renderMeasure() {
   $('#measure-foot').hidden = !rows.length;
   $('.lock-opts').hidden = measure.mode !== 'distance';
   const list = $('#measure-list');
-  list.replaceChildren(...rows.map((r) => { const open = measureOpen.has(r.m.id); return h('div', { class: `m-item ${r.m.type}` },
+  list.replaceChildren(...rows.map((r) => { const open = measureOpen.has(r.m.id); return h('div', { class: `m-item ${r.m.type}${r.m.id === measure.selected ? ' sel' : ''}` },
     h('div', { class: 'm-item-head' },
       r.lines.length ? h('button', { class: `mg-caret${open ? ' open' : ''}`, 'aria-expanded': String(open), 'aria-label': t('models.details'), title: t('models.details'),
         onclick: () => { if (open) measureOpen.delete(r.m.id); else measureOpen.add(r.m.id); renderMeasure(); } }) : null,
       h('span', { class: 'm-swatch' }),
-      h('a', { class: 'm-title', text: r.title, title: t('measure.zoomTo'), onclick: () => measure.focus(r.m.id) }),
+      h('a', { class: 'm-title', text: r.title, title: t('measure.zoomTo'), onclick: () => { measure.select(r.m.id); measure.focus(r.m.id); } }),
       h('b', { class: 'm-value', text: r.value }),
       open ? h('button', { class: 'icon-btn', title: t('measure.copyOne'), 'aria-label': t('measure.copyOne'), html: ICONS.copy,
         onclick: () => { navigator.clipboard?.writeText(measure.toText(r.m.id)); toast(t('measure.copied'), true); } }) : null,

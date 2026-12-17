@@ -307,7 +307,7 @@ export default {
   'measure.slope': 'Pendiente',
   'measure.segments': 'Segmentos',
   'help.m': 'Medir (activar/desactivar)',
-  'help.measureKeys': 'Terminar / deshacer el último punto al medir',
+  'help.measureKeys': 'Terminar / deshacer el último punto al medir', 'help.measureDelete': 'Eliminar la medición pulsada en la vista',
   'common.cancel': 'Cancelar',
   'common.close': 'Cerrar',
   'tb.view': 'Vista',

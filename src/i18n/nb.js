@@ -307,7 +307,7 @@ export default {
   'measure.slope': 'Helning',
   'measure.segments': 'Segmenter',
   'help.m': 'Mål (av/på)',
-  'help.measureKeys': 'Avslutt / angre siste punkt under måling',
+  'help.measureKeys': 'Avslutt / angre siste punkt under måling', 'help.measureDelete': 'Slett målingen som er klikket i visningen',
   'common.cancel': 'Avbryt',
   'common.close': 'Lukk',
   'tb.view': 'Visning',
