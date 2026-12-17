@@ -1594,7 +1594,6 @@ export default {
   'clash.crossing': "snijden",
   'notes.hint.stop': "Klik nogmaals op het gereedschap of druk op Esc om te stoppen.",
   'crs.grpEu': "Europa",
-  'crs.overview': "Overzicht",
   'crs.overviewTitle': "Coördinatenstelsels in het project",
   'crs.overviewHint': "Alle modellen, puntenwolken en orthofoto’s met hun coördinatenstelsel en hoe ze worden omgerekend. Vink er meerdere aan om ze tegelijk te wijzigen.",
   'crs.chipTitle': "Coördinatenstelsel van het project – klik voor het overzicht",

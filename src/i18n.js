@@ -995,7 +995,6 @@ const en = {
   'trk.limitsNote': "Empty: not checked. The limits are remembered in this browser and go with the Excel, CSV and PDF.",
   'notes.hint.stop': "Click the tool again or press Esc to stop.",
   'crs.grpEu': "Europe",
-  'crs.overview': "Overview",
   'crs.overviewTitle': "Coordinate systems in the project",
   'crs.overviewHint': "Every model, point cloud and orthophoto with its coordinate system and how it is converted. Tick several to change them at once.",
   'crs.chipTitle': "The project’s coordinate system – click for the overview",

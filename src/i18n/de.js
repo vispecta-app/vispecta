@@ -1141,7 +1141,6 @@ export default {
   'clash.crossing': "durchdringen",
   'notes.hint.stop': "Klicken Sie erneut auf das Werkzeug oder drücken Sie Esc, um aufzuhören.",
   'crs.grpEu': "Europa",
-  'crs.overview': "Übersicht",
   'crs.overviewTitle': "Koordinatensysteme im Projekt",
   'crs.overviewHint': "Alle Modelle, Punktwolken und Orthofotos mit ihrem Koordinatensystem und wie sie umgerechnet werden. Mehrere ankreuzen, um sie auf einmal zu ändern.",
   'crs.chipTitle': "Koordinatensystem des Projekts – Klick für die Übersicht",

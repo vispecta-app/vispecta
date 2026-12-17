@@ -177,7 +177,7 @@ After loading, Vispecta warns when a model lies more than 1000 m (adjustable und
 ### Coordinate systems
 Models, point clouds and terrain do not always come in the same map coordinate system: a model in UTM 32N and a DHM tile in UTM 33N, a survey in Kp2000 Jylland, a German model in DB_REF. Vispecta converts them into one project system on the fly (#107):
 
-- **The project's system** is chosen at the top of the model browser. By default it is the system of the first model (its `IfcProjectedCRS`) or cloud, and it is saved in the project.
+- **The project's system** is chosen in the coordinate system overview: click the system in the status bar (bottom right). By default it is the system of the first model (its `IfcProjectedCRS`) or cloud, and it is saved in the project.
 - **Each file's system** is read where the file names it: `IfcProjectedCRS` in IFC, the WKT or GeoTIFF keys in LAS/LAZ/COPC, the coordinate metadata in E57, the GeoTIFF keys of a height model, and `CoordinateSystem` in LandXML. Otherwise, choose it on the card. A model without an `IfcMapConversion` is then taken to be in map coordinates of that system.
 - **Conversion:** point clouds, GeoTIFF and LandXML are converted point by point. An IFC model gets a similarity transform fitted over its extent. Where that would be off by more than half a millimetre (between UTM zones about 1 mm per km, growing with the square of the length), its vertices and alignments are converted point by point too. The card says how. Stationing stays as designed.
 - **Built in:**
