@@ -1141,7 +1141,6 @@ export default {
   'clash.crossing': "skærer",
   'notes.hint.stop': "Klik på værktøjet igen eller tryk Esc for at stoppe.",
   'crs.grpEu': "Europa",
-  'crs.overview': "Oversigt",
   'crs.overviewTitle': "Koordinatsystemer i projektet",
   'crs.overviewHint': "Alle modeller, punktskyer og ortofotos med deres koordinatsystem, og hvordan de omregnes. Sæt flueben ved flere for at ændre dem på én gang.",
   'crs.chipTitle': "Projektets koordinatsystem – klik for oversigten",

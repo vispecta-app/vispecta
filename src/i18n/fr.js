@@ -1594,7 +1594,6 @@ export default {
   'clash.crossing': "se coupent",
   'notes.hint.stop': "Cliquez à nouveau sur l’outil ou appuyez sur Échap pour arrêter.",
   'crs.grpEu': "Europe",
-  'crs.overview': "Vue d’ensemble",
   'crs.overviewTitle': "Systèmes de coordonnées du projet",
   'crs.overviewHint': "Chaque modèle, nuage de points et orthophoto avec son système de coordonnées et sa conversion. Cochez-en plusieurs pour les modifier en une fois.",
   'crs.chipTitle': "Système de coordonnées du projet – cliquez pour la vue d’ensemble",

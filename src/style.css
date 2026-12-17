@@ -594,15 +594,14 @@ body.py-open .planes-panel { max-height: calc(100% - 60px); }
 .plane-row { display: flex; flex-direction: column; gap: 4px; padding: 7px 0 5px; border-top: 1px solid var(--border); }
 .pl-head, .pl-pos { display: flex; align-items: center; gap: 5px; }
 .pl-name { flex: 1; min-width: 0; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pl-pick { display: flex; align-items: center; gap: 6px; overflow: visible; }
-.pl-pick select { flex: 1; min-width: 0; }
+.pl-aln { width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
 .pl-pos input[type='range'] { flex: 1; }
 .pl-pos .val { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--muted); }
 .pl-pos .val input { width: 78px; font-variant-numeric: tabular-nums; }
 .pl-set { display: flex; align-items: center; gap: 5px; font-size: var(--fs-xs); color: var(--muted); }
 .pl-set .pl-setpick { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .pl-set select { max-width: 130px; }
-.pl-setlabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-setlabel { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* cross-section sets (#218) */
 .ser-src, .sset-row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
 .ser-src .field, .sset-row .field { flex: 1; margin-bottom: 0; min-width: 90px; }

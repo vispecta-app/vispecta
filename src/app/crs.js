@@ -143,14 +143,6 @@ export function crsRow(src, onChange) {
     note ? h('div', { class: 'card-meta crs-note', text: note }) : null];
 }
 
-/** The project's coordinate system, at the top of the model browser. */
-export function projectCrsBar() {
-  const sel = crsSelect(viewer.projectCrs, { none: t('crs.projectNone'), onChange: setProjectCrs });
-  sel.id = 'project-crs';
-  return h('div', { class: 'crs-bar' }, h('label', { for: 'project-crs', text: t('crs.project'), title: t('crs.projectTitle') }), sel, countrySelect('crs-country'),
-    h('button', { class: 'btn xs', id: 'crs-overview-btn', text: t('crs.overview'), title: t('crs.overviewHint'), onclick: openCrsOverview }));
-}
-
 // ------------------------------------------------- overview and quick switch (#219)
 /** The status bar button: the project's system, always in sight; a click opens the overview. */
 export function updateCrsChip() {

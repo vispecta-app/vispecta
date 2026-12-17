@@ -1594,7 +1594,6 @@ export default {
   'clash.crossing': "se cortan",
   'notes.hint.stop': "Haga clic de nuevo en la herramienta o pulse Esc para parar.",
   'crs.grpEu': "Europa",
-  'crs.overview': "Resumen",
   'crs.overviewTitle': "Sistemas de coordenadas del proyecto",
   'crs.overviewHint': "Cada modelo, nube de puntos y ortofoto con su sistema de coordenadas y cómo se convierte. Marque varios para cambiarlos a la vez.",
   'crs.chipTitle': "Sistema de coordenadas del proyecto – haga clic para ver el resumen",
