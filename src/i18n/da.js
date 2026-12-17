@@ -603,6 +603,8 @@ export default {
   'ctx.isolateEl': 'Vis kun dette element',
   'ctx.isolateSel': 'Vis kun de {n} valgte',
   'ctx.transparent': 'Gør gennemsigtig',
+  'ctx.opaque': "Gør uigennemsigtig igen",
+  'ctx.opaqueAll': "Gør alle elementer uigennemsigtige igen",
   'ctx.zoom': 'Zoom til',
   'ctx.copyGuid': 'Kopiér GlobalId',
   'ctx.copied': 'Kopieret: {text}',

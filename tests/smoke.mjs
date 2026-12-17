@@ -769,6 +769,21 @@ async function main() {
     const treeKb = { treeKb0, kbDown, kbOpen, kbChild, kbSel, kbMenu, kbBack };
     check('Structure tree with the keyboard: arrows, open, Enter selects, Shift+F10 menu (#199)', treeKb0.stops === 1 && treeKb0.role === 'tree' && /^tree:/.test(kbDown.key) && kbOpen.expanded === 'true' && +kbChild.level === +kbOpen.level + 1 &&
       kbSel.sel > 0 && kbSel.ariaSel === 'true' && kbMenu.open && kbMenu.inMenu && kbBack.key === kbChild.key, JSON.stringify(treeKb));
+    // "Make transparent" in a row's menu, then "Make opaque again" in the same menu
+    const opq = await page2.evaluate(async () => {
+      const key = [...document.querySelectorAll('#tab-tree .node[data-key]')].find((r) => r.querySelector('.lbl') && /:\d+$/.test(r.dataset.key)).dataset.key;
+      const menu = () => { const row = document.querySelector(`#tab-tree .node[data-key="${CSS.escape(key)}"]`); row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 })); return [...document.querySelectorAll('.ctx-menu button, .ctx-menu [role=menuitem]')]; };
+      const click = (re) => { const b = menu().find((x) => re.test(x.textContent)); b?.click(); return !!b; };
+      const n = () => window.onlineIfc.viewer.models.reduce((k, m) => k + m.elementOpacity.size, 0);
+      const before = n(), out = { t: click(/Make transparent/) };
+      out.after = n() - before;
+      out.key = key;
+      out.o = click(/Make opaque again/);
+      out.back = n() - before;
+      return out;
+    });
+    await page2.keyboard.press('Escape');
+    check('a row made transparent can be made opaque again from the same menu', opq.t && opq.after > 0 && opq.o && opq.back === 0, JSON.stringify(opq));
     // show/hide buttons in the tree and the Classes list say whose they are and whether it is shown (#200)
     const eyes = await page2.evaluate(async () => {
       const all = [...document.querySelectorAll('#tree button.eye, #classes button.eye')];

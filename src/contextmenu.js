@@ -91,7 +91,7 @@ export class ContextMenu {
     items.push(
       { label: nSel > 1 ? t('ctx.hideSel', { n: fmtNum(nSel) }) : t('ctx.hideEl'), icon: 'hide', kbd: 'H', run: () => { this.#hide(sel); this.ctx.clearSelection(); } },
       { label: nSel > 1 ? t('ctx.isolateSel', { n: fmtNum(nSel) }) : t('ctx.isolateEl'), icon: 'isolate', kbd: 'I', run: () => this.#isolate(sel) },
-      { label: t('ctx.transparent'), icon: 'transparent', run: () => { for (const [m, ids] of sel) m.setElementOpacity(ids, 0.25); this.ctx.refresh(); } },
+      this.#opacityItem(sel),
       { label: t('ctx.zoom'), icon: 'zoom', kbd: 'F', run: () => this.ctx.fitIds(sel) },
     );
     const guid = guidOf(model, id);
@@ -136,16 +136,26 @@ export class ContextMenu {
       { label: t('ctx.hide'), icon: 'hide', run: () => this.#hide(map) },
       { label: t('ctx.isolate'), icon: 'isolate', run: () => this.#isolate(map) },
       { label: t('ctx.show'), icon: 'show', run: () => this.#show(map) },
-      { label: t('ctx.transparent'), icon: 'transparent', run: () => { entry.model.setElementOpacity(entry.ids, 0.25); this.ctx.refresh(); } },
+      this.#opacityItem(map),
       { label: t('ctx.select'), icon: 'select', run: () => this.ctx.select(map) },
       { label: t('ctx.zoom'), icon: 'zoom', run: () => this.ctx.fitIds(map) },
       { sep: true }, { label: t('ctx.showAll'), icon: 'show', kbd: '⇧H', run: () => this.ctx.showAll() }];
     this.#render(items, x, y);
   }
 
+  /** "Make transparent", or "Make opaque again" when any of the elements already is. */
+  #opacityItem(map) {
+    const any = [...map].some(([m, ids]) => ids.some((id) => m.elementOpacity.has(id)));
+    return any
+      ? { label: t('ctx.opaque'), icon: 'show', run: () => { for (const [m, ids] of map) m.setElementOpacity(ids, 1); this.ctx.refresh(); } }
+      : { label: t('ctx.transparent'), icon: 'transparent', run: () => { for (const [m, ids] of map) m.setElementOpacity(ids, 0.25); this.ctx.refresh(); } };
+  }
+
   #openEmpty(x, y) {
     const items = [
       { label: t('ctx.showAll'), icon: 'show', kbd: '⇧H', run: () => this.ctx.showAll() },
+      ...(this.ctx.viewer.models.some((m) => m.elementOpacity.size)
+        ? [{ label: t('ctx.opaqueAll'), icon: 'show', run: () => { for (const m of this.ctx.viewer.models) if (m.elementOpacity.size) m.resetElementOpacity(); this.ctx.refresh(); } }] : []),
       { label: t('ctx.zoomAll'), icon: 'zoom', kbd: 'F', run: () => this.ctx.fitIds(null) },
     ];
     if (this.ctx.state.selection.size) items.push({ label: t('ctx.clearSel'), icon: 'clear', kbd: 'Esc', run: () => this.ctx.clearSelection() });
