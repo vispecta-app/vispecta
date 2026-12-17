@@ -1510,6 +1510,7 @@ $('#prop-search').addEventListener('input', filterProps);
 // ====================================================================== measure
 let lastMeasureMode = 'distance';
 let measurePanelClosed = false;
+const measureOpen = new Set(); // ids of measurements whose detail lines are shown; collapsed by default
 
 export function setMeasureMode(mode) {
   if (mode && !hasScene()) return toast(t('msg.loadFirst'));
@@ -1529,14 +1530,18 @@ function renderMeasure() {
   $('#measure-foot').hidden = !rows.length;
   $('.lock-opts').hidden = measure.mode !== 'distance';
   const list = $('#measure-list');
-  list.replaceChildren(...rows.map((r) => h('div', { class: `m-item ${r.m.type}` },
+  list.replaceChildren(...rows.map((r) => { const open = measureOpen.has(r.m.id); return h('div', { class: `m-item ${r.m.type}` },
     h('div', { class: 'm-item-head' },
+      r.lines.length ? h('button', { class: `mg-caret${open ? ' open' : ''}`, 'aria-expanded': String(open), 'aria-label': t('models.details'), title: t('models.details'),
+        onclick: () => { if (open) measureOpen.delete(r.m.id); else measureOpen.add(r.m.id); renderMeasure(); } }) : null,
       h('span', { class: 'm-swatch' }),
       h('a', { class: 'm-title', text: r.title, title: t('measure.zoomTo'), onclick: () => measure.focus(r.m.id) }),
       h('b', { class: 'm-value', text: r.value }),
+      open ? h('button', { class: 'icon-btn', title: t('measure.copyOne'), 'aria-label': t('measure.copyOne'), html: ICONS.copy,
+        onclick: () => { navigator.clipboard?.writeText(measure.toText(r.m.id)); toast(t('measure.copied'), true); } }) : null,
       h('button', { class: 'icon-btn', title: t('measure.remove'), html: ICONS.close, onclick: () => measure.remove(r.m.id) })),
-    r.lines.length ? h('table', { class: 'm-lines' }, r.lines.map(([k, v]) => h('tr', {}, h('td', { text: k }), h('td', { text: v })))) : null,
-  )));
+    open && r.lines.length ? h('table', { class: 'm-lines' }, r.lines.map(([k, v]) => h('tr', {}, h('td', { text: k }), h('td', { text: v })))) : null,
+  ); }));
   renderStatus();
 }
 measure.addEventListener('change', renderMeasure);

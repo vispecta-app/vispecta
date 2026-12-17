@@ -14,6 +14,7 @@ import proj4 from 'proj4';
 import { stationAt, sAtStation, stationMarks, stationJumps } from '../src/alignment-math.js';
 import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 import { csvRow } from '../src/csv.js';
+import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
@@ -312,6 +313,9 @@ async function main() {
       const pages = (pdfSet.match(/\/Type \/Page\b/g) || []).length;
       check('section series from a set: one page per station, with its label', rangeHidden && pages === total && pdfSet.includes('Mast 1'), `${pages} pages of ${total}`);
       await page.evaluate(() => { const sel = document.querySelector('.plane-row.station .pl-set select'); sel.value = ''; sel.dispatchEvent(new Event('change')); });
+      // the set's own CSV reads back without a note about its header line (#252)
+      const back = parseStationList(stationSetCsv([{ st: 1200, label: 'Mast 1', guid: '' }, { st: 1250.5, label: '', guid: '' }], String), (v) => (Number.isFinite(+v) && v !== '' ? +v : null));
+      check('cross-section set CSV reads back without a header note', back.bad.length === 0 && back.items.length === 2 && back.items[0].label === 'Mast 1', JSON.stringify(back));
     }
 
     // ---------------------------------------------------------------- point cloud (XYZ made here)
@@ -1389,10 +1393,13 @@ ENDSEC;
       const p0 = v.toIfc(new (v.camera.position.constructor)(pos.getX(0), pos.getY(0), pos.getZ(0)).applyMatrix4(dx.group.matrixWorld));
       const off = Math.hypot(p0.x - first[0], p0.y - first[1]);
       dw.setLayer(1, false);
+      dw.setOpacity(0.4);
       const card = !!document.querySelector('.cad-card');
-      return { place: dx.placement, off, layers: dw.layers.map((l) => l.name).join(','), lines: dw.data.segments, texts: dw.textsShown, layerOff: !dw.layers[1].obj.visible, card };
+      const opacity = dw.layers.every((l) => !l.obj || (l.obj.material.opacity === 0.4 && l.obj.material.transparent)) && dw.layers.every((l) => l.labels.every((x) => x.material.opacity === 0.4));
+      return { place: dx.placement, off, layers: dw.layers.map((l) => l.name).join(','), lines: dw.data.segments, texts: dw.textsShown, layerOff: !dw.layers[1].obj.visible, card, opacity };
     }, dxfMap.first);
     check('DWG and DXF drawings: layers, lines and texts; a DXF in map coordinates lies on the alignment', cad.place === 'map' && cad.off < 0.01 && cad.layers.includes('Tavolo 3') && cad.lines > 1000 && cad.texts >= 10 && cad.layerOff && cad.card, JSON.stringify(cad));
+    check('a DWG/DXF drawing can be made transparent', cad.opacity, JSON.stringify(cad));
     // measuring snaps to the corners of a drawing (the models hidden, so only the drawing is there)
     await page2.bringToFront(); // a page in the background gets no animation frames: the camera would not fly
     const snapAt = await page2.evaluate(async () => {
@@ -1433,10 +1440,11 @@ ENDSEC;
       const closed = viewer.drawings.length;
       await projects.open(id);
       const dw = viewer.drawings.find((d) => d.name === 'example_2000.dwg');
-      return { id: !!id, closed, n: viewer.drawings.length, models: viewer.models.length, layerOff: !!dw && !dw.layers[1].on && !dw.layers[1].obj.visible };
+      const ln = dw?.layers.find((l) => l.obj)?.obj.material;
+      return { id: !!id, closed, n: viewer.drawings.length, models: viewer.models.length, layerOff: !!dw && !dw.layers[1].on && !dw.layers[1].obj.visible, opacity: dw?.opacity, lineOpacity: ln?.opacity };
     });
     await idle(page2);
-    check('drawings are saved in the project and come back with their layers', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 9 && projDw.layerOff, JSON.stringify(projDw));
+    check('drawings are saved in the project and come back with their layers and transparency', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 9 && projDw.layerOff && projDw.opacity === 0.4 && projDw.lineOpacity === 0.4, JSON.stringify(projDw));
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; while (v.drawings.length) { const d = v.drawings.pop(); d.dispose(); } });
     // no room for an edited model, an issue made while a save is running, and the project open in another tab
     const projSafe = await page2.evaluate(async () => {
@@ -1750,10 +1758,16 @@ ENDSEC;
       measure.handleClick(...pts[0]);
       const el = measure.items.at(-1);
       const rows = measure.rows().map((r) => `${r.title}: ${r.value}`);
+      // the panel lists the measurements collapsed; a caret shows one's detail lines and a copy button for it
+      const list = document.querySelector('#measure-list'), caret = list.querySelector('.mg-caret');
+      const collapsed = { items: list.querySelectorAll('.m-item').length, tables: list.querySelectorAll('.m-lines').length };
+      caret?.click();
+      const opened = { tables: list.querySelectorAll('.m-lines').length, copy: !!list.querySelector('.mg-caret.open ~ [aria-label]'), single: measure.toText(measure.items[0].id).split('\n')[0] === measure.toText().split('\n')[0] && measure.toText(measure.items[0].id).length < measure.toText().length };
       measure.setMode(null); measure.clear(); measure.snapOn = true;
-      return { types: [angle?.type, area?.type, el?.type].join(','), rows, vol: el?.volume, size: el?.size, log, pts };
+      return { types: [angle?.type, area?.type, el?.type].join(','), rows, vol: el?.volume, size: el?.size, log, pts, collapsed, opened };
     });
     check('measure: angle, area and an element’s volume and size', meas.types === 'angle,area,element' && meas.rows.some((r) => /^Angle 1: [\d.,]+°/.test(r)) && meas.rows.some((r) => /^Area 2: [\d.,]+ m²/.test(r)) && meas.vol > 0 && meas.size.every((x) => x > 0), JSON.stringify(meas));
+    check('measure: the list is collapsed; a caret opens one measurement with its own copy button', meas.collapsed.items === 3 && meas.collapsed.tables === 0 && meas.opened.tables === 1 && meas.opened.copy && meas.opened.single, JSON.stringify({ c: meas.collapsed, o: meas.opened }));
     // ---------------------------------------------------------------- clash detection (#144)
     const clashRun = async (a, b, mode, val) => {
       await page2.evaluate(([a, b, mode, val]) => {

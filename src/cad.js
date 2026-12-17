@@ -42,6 +42,7 @@ export class CadDrawing {
     this.data = data;
     this.visible = true;
     this.onTop = true;
+    this.opacity = 1;
     this.unit = UNIT_M[data.units] ?? 1; // m per drawing unit (unknown: metres, as map coordinates are)
     this.unitDetected = UNIT_M[data.units] ? data.units : null;
     this.flat = data.layers.every((l) => { for (let i = 2; i < l.segs.length; i += 3) if (l.segs[i] !== 0) return false; return true; });
@@ -111,7 +112,7 @@ export class CadDrawing {
       if (n) {
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        const m = new THREE.LineBasicMaterial({ color: shown(lay.color, dark), depthTest: !this.onTop, depthWrite: false, transparent: this.onTop });
+        const m = new THREE.LineBasicMaterial({ color: shown(lay.color, dark), depthTest: !this.onTop, depthWrite: false, transparent: this.onTop || this.opacity < 1, opacity: this.opacity });
         lay.obj = new THREE.LineSegments(g, m);
         lay.obj.renderOrder = this.onTop ? 1e7 - 5 : 0;
         lay.obj.frustumCulled = false;
@@ -131,6 +132,7 @@ export class CadDrawing {
       s.position.set(q.x, q.y, zFlat !== null ? 0 : tx.z * k);
       s.material.rotation = tx.rot;
       s.material.depthTest = !this.onTop;
+      s.material.opacity = this.opacity;
       s.renderOrder = this.onTop ? 1e7 - 4 : 0;
       s.visible = lay.on;
       lay.labels.push(s);
@@ -160,6 +162,15 @@ export class CadDrawing {
   setUnit(m) { this.unit = m; this.build(); }
   setLevel(z) { this.level = Number.isFinite(z) ? z : null; this.build(); }
   setOnTop(b) { this.onTop = b; this.build(); }
+  /** Transparency of the lines and texts: 1 = solid, at least 0.05. */
+  setOpacity(o) {
+    this.opacity = Math.min(1, Math.max(0.05, +o || 1));
+    for (const l of this.layers) {
+      if (l.obj) { if (!l.obj.material.transparent) { l.obj.material.transparent = true; l.obj.material.needsUpdate = true; } l.obj.material.opacity = this.opacity; }
+      for (const s of l.labels) s.material.opacity = this.opacity;
+    }
+    this.viewer.invalidate?.();
+  }
 
   getBox() {
     const b = new THREE.Box3();
