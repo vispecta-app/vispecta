@@ -10,6 +10,7 @@ import { $, download, h, state, toast, viewer, withLoading } from './core.js';
 import { allAlignments, alnLabel } from './sections.js';
 import { drawnPaths } from './lines.js';
 import { projects } from '../main.js';
+import { openDrawingDialog } from './drawing.js';
 
 /** {name, al, items: [{s, st, label, guid}]} – items in station order (by distance along the alignment). */
 export const stationSets = [];
@@ -53,7 +54,7 @@ function renderSet() {
   $('#sset-name').value = cur?.name || '';
   $('#sset-text').value = cur ? stationListText(cur.items, formatStation) : '';
   $('#sset-info').textContent = cur ? t('sset.count', { n: cur.items.length }) : t('sset.empty');
-  for (const id of ['#sset-del', '#sset-csv', '#sset-recompute']) $(id).disabled = !cur;
+  for (const id of ['#sset-del', '#sset-csv', '#sset-series', '#sset-recompute']) $(id).disabled = !cur;
   $('#sset-recompute').disabled = !cur?.items.some((it) => it.guid);
 }
 
@@ -191,6 +192,16 @@ $('#sset-recompute').addEventListener('click', () => {
 $('#sset-csv').addEventListener('click', () => {
   if (!cur) return;
   download(`${cur.name.replace(/[^\w.-]+/g, '_')}.csv`, `\ufeff${stationSetCsv(cur.items, formatStation)}`, 'text/csv');
+});
+// the series of this set: the 2D drawing dialog for a cross section on its alignment, set preselected (#264)
+$('#sset-series').addEventListener('click', () => {
+  if (!cur) return;
+  const on = viewer.planes.filter((p) => p.enabled && p.station?.al === cur.al);
+  const plane = on.find((p) => p.stepSet === cur) || on[0];
+  if (!plane) return toast(t('sset.seriesNoPlane'));
+  const set = cur;
+  $('#sset-dialog').close();
+  openDrawingDialog(plane, set);
 });
 $('#sset-import').addEventListener('click', () => $('#sset-file').click());
 $('#sset-file').addEventListener('change', async () => {
