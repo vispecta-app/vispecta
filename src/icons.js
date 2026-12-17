@@ -13,6 +13,7 @@ export const ICONS = {
   cut: ic('<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5L20 17M8 15.5L20 7"/>'),
   points: ic('<circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'),
   sheet: ic('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>'),
+  grid: ic('<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>'),
   keyPlan: ic('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>'),
   popOut: ic('<path d="M14 4h6v6M20 4l-8 8M18 14v6H4V6h6"/>'),
   dock: ic('<path d="M10 4v6H4M10 10L3 3M14 20v-6h6M14 14l7 7"/>'),

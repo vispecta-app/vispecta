@@ -1183,4 +1183,9 @@ export default {
   'set.crsOpen': "Projekt-, Anzeige- und Exportsysteme …",
   'mi.transparentDesc': "Ausgewählte Elemente durchsichtig, der Rest bleibt wie er ist",
   'mi.solid': "Transparenz zurücksetzen",
+  'sset.overview': "Übersicht …",
+  'sset.overviewBtnTitle': "Alle Schnitte des Satzes auf einen Blick",
+  'sset.overviewTitle': "{name}: alle Schnitte",
+  'sset.overviewHint': "Jede Station des Satzes im gleichen Maßstab. Klicken, um den Stationsschnitt dorthin zu setzen.",
+  'sset.overviewMax': "Nur die ersten {n} Stationen werden gezeigt.",
 };

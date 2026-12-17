@@ -1636,4 +1636,9 @@ export default {
   'set.crsOpen': "Systèmes du projet, d’affichage et d’export …",
   'mi.transparentDesc': "Éléments sélectionnés transparents, le reste reste inchangé",
   'mi.solid': "Réinitialiser la transparence",
+  'sset.overview': "Vue d’ensemble …",
+  'sset.overviewBtnTitle': "Toutes les coupes de l’ensemble d’un coup d’œil",
+  'sset.overviewTitle': "{name} : toutes les coupes",
+  'sset.overviewHint': "Chaque station de l’ensemble à la même échelle. Cliquez sur l’une pour y déplacer la coupe.",
+  'sset.overviewMax': "Seules les {n} premières stations sont affichées.",
 };

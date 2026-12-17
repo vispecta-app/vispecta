@@ -6,8 +6,9 @@ import { t } from '../i18n.js';
 import { formatStation, parseStation, project, stationAt, sAtStation } from '../alignment.js';
 import { parseStationList, roundStations, stationListText, stationSetCsv, nextInSet } from '../stationsets.js';
 import { guidOf } from '../bcf.js';
-import { $, download, h, state, toast, viewer, withLoading } from './core.js';
-import { allAlignments, alnLabel } from './sections.js';
+import { $, ICONS, download, h, state, toast, viewer, withLoading } from './core.js';
+import { allAlignments, alnLabel, renderPlanes, setStationPlane } from './sections.js';
+import { computeSection, sectionPaths, seriesBounds } from '../drawing.js';
 import { drawnPaths } from './lines.js';
 import { projects } from '../main.js';
 import { openDrawingDialog } from './drawing.js';
@@ -54,7 +55,7 @@ function renderSet() {
   $('#sset-name').value = cur?.name || '';
   $('#sset-text').value = cur ? stationListText(cur.items, formatStation) : '';
   $('#sset-info').textContent = cur ? t('sset.count', { n: cur.items.length }) : t('sset.empty');
-  for (const id of ['#sset-del', '#sset-csv', '#sset-series', '#sset-recompute']) $(id).disabled = !cur;
+  for (const id of ['#sset-del', '#sset-csv', '#sset-series', '#sset-overview', '#sset-recompute']) $(id).disabled = !cur;
   $('#sset-recompute').disabled = !cur?.items.some((it) => it.guid);
 }
 
@@ -196,13 +197,78 @@ $('#sset-csv').addEventListener('click', () => {
 // the series of this set: the 2D drawing dialog for a cross section on its alignment, set preselected (#264)
 $('#sset-series').addEventListener('click', () => {
   if (!cur) return;
-  const on = viewer.planes.filter((p) => p.enabled && p.station?.al === cur.al);
-  const plane = on.find((p) => p.stepSet === cur) || on[0];
+  const plane = planeFor(cur);
   if (!plane) return toast(t('sset.seriesNoPlane'));
   const set = cur;
   $('#sset-dialog').close();
   openDrawingDialog(plane, set);
 });
+$('#sset-overview').addEventListener('click', () => { if (cur) { const set = cur; $('#sset-dialog').close(); openSetOverview(set); } });
+
+/** The cross section that shows a set: one on its alignment, preferably one stepping through it. */
+function planeFor(set) {
+  const on = viewer.planes.filter((p) => p.enabled && p.station?.al === set.al);
+  return on.find((p) => p.stepSet === set) || on[0] || null;
+}
+
+const OVERVIEW_MAX = 200; // shortcut: every cut is computed up front, fine for masts along a few km; page it if sets get longer
+/** Contact sheet of a set (#263): the cut at every station at one scale; a click moves the station section there. */
+export async function openSetOverview(set) {
+  const plane = planeFor(set);
+  if (!plane) return toast(t('sset.seriesNoPlane'));
+  if (!set.items.length) return toast(t('sset.empty'));
+  const al = set.al, s0 = plane.station.s, items = set.items.slice(0, OVERVIEW_MAX), cuts = [];
+  try {
+    await withLoading(async (progress) => {
+      for (let i = 0; i < items.length; i++) {
+        progress(t('ser.progress', { i: i + 1, n: items.length, st: formatStation(items[i].st) }), i / items.length);
+        await new Promise((r) => setTimeout(r, 0));
+        setStationPlane(plane, al, items[i].s);
+        cuts.push(computeSection(viewer, plane, {}));
+      }
+    });
+  } catch (e) {
+    console.error(e);
+    return toast(t('drw.failed', { error: e.message || e }));
+  } finally {
+    setStationPlane(plane, al, s0);
+    renderPlanes();
+  }
+  const bounds = seriesBounds(cuts.map((c) => c.bounds));
+  const NS = 'http://www.w3.org/2000/svg';
+  const thumb = (cut, b) => {
+    const svg = document.createElementNS(NS, 'svg');
+    if (Number.isFinite(b.minX)) {
+      const pad = 0.05 * Math.max(b.maxX - b.minX, b.maxY - b.minY, 1);
+      svg.setAttribute('viewBox', `${b.minX - pad} ${-b.maxY - pad} ${b.maxX - b.minX + 2 * pad} ${b.maxY - b.minY + 2 * pad}`);
+      for (const p of sectionPaths(cut)) {
+        const el = document.createElementNS(NS, 'path');
+        for (const [k, v] of Object.entries({ d: p.d, fill: p.fill, stroke: p.stroke, 'stroke-width': 1, 'fill-rule': 'evenodd', 'vector-effect': 'non-scaling-stroke' })) el.setAttribute(k, v);
+        svg.append(el);
+      }
+    }
+    svg.setAttribute('aria-hidden', 'true');
+    return svg;
+  };
+  const dlg = h('dialog', { class: 'xwide sset-sheet-dialog', 'aria-labelledby': 'sset-sheet-title' },
+    h('form', { method: 'dialog', class: 'dlg-x' }, h('button', { class: 'icon-btn', html: ICONS.close, title: t('common.close'), 'aria-label': t('common.close') })),
+    h('h2', { id: 'sset-sheet-title', text: t('sset.overviewTitle', { name: set.name }) }),
+    h('p', { class: 'muted small', text: t('sset.overviewHint') }),
+    set.items.length > items.length ? h('p', { class: 'muted small', text: t('sset.overviewMax', { n: items.length }) }) : null,
+    h('div', { class: 'sset-sheet' }, items.map((it, i) => {
+      const caption = `${formatStation(it.st)}${it.label ? ` · ${it.label}` : ''}`;
+      return h('button', { type: 'button', class: 'sset-thumb', title: caption, onclick: () => {
+        plane.stepSet = set;
+        setStationPlane(plane, al, it.s);
+        renderPlanes();
+        dlg.close();
+      } }, thumb(cuts[i], bounds[i]), h('span', { text: caption }));
+    })));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 $('#sset-import').addEventListener('click', () => $('#sset-file').click());
 $('#sset-file').addEventListener('change', async () => {
   const f = $('#sset-file').files[0];

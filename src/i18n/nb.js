@@ -1636,4 +1636,9 @@ export default {
   'set.crsOpen': "Prosjekt-, visnings- og eksportsystemer …",
   'mi.transparentDesc': "Valgte elementer gjennomsiktige, resten forblir som det er",
   'mi.solid': "Tilbakestill gjennomsiktighet",
+  'sset.overview': "Oversikt …",
+  'sset.overviewBtnTitle': "Alle snitt i settet på én gang",
+  'sset.overviewTitle': "{name}: alle snitt",
+  'sset.overviewHint': "Hver stasjon i settet i samme målestokk. Klikk på en for å flytte stasjonssnittet dit.",
+  'sset.overviewMax': "Bare de første {n} stasjonene vises.",
 };

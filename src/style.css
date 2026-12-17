@@ -1217,3 +1217,10 @@ input.shake { animation: shake 200ms var(--ease-out); }
   .toast.out { transition: opacity var(--dur-out) ease-in; }
   .swap-btn.done svg path, .toast.job .job-done path, input.shake { animation: none; }
 }
+
+/* contact sheet of a cross-section set (#263) */
+.sset-sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; max-height: 70vh; overflow: auto; }
+.sset-thumb { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.sset-thumb:hover, .sset-thumb:focus-visible { border-color: var(--accent); }
+.sset-thumb svg { width: 100%; aspect-ratio: 4 / 3; background: #fff; border-radius: 3px; } /* white like the section window */
+.sset-thumb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }

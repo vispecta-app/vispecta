@@ -321,6 +321,18 @@ async function main() {
         return r;
       });
       check('section window shows the set and picks it (#267)', svSet.open && svSet.title.includes(' · ') && svSet.shown && svSet.value === '0' && svSet.off === '' && svSet.on === '0', JSON.stringify(svSet));
+      // all sections of the set at a glance, from the section window; a click moves the section (#263)
+      await page.evaluate(() => [...document.querySelectorAll('.secview .sv-head button')].find((b) => b.title === 'All sections of the set at a glance').click());
+      await page.waitForSelector('.sset-sheet-dialog[open]', { timeout: 60000 });
+      const sheet = await page.evaluate(() => {
+        const d = document.querySelector('.sset-sheet-dialog'), thumbs = [...d.querySelectorAll('.sset-thumb')];
+        const r = { n: thumbs.length, drawn: thumbs.filter((b) => b.querySelector('svg path')).length, pick: thumbs[1]?.querySelector('span').textContent.split(' · ')[0] };
+        thumbs[1].click();
+        r.closed = !document.querySelector('.sset-sheet-dialog[open]');
+        r.at = document.querySelector('.plane-row.station .val input').value;
+        return r;
+      });
+      check('set overview: one drawn thumbnail per station; a click moves the station section (#263)', sheet.n === total && sheet.drawn > 0 && sheet.closed && sheet.at === sheet.pick, JSON.stringify(sheet));
       // the series: one page per station of the set, with the label in the title
       await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
       await page.waitForSelector('#drawing-dialog[open]');

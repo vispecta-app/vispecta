@@ -1183,4 +1183,9 @@ export default {
   'set.crsOpen': "Projekt-, visnings- og eksportsystemer …",
   'mi.transparentDesc': "Valgte elementer gennemsigtige, resten forbliver som det er",
   'mi.solid': "Nulstil gennemsigtighed",
+  'sset.overview': "Oversigt …",
+  'sset.overviewBtnTitle': "Alle snit i sættet på én gang",
+  'sset.overviewTitle': "{name}: alle snit",
+  'sset.overviewHint': "Alle stationer i sættet i samme målestok. Klik på en for at flytte stationssnittet dertil.",
+  'sset.overviewMax': "Kun de første {n} stationer vises.",
 };

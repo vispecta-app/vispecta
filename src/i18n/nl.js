@@ -1636,4 +1636,9 @@ export default {
   'set.crsOpen': "Project-, weergave- en exportstelsels …",
   'mi.transparentDesc': "Geselecteerde elementen doorzichtig, de rest blijft zoals het is",
   'mi.solid': "Transparantie herstellen",
+  'sset.overview': "Overzicht …",
+  'sset.overviewBtnTitle': "Alle doorsneden van de set in één oogopslag",
+  'sset.overviewTitle': "{name}: alle doorsneden",
+  'sset.overviewHint': "Elk station van de set op dezelfde schaal. Klik erop om de stationsdoorsnede daarheen te verplaatsen.",
+  'sset.overviewMax': "Alleen de eerste {n} stations worden getoond.",
 };

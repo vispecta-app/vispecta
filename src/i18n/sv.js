@@ -1636,4 +1636,9 @@ export default {
   'set.crsOpen': "Projekt-, visnings- och exportsystem …",
   'mi.transparentDesc': "Valda element genomskinliga, resten förblir som det är",
   'mi.solid': "Återställ genomskinlighet",
+  'sset.overview': "Översikt …",
+  'sset.overviewBtnTitle': "Alla sektioner i uppsättningen på en gång",
+  'sset.overviewTitle': "{name}: alla sektioner",
+  'sset.overviewHint': "Varje station i uppsättningen i samma skala. Klicka på en för att flytta sektionssnittet dit.",
+  'sset.overviewMax': "Bara de första {n} stationerna visas.",
 };
