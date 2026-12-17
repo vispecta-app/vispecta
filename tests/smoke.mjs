@@ -1941,6 +1941,34 @@ ENDSEC;
     await page2.waitForTimeout(800);
     const c2 = await crsCheck();
     check('project switched to UTM 33N: everything still on top of each other', c2.project === 'EPSG:25833' && c2.d < 0.01 && c2.near < 0.002, `${(c2.d * 1000).toFixed(1)} mm, ${(c2.near * 1000).toFixed(2)} mm`);
+    // #219: the project's system in the status bar; its overview changes several sources at once
+    const ov = await page2.evaluate(async () => {
+      const chip = document.querySelector('#crs-chip');
+      const out = { chip: !chip.hidden && chip.textContent };
+      chip.click();
+      const d = document.querySelector('#crs-dialog');
+      out.open = !!d?.open;
+      const rows = [...d.querySelectorAll('.crs-ov-table tbody tr')];
+      out.kinds = rows.map((r) => r.dataset.kind).join();
+      const row = rows.find((r) => r.textContent.includes('survey-utm33.las'));
+      row.querySelector('input[type=checkbox]').click();
+      const bulk = d.querySelector('#crs-ov-bulk');
+      bulk.value = 'EPSG:25832'; bulk.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      d.querySelector('#crs-ov-apply').click();
+      const c = window.onlineIfc.viewer.clouds.find((q) => q.name === 'survey-utm33.las');
+      out.bulk = c.crs;
+      // and back on the row's own select, as it was
+      const sel = [...d.querySelectorAll('.crs-ov-table tbody tr')].find((r) => r.textContent.includes('survey-utm33.las')).querySelector('select');
+      sel.value = 'EPSG:25833'; sel.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      out.back = c.crs;
+      d.close();
+      return out;
+    });
+    const c2b = await crsCheck();
+    check('coordinate system overview: project system in the status bar, sources listed, several changed at once (#219)',
+      /UTM zone 33N/.test(ov.chip) && ov.open && /model/.test(ov.kinds) && /cloud/.test(ov.kinds) && ov.bulk === 'EPSG:25832' && ov.back === 'EPSG:25833' && c2b.near < 0.002, JSON.stringify(ov));
     const c3 = await page2.evaluate(async () => {
       const { viewer: v, projects: pm } = window.onlineIfc;
       await pm.saveNow();
