@@ -241,6 +241,19 @@ export class IssuesPanel {
     prio.addEventListener('change', () => { tp.priority = prio.value; this.#touch(tp); });
     const assigned = h('input', { type: 'text', value: tp.assignedTo || '', placeholder: t('bcf.assignedPh') });
     assigned.addEventListener('change', () => { tp.assignedTo = assigned.value.trim(); this.#touch(tp); });
+    const field = (key, input) => h('label', { class: 'field' }, h('span', { text: t(key) }), input);
+    const title = h('input', { type: 'text', value: tp.title || '' });
+    title.addEventListener('change', () => {
+      if (!title.value.trim()) { title.value = tp.title || ''; return this.ctx.toast(t('bcf.titleRequired')); }
+      tp.title = title.value.trim(); this.#touch(tp); this.render();
+    });
+    const desc = h('textarea', { rows: 3, value: tp.description || '' });
+    desc.addEventListener('change', () => { tp.description = desc.value.trim(); this.#touch(tp); });
+    const labels = h('input', { type: 'text', value: (tp.labels || []).join(', '), placeholder: t('bcf.labelsPh') });
+    labels.addEventListener('change', () => { tp.labels = [...new Set(labels.value.split(',').map((x) => x.trim()).filter(Boolean))]; this.#touch(tp); });
+    // BCF's DueDate is a date and time: a day chosen here is stored as midnight UTC
+    const due = h('input', { type: 'date', value: (tp.dueDate || '').slice(0, 10) });
+    due.addEventListener('change', () => { tp.dueDate = due.value ? `${due.value}T00:00:00Z` : ''; this.#touch(tp); });
     const commentBox = h('textarea', { rows: 2, placeholder: t('bcf.commentPh') });
     const withView = h('input', { type: 'checkbox' });
     const addComment = () => {
@@ -254,9 +267,16 @@ export class IssuesPanel {
     };
     card.append(h('div', { class: 'bcf-body' },
       h('div', { class: 'small muted', text: `${t(`bcf.type.${tp.type}`) === `bcf.type.${tp.type}` ? tp.type : t(`bcf.type.${tp.type}`)} · ${tp.author || ''}` }),
-      tp.description ? h('div', { class: 'bcf-desc', text: tp.description }) : null,
-      h('div', { class: 'grid2' }, h('label', { class: 'field' }, h('span', { text: t('bcf.statusLabel') }), status), h('label', { class: 'field' }, h('span', { text: t('bcf.priority') }), prio)),
-      h('label', { class: 'field' }, h('span', { text: t('bcf.assigned') }), assigned),
+      field('bcf.titlePh', title), field('bcf.descPh', desc),
+      h('div', { class: 'grid2' }, field('bcf.statusLabel', status), field('bcf.priority', prio)),
+      field('bcf.assigned', assigned),
+      h('div', { class: 'grid2' }, field('bcf.labels', labels), field('bcf.due', due)),
+      h('div', { class: 'small muted', text: t('bcf.views', { n: tp.viewpoints.length }) }),
+      h('div', { class: 'bcf-views' }, tp.viewpoints.map((v, i) => {
+        const src = this.#thumb(v);
+        return h('button', { class: 'bcf-view', title: t('bcf.viewN', { n: i + 1 }), 'aria-label': t('bcf.viewN', { n: i + 1 }), onclick: () => this.show(tp, v) },
+          src ? h('img', { class: 'bcf-thumb', src, alt: '' }) : h('span', { text: String(i + 1) }));
+      })),
       h('div', { class: 'bcf-comments' }, tp.comments.map((c) => h('div', { class: 'bcf-comment' },
         h('div', { class: 'small muted' }, h('b', { text: c.author || '' }), ` · ${(c.date || '').replace('T', ' ').slice(0, 16)}`,
           c.viewpoint ? h('button', { class: 'link small', html: `${EYE} <span>${t('bcf.showView')}</span>`, onclick: () => this.show(tp, tp.viewpoints.find((v) => v.guid === c.viewpoint)) }) : null),
@@ -267,6 +287,7 @@ export class IssuesPanel {
         h('button', { class: 'btn primary sm', text: t('bcf.addComment'), onclick: addComment })),
       h('div', { class: 'flt-btns bcf-actions' },
         h('button', { class: 'btn sm', text: t('bcf.showView'), onclick: () => this.show(tp) }),
+        h('button', { class: 'btn sm', text: t('bcf.addView'), onclick: () => { tp.viewpoints.push(this.#viewpoint()); this.#touch(tp); this.render(); } }),
         h('button', { class: 'btn sm', text: t('bcf.updateView'), onclick: () => { tp.viewpoints[0] = { ...this.#viewpoint(), guid: tp.viewpoints[0]?.guid || uuid() }; this.#touch(tp); this.render(); } }),
         h('button', { class: 'btn sm danger', text: t('bcf.delete'), onclick: () => { if (confirm(t('bcf.deleteConfirm', { title: tp.title }))) { this.topics = this.topics.filter((x) => x !== tp); this.dirty = true; this.render(); } } })),
     ));

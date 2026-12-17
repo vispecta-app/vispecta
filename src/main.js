@@ -54,9 +54,10 @@ import { comparison, dropStaleChecks, endComparison, openCompareDialog, openIdsD
 import { annotEdits, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
 import { closeDrive, drive, drivePose, exportProfile, openDrive, openProfileDialog, profilePath, setDrivePlaying, showProfile } from './app/profile.js';
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
-import { addStationPlane, allAlignments, autoSecView, renderPlanes, secViewer } from './app/sections.js';
+import { addStationPlane, allAlignments, alnLabel, autoSecView, renderPlanes, secViewer } from './app/sections.js';
+import { openSetsDialog, setsFromJSON, setsToJSON, stationSets } from './app/stationsets.js';
 import { groupOf, modelTitle, newModelGroup, renderModels } from './app/browser.js';
-import { crsChanged, projectCrsChosen, setProjectCrsChosen } from './app/crs.js';
+import { crsChanged, projectCrsChosen, setProjectCrsChosen, updateCrsChip } from './app/crs.js';
 import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
 import { CLOUD_FILE, cloudSettings, cloudsChanged, fileHandles, fileId, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
 import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCorridorHits, showCorridor } from './app/corridor.js';
@@ -799,6 +800,7 @@ document.addEventListener('click', (e) => {
     'reset-all': () => resetView({ all: true }),
     'open-samples': () => openSamples(btn.dataset.sample),
     corridor: () => openCorridorDialog(),
+    'station-sets': () => openSetsDialog(),
     sight: () => openSightDialog(),
     ...clashActions,
     qc: () => openQcDialog(),
@@ -1322,7 +1324,13 @@ async function renderProps({ keepScroll = false } = {}) {
     }
     if (token !== propsToken) return;
     if (data) {
-      const guidBtn = h('button', { text: t('props.copy'), onclick: () => { navigator.clipboard?.writeText(data.guid); guidBtn.textContent = t('props.copied'); } });
+      // both labels share one cell, so the button keeps its width; "Copied" with a check goes back after 1.5 s (#223)
+      const guidBtn = h('button', { class: 'swap-btn guid-copy', onclick: () => {
+        navigator.clipboard?.writeText(data.guid);
+        guidBtn.classList.add('done');
+        clearTimeout(guidBtn.timer);
+        guidBtn.timer = setTimeout(() => guidBtn.classList.remove('done'), 1500);
+      } }, h('span', { text: t('props.copy') }), h('span', { html: ICONS.check }, t('props.copied')));
       parts.push(h('div', { class: 'prop-head' },
         h('div', { class: 'cls', text: data.cls }),
         h('div', { class: 'name', text: data.name || `#${id}` }),
@@ -1513,6 +1521,7 @@ $('#prop-search').addEventListener('input', filterProps);
 // ====================================================================== measure
 let lastMeasureMode = 'distance';
 let measurePanelClosed = false;
+const measureOpen = new Set(); // ids of measurements whose detail lines are shown; collapsed by default
 
 export function setMeasureMode(mode) {
   if (mode && !hasScene()) return toast(t('msg.loadFirst'));
@@ -1532,14 +1541,18 @@ function renderMeasure() {
   $('#measure-foot').hidden = !rows.length;
   $('.lock-opts').hidden = measure.mode !== 'distance';
   const list = $('#measure-list');
-  list.replaceChildren(...rows.map((r) => h('div', { class: `m-item ${r.m.type}${r.m.id === measure.selected ? ' sel' : ''}` },
+  list.replaceChildren(...rows.map((r) => { const open = measureOpen.has(r.m.id); return h('div', { class: `m-item ${r.m.type}${r.m.id === measure.selected ? ' sel' : ''}` },
     h('div', { class: 'm-item-head' },
+      r.lines.length ? h('button', { class: `mg-caret${open ? ' open' : ''}`, 'aria-expanded': String(open), 'aria-label': t('models.details'), title: t('models.details'),
+        onclick: () => { if (open) measureOpen.delete(r.m.id); else measureOpen.add(r.m.id); renderMeasure(); } }) : null,
       h('span', { class: 'm-swatch' }),
       h('a', { class: 'm-title', text: r.title, title: t('measure.zoomTo'), onclick: () => { measure.select(r.m.id); measure.focus(r.m.id); } }),
       h('b', { class: 'm-value', text: r.value }),
+      open ? h('button', { class: 'icon-btn', title: t('measure.copyOne'), 'aria-label': t('measure.copyOne'), html: ICONS.copy,
+        onclick: () => { navigator.clipboard?.writeText(measure.toText(r.m.id)); toast(t('measure.copied'), true); } }) : null,
       h('button', { class: 'icon-btn', title: t('measure.remove'), html: ICONS.close, onclick: () => measure.remove(r.m.id) })),
-    r.lines.length ? h('table', { class: 'm-lines' }, r.lines.map(([k, v]) => h('tr', {}, h('td', { text: k }), h('td', { text: v })))) : null,
-  )));
+    open && r.lines.length ? h('table', { class: 'm-lines' }, r.lines.map(([k, v]) => h('tr', {}, h('td', { text: k }), h('td', { text: v })))) : null,
+  ); }));
   renderStatus();
 }
 measure.addEventListener('change', renderMeasure);
@@ -1663,6 +1676,8 @@ const qto = new QtoTable({
   viewer, h, toast, download, state, addCloseX,
   ensureIndex: () => filters.ensureIndex(),
   setSelection: (map) => filters.ctx.setSelection(new Map([...map].map(([m, ids]) => [m, ids]))),
+  alignments: () => allAlignments(), alnLabel, drawnPaths,
+  drawArea: (onDone) => { viewer.setView('top'); startLineTool(onDone); },
 }, $('#qto-dialog'));
 
 // ======================================================================= issues
@@ -1701,11 +1716,12 @@ export const projects = new ProjectManager({
   clearModels: () => {
     lineEditor.end(false);
     drawnPaths.length = 0;
+    stationSets.length = 0;
     state.modelGroups = [];
     for (const m of [...viewer.models]) viewer.removeModel(m);
     for (const c of [...viewer.clouds]) viewer.removeCloud(c); // a project holds its point clouds too (#52)
     for (const d of [...drawings]) removeDrawing(d, { quiet: true }); // and its drawings
-    viewer.projectCrs = null; setProjectCrsChosen(false); // and its coordinate system (#107)
+    viewer.projectCrs = null; viewer.displayCrs = []; viewer.exportCrs = null; setProjectCrsChosen(false); // and its coordinate system (#107)
     state.selection.clear();
     state.treeKeys.clear();
     state.active = null;
@@ -1722,6 +1738,7 @@ export const projects = new ProjectManager({
       // alignments: alias and visibility per alignment (#89); terrain: height colours on or off (#90)
       alignments: (m.alignments || []).some((a) => a.alias || a.hidden) ? m.alignments.map((a) => ({ alias: a.alias || null, hidden: !!a.hidden })) : undefined,
       crs: m.crs !== m.crsDetected ? m.crs || null : undefined, // a coordinate system chosen by hand (#107)
+      heightSys: m.heightSys !== m.heightSysDetected ? m.heightSys || null : undefined, // a height system chosen by hand (#230)
       heightColors: m.terrain ? m.heightColors || false : undefined, contours: m.terrain ? m.contours || false : undefined })),
     stationFormat: stationFormat.value, // the client's stationing format stays with the project (#29)
     annotEdits: annotEdits.size ? [...annotEdits] : undefined, // points chosen by hand (#48)
@@ -1730,10 +1747,13 @@ export const projects = new ProjectManager({
     cloudSlab: viewer.cloudSlab,
     // the project's coordinate system and the definitions of the user's own systems (#107)
     projectCrs: viewer.projectCrs || null, projectCrsChosen,
-    crsDefs: customDefs([viewer.projectCrs, ...viewer.models.map((m) => m.crs), ...viewer.clouds.map((c) => c.crs)].filter(Boolean)),
+    displayCrs: viewer.displayCrs.length ? viewer.displayCrs : undefined, // extra display systems (#229)
+    exportCrs: viewer.exportCrs || undefined, // the system map coordinates are exported in (#229)
+    crsDefs: customDefs([viewer.projectCrs, ...viewer.displayCrs, viewer.exportCrs, ...viewer.models.map((m) => m.crs), ...viewer.clouds.map((c) => c.crs), ...(viewer.drawings || []).map((d) => d.ortho && d.data.crs)].filter(Boolean)),
     corridor: corridor.def ? { path: corridor.def.al.name, drawn: !!corridor.def.al.drawn, offsets: corridor.def.offsets, from: corridor.def.from, to: corridor.def.to } : null, // (#26)
     annotations: notes.items.length ? notes.toJSON() : undefined, // notes and arrows in the view (#130)
     clash: clashState(), // clash results with their status (#144)
+    stationSets: stationSets.length ? setsToJSON() : undefined, // cross-section sets (#218)
   }),
   setExtra: (x) => {
     // drawing presets of the project join the ones in this browser (#51)
@@ -1756,17 +1776,21 @@ export const projects = new ProjectManager({
       if (m.terrain && info && 'contours' in info && (info.contours || false) !== (m.contours || false)) setContours(m, info.contours || false);
       if (info && 'color' in info) m.setColor(info.color || null);
       if (info && info.crs !== undefined) m.crs = info.crs || null; // chosen by hand; else as the file says
+      if (info && info.heightSys !== undefined) m.heightSys = info.heightSys || null;
       const g = groupOf(m);
       m.setGroupHidden(g ? !g.visible : false);
     }
     if (x?.stationFormat) applyStationFormat(x.stationFormat);
     addDefs(x?.crsDefs);
     if (x && 'projectCrs' in x) { viewer.projectCrs = x.projectCrs || null; setProjectCrsChosen(x.projectCrsChosen); }
+    viewer.displayCrs = Array.isArray(x?.displayCrs) ? x.displayCrs.filter((c) => typeof c === 'string').slice(0, 2) : [];
+    viewer.exportCrs = typeof x?.exportCrs === 'string' ? x.exportCrs : null;
     restoreCloudSettings(x?.clouds || [], { slab: x?.cloudSlab });
     crsChanged({ quiet: true });
     updateAlignments();
     const cd = x?.corridor, cal = cd && allAlignments().find((a) => a.name === cd.path && !!a.drawn === cd.drawn);
     if (cal) corridor.set({ al: cal, offsets: cd.offsets, from: cd.from, to: cd.to }); else corridor.clear();
+    setsFromJSON(x?.stationSets);
     notes.fromJSON(x?.annotations || []);
     restoreClashes(x?.clash || null);
     renderModels();
@@ -1996,7 +2020,7 @@ async function runMerge() {
   let res;
   try {
     const sources = [];
-    for (const m of models) sources.push({ name: m.name, blob: m.changes.length || !m.sourceBlob ? new Blob([await m.getBytes()]) : m.sourceBlob });
+    for (const m of models) sources.push({ name: m.name, blob: (await m.sourceFile()) || new Blob([await m.getBytes()]) });
     res = await withLoading((progress) => mergeIfcBlobs(sources, (f, file) => progress(t('merge.progress', { name: file || '' }), f)));
   } catch (e) {
     console.error(e);
@@ -2068,7 +2092,7 @@ async function runSplit() {
       let i = 0;
       for (const [m, ids] of sets) {
         // as merge: the original file unless properties were edited in the viewer
-        const blob = m.changes?.length || !m.sourceBlob ? new Blob([await m.getBytes()]) : m.sourceBlob;
+        const blob = (await m.sourceFile()) || new Blob([await m.getBytes()]);
         const res = await splitIfcBlob(blob, ids, (f) => progress(t('split.progress', { name: modelTitle(m) }), (i + f) / sets.size), what === 'visible' ? m.hidden : undefined);
         results.push({ name: `${m.name.replace(/\.ifc$/i, '')}${suffix}.ifc`, ...res });
         i++;
@@ -2128,6 +2152,7 @@ export const python = new PythonPanel({
 // ======================================================================= status
 export function renderStatus() {
   viewer.invalidate(); // the status changes with almost every change of the scene
+  updateCrsChip();
   const models = viewer.models.length;
   const cloudPts = viewer.clouds.reduce((n, c) => n + c.count, 0);
   if (!models && !cloudPts) { $('#statusbar').textContent = t('status.ready'); return; }

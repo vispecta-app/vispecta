@@ -5,6 +5,7 @@ import { CadDrawing, readCad } from '../cad.js';
 import { Orthophoto } from '../orthophoto.js';
 import { runTerrainWorker } from './terrain.js';
 import { ICONS, h, toast, viewer, withLoading } from './core.js';
+import { crsFromRules } from './crs.js';
 import { renderModels } from './browser.js';
 import { afterModelsChanged, projects } from '../main.js';
 
@@ -42,7 +43,7 @@ export async function openCadFiles(files, { offerGroup = false } = {}) {
   afterModelsChanged();
 }
 
-// orthophoto groups: a name on each picture; the pictures of a group share height and opacity
+// orthophoto groups: a name on each picture; the pictures of a group share height, opacity and draping
 const orthoGroupNames = () => [...new Set(drawings.filter((d) => d.ortho && d.groupName).map((d) => d.groupName))];
 const orthoGroup = (d) => (d.groupName ? drawings.filter((x) => x.ortho && x.groupName === d.groupName) : [d]);
 function newOrthoGroupName() {
@@ -59,6 +60,7 @@ export function groupOrthophotos(list, name) {
     if (!lead) continue;
     if (d.level !== lead.level) d.setLevel(lead.level);
     if (d.opacity !== lead.opacity) d.setOpacity(lead.opacity);
+    if (d.drape !== lead.drape) d.setDrape(lead.drape);
   }
   renderModels();
   projects.touch?.();
@@ -72,13 +74,14 @@ async function openOrthophoto(file) {
   try {
     const maxSize = Math.min(4096, viewer.renderer?.capabilities?.maxTextureSize || 4096);
     const data = await runTerrainWorker({ ortho: file, world: file.__world || null, maxSize }, t('ortho.reading', { name: file.name }));
+    if (!data.crs) data.crs = crsFromRules(file.name); // (#228)
     const d = new Orthophoto(viewer, file.name, data);
     d.world = file.__world || null;
     drawings.push(d);
     projects.drawingAdded?.(d, file);
     const b = d.getBox();
     if (!b.isEmpty() && !viewer.models.length) viewer.fitBox(b);
-    toast(t('ortho.loaded', { name: file.name, w: fmtNum(data.W), h: fmtNum(data.H), c: fmtNum(+data.cell.toFixed(3)) }), true);
+    toast(t(d.drapes.length ? 'ortho.loadedDraped' : 'ortho.loaded', { name: file.name, w: fmtNum(data.W), h: fmtNum(data.H), c: fmtNum(+data.cell.toFixed(3)) }), true);
   } catch (e) {
     console.error(e);
     toast(t('ortho.failed', { name: file.name, error: e.message || e }));
@@ -96,6 +99,7 @@ export function removeDrawing(d, { quiet = false } = {}) {
 const replace = () => { for (const d of drawings) d.build(); };
 viewer.addEventListener('crschanged', replace);
 viewer.addEventListener('modelremoved', () => setTimeout(replace, 0));
+viewer.addEventListener('modelmoved', (e) => { if (e.model?.terrain) for (const d of drawings) if (d.ortho) d.build(); }); // the drape follows the terrain
 
 let lastModels = 0;
 /** Called after models change: a drawing opened before the models is placed again with them. */
@@ -112,6 +116,10 @@ export function cadCard(d) {
   unit.addEventListener('change', () => { d.setUnit(+unit.value); renderModels(); projects.touch?.(); });
   const top = h('input', { type: 'checkbox', checked: d.onTop });
   top.addEventListener('change', () => { d.setOnTop(top.checked); projects.touch?.(); });
+  const opacity = h('input', { type: 'range', min: '0.05', max: '1', step: '0.05', value: String(d.opacity), title: t('models.transparency') });
+  const opVal = h('span', { class: 'muted', text: `${Math.round(d.opacity * 100)} %` });
+  opacity.addEventListener('input', () => { d.setOpacity(+opacity.value); opVal.textContent = `${Math.round(+opacity.value * 100)} %`; });
+  opacity.addEventListener('change', () => projects.touch?.());
   const level = h('input', { type: 'number', step: '0.1', class: 'num-sm', value: d.levelShown !== null && d.levelShown !== undefined ? String(Math.round(d.levelShown * 100) / 100) : '', title: t('cad.levelTitle') });
   level.addEventListener('change', () => { d.setLevel(level.value === '' ? null : +level.value); projects.touch?.(); });
   const layers = h('div', { class: 'pc-classes cad-layers' }, d.layers.map((l, i) => {
@@ -133,6 +141,7 @@ export function cadCard(d) {
       h('div', { class: 'card-row' }, h('label', { text: t('cad.unit') }), unit),
       d.flat ? h('div', { class: 'card-row' }, h('label', { text: t('cad.level') }), level, h('span', { class: 'muted', text: 'm' })) : null,
       h('label', { class: 'card-row check', title: t('cad.onTopTitle') }, top, h('span', { text: t('cad.onTop') })),
+      h('div', { class: 'card-row cad-opacity' }, h('label', { text: t('models.transparency') }), opacity, opVal),
       h('div', { class: 'card-row' }, h('label', { text: t('cad.layers') }),
         h('button', { class: 'link', text: t('cad.allOn'), onclick: () => allLayers(true) }), h('button', { class: 'link', text: t('cad.allOff'), onclick: () => allLayers(false) })),
       layers,
@@ -157,6 +166,8 @@ function orthoCard(d) {
     orthoGroupNames().map((g) => h('option', { value: g, text: g, selected: g === d.groupName })),
     h('option', { value: '__new', text: t('mg.newOption') }));
   groupSel.addEventListener('change', () => groupOrthophotos([d], groupSel.value === '__new' ? newOrthoGroupName() : groupSel.value || null));
+  const drape = h('input', { type: 'checkbox', checked: d.drape });
+  drape.addEventListener('change', () => { for (const x of orthoGroup(d)) x.setDrape(drape.checked); renderModels(); projects.touch?.(); });
   return h('div', { class: `card model-card cad-card ortho-card${open ? ' open' : ''}${d.visible ? '' : ' off'}`, 'data-uid': String(d.uid) },
     h('div', { class: 'card-head' },
       h('button', { class: `mg-caret${open ? ' open' : ''}`, 'aria-expanded': String(open), 'aria-label': t('models.details'), onclick: () => { d.cardOpen = !open; renderModels(); } }),
@@ -166,7 +177,8 @@ function orthoCard(d) {
     open ? h('div', { class: 'card-body' },
       h('div', { class: 'card-meta', text: t(`cad.place.${d.placement}`) }),
       h('div', { class: 'card-row' }, h('label', { text: t('mg.group') }), groupSel),
-      h('div', { class: 'card-row' }, h('label', { text: t('cad.level') }), level, h('span', { class: 'muted', text: 'm' })),
+      h('label', { class: 'card-row check', title: t('ortho.drapeTitle') }, drape, h('span', { text: t('ortho.drape') })),
+      d.drapes.length ? null : h('div', { class: 'card-row' }, h('label', { text: t('cad.level') }), level, h('span', { class: 'muted', text: 'm' })),
       h('div', { class: 'card-row' }, h('label', { text: t('models.transparency') }), opacity, opVal),
       h('div', { class: 'card-btns' },
         h('button', { class: 'btn sm', onclick: () => { const b = d.getBox(); if (!b.isEmpty()) viewer.fitBox(b); }, text: t('models.zoom') }),

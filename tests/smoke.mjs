@@ -14,6 +14,7 @@ import proj4 from 'proj4';
 import { stationAt, sAtStation, stationMarks, stationJumps } from '../src/alignment-math.js';
 import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 import { csvRow } from '../src/csv.js';
+import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
 import { seriesBounds } from '../src/drawing.js';
 
@@ -177,6 +178,26 @@ async function main() {
     });
     check('section window opens for a station section', sv.open, `${sv.paths} shapes`);
     check('section window draws the cut', sv.paths > 0);
+    // wheel zoom over empty space: the nearby probe (up to 48 picks) runs once per gesture (#227)
+    const wheelPicks = await page.evaluate(() => {
+      const v = window.onlineIfc.viewer, el = v.renderer.domElement, r = el.getBoundingClientRect();
+      const cam = v.camera.position.clone(), tgt = v.controls.target.clone();
+      let spot = null;
+      for (const [fx, fy] of [[0.02, 0.02], [0.98, 0.02], [0.5, 0.02], [0.02, 0.98], [0.98, 0.98]]) {
+        const x = r.left + r.width * fx, y = r.top + r.height * fy;
+        if (!v.pick(x, y)) { spot = [x, y]; break; }
+      }
+      if (!spot) return { spot: false };
+      const pick = v.pick, wheel = () => el.dispatchEvent(new WheelEvent('wheel', { deltaY: 10, clientX: spot[0], clientY: spot[1], bubbles: true, cancelable: true }));
+      let n = 0;
+      v.pick = function (...a) { n++; return pick.apply(this, a); };
+      wheel(); const first = n;
+      for (let i = 0; i < 9; i++) wheel();
+      v.pick = pick;
+      v.camera.position.copy(cam); v.controls.target.copy(tgt); v.controls.update();
+      return { spot: true, first, rest: n - first };
+    });
+    check('wheel zoom over empty space probes nearby depth once per gesture (#227)', !wheelPicks.spot || wheelPicks.rest === 9, JSON.stringify(wheelPicks));
     // the wheel zooms the section window (the 3D view's own wheel must not take it)
     const svW = async () => page.evaluate(() => +document.querySelector('.secview .sv-svg').getAttribute('viewBox').split(' ')[2]);
     const svBox = await page.evaluate(() => { const r = document.querySelector('.secview .sv-svg').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
@@ -230,6 +251,67 @@ async function main() {
       await page.evaluate(() => { const el = document.querySelector('#ser-on'); el.checked = false; el.dispatchEvent(new Event('change', { bubbles: true })); });
     }
     await page.keyboard.press('Escape');
+    {
+      // cross-section sets (#218): typed list, round stations, elements, series PDF per set station,
+      // stepping through the set and saving it with the project
+      const set = (q, v) => page.evaluate(([q2, v2]) => { const el = document.querySelector(q2); el.value = v2; el.dispatchEvent(new Event('change', { bubbles: true })); }, [q, v]);
+      await page.evaluate(() => document.querySelector('[data-action="station-sets"]').click());
+      await page.waitForSelector('#sset-dialog[open]');
+      await page.evaluate(() => { const sel = document.querySelector('#sset-path'); sel.value = [...sel.options].find((o) => /Track/.test(o.textContent)).value; sel.dispatchEvent(new Event('change')); });
+      const st0 = await page.evaluate(() => document.querySelector('.plane-row.station .val input').value);
+      await set('#sset-text', `${st0}\tMast 1\nnot a station`);
+      const typed = await page.evaluate(() => ({ info: document.querySelector('#sset-info').textContent, text: document.querySelector('#sset-text').value }));
+      check('cross-section set: typed stations are read, other lines reported', /^1\b/.test(typed.info) && /2/.test(typed.info) && typed.text.includes('Mast 1'), typed.info);
+      await set('#sset-step', '20');
+      const range = await page.evaluate(() => [document.querySelector('#sset-from').value, document.querySelector('#sset-to').value]);
+      await page.evaluate(() => document.querySelector('#sset-round').click());
+      const nRound = await page.evaluate(() => document.querySelector('#sset-text').value.split('\n').length);
+      check('cross-section set: round stations added in station order', nRound > 3, `${nRound} lines, ${range.join(' – ')}`);
+      // elements: the selection projected onto the track, with name and GlobalId; Recompute keeps them in place
+      const elems = await page.evaluate(() => {
+        const { viewer, state } = window.onlineIfc;
+        const m = viewer.models.find((x) => /Track/.test(x.name) && x.buckets.some((b) => b.items.length)) || viewer.models.find((x) => x.buckets.some((b) => b.items.length));
+        state.selection.clear(); state.selection.set(m, new Set([...new Set(m.buckets.flatMap((b) => b.items.map((it) => it.id)))].slice(0, 3)));
+        return 3;
+      });
+      await set('#sset-maxdist', '');
+      await page.evaluate(() => document.querySelector('#sset-elements').click());
+      await page.waitForFunction(() => /\t[0-9A-Za-z_$]{22}$/m.test(document.querySelector('#sset-text').value), null, { timeout: 20000 }).catch(() => {});
+      const withGuid = await page.evaluate(() => document.querySelector('#sset-text').value.split('\n').filter((l) => /\t[0-9A-Za-z_$]{22}$/.test(l)).length);
+      check('cross-section set: selected elements get their station and GlobalId', withGuid === elems, `${withGuid} of ${elems} · ${await page.evaluate(() => document.querySelector('#sset-info').textContent)}`);
+      const recomputeOn = await page.evaluate(() => !document.querySelector('#sset-recompute').disabled);
+      await page.evaluate(() => document.querySelector('#sset-recompute').click());
+      const total = await page.evaluate(() => document.querySelector('#sset-text').value.split('\n').length);
+      check('cross-section set: Recompute is offered for element stations and keeps the list', recomputeOn && total === nRound + elems, `${total} stations`);
+      const extra = await page.evaluate(() => window.onlineIfc.projects.ctx.getExtra().stationSets);
+      check('cross-section set is saved with the project', extra?.length === 1 && extra[0].items.length === total && extra[0].path === 'Track', JSON.stringify(extra?.map((x) => [x.name, x.path, x.items.length])));
+      await page.keyboard.press('Escape');
+      // stepping through the set from the station section
+      await page.waitForSelector('.plane-row.station .pl-set select');
+      const stepped = await page.evaluate(() => {
+        const sel = document.querySelector('.plane-row.station .pl-set select');
+        sel.value = '0'; sel.dispatchEvent(new Event('change'));
+        const before = document.querySelector('.plane-row.station .val input').value;
+        document.querySelector('.plane-row.station .pl-pos .step:last-of-type').click();
+        return { before, after: document.querySelector('.plane-row.station .val input').value, label: document.querySelector('.plane-row.station .pl-setlabel')?.textContent || '' };
+      });
+      check('station section steps to the next station of its set', stepped.after !== stepped.before && stepped.label.startsWith(stepped.after), JSON.stringify(stepped));
+      // the series: one page per station of the set, with the label in the title
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await page.selectOption('#drw-format', 'pdf');
+      await page.evaluate(() => {
+        const s2 = (q, v) => { const el = document.querySelector(q); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+        s2('#drw-bg', false); s2('#ser-on', true);
+        s2('#ser-set', [...document.querySelector('#ser-set').options].find((o) => o.value !== '').value);
+      });
+      const rangeHidden = await page.evaluate(() => document.querySelector('#ser-range').hidden);
+      const [dlSet] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
+      const pdfSet = fs.readFileSync(await dlSet.path(), 'latin1');
+      const pages = (pdfSet.match(/\/Type \/Page\b/g) || []).length;
+      check('section series from a set: one page per station, with its label', rangeHidden && pages === total && pdfSet.includes('Mast 1'), `${pages} pages of ${total}`);
+      await page.evaluate(() => { const sel = document.querySelector('.plane-row.station .pl-set select'); sel.value = ''; sel.dispatchEvent(new Event('change')); });
+    }
 
     // ---------------------------------------------------------------- point cloud (XYZ made here)
     const lines = [];
@@ -513,6 +595,17 @@ async function main() {
     await page.evaluate(() => document.activeElement?.blur());
     await page.keyboard.press('e');
     await page.waitForSelector('#props .sec-copy');
+    // the GUID copy button keeps its width when it says "Copied", and goes back by itself (#223)
+    const copyBtn = await page.evaluate(async () => {
+      navigator.clipboard.writeText = async () => {};
+      const b = document.querySelector('#props .guid-copy');
+      const w0 = b.getBoundingClientRect().width;
+      b.click();
+      const r = { w0, w1: b.getBoundingClientRect().width, done: b.classList.contains('done') };
+      r.back = await new Promise((res) => setTimeout(() => res(!b.classList.contains('done')), 1700));
+      return r;
+    });
+    check('GUID copy button keeps its width and returns to "Copy" (#223)', copyBtn.done && copyBtn.back && Math.abs(copyBtn.w0 - copyBtn.w1) < 0.5, JSON.stringify(copyBtn));
     await page.evaluate((name) => [...document.querySelectorAll('#props details.sec')].find((d) => d.querySelector('summary span').textContent === name).querySelector('.sec-copy').click(), cpSrc.pset);
     await page.waitForSelector('#copy-pset-dialog[open]');
     await page.evaluate(() => { for (const o of document.querySelectorAll('#cp-target option')) o.selected = /^(IfcProject|IfcSite) /.test(o.textContent.replace(/\u00a0/g, ' ').trim()); document.querySelector('#cp-target').dispatchEvent(new Event('change')); });
@@ -540,6 +633,19 @@ async function main() {
     const same = (a) => JSON.stringify(a) === JSON.stringify(cpSrc.rows);
     check('copy a property set to IfcProject and IfcSite (Pset_ warning shown)', cpWarn && same(cp.project) && same(cp.site) && cp.sites >= 1, `${cpSrc.pset}: ${JSON.stringify({ project: !!cp.project, site: !!cp.site, sites: cp.sites })}`);
     check('copy again merges; into another model; kept when saved and opened again', cp.again.merged === 1 && cp.again.created === 0 && cp.cross.created === 1 && cp.cross.rows === cpSrc.rows.length && same(cp.reopened), JSON.stringify({ again: cp.again, cross: cp.cross, reopened: !!cp.reopened }));
+    // the original file changed or synced on disk after it was opened: reads throw NotFoundError, so
+    // IDS/Python, merge, split and save use the model in memory instead of failing
+    const stale = await page.evaluate(async () => {
+      const m = window.onlineIfc.viewer.models.find((x) => x.getBytes && !x.changes.length && x.sourceBlob);
+      if (!m) return null;
+      const keep = m.sourceBlob, gone = () => Promise.reject(new DOMException('A requested file or directory could not be found at the time an operation was processed.', 'NotFoundError'));
+      m.sourceBlob = { size: keep.size, slice: () => ({ arrayBuffer: gone }), arrayBuffer: gone };
+      const text = new TextDecoder().decode(await m.getBytes());
+      const res = { name: m.name, ifc: /ISO-10303-21/.test(text) && /END-ISO-10303-21/.test(text), dropped: m.sourceBlob === null, file: await m.sourceFile() };
+      m.sourceBlob = keep;
+      return res;
+    });
+    check('original file no longer readable on disk: the model in memory is used (IDS NotFoundError)', stale?.ifc && stale.dropped && stale.file === null, JSON.stringify(stale));
     await page.keyboard.press('e');
 
     // ---------------------------------------------------------------- settings (⚙): what is set once, in one place
@@ -659,6 +765,16 @@ async function main() {
     const kbMenu = await page2.evaluate(() => ({ open: !document.querySelector('.ctx-menu').hidden, inMenu: !!document.activeElement.closest('.ctx-menu') }));
     await page2.keyboard.press('Escape');
     const kbBack = await focused();
+    // "Make transparent" in the row menu turns into "Make opaque", which takes the transparency off again
+    const clickItem = (label) => page2.evaluate((l) => { const b = [...document.querySelectorAll('.ctx-menu .ctx-item')].find((b) => b.textContent.trim() === l); if (!b) return 'missing'; b.click(); return 'ok'; }, label);
+    const nOpaque = () => page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + m.elementOpacity.size, 0));
+    await page2.keyboard.press('Shift+F10');
+    const opT = await clickItem('Make transparent');
+    const opOn = await nOpaque();
+    await page2.keyboard.press('Shift+F10');
+    const opO = await clickItem('Make opaque');
+    const opOff = await nOpaque();
+    check('row menu: "Make opaque" removes the transparency "Make transparent" set', opT !== 'missing' && opO !== 'missing' && opOn > 0 && opOff === 0, JSON.stringify({ opT, opO, opOn, opOff }));
     await page2.evaluate(() => { window.onlineIfc.state.selection.clear(); document.activeElement.blur(); });
     const treeKb = { treeKb0, kbDown, kbOpen, kbChild, kbSel, kbMenu, kbBack };
     check('Structure tree with the keyboard: arrows, open, Enter selects, Shift+F10 menu (#199)', treeKb0.stops === 1 && treeKb0.role === 'tree' && /^tree:/.test(kbDown.key) && kbOpen.expanded === 'true' && +kbChild.level === +kbOpen.level + 1 &&
@@ -706,6 +822,64 @@ async function main() {
     }).filter((x) => !x.name).map((x) => x.id));
     await page2.evaluate(() => document.querySelector('#qto-dialog').close());
     check('every dialog has an accessible name from its title (#203)', dlgNames.length === 0, dlgNames.join(', '));
+    // quantities clipped to a drawn area or a station range (#195): first the clipping itself (Node), then the dialog
+    {
+      const vs = [[0, 0, 5], [2, 0, 5], [2, 1, 5], [0, 1, 5], [0, 0, 6], [2, 0, 6], [2, 1, 6], [0, 1, 6]];
+      const P = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].flatMap((f) => f.flatMap((i) => vs[i]));
+      const share = (regions) => clipShares(clipSums(P, makeBoundary(regions)));
+      const half = share(polygonRegions([[1, -1], [3, -1], [3, 2], [1, 2]]));
+      const ell = share(polygonRegions([[-1, -1], [3, -1], [3, 0.5], [1.5, 0.5], [1.5, 3], [-1, 3]])); // concave: a 0.5 × 0.5 corner is outside
+      const poly = [[-10, 0.5], [1, 0.5], [1.5, 0.6], [20, 10]], cum = [0];
+      for (let k = 1; k < poly.length; k++) cum.push(cum[k - 1] + Math.hypot(poly[k][0] - poly[k - 1][0], poly[k][1] - poly[k - 1][1]));
+      const st = share(stationRegions({ poly, cum }, 10.5, 11)); // x 0.5 … 1.0, no lateral limit
+      const r = [half.volume, half.area, ell.volume, st.volume].map((x) => +x.toFixed(9));
+      check('quantities: clipping a box to an area (half, concave) and a station range gives the share inside (#195)', r.join() === '0.5,0.5,0.875,0.25', r.join());
+    }
+    await page2.keyboard.press('q');
+    await page2.waitForSelector('#qto-dialog[open]');
+    const qtoRead = () => page2.evaluate(() => {
+      const d = document.querySelector('#qto-dialog'), num = (td) => +td.textContent.replace(/,/g, '');
+      const row = (tr) => tr && [...tr.children].slice(1).map(num);
+      return { total: row(d.querySelector('tfoot tr')), rail: row([...d.querySelectorAll('tbody tr')].find((tr) => tr.firstChild.textContent === 'IfcRail')), info: d.querySelector('.qto-bound-info')?.textContent || '' };
+    });
+    const qtoScope = (v) => page2.selectOption('#qto-dialog .qto-controls select >> nth=0', v);
+    await qtoScope('visible');
+    const qVis = await qtoRead();
+    // a drawn rectangle around the whole scene, and one across the track from 100 to 200 m along it
+    const alLen = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer, b = v.sceneBox(), p = v.toIfc(b.min), q = v.toIfc(b.max);
+      const al = v.models.filter((m) => m.visible).flatMap((m) => m.alignments || [])[0];
+      const at = (s) => { let k = 1; while (k < al.cum.length - 1 && al.cum[k] < s) k++; const f = (s - al.cum[k - 1]) / (al.cum[k] - al.cum[k - 1]); return [0, 1].map((i) => al.poly[k - 1][i] + (al.poly[k][i] - al.poly[k - 1][i]) * f); };
+      const a = at(100), c = at(200), l = Math.hypot(c[0] - a[0], c[1] - a[1]), n = [(a[1] - c[1]) / l * 60, (c[0] - a[0]) / l * 60];
+      const path = (name, pts) => ({ id: `smoke-${name}`, name, poly: pts, cum: pts.map(() => 0), length: 0, station0: 0, vertical: [], referents: [], zs: pts.map(() => 0), drawn: true, model: null });
+      const x0 = Math.min(p.x, q.x) - 10, x1 = Math.max(p.x, q.x) + 10, y0 = Math.min(p.y, q.y) - 10, y1 = Math.max(p.y, q.y) + 10;
+      window.onlineIfc.drawnPaths.push(path('Smoke all', [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]),
+        path('Smoke part', [[a[0] + n[0], a[1] + n[1]], [c[0] + n[0], c[1] + n[1]], [c[0] - n[0], c[1] - n[1]], [a[0] - n[0], a[1] - n[1]]]));
+      return al.length;
+    });
+    await qtoScope('area');
+    await page2.selectOption('#qto-dialog .qto-bound select', { label: 'Smoke all' });
+    const qAll = await qtoRead();
+    await page2.selectOption('#qto-dialog .qto-bound select', { label: 'Smoke part' });
+    const qPart = await qtoRead();
+    await qtoScope('station'); // the first alignment over its whole length
+    const qRange = await qtoRead();
+    await page2.fill('[data-qto="to"]', await page2.evaluate(() => document.querySelector('[data-qto="from"]').value.replace(/^(\d+)\+(\d+)/, (_, km, m) => `${km}+${String(+m + 100).padStart(3, '0')}`)));
+    await page2.press('[data-qto="to"]', 'Tab');
+    const q100 = await qtoRead();
+    const [qtoDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => [...document.querySelectorAll('#qto-dialog button')].find((b) => b.textContent === 'Export CSV').click())]);
+    const qtoCsv = fs.readFileSync(await qtoDl.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n');
+    await qtoScope('visible');
+    await page2.evaluate(() => { const d = window.onlineIfc.drawnPaths; d.splice(d.findIndex((p) => p.name === 'Smoke all'), 2); document.querySelector('#qto-dialog').close(); });
+    const near = (a, b, tol) => Math.abs(a - b) <= tol * Math.abs(b);
+    check('quantities: an area around the whole scene gives the same totals as all visible elements (#195)',
+      qAll.total[0] === qVis.total[0] && qAll.total.slice(1).every((v, i) => near(v, qVis.total[i + 1], 0.001)), `${qAll.total} / ${qVis.total}`);
+    // rail length (last column) in the part: its share equals the length of the part along the track
+    const railShare = (q) => q.rail[q.rail.length - 1] / qRange.rail[qRange.rail.length - 1];
+    check('quantities: rail length in a 100 m station range and in a 100 m wide area across the track is 100 m per rail (#195)',
+      near(railShare(q100), 100 / alLen, 0.01) && near(railShare(qPart), 100 / alLen, 0.02) && q100.total[1] < qVis.total[1] && qPart.total[1] < qVis.total[1] && /100\.000 m/.test(q100.info),
+      `${railShare(q100) * alLen} m, ${railShare(qPart) * alLen} m; ${q100.info}`);
+    check('quantities: the CSV states the boundary and marks prorated columns (#195)', /Geometry clipped/.test(qtoCsv[0]) && /\(prorated\)/.test(qtoCsv[1]), `${qtoCsv[0]} | ${qtoCsv[1]}`);
     // axe-core with the rail sample loaded, beyond the start page (#204): the Views and Issues tabs, the
     // Settings and IDS dialogs
     await page2.evaluate(fs.readFileSync(path.join(ROOT, 'node_modules/axe-core/axe.min.js'), 'utf8'));
@@ -745,13 +919,16 @@ async function main() {
         }
         terminate() {}
       };
+      // the running job is shown in the corner with a progress bar while Python works
+      const corner = {};
+      engine.addEventListener('state', ({ state }) => { corner[state] = !!document.querySelector('#toasts-status .toast.job [role=progressbar][aria-label]'); });
       try {
         const [a, b] = [...viewer.models].sort((x, y) => x.fileSize - y.fileSize);
         const r1 = await engine.run('pass', { models: [a, b], active: b });
         const r2 = await engine.run('pass', { models: [a, b], active: b });
         const r3 = await engine.run('pass', { models: [a, b], active: b });
         const sent = posted.filter((m) => m.type === 'run').map((m) => m.models.filter((x) => x.bytes).map((x) => x.key).sort().join());
-        return { r: [r1.ok, r2.ok, r3.ok], sent, both: [String(a.uid), String(b.uid)].sort().join(), active: posted.filter((m) => m.type === 'run').map((m) => m.active === String(b.uid)) };
+        return { r: [r1.ok, r2.ok, r3.ok], sent, both: [String(a.uid), String(b.uid)].sort().join(), active: posted.filter((m) => m.type === 'run').map((m) => m.active === String(b.uid)), corner };
       } finally {
         engine.stop();
         window.Worker = RealWorker;
@@ -759,6 +936,7 @@ async function main() {
     });
     check('Python: after a failed load the models are sent again, and the chosen model stays `model` (#150)',
       pyFail.r?.join() === 'false,true,true' && pyFail.sent[0] === pyFail.both && pyFail.sent[1] === pyFail.both && pyFail.sent[2] === '' && pyFail.active.every(Boolean), JSON.stringify(pyFail));
+    check('Python: a running job shows a progress bar in the corner, gone when done', pyFail.corner?.loading && pyFail.corner?.running && pyFail.corner?.ready === false, JSON.stringify(pyFail.corner));
     // Ctrl+H and Ctrl+F are the browser's (#155): they neither hide the selection nor zoom to it; H still hides
     const selectOne = () => page2.evaluate(() => {
       const { viewer, state } = window.onlineIfc, m = viewer.models.find((x) => x.name === '05-Bridge.ifc');
@@ -932,6 +1110,23 @@ async function main() {
       if (h?.kind === 'perp' && Math.hypot(h.p[0] - f.f[0], h.p[1] - f.f[1], h.p[2] - f.f[2]) < 0.002) perp++;
     }
     check('measuring snaps perpendicular from the last point onto an edge', feet.length > 0 && perp === feet.length, `${perp} of ${feet.length} feet`);
+    // the cut follows positions warped in place and a model raised by its matrix (#225)
+    const cutFollows = await page2.evaluate(async () => {
+      const v = window.onlineIfc.viewer, cl = v.cutlines;
+      window.onlineIfc.measure.cancel(); window.onlineIfc.measure.setMode(null);
+      const maxY = () => { const c = cl.snapData()?.corners || []; let m = -Infinity; for (let i = 1; i < c.length; i += 3) m = Math.max(m, c[i]); return m; };
+      const settle = async () => { for (let i = 0; i < 20; i++) { v.renderFrame({ still: true }); await new Promise((r) => setTimeout(r, 50)); if (cl.ready) break; } return maxY(); };
+      const ms = v.models.filter((x) => x.buckets?.length && !x.buckets.some((b) => b.positions0)); // all, so the highest corner moves too
+      const y0 = await settle();
+      for (const m of ms) m.warpPositions((x, y, z) => [x, y + 2, z]);
+      const yWarp = await settle();
+      for (const m of ms) { m.warpPositions(null); m.group.matrix.elements[13] += 3; m.group.matrixWorldNeedsUpdate = true; m.group.updateMatrixWorld(true); }
+      const yMove = await settle();
+      for (const m of ms) { m.group.matrix.elements[13] -= 3; m.group.matrixWorldNeedsUpdate = true; m.group.updateMatrixWorld(true); }
+      await settle();
+      return { y0, yWarp, yMove };
+    });
+    check('3D cut follows positions changed in place and a model raised (#225)', Math.abs(cutFollows.yWarp - cutFollows.y0 - 2) < 0.01 && Math.abs(cutFollows.yMove - cutFollows.y0 - 3) < 0.01, JSON.stringify(cutFollows));
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; window.onlineIfc.measure.cancel(); window.onlineIfc.measure.setMode(null); v.removePlane(window.__snapPlane); v.fitAll?.(); });
 
     // two elements under the mouse: for the object distance and the annotations
@@ -1083,6 +1278,29 @@ async function main() {
     const rmd = strFromU8(rz['report.md']), rhtml = strFromU8(rz['report.html']);
     const rep = { files: Object.keys(rz).sort().join(','), station: /station \d/.test(rmd), notes: /Cloud: Ret her/.test(rmd), escaped: !/<img src=x/.test(rhtml) && /&lt;img src=x/.test(rhtml), md: /\\\| 12/.test(rmd), img: /data:image\/png;base64,/.test(rhtml) };
     check('issue report: Markdown and HTML with snapshot, station and the annotations (HTML escaped)', rep.files === 'images/01-1.png,report.html,report.md' && rep.station && rep.notes && rep.escaped && rep.md && rep.img, JSON.stringify(rep));
+    // editing an issue: title, description, labels, due date and an extra view, all in the BCF file
+    const edit = await page2.evaluate(() => {
+      const { issues } = window.onlineIfc, tp = issues.topics[0], root = issues.ctx.root;
+      issues.openGuid = tp.guid; issues.render();
+      const body = root.querySelector('.bcf-card.open .bcf-body');
+      const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('change')); };
+      const [title, , labels] = body.querySelectorAll('input[type="text"]');
+      // the fields of one render: the title re-renders the card, the other fields still write to the issue
+      set(labels, 'OCS, Review, OCS');
+      set(body.querySelector('textarea'), 'New description');
+      set(body.querySelector('input[type="date"]'), '2026-12-24');
+      set(title, 'Mast 12 edited');
+      const before = tp.viewpoints.length;
+      [...root.querySelectorAll('.bcf-card.open button')].find((b) => b.textContent === 'Add current view').click();
+      return { before, after: tp.viewpoints.length, thumbs: root.querySelectorAll('.bcf-card.open .bcf-view').length, title: tp.title, desc: tp.description, labels: tp.labels.join('|'), due: tp.dueDate };
+    });
+    const [editDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => window.onlineIfc.issues.export())]);
+    const ez = unzipSync(new Uint8Array(fs.readFileSync(await editDl.path())));
+    const emk = strFromU8(ez[Object.keys(ez).find((n) => n.endsWith('markup.bcf'))]);
+    edit.xml = { vps: (emk.match(/<Viewpoints /g) || []).length, bcfv: Object.keys(ez).filter((n) => n.endsWith('.bcfv')).length, labels: (emk.match(/<Labels>/g) || []).length, due: /<DueDate>2026-12-24T00:00:00Z<\/DueDate>/.test(emk), title: /<Title>Mast 12 edited<\/Title>/.test(emk) };
+    check('BCF: an issue can be edited (title, description, labels, due date) and get an extra view; all exported',
+      edit.after === edit.before + 1 && edit.thumbs === edit.after && edit.title === 'Mast 12 edited' && edit.desc === 'New description' && edit.labels === 'OCS|Review' && edit.due === '2026-12-24T00:00:00Z'
+      && edit.xml.vps === edit.after && edit.xml.bcfv === edit.after && edit.xml.labels === 2 && edit.xml.due && edit.xml.title, JSON.stringify(edit));
     await page2.evaluate(() => { const { notes, issues, state } = window.onlineIfc; notes.clear(); issues.topics.length = 0; issues.render(); state.selection.clear(); });
     // split (#129): five elements of the overhead line as a new IFC file, opened in the view
     const nBeforeSplit = await page2.evaluate(() => {
@@ -1170,10 +1388,13 @@ ENDSEC;
       const p0 = v.toIfc(new (v.camera.position.constructor)(pos.getX(0), pos.getY(0), pos.getZ(0)).applyMatrix4(dx.group.matrixWorld));
       const off = Math.hypot(p0.x - first[0], p0.y - first[1]);
       dw.setLayer(1, false);
+      dw.setOpacity(0.4);
       const card = !!document.querySelector('.cad-card');
-      return { place: dx.placement, off, layers: dw.layers.map((l) => l.name).join(','), lines: dw.data.segments, texts: dw.textsShown, layerOff: !dw.layers[1].obj.visible, card };
+      const opacity = dw.layers.every((l) => !l.obj || (l.obj.material.opacity === 0.4 && l.obj.material.transparent)) && dw.layers.every((l) => l.labels.every((x) => x.material.opacity === 0.4));
+      return { place: dx.placement, off, layers: dw.layers.map((l) => l.name).join(','), lines: dw.data.segments, texts: dw.textsShown, layerOff: !dw.layers[1].obj.visible, card, opacity };
     }, dxfMap.first);
     check('DWG and DXF drawings: layers, lines and texts; a DXF in map coordinates lies on the alignment', cad.place === 'map' && cad.off < 0.01 && cad.layers.includes('Tavolo 3') && cad.lines > 1000 && cad.texts >= 10 && cad.layerOff && cad.card, JSON.stringify(cad));
+    check('a DWG/DXF drawing can be made transparent', cad.opacity, JSON.stringify(cad));
     // measuring snaps to the corners of a drawing (the models hidden, so only the drawing is there)
     await page2.bringToFront(); // a page in the background gets no animation frames: the camera would not fly
     const snapAt = await page2.evaluate(async () => {
@@ -1214,10 +1435,11 @@ ENDSEC;
       const closed = viewer.drawings.length;
       await projects.open(id);
       const dw = viewer.drawings.find((d) => d.name === 'example_2000.dwg');
-      return { id: !!id, closed, n: viewer.drawings.length, models: viewer.models.length, layerOff: !!dw && !dw.layers[1].on && !dw.layers[1].obj.visible };
+      const ln = dw?.layers.find((l) => l.obj)?.obj.material;
+      return { id: !!id, closed, n: viewer.drawings.length, models: viewer.models.length, layerOff: !!dw && !dw.layers[1].on && !dw.layers[1].obj.visible, opacity: dw?.opacity, lineOpacity: ln?.opacity };
     });
     await idle(page2);
-    check('drawings are saved in the project and come back with their layers', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 9 && projDw.layerOff, JSON.stringify(projDw));
+    check('drawings are saved in the project and come back with their layers and transparency', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 9 && projDw.layerOff && projDw.opacity === 0.4 && projDw.lineOpacity === 0.4, JSON.stringify(projDw));
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; while (v.drawings.length) { const d = v.drawings.pop(); d.dispose(); } });
     // no room for an edited model, an issue made while a save is running, and the project open in another tab
     const projSafe = await page2.evaluate(async () => {
@@ -1319,7 +1541,24 @@ ENDSEC;
     await setLang('da');
     await page2.waitForFunction(() => document.documentElement.lang === 'da');
     await page2.evaluate(() => document.querySelector('[data-action="corridor"]').click());
+    // a station that cannot be read marks its own field; the message in the corner folds away when it goes (#223)
+    await page2.fill('#cor-left', '1'); await page2.fill('#cor-right', '1');
+    await page2.fill('#cor-from', 'xyz'); await page2.fill('#cor-to', '12+103.5');
+    await page2.click('[data-action="cor-find"]');
+    const badSt = await page2.evaluate(async () => {
+      const from = document.querySelector('#cor-from'), to = document.querySelector('#cor-to');
+      const el = [...document.querySelectorAll('.toast')].find((x) => x.textContent.includes('xyz'));
+      const r = { from: from.getAttribute('aria-invalid'), to: to.getAttribute('aria-invalid'), toast: !!el };
+      if (!el) return r;
+      el.dispatchEvent(new Event('mouseenter')); el.dispatchEvent(new Event('mouseleave'));
+      r.folded = await new Promise((res) => new MutationObserver((_, o) => { if (el.classList.contains('out')) { o.disconnect(); res(true); } }).observe(el, { attributes: true }));
+      r.gone = await new Promise((res) => setTimeout(() => res(!el.isConnected), 400));
+      return r;
+    });
     for (const [id, v] of [['left', '1'], ['right', '1'], ['from', '12+103.3'], ['to', '12+103.5']]) await page2.fill(`#cor-${id}`, v);
+    badSt.cleared = await page2.$eval('#cor-from', (x) => !x.hasAttribute('aria-invalid'));
+    check('a bad station sets aria-invalid on its field until the next input; the toast folds and is removed (#223)',
+      badSt.from === 'true' && badSt.to === null && badSt.toast && badSt.folded && badSt.gone && badSt.cleared, JSON.stringify(badSt));
     await page2.click('[data-action="cor-find"]');
     await page2.waitForSelector('#cor-results button');
     await idle(page2);
@@ -1514,8 +1753,13 @@ ENDSEC;
       measure.handleClick(...pts[0]);
       const el = measure.items.at(-1);
       const rows = measure.rows().map((r) => `${r.title}: ${r.value}`);
+      // the panel lists the measurements collapsed; a caret shows one's detail lines and a copy button for it
+      const list = document.querySelector('#measure-list'), caret = list.querySelector('.mg-caret');
+      const collapsed = { items: list.querySelectorAll('.m-item').length, tables: list.querySelectorAll('.m-lines').length };
+      caret?.click();
+      const opened = { tables: list.querySelectorAll('.m-lines').length, copy: !!list.querySelector('.mg-caret.open ~ [aria-label]'), single: measure.toText(measure.items[0].id).split('\n')[0] === measure.toText().split('\n')[0] && measure.toText(measure.items[0].id).length < measure.toText().length };
       measure.setMode(null); measure.clear(); measure.snapOn = true;
-      return { types: [angle?.type, area?.type, el?.type].join(','), rows, vol: el?.volume, size: el?.size, log, pts };
+      return { types: [angle?.type, area?.type, el?.type].join(','), rows, vol: el?.volume, size: el?.size, log, pts, collapsed, opened };
     });
     check('measure: angle, area and an element’s volume and size', meas.types === 'angle,area,element' && meas.rows.some((r) => /^Angle 1: [\d.,]+°/.test(r)) && meas.rows.some((r) => /^Area 2: [\d.,]+ m²/.test(r)) && meas.vol > 0 && meas.size.every((x) => x > 0), JSON.stringify(meas));
     // a measurement clicked in the view is selected; Delete removes it, not while typing in a field
@@ -1543,6 +1787,7 @@ ENDSEC;
       return out;
     }, meas.pts);
     check('measure: click a measurement in the view to select it, Delete removes it', measDel.picked && measDel.lineSel && measDel.afterInput && measDel.removed && measDel.selected === null, JSON.stringify(measDel));
+    check('measure: the list is collapsed; a caret opens one measurement with its own copy button', meas.collapsed.items === 3 && meas.collapsed.tables === 0 && meas.opened.tables === 1 && meas.opened.copy && meas.opened.single, JSON.stringify({ c: meas.collapsed, o: meas.opened }));
     // ---------------------------------------------------------------- clash detection (#144)
     const clashRun = async (a, b, mode, val) => {
       await page2.evaluate(([a, b, mode, val]) => {
@@ -1653,6 +1898,14 @@ ENDSEC;
     const lxml = fs.readFileSync(await lx.path(), 'utf8');
     const nP = (lxml.match(/<P id=/g) || []).length, nF = (lxml.match(/<F>/g) || []).length;
     check('LandXML export of the terrain', /<LandXML\b/.test(lxml) && nP > 1000 && nF > 1000 && /epsgCode="25832"/.test(lxml), `${nP} points, ${nF} faces`);
+    // the same in a chosen export system (#229): UTM 33 eastings lie far west of UTM 32 ones here
+    await page2.evaluate(() => { window.onlineIfc.viewer.exportCrs = 'EPSG:25833'; });
+    const [lxDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => [...document.querySelectorAll('.model-card.open button')].find((b) => /LandXML/.test(b.textContent)).click())]);
+    await page2.evaluate(() => { window.onlineIfc.viewer.exportCrs = null; });
+    const lxmlEx = fs.readFileSync(await lxDl.path(), 'utf8');
+    const firstE = (x) => +(/<P id="1">\S+ (\S+)/.exec(x)?.[1] ?? NaN);
+    check('LandXML export in the chosen export system (#229)', /epsgCode="25833"/.test(lxmlEx) && firstE(lxml) - firstE(lxmlEx) > 100000 && (lxmlEx.match(/<P id=/g) || []).length === nP,
+      JSON.stringify({ e32: firstE(lxml), e33: firstE(lxmlEx) }));
     // plan outline as DXF: the footprint seen from above, in map coordinates (UTM 32)
     const outlineDxf = async () => {
       const [dl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="plan-outline"]').click())]);
@@ -1691,9 +1944,27 @@ ENDSEC;
       // the picture covers the terrain in plan (60 × 40 m; the terrain's points are the 1 m pixel centres)
       const off = Math.max(Math.abs(b.min.x - tb.min.x), Math.abs(b.max.x - tb.max.x), Math.abs(b.min.z - tb.min.z), Math.abs(b.max.z - tb.max.z));
       const r = { models: v.models.length - n, place: d.placement, size: [d.data.W, d.data.H], px: Array.from(d.data.rgba.slice(0, 4)), off, card: !!document.querySelector('.ortho-card') };
+      // draped on the terrain (#178): 1 m pixel centres of the height model -> 0.5 m inside the picture's edges;
+      // the highest point (south-east corner) near u = v = 1
+      const b0 = ter.buckets[0], uv = b0.geometry.getAttribute(d.uvName), P = b0.geometry.getAttribute('position');
+      if (uv) {
+        let hi = 0;
+        for (let i = 1; i < P.count; i++) if (P.getY(i) > P.getY(hi)) hi = i;
+        const us = [], ws = [];
+        for (let i = 0; i < uv.count; i++) { us.push(uv.getX(i)); ws.push(uv.getY(i)); }
+        r.drape = { n: d.drapes.length, flatHidden: !d.mesh.visible, u: [Math.min(...us), Math.max(...us)], w: [Math.min(...ws), Math.max(...ws)], hi: [uv.getX(hi), uv.getY(hi)], onTerrain: d.drapes.some(([, o]) => o.parent === b0.mesh) };
+        // height colours on the terrain hide the drape, off shows it again
+        const hc0 = ter.heightColors;
+        ter.setHeightColors('default'); const onTer = d.drapes.filter(([, o]) => o.parent?.userData.model === ter); r.drape.hcHides = onTer.length > 0 && onTer.every(([, o]) => !o.visible);
+        ter.setHeightColors(false); r.drape.hcShows = onTer.every(([, o]) => o.visible);
+        ter.setHeightColors(hc0);
+      }
       v.drawings.splice(v.drawings.indexOf(d), 1); d.dispose();
+      r.cleaned = !b0.geometry.getAttribute(d.uvName) && !b0.mesh.children.length;
       return r;
     }, nModels + 1);
+    const nearUv = (a, b) => Math.abs(a - b) < 2e-3, dr = orthoRes.drape;
+    check('orthophoto draped on the terrain it covers, in map position (#178); height colours hide it', !!dr && dr.n >= 1 && dr.flatHidden && dr.hcHides && dr.hcShows && dr.onTerrain && nearUv(dr.u[0], 0.5 / 60) && nearUv(dr.u[1], 59.5 / 60) && nearUv(dr.w[0], 0.5 / 40) && nearUv(dr.w[1], 39.5 / 40) && nearUv(dr.hi[0], 59.5 / 60) && nearUv(dr.hi[1], 39.5 / 40) && orthoRes.cleaned, JSON.stringify(dr));
     check('GeoTIFF orthophoto (RGB) opens as a picture in map position, not as terrain', orthoRes.models === 0 && orthoRes.place === 'map' && orthoRes.size.join() === '120,80' && orthoRes.px.join() === '30,160,60,255' && orthoRes.off < 0.51 && orthoRes.card, JSON.stringify(orthoRes));
     // two orthophotos opened together go in one group (accepted at import); height and opacity apply to the whole group
     page2.once('dialog', (dlg) => dlg.accept());
@@ -1701,14 +1972,17 @@ ENDSEC;
     await page2.waitForFunction(() => window.onlineIfc.viewer.drawings.filter((d) => d.ortho && d.groupName).length === 2, null, { timeout: 60000 });
     const orthoGroup = await page2.evaluate(() => {
       const v = window.onlineIfc.viewer, ds = v.drawings.filter((x) => x.ortho);
+      const was = ds.map((d) => d.drapes.length > 0);
+      // draping off on one card turns it off for the group; the height field is shown again
+      const dr = document.querySelector(`.ortho-card[data-uid="${ds[0].uid}"] .check input[type=checkbox]`); dr.checked = false; dr.dispatchEvent(new Event('change'));
       const card = document.querySelector(`.ortho-card[data-uid="${ds[0].uid}"]`);
       const lvl = card.querySelector('input[type=number]'); lvl.value = '12.5'; lvl.dispatchEvent(new Event('change'));
       const op = document.querySelector(`.ortho-card[data-uid="${ds[0].uid}"] input[type=range]`); op.value = '0.4'; op.dispatchEvent(new Event('input'));
-      const r = { groups: [...new Set(ds.map((d) => d.groupName))], levels: ds.map((d) => d.levelShown), opacity: ds.map((d) => d.material.opacity), transparent: ds.every((d) => d.material.transparent) };
+      const r = { groups: [...new Set(ds.map((d) => d.groupName))], levels: ds.map((d) => d.levelShown), opacity: ds.map((d) => d.material.opacity), transparent: ds.every((d) => d.material.transparent), draped: was, flat: ds.map((d) => !d.drape && !d.drapes.length && d.mesh.visible) };
       for (const d of ds) { v.drawings.splice(v.drawings.indexOf(d), 1); d.dispose(); }
       return r;
     });
-    check('orthophotos opened together form a group sharing height and opacity', orthoGroup.groups.length === 1 && !!orthoGroup.groups[0] && orthoGroup.levels.every((z) => z === 12.5) && orthoGroup.opacity.every((o) => Math.abs(o - 0.4) < 1e-9) && orthoGroup.transparent, JSON.stringify(orthoGroup));
+    check('orthophotos opened together form a group sharing draping, height and opacity', orthoGroup.groups.length === 1 && !!orthoGroup.groups[0] && orthoGroup.levels.every((z) => z === 12.5) && orthoGroup.opacity.every((o) => Math.abs(o - 0.4) < 1e-9) && orthoGroup.transparent && orthoGroup.draped.every(Boolean) && orthoGroup.flat.every(Boolean), JSON.stringify(orthoGroup));
     check('terrain contours (auto)', !!cont && cont.levels > 5, cont?.dbg || (cont ? `${cont.levels} levels every ${cont.interval} m` : 'no contour option'));
 
     // ---------------------------------------------------------------- COPC streaming (#52): the survey as cloud-optimised LAZ
@@ -1898,15 +2172,112 @@ ENDSEC;
     await page2.waitForTimeout(800);
     const c2 = await crsCheck();
     check('project switched to UTM 33N: everything still on top of each other', c2.project === 'EPSG:25833' && c2.d < 0.01 && c2.near < 0.002, `${(c2.d * 1000).toFixed(1)} mm, ${(c2.near * 1000).toFixed(2)} mm`);
+    // #219: the project's system in the status bar; its overview changes several sources at once
+    const ov = await page2.evaluate(async () => {
+      const chip = document.querySelector('#crs-chip');
+      const out = { chip: !chip.hidden && chip.textContent };
+      chip.click();
+      const d = document.querySelector('#crs-dialog');
+      out.open = !!d?.open;
+      const rows = [...d.querySelectorAll('.crs-ov-table tbody tr')];
+      out.kinds = rows.map((r) => r.dataset.kind).join();
+      const row = rows.find((r) => r.textContent.includes('survey-utm33.las'));
+      row.querySelector('input[type=checkbox]').click();
+      const bulk = d.querySelector('#crs-ov-bulk');
+      bulk.value = 'EPSG:25832'; bulk.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      d.querySelector('#crs-ov-apply').click();
+      const c = window.onlineIfc.viewer.clouds.find((q) => q.name === 'survey-utm33.las');
+      out.bulk = c.crs;
+      // and back on the row's own select, as it was
+      const sel = [...d.querySelectorAll('.crs-ov-table tbody tr')].find((r) => r.textContent.includes('survey-utm33.las')).querySelector('select');
+      sel.value = 'EPSG:25833'; sel.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      out.back = c.crs;
+      // #230: height system per source, read from the IFC; a warning when the sources differ
+      const hRow = () => [...document.querySelectorAll('#crs-dialog .crs-ov-table tbody tr')].find((r) => r.textContent.includes('survey-utm33.las'));
+      out.hIfc = window.onlineIfc.viewer.models.find((m) => m.name === 'alignment-utm33.ifc')?.heightSysDetected;
+      out.hWarn0 = document.querySelector('#crs-ov-heights')?.textContent || '';
+      const hs = hRow().querySelector('.crs-height'); hs.value = 'ELL'; hs.dispatchEvent(new Event('change'));
+      out.hWarn = document.querySelector('#crs-ov-heights')?.textContent || '';
+      const hs2 = hRow().querySelector('.crs-height'); hs2.value = ''; hs2.dispatchEvent(new Event('change'));
+      out.hCloud = c.heightSys;
+      // #229: two more display systems; a spot measurement lists its coordinates in them too
+      for (const [i, code] of [[0, 'EPSG:25833'], [1, 'EPSG:3035']]) {
+        const s = document.querySelector(`#crs-ov-display${i}`);
+        s.value = code; s.dispatchEvent(new Event('change'));
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      const ex = document.querySelector('#crs-ov-export');
+      ex.value = 'EPSG:3035'; ex.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      const v = window.onlineIfc.viewer, ms = window.onlineIfc.measure;
+      out.display = v.displayCrs.join();
+      out.exportCrs = v.exportCrs;
+      const ref = v.models[0], P = ref.getBox().getCenter(v.camera.position.clone()), ifc = v.toIfc(P);
+      const fake = { type: 'spot', points: [P], info: { ifc, map: ref.toMap(ifc) } };
+      ms.items.push(fake);
+      const lines = ms.rows().at(-1).lines;
+      ms.items.splice(ms.items.indexOf(fake), 1);
+      const num = (re) => +String(lines.find(([k]) => re.test(k))?.[1] ?? 'x').replace(/[^\d.-]/g, '');
+      out.spot = { e: num(/^Easting$/), e33: num(/^Easting · EPSG:25833$/), n3035: num(/^Northing · EPSG:3035$/) };
+      d.close();
+      return out;
+    });
+    const c2b = await crsCheck();
+    check('height system per source: read from the IFC, a warning when sources differ (#230)', ov.hIfc === 'DVR90' && !/Ellipsoidal/.test(ov.hWarn0) && /DVR90/.test(ov.hWarn) && /Ellipsoidal/.test(ov.hWarn) && ov.hCloud === null, JSON.stringify({ hIfc: ov.hIfc, hWarn0: ov.hWarn0, hWarn: ov.hWarn, hCloud: ov.hCloud }));
+    check('coordinate system overview: project system in the status bar, sources listed, several changed at once (#219)',
+      /UTM zone 33N/.test(ov.chip) && ov.open && /model/.test(ov.kinds) && /cloud/.test(ov.kinds) && ov.bulk === 'EPSG:25832' && ov.back === 'EPSG:25833' && c2b.near < 0.002, JSON.stringify(ov));
+    check('extra display systems: a spot measurement also gives its coordinates in them (#229)',
+      ov.display === 'EPSG:25833,EPSG:3035' && Number.isFinite(ov.spot.e33) && Math.abs(ov.spot.e33 - ov.spot.e) > 1000 && ov.spot.n3035 > 3e6, JSON.stringify({ display: ov.display, spot: ov.spot }));
     const c3 = await page2.evaluate(async () => {
       const { viewer: v, projects: pm } = window.onlineIfc;
       await pm.saveNow();
       const id = pm.current.id;
       await pm.close();
       await pm.open(id);
-      return v.projectCrs;
+      const shown = v.displayCrs.join(), exp = v.exportCrs;
+      v.displayCrs = [];
+      v.exportCrs = null;
+      return { crs: v.projectCrs, shown, exp };
     });
-    check('the project keeps its coordinate system', c3 === 'EPSG:25833', String(c3));
+    check('the project keeps its coordinate system, its display systems and its export system (#229)', ov.exportCrs === 'EPSG:3035' && c3.crs === 'EPSG:25833' && c3.shown === 'EPSG:25833,EPSG:3035' && c3.exp === 'EPSG:3035', JSON.stringify({ ...c3, set: ov.exportCrs }));
+    // #228: a rule by file name gives a new file that does not name its system one; a hand choice is remembered
+    await page2.evaluate(async () => {
+      document.querySelector('#crs-chip').click();
+      const d = document.querySelector('#crs-dialog');
+      d.querySelector('#crs-rule-add').click();
+      const row = d.querySelector('.crs-rule:last-of-type');
+      const inp = row.querySelector('.crs-rule-pattern'); inp.value = 'RULE-*.ifc'; inp.dispatchEvent(new Event('change'));
+      const sel = row.querySelector('select'); sel.value = 'EPSG:25833'; sel.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      d.close();
+    });
+    const noCrs = fs.readFileSync(path.join(FIX, 'alignment-utm33.ifc'), 'utf8').replace("IFCPROJECTEDCRS('EPSG:25833','ETRS89 / UTM zone 33N'", "IFCPROJECTEDCRS('Local grid','Local grid'");
+    await page2.setInputFiles('#file-input', { name: 'rule-km1.ifc', mimeType: 'application/x-step', buffer: Buffer.from(noCrs) });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'rule-km1.ifc'));
+    const rule = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer, m = v.models.find((x) => x.name === 'rule-km1.ifc');
+      const out = { detected: m.crsDetected, crs: m.crs, toast: [...document.querySelectorAll('.toast')].some((x) => /from a rule/.test(x.textContent)) };
+      out.saved = JSON.parse(localStorage.getItem('vispecta.crsRules')).rules.map((r) => `${r.pattern}=${r.code}`).join();
+      localStorage.removeItem('vispecta.crsRules');
+      return out;
+    });
+    await page2.evaluate(() => { const v = window.onlineIfc.viewer; v.removeModel(v.models.find((x) => x.name === 'rule-km1.ifc')); });
+    check('coordinate system rule by file name for a file that does not name its system (#228)', !rule.detected && rule.crs === 'EPSG:25833' && rule.saved === 'RULE-*.ifc=EPSG:25833', JSON.stringify(rule));
+    // country filter: one country's systems plus Europe-wide, worldwide and added; the chosen one stays
+    const cf = await page2.evaluate(async () => {
+      const groups = () => [...document.querySelectorAll('#project-crs optgroup')].map((g) => g.label).join('|');
+      const all = groups();
+      const c = document.querySelector('#crs-country'); c.value = 'se'; c.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      const se = groups(), keeps = document.querySelector('#project-crs').value, n = document.querySelectorAll('#project-crs option[value="EPSG:3006"]').length;
+      const saved = localStorage.getItem('vispecta.crs.country');
+      const c2 = document.querySelector('#crs-country'); c2.value = ''; c2.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      return { all, se, keeps, n, saved, back: groups() === all };
+    });
+    check('coordinate system lists filter by country', cf.se.split('|').length === 4 && cf.all.split('|').length > 10 && cf.keeps === 'EPSG:25833' && cf.n === 1 && cf.saved === 'se' && cf.back, JSON.stringify(cf));
     // LandXML in UTM 33N (the exported terrain, converted here) lands on the terrain
     const tr = proj4('+proj=utm +zone=32 +ellps=GRS80 +units=m +no_defs', '+proj=utm +zone=33 +ellps=GRS80 +units=m +no_defs');
     const lx33 = lxml.replace(/<CoordinateSystem[^>]*\/>/, '<CoordinateSystem name="ETRS89 / UTM zone 33N" epsgCode="25833"/>')

@@ -12,6 +12,14 @@ const GRS80 = '+ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs';
 const DHDN = '+ellps=bessel +towgs84=598.1,73.7,418.2,0.202,0.045,-2.455,6.7 +units=m +no_defs';
 // DB_REF: the Deutsche Bahn reference frame, 7 parameters to ETRS89 (EPSG:5826)
 const DBREF = '+ellps=bessel +towgs84=584.9636,107.7175,413.8067,1.1155,0.2824,-3.1384,7.9922 +units=m +no_defs';
+// older national datums with their EPSG 7-parameter (or 3-parameter) sets to ETRS89 (#219)
+const RD = '+ellps=bessel +towgs84=565.417,50.3319,465.552,-0.398957,0.343988,-1.8774,4.0725 +units=m +no_defs';
+const BD72 = '+ellps=intl +towgs84=-106.8686,52.2978,-103.7239,0.3366,-0.457,1.8422,-1.2747 +units=m +no_defs';
+const OSGB = '+ellps=airy +towgs84=446.448,-125.157,542.06,0.15,0.247,0.842,-20.489 +units=m +no_defs';
+const CH = '+ellps=bessel +towgs84=674.374,15.056,405.346,0,0,0,0 +units=m +no_defs';
+const MGI = '+ellps=bessel +towgs84=577.326,90.129,463.919,5.137,1.474,5.297,2.4232 +units=m +no_defs';
+const SJTSK = '+ellps=bessel +towgs84=572.213,85.334,461.94,4.9732,1.529,5.2484,3.5378 +units=m +no_defs';
+const tm = (lon, k, x0, y0, lat0 = 0) => `+proj=tmerc +lat_0=${lat0} +lon_0=${lon} +k=${k} +x_0=${x0} +y_0=${y0} ${GRS80}`;
 
 /** Built-in systems: code -> [name, proj4 definition, group, accuracy note key or null]. */
 export const CRS_LIST = {
@@ -24,8 +32,8 @@ export const CRS_LIST = {
   'EPSG:2196': ['ETRS89 / Kp2000 Jylland', `+proj=tmerc +lat_0=0 +lon_0=9.5 +k=0.99995 +x_0=200000 +y_0=0 ${GRS80}`, 'dk'],
   'EPSG:2197': ['ETRS89 / Kp2000 Sjælland', `+proj=tmerc +lat_0=0 +lon_0=12 +k=0.99995 +x_0=500000 +y_0=0 ${GRS80}`, 'dk'],
   'EPSG:2198': ['ETRS89 / Kp2000 Bornholm', `+proj=tmerc +lat_0=0 +lon_0=15 +k=1 +x_0=900000 +y_0=0 ${GRS80}`, 'dk'],
-  'EPSG:32632': ['WGS 84 / UTM zone 32N', '+proj=utm +zone=32 +datum=WGS84 +units=m +no_defs', 'dk'],
-  'EPSG:32633': ['WGS 84 / UTM zone 33N', '+proj=utm +zone=33 +datum=WGS84 +units=m +no_defs', 'dk'],
+  'EPSG:32632': ['WGS 84 / UTM zone 32N', '+proj=utm +zone=32 +datum=WGS84 +units=m +no_defs', 'world'],
+  'EPSG:32633': ['WGS 84 / UTM zone 33N', '+proj=utm +zone=33 +datum=WGS84 +units=m +no_defs', 'world'],
   'EPSG:31466': ['DHDN / Gauss-Krüger zone 2', `+proj=tmerc +lat_0=0 +lon_0=6 +k=1 +x_0=2500000 +y_0=0 ${DHDN}`, 'de', 'dhdn'],
   'EPSG:31467': ['DHDN / Gauss-Krüger zone 3', `+proj=tmerc +lat_0=0 +lon_0=9 +k=1 +x_0=3500000 +y_0=0 ${DHDN}`, 'de', 'dhdn'],
   'EPSG:31468': ['DHDN / Gauss-Krüger zone 4', `+proj=tmerc +lat_0=0 +lon_0=12 +k=1 +x_0=4500000 +y_0=0 ${DHDN}`, 'de', 'dhdn'],
@@ -34,6 +42,32 @@ export const CRS_LIST = {
   'EPSG:5683': ['DB_REF / 3-degree Gauss-Krüger zone 3 (E-N)', `+proj=tmerc +lat_0=0 +lon_0=9 +k=1 +x_0=3500000 +y_0=0 ${DBREF}`, 'de', 'dbref'],
   'EPSG:5684': ['DB_REF / 3-degree Gauss-Krüger zone 4 (E-N)', `+proj=tmerc +lat_0=0 +lon_0=12 +k=1 +x_0=4500000 +y_0=0 ${DBREF}`, 'de', 'dbref'],
   'EPSG:5685': ['DB_REF / 3-degree Gauss-Krüger zone 5 (E-N)', `+proj=tmerc +lat_0=0 +lon_0=15 +k=1 +x_0=5500000 +y_0=0 ${DBREF}`, 'de', 'dbref'],
+  'EPSG:4647': ['ETRS89 / UTM zone 32N (zE-N)', tm(9, 0.9996, 32500000, 0), 'de'],
+  'EPSG:5650': ['ETRS89 / UTM zone 33N (zE-N)', tm(15, 0.9996, 33500000, 0), 'de'],
+  // Europe-wide (#219) and worldwide: groups with a key of their own; national groups are ISO country codes
+  'EPSG:3035': ['ETRS89-extended / LAEA Europe', `+proj=laea +lat_0=52 +lon_0=10 +x_0=4321000 +y_0=3210000 ${GRS80}`, 'eu'],
+  'EPSG:3034': ['ETRS89-extended / LCC Europe', `+proj=lcc +lat_0=52 +lon_0=10 +lat_1=35 +lat_2=65 +x_0=4000000 +y_0=2800000 ${GRS80}`, 'eu'],
+  ...Object.fromEntries([29, 30, 31, 34, 35].map((z) => [`EPSG:258${z}`, [`ETRS89 / UTM zone ${z}N`, `+proj=utm +zone=${z} ${GRS80}`, 'eu']])),
+  'EPSG:3006': ['SWEREF99 TM', `+proj=utm +zone=33 ${GRS80}`, 'se'],
+  ...Object.fromEntries([[3007, '12 00', 12], [3008, '13 30', 13.5], [3012, '14 15', 14.25], [3009, '15 00', 15], [3013, '15 45', 15.75], [3010, '16 30', 16.5],
+    [3014, '17 15', 17.25], [3011, '18 00', 18], [3015, '18 45', 18.75], [3016, '20 15', 20.25], [3017, '21 45', 21.75], [3018, '23 15', 23.25]]
+    .map(([c, n, lon]) => [`EPSG:${c}`, [`SWEREF99 ${n}`, tm(lon, 1, 150000, 0), 'se']])),
+  ...Object.fromEntries(Array.from({ length: 26 }, (_, i) => i + 5).map((z) => [`EPSG:${5100 + z}`, [`ETRS89 / NTM zone ${z}`, tm(z + 0.5, 1, 100000, 1000000, 58), 'no']])),
+  'EPSG:3067': ['ETRS89 / TM35FIN(E,N)', `+proj=utm +zone=35 ${GRS80}`, 'fi'],
+  'EPSG:28992': ['Amersfoort / RD New', `+proj=sterea +lat_0=52.1561605555556 +lon_0=5.38763888888889 +k=0.9999079 +x_0=155000 +y_0=463000 ${RD}`, 'nl', 'helmert'],
+  'EPSG:3812': ['ETRS89 / Belgian Lambert 2008', `+proj=lcc +lat_0=50.797815 +lon_0=4.35921583333333 +lat_1=49.8333333333333 +lat_2=51.1666666666667 +x_0=649328 +y_0=665262 ${GRS80}`, 'be'],
+  'EPSG:31370': ['BD72 / Belgian Lambert 72', `+proj=lcc +lat_0=90 +lon_0=4.36748666666667 +lat_1=51.1666672333333 +lat_2=49.8333339 +x_0=150000.013 +y_0=5400088.438 ${BD72}`, 'be', 'helmert'],
+  'EPSG:2154': ['RGF93 / Lambert-93', `+proj=lcc +lat_0=46.5 +lon_0=3 +lat_1=49 +lat_2=44 +x_0=700000 +y_0=6600000 ${GRS80}`, 'fr'],
+  'EPSG:27700': ['OSGB36 / British National Grid', `+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 ${OSGB}`, 'gb', 'helmert'],
+  'EPSG:2157': ['IRENET95 / Irish Transverse Mercator', tm(-8, 0.99982, 600000, 750000, 53.5), 'ie'],
+  'EPSG:2056': ['CH1903+ / LV95', `+proj=somerc +lat_0=46.9524055555556 +lon_0=7.43958333333333 +k_0=1 +x_0=2600000 +y_0=1200000 ${CH}`, 'ch', 'helmert'],
+  'EPSG:21781': ['CH1903 / LV03', `+proj=somerc +lat_0=46.9524055555556 +lon_0=7.43958333333333 +k_0=1 +x_0=600000 +y_0=200000 ${CH}`, 'ch', 'helmert'],
+  'EPSG:31254': ['MGI / Austria GK West', `+proj=tmerc +lat_0=0 +lon_0=10.3333333333333 +k=1 +x_0=0 +y_0=-5000000 ${MGI}`, 'at', 'helmert'],
+  'EPSG:31255': ['MGI / Austria GK Central', `+proj=tmerc +lat_0=0 +lon_0=13.3333333333333 +k=1 +x_0=0 +y_0=-5000000 ${MGI}`, 'at', 'helmert'],
+  'EPSG:31256': ['MGI / Austria GK East', `+proj=tmerc +lat_0=0 +lon_0=16.3333333333333 +k=1 +x_0=0 +y_0=-5000000 ${MGI}`, 'at', 'helmert'],
+  'EPSG:31287': ['MGI / Austria Lambert', `+proj=lcc +lat_0=47.5 +lon_0=13.3333333333333 +lat_1=49 +lat_2=46 +x_0=400000 +y_0=400000 ${MGI}`, 'at', 'helmert'],
+  'EPSG:2180': ['ETRS89 / Poland CS92', tm(19, 0.9993, 500000, -5300000), 'pl'],
+  'EPSG:5514': ['S-JTSK / Krovak East North', `+proj=krovak +lat_0=49.5 +lon_0=24.8333333333333 +alpha=30.2881397527778 +k=0.9999 +x_0=0 +y_0=0 ${SJTSK}`, 'cz', 'helmert'],
 };
 
 // systems added by the user (EPSG codes looked up, or pasted proj4 definitions): code -> [name, def]
@@ -129,7 +163,9 @@ export function normalizeCrs(text) {
   let m = /EPSG\D{0,3}(\d{4,6})/i.exec(s) || /^(\d{4,6})$/.exec(s);
   if (m) return `EPSG:${m[1]}`;
   const u = s.toUpperCase().replace(/[\s_/-]+/g, ' ');
-  m = /UTM (?:ZONE )?(32|33)\s*N?\b/.exec(u) || /UTM(32|33)(?!\d)/.exec(u.replace(/ /g, ''));
+  const named = Object.keys(CRS_LIST).find((c) => nameKey(CRS_LIST[c][0]) === nameKey(s)); // a built-in name as written (#219)
+  if (named) return named;
+  m = /UTM (?:ZONE )?(29|3[0-5])\s*N?\b/.exec(u) || /UTM(29|3[0-5])(?!\d)/.exec(u.replace(/ /g, ''));
   if (m) return /WGS ?84/.test(u) ? `EPSG:326${m[1]}` : `EPSG:258${m[1]}`;
   m = /DKTM ?([1-4])/.exec(u);
   if (m) return `EPSG:${4092 + +m[1]}`;
@@ -145,6 +181,8 @@ export function normalizeCrs(text) {
   return null;
 }
 
+const nameKey = (n) => String(n).toUpperCase().replace(/[^0-9A-Z]+/g, '');
+
 /** A converter between two systems: (x, y) -> [x, y]; null when either is unknown, identity when the same. */
 export function converter(from, to) {
   if (!from || !to) return null;
@@ -153,6 +191,22 @@ export function converter(from, to) {
   if (!a || !b) return null;
   const p = proj4(a, b);
   return (x, y) => p.forward([x, y]);
+}
+
+/**
+ * Map coordinates (e, n) in the system `from` in the extra display systems (#229): [{code, e, n}];
+ * a system that cannot be converted into is left out.
+ */
+export function inDisplaySystems(codes, from, e, n) {
+  const out = [];
+  for (const code of codes || []) {
+    if (!code || code === from) continue;
+    const f = converter(from, code);
+    if (!f) continue;
+    const [x, y] = f(e, n);
+    if (Number.isFinite(x) && Number.isFinite(y)) out.push({ code, e: x, n: y });
+  }
+  return out;
 }
 
 /**

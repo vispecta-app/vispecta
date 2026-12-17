@@ -7,7 +7,7 @@ import { isCopc, openCopc } from '../copc.js';
 import { ICONS, h, toast, viewer, withLoading } from './core.js';
 import { secViewer } from './sections.js';
 import { breakableName, inlineEdit, renderModels } from './browser.js';
-import { crsChanged, crsRow, projectCrsChosen } from './crs.js';
+import { crsChanged, crsRow, crsFromRules, projectCrsChosen } from './crs.js';
 import { openTerrainDialog } from './terrain.js';
 import { afterModelsChanged, projects, renderStatus } from '../main.js';
 
@@ -36,6 +36,7 @@ export async function openCloudFiles(list) {
       continue;
     }
     const first = !viewer.models.length && viewer.clouds.length === 0;
+    if (!cloud.crs && !pendingCloudSettings.has(file.name)) cloud.crs = crsFromRules(file.name); // (#228)
     if (!projectCrsChosen && !viewer.projectCrs && !viewer.models.length) viewer.projectCrs = cloud.crs; // a cloud first: its system (#107)
     viewer.addCloud(cloud);
     const far = viewer.models.length ? viewer.placeCloud(cloud) : null;
@@ -112,12 +113,13 @@ export async function streamAlong(al, s0, s1) {
 
 /** Settings of a cloud as stored in projects and workspaces. */
 export function cloudSettings(c) {
-  return { name: c.name, crs: c.crs || null, alias: c.alias || null, visible: c.visible, mode: c.mode, pointSize: c.pointSize, share: c.share, hidden: [...c.hiddenClasses] };
+  return { name: c.name, crs: c.crs || null, heightSys: c.heightSys || null, alias: c.alias || null, visible: c.visible, mode: c.mode, pointSize: c.pointSize, share: c.share, hidden: [...c.hiddenClasses] };
 }
 function applyCloudSettings(c, x) {
   if (!x) return;
   c.alias = x.alias || null;
   if ('crs' in x && (x.crs || null) !== c.crs) c.crs = x.crs || null;
+  if ('heightSys' in x) c.heightSys = x.heightSys || null; // (#230)
   if (typeof x.visible === 'boolean') c.setVisible(x.visible);
   if (x.mode) c.setMode(x.mode);
   if (x.pointSize > 0) c.setPointSize(x.pointSize, viewer.renderer.getPixelRatio());

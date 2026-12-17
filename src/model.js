@@ -237,6 +237,8 @@ export class IfcModel {
       }
       this.heightRange = [lo, hi];
     }
+    // a draped orthophoto (#178) would cover the height colours: hidden while they are on
+    for (const b of this.buckets) for (const o of b.mesh.children) if (o.userData.drape) o.visible = !mode && o.userData.ortho.visible;
     for (const b of this.buckets) this.#applyMaterial(b);
   }
 
@@ -961,7 +963,7 @@ export class IfcModel {
           a /= len; b /= len;
           out.map = {
             eastings: num(mc.Eastings), northings: num(mc.Northings), height: num(mc.OrthogonalHeight),
-            a, b, scale: num(mc.Scale, 1), mapScale, crs: fmtValue(crs.Name) || '',
+            a, b, scale: num(mc.Scale, 1), mapScale, crs: fmtValue(crs.Name) || '', vdatum: fmtValue(crs.VerticalDatum) || '', // (#230)
           };
         }
       }
@@ -1492,9 +1494,29 @@ export class IfcModel {
     return { props: props.length, skipped, created: missing.length, merged: count - missing.length, others };
   }
 
+  /**
+   * The original file while there are no edits and it can still be read, else null. A file that was
+   * changed, moved or synced on disk after it was opened throws NotFoundError on every read: it is
+   * dropped, and the model in memory is used from then on.
+   */
+  async sourceFile() {
+    if (this.changes.length || !this.sourceBlob) return null;
+    try {
+      await this.sourceBlob.slice(0, 1).arrayBuffer();
+      return this.sourceBlob;
+    } catch (e) {
+      console.warn(`${this.name}: the original file can no longer be read, the model in memory is used`, e);
+      this.sourceBlob = null;
+      return null;
+    }
+  }
+
   /** The current file content (including edits). */
   async getBytes() {
-    if (!this.changes.length && this.sourceBlob) return new Uint8Array(await this.sourceBlob.arrayBuffer());
+    const src = await this.sourceFile();
+    if (src) {
+      try { return new Uint8Array(await src.arrayBuffer()); } catch { this.sourceBlob = null; }
+    }
     return this.api.SaveModel(this.modelID);
   }
 

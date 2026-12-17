@@ -6,12 +6,13 @@ import { t, fmtNum, decimalSign } from '../i18n.js';
 import { BUILD } from '../version.js';
 import { readAlignments, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
 import { crsName, normalizeCrs, customDefs } from '../crs.js';
+import { normalizeHeight } from '../heights.js';
 import { contourLines, planLength } from '../contours.js';
 import { SurfaceIndex, cutFill } from '../volumes.js';
-import { $, $$, download, h, state, toast, viewer, withLoading } from './core.js';
+import { $, $$, download, h, markInvalid, state, toast, viewer, withLoading } from './core.js';
 import { allAlignments, alnLabel, clipSegment, secViewer } from './sections.js';
 import { modelTitle, renderModels } from './browser.js';
-import { crsChanged } from './crs.js';
+import { crsChanged, crsFromRules } from './crs.js';
 import { afterModelsChanged, checkCoordinates, checkUnits, projects } from '../main.js';
 import { hasScene } from './clouds.js';
 import { readLandXmlAlignments, transformAlignments } from '../landxml-alignment.js';
@@ -182,7 +183,10 @@ export async function runVolumes() {
   if (!al || !existing) return;
   if (!design.length) return toast(t('vol.noDesign'));
   const from = parseStation($('#vol-from').value), to = parseStation($('#vol-to').value);
-  if (from === null || to === null) return toast(t('st.bad', { v: from === null ? $('#vol-from').value : $('#vol-to').value }));
+  if (from === null || to === null) {
+    for (const [v, id] of [[from, '#vol-from'], [to, '#vol-to']]) if (v === null) markInvalid($(id));
+    return toast(t('st.bad', { v: from === null ? $('#vol-from').value : $('#vol-to').value }));
+  }
   const num = (id, d) => { const v = +String($(id).value).replace(',', '.'); return Number.isFinite(v) && v >= 0 ? v : d; };
   const grid = Math.max(0.1, num('#vol-grid', 0.5)), bin = Math.max(1, num('#vol-bin', 20));
   const sf = sAtStation(al, from), stt = sAtStation(al, to);
@@ -440,6 +444,7 @@ export async function terrainFromGeoTiff(file) {
 export function terrainLandXml(m) {
   const tris = terrainTriangles(m);
   const fromIfc = viewer.mapToIfcMatrix()?.invert() || null;
+  const exp = viewer.exportConverter(); // in the chosen export system (#229)
   const v = new THREE.Vector3();
   const ids = new Map(), pts = [], faces = [];
   const r3 = (x) => (Math.round(x * 1000) / 1000).toFixed(3);
@@ -448,6 +453,7 @@ export function terrainLandXml(m) {
     for (let k = 0; k < 3; k++) {
       v.set(tris[i + 3 * k], tris[i + 3 * k + 1], tris[i + 3 * k + 2]);
       if (fromIfc) v.applyMatrix4(fromIfc);
+      if (fromIfc && exp.f) { const [e, n] = exp.f(v.x, v.y); v.x = e; v.y = n; }
       const key = `${r3(v.y)} ${r3(v.x)} ${r3(v.z)}`; // LandXML: northing easting elevation
       let id = ids.get(key);
       if (id === undefined) { id = pts.length + 1; ids.set(key, id); pts.push(key); }
@@ -456,8 +462,8 @@ export function terrainLandXml(m) {
     if (f[0] !== f[1] && f[1] !== f[2] && f[0] !== f[2]) faces.push(f.join(' '));
   }
   const nm = esc(m.alias || m.name.replace(/\.ifc$/i, ''));
-  const crs = viewer.projectCrs || viewer.mapModel()?.georef?.map?.crs;
-  const epsg = /^EPSG:(\d+)$/.exec(viewer.projectCrs || '')?.[1];
+  const crs = exp.f ? exp.crs : viewer.projectCrs || viewer.mapModel()?.georef?.map?.crs;
+  const epsg = /^EPSG:(\d+)$/.exec(exp.f ? exp.crs : viewer.projectCrs || '')?.[1];
   const now = new Date();
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2" date="${today(now)}" time="${now.toTimeString().slice(0, 8)}">
@@ -494,6 +500,8 @@ export async function openIfcFiles(list, keys = null, { fit = true } = {}) {
         const model = await loadIfcFile(file, { onProgress: (msg, frac) => progress(prefix + msg, (i + frac) / list.length), geometryCache: key ? projects.geometryCacheFor(key) : null });
         model.indexCache = key ? projects.indexCacheFor(key) : null; // the filter index, kept per file (#61)
         model.crs = model.crsDetected = normalizeCrs(model.georef?.map?.crs); // its map coordinate system (#107)
+        model.heightSys = model.heightSysDetected = normalizeHeight(model.georef?.map?.vdatum); // and its height system (#230)
+        if (!model.crs && !keys) model.crs = crsFromRules(file.name); // not when a project opens it (#228)
         viewer.addModel(model);
         checkUnits(model);
         if (key) projects.modelAdded(model, file, key);

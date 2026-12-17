@@ -330,9 +330,10 @@ export class CutOutline {
     const { planes, meshes } = this.#inputs();
     const parts = [this.style, this.faces];
     for (const p of planes) parts.push(p.plane.normal.toArray().map((x) => x.toFixed(6)).join(','), p.plane.constant.toFixed(5));
+    // positions warped in place (Model.warpPositions) bump the attribute's version; the whole matrix covers rotation and height (#225)
     for (const m of meshes) {
       m.updateWorldMatrix(true, false);
-      parts.push(this.#id(m), this.#id(m.geometry.index || m.geometry), m.geometry.index?.count ?? 0, this.#id(m.material), m.matrixWorld.elements[12].toFixed(3), m.matrixWorld.elements[14].toFixed(3));
+      parts.push(this.#id(m), this.#id(m.geometry.index || m.geometry), m.geometry.index?.count ?? 0, this.#id(m.material), m.geometry.getAttribute('position')?.version ?? 0, m.matrixWorld.elements.join(','));
     }
     const sig = parts.join('|');
     if (sig === this.sig) return;

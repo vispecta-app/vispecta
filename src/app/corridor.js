@@ -3,7 +3,7 @@
 import { t, fmtNum, decimalSign } from '../i18n.js';
 import { pointAt, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
 import { Corridor } from '../corridor.js';
-import { $, download, h, state, toast, viewer, withLoading } from './core.js';
+import { $, download, h, markInvalid, state, toast, viewer, withLoading } from './core.js';
 import { allAlignments, alnLabel, secViewer } from './sections.js';
 import { applySelection, isolateSelected, projects } from '../main.js';
 import { csvRow } from '../csv.js';
@@ -70,7 +70,10 @@ function corridorFromDialog() {
   const offsets = [...new Set([...side('#cor-left', -1), ...side('#cor-right', 1)].map((x) => (Object.is(x, -0) ? 0 : x)))].sort((a, b) => a - b);
   if (!offsets.length) { toast(t('cor.noOffsets')); return null; }
   const from = parseStation($('#cor-from').value), to = parseStation($('#cor-to').value);
-  if (from === null || to === null) { toast(t('st.bad', { v: from === null ? $('#cor-from').value : $('#cor-to').value })); return null; }
+  if (from === null || to === null) {
+    for (const [v, id] of [[from, '#cor-from'], [to, '#cor-to']]) if (v === null) markInvalid($(id));
+    toast(t('st.bad', { v: from === null ? $('#cor-from').value : $('#cor-to').value })); return null;
+  }
   return { al, offsets, from: sAtStation(al, from), to: sAtStation(al, to) };
 }
 
