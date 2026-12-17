@@ -827,6 +827,7 @@ dialog > h2 { padding-right: 36px; }
 dialog.qto-dialog { width: min(1000px, calc(100vw - 32px)); }
 .qto-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin-bottom: 8px; --ctl: 28px; }
 .qto-controls select { width: 100%; }
+.qto-bound > .btn { align-self: end; justify-self: start; }
 .qto-wrap { max-height: 55vh; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
 .qto-table { width: 100%; border-collapse: collapse; font-size: var(--fs); }
 .qto-table th, .qto-table td { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
