@@ -446,7 +446,8 @@ export class ProjectManager extends EventTarget {
         if (Number.isFinite(s.unit) && s.unit > 0) d.unit = s.unit;
         if (s.level === null || Number.isFinite(s.level)) d.level = s.level;
         d.onTop = s.onTop !== false;
-        if (d.ortho) { d.groupName = s.group || null; if (Number.isFinite(s.opacity)) d.setOpacity(s.opacity); if ('crs' in s) d.data.crs = s.crs || null; d.drape = s.drape !== false; }
+        if (Number.isFinite(s.opacity)) d.setOpacity(s.opacity);
+        if (d.ortho) { d.groupName = s.group || null; if ('crs' in s) d.data.crs = s.crs || null; d.drape = s.drape !== false; }
         d.build();
         if (s.visible === false) d.setVisible(false);
       }

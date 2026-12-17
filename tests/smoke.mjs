@@ -1388,10 +1388,13 @@ ENDSEC;
       const p0 = v.toIfc(new (v.camera.position.constructor)(pos.getX(0), pos.getY(0), pos.getZ(0)).applyMatrix4(dx.group.matrixWorld));
       const off = Math.hypot(p0.x - first[0], p0.y - first[1]);
       dw.setLayer(1, false);
+      dw.setOpacity(0.4);
       const card = !!document.querySelector('.cad-card');
-      return { place: dx.placement, off, layers: dw.layers.map((l) => l.name).join(','), lines: dw.data.segments, texts: dw.textsShown, layerOff: !dw.layers[1].obj.visible, card };
+      const opacity = dw.layers.every((l) => !l.obj || (l.obj.material.opacity === 0.4 && l.obj.material.transparent)) && dw.layers.every((l) => l.labels.every((x) => x.material.opacity === 0.4));
+      return { place: dx.placement, off, layers: dw.layers.map((l) => l.name).join(','), lines: dw.data.segments, texts: dw.textsShown, layerOff: !dw.layers[1].obj.visible, card, opacity };
     }, dxfMap.first);
     check('DWG and DXF drawings: layers, lines and texts; a DXF in map coordinates lies on the alignment', cad.place === 'map' && cad.off < 0.01 && cad.layers.includes('Tavolo 3') && cad.lines > 1000 && cad.texts >= 10 && cad.layerOff && cad.card, JSON.stringify(cad));
+    check('a DWG/DXF drawing can be made transparent', cad.opacity, JSON.stringify(cad));
     // measuring snaps to the corners of a drawing (the models hidden, so only the drawing is there)
     await page2.bringToFront(); // a page in the background gets no animation frames: the camera would not fly
     const snapAt = await page2.evaluate(async () => {
@@ -1432,10 +1435,11 @@ ENDSEC;
       const closed = viewer.drawings.length;
       await projects.open(id);
       const dw = viewer.drawings.find((d) => d.name === 'example_2000.dwg');
-      return { id: !!id, closed, n: viewer.drawings.length, models: viewer.models.length, layerOff: !!dw && !dw.layers[1].on && !dw.layers[1].obj.visible };
+      const ln = dw?.layers.find((l) => l.obj)?.obj.material;
+      return { id: !!id, closed, n: viewer.drawings.length, models: viewer.models.length, layerOff: !!dw && !dw.layers[1].on && !dw.layers[1].obj.visible, opacity: dw?.opacity, lineOpacity: ln?.opacity };
     });
     await idle(page2);
-    check('drawings are saved in the project and come back with their layers', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 9 && projDw.layerOff, JSON.stringify(projDw));
+    check('drawings are saved in the project and come back with their layers and transparency', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 9 && projDw.layerOff && projDw.opacity === 0.4 && projDw.lineOpacity === 0.4, JSON.stringify(projDw));
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; while (v.drawings.length) { const d = v.drawings.pop(); d.dispose(); } });
     // no room for an edited model, an issue made while a save is running, and the project open in another tab
     const projSafe = await page2.evaluate(async () => {
