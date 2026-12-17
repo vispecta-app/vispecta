@@ -277,7 +277,7 @@ export default {
   'measure.chainTitle': 'Lengte langs meerdere punten (polylijn)',
   'measure.spotTitle': 'Coördinaten en hoogte van een punt',
   'measure.snapLabel': 'Vastklikken op hoeken en randen',
-  'measure.copy': 'Alles kopiëren',
+  'measure.copy': 'Alles kopiëren', 'measure.copyOne': 'Deze meting kopiëren',
   'measure.clear': 'Alles verwijderen',
   'measure.copied': 'Metingen naar het klembord gekopieerd.',
   'measure.zoomTo': 'Inzoomen op de meting',

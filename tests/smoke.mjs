@@ -1749,10 +1749,16 @@ ENDSEC;
       measure.handleClick(...pts[0]);
       const el = measure.items.at(-1);
       const rows = measure.rows().map((r) => `${r.title}: ${r.value}`);
+      // the panel lists the measurements collapsed; a caret shows one's detail lines and a copy button for it
+      const list = document.querySelector('#measure-list'), caret = list.querySelector('.mg-caret');
+      const collapsed = { items: list.querySelectorAll('.m-item').length, tables: list.querySelectorAll('.m-lines').length };
+      caret?.click();
+      const opened = { tables: list.querySelectorAll('.m-lines').length, copy: !!list.querySelector('.mg-caret.open ~ [aria-label]'), single: measure.toText(measure.items[0].id).split('\n')[0] === measure.toText().split('\n')[0] && measure.toText(measure.items[0].id).length < measure.toText().length };
       measure.setMode(null); measure.clear(); measure.snapOn = true;
-      return { types: [angle?.type, area?.type, el?.type].join(','), rows, vol: el?.volume, size: el?.size, log, pts };
+      return { types: [angle?.type, area?.type, el?.type].join(','), rows, vol: el?.volume, size: el?.size, log, pts, collapsed, opened };
     });
     check('measure: angle, area and an element’s volume and size', meas.types === 'angle,area,element' && meas.rows.some((r) => /^Angle 1: [\d.,]+°/.test(r)) && meas.rows.some((r) => /^Area 2: [\d.,]+ m²/.test(r)) && meas.vol > 0 && meas.size.every((x) => x > 0), JSON.stringify(meas));
+    check('measure: the list is collapsed; a caret opens one measurement with its own copy button', meas.collapsed.items === 3 && meas.collapsed.tables === 0 && meas.opened.tables === 1 && meas.opened.copy && meas.opened.single, JSON.stringify({ c: meas.collapsed, o: meas.opened }));
     // ---------------------------------------------------------------- clash detection (#144)
     const clashRun = async (a, b, mode, val) => {
       await page2.evaluate(([a, b, mode, val]) => {
