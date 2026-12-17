@@ -839,6 +839,20 @@ async function main() {
       const r = [half.volume, half.area, ell.volume, st.volume].map((x) => +x.toFixed(9));
       check('quantities: clipping a box to an area (half, concave) and a station range gives the share inside (#195)', r.join() === '0.5,0.5,0.875,0.25', r.join());
     }
+    // clipping to a long station range without lateral limit uses the region grid (#249): same shares as
+    // trying every region, and 60k triangles along a 2 km curve in a fraction of the old ~6 s
+    {
+      const R = 1000, poly = [], cum = [0];
+      for (let k = 0; k <= 2000; k++) { const a = k / 1000; poly.push([R * Math.sin(a), R - R * Math.cos(a)]); if (k) cum.push(cum[k - 1] + Math.hypot(poly[k][0] - poly[k - 1][0], poly[k][1] - poly[k - 1][1])); }
+      const P = [];
+      for (let n = 0; n < 60000; n++) { const a = n / 25000, o = ((n * 7919) % 40) - 20, x = (R - o) * Math.sin(a), y = R - (R - o) * Math.cos(a), z = n % 5; P.push(x, y, z, x + 0.5, y, z, x, y + 0.5, z + 0.3); }
+      const b = makeBoundary(stationRegions({ poly, cum }, 200, 2200));
+      const t0 = performance.now(), fast = clipShares(clipSums(P, b)), ms = performance.now() - t0;
+      const all = { ...b, grid: { ...b.grid, nx: 1, ny: 1, cells: [b.regions.map((_, k) => k)], ci: () => 0 } };
+      const slow = clipShares(clipSums(P.slice(9 * 4000, 9 * 7000), all)), part = clipShares(clipSums(P.slice(9 * 4000, 9 * 7000), b));
+      const same = ['volume', 'area', 'planArea'].every((k) => Math.abs(slow[k] - part[k]) < 1e-9) && part.area > 0.2 && part.area < 0.8 && fast.area > 0.3 && fast.area < 0.95;
+      check('quantities: clipping to a long station range is fast and gives the same shares (#249)', same && ms < 800, JSON.stringify({ ms: Math.round(ms), fast, slow, part }));
+    }
     await page2.keyboard.press('q');
     await page2.waitForSelector('#qto-dialog[open]');
     const qtoRead = () => page2.evaluate(() => {
