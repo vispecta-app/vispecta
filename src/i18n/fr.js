@@ -1632,4 +1632,6 @@ export default {
   'sset.series': "Exporter la série …",
   'sset.seriesTitle': "Une page de dessin par station de cet ensemble (dialogue de dessin 2D)",
   'sset.seriesNoPlane': "Créez d’abord un profil en travers sur cet axe (menu Coupe → Profil en travers à un PK).",
+  'mi.transparentDesc': "Éléments sélectionnés transparents, le reste reste inchangé",
+  'mi.solid': "Réinitialiser la transparence",
 };

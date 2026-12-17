@@ -1632,4 +1632,6 @@ export default {
   'sset.series': "Exportar serie …",
   'sset.seriesTitle': "Una hoja de dibujo por estación de este conjunto (diálogo de dibujo 2D)",
   'sset.seriesNoPlane': "Primero cree una sección transversal en este eje (menú Sección → Sección transversal en un PK).",
+  'mi.transparentDesc': "Elementos seleccionados transparentes, el resto queda igual",
+  'mi.solid': "Restablecer la transparencia",
 };

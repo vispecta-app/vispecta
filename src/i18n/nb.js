@@ -1632,4 +1632,6 @@ export default {
   'sset.series': "Eksporter serie …",
   'sset.seriesTitle': "Én tegningsside per stasjon i dette settet (2D-tegningsdialogen)",
   'sset.seriesNoPlane': "Lag først et tverrprofil på denne linjeføringen (menyen Snitt → Tverrprofil i profilnummer).",
+  'mi.transparentDesc': "Valgte elementer gjennomsiktige, resten forblir som det er",
+  'mi.solid': "Tilbakestill gjennomsiktighet",
 };
