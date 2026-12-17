@@ -27,6 +27,7 @@ export class QtoTable {
     this.scope = 'visible';
     this.sort = { col: 'label', dir: 1 };
     this.result = null;
+    this.shareCache = new WeakMap(); // model -> {key, buckets, shares: Map(id -> clipShares)} (#249)
     // a boundary (#195): 'area' = a drawn line taken as a closed polygon; 'station' = a range along an alignment
     this.area = null; // the drawn line
     this.station = { al: null, from: '', to: '', left: '', right: '' };
@@ -126,17 +127,33 @@ export class QtoTable {
     // everything else (Qto_ values, the extra column, length) prorated by the share of the volume
     const bound = this.#boundaryScope() ? this.#boundary() : null;
     if (bound?.error) { this.result = { cols, rows: [], total, error: bound.error }; return; }
-    const tris = new Map();
+    const tris = new Map(), caches = new Map();
+    const bkey = bound && JSON.stringify([bound.origin, bound.boundary.regions.map((x) => x.r)]);
+    // shares inside per element, kept while the boundary, model placement and geometry stay, so regrouping is free (#249)
+    const sharesOf = (m) => {
+      if (caches.has(m)) return caches.get(m);
+      m.group.updateMatrixWorld(true);
+      const key = bkey + m.group.matrixWorld.elements.join() + (this.ctx.viewer.referenceMatrix?.elements.join() || '');
+      let c = this.shareCache.get(m);
+      if (!c || c.key !== key || c.buckets !== m.buckets) this.shareCache.set(m, (c = { key, buckets: m.buckets, shares: new Map() }));
+      caches.set(m, c.shares);
+      return c.shares;
+    };
     let clipped = 0;
     for (const [m, id] of this.#elements()) {
       const d0 = m._pindex?.data.get(id);
       if (!d0) continue;
       let d = d0;
       if (bound) {
-        if (!tris.has(m)) tris.set(m, this.#triangles(m, bound.origin));
-        const P = tris.get(m).get(id);
-        if (!P) continue;
-        const sh = clipShares(clipSums(P, bound.boundary));
+        if (m.hidden.has(id)) continue;
+        const cache = sharesOf(m);
+        let sh = cache.get(id);
+        if (!sh) {
+          if (!tris.has(m)) tris.set(m, this.#triangles(m, bound.origin));
+          const P = tris.get(m).get(id);
+          if (!P) continue;
+          cache.set(id, (sh = clipShares(clipSums(P, bound.boundary))));
+        }
         if (!(sh.area > 1e-9)) continue; // nothing inside
         if (sh.area < 1 - 1e-6) clipped++;
         const share = { 'calc:volume': sh.volume, 'calc:area': sh.area, 'calc:planArea': sh.planArea };
