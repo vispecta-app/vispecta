@@ -819,9 +819,10 @@ export class MeasureTool extends EventTarget {
   fmtNum3(x, d = 3) { return Number.isFinite(x) ? fmtNum(Math.round(x * 10 ** d) / 10 ** d) : '–'; }
 
   /** Text for the clipboard (tab separated). */
-  toText() {
+  toText(id) {
     const out = [];
     for (const r of this.rows()) {
+      if (id != null && r.m.id !== id) continue;
       out.push(`${r.title}\t${r.value}`);
       for (const [k, v] of r.lines) out.push(`\t${k}\t${v}`);
     }

@@ -277,7 +277,7 @@ export default {
   'measure.chainTitle': 'Lengde langs flere punkter (polylinje)',
   'measure.spotTitle': 'Koordinater og høyde for et punkt',
   'measure.snapLabel': 'Fest til hjørner og kanter',
-  'measure.copy': 'Kopier alle',
+  'measure.copy': 'Kopier alle', 'measure.copyOne': 'Kopier denne målingen',
   'measure.clear': 'Fjern alle',
   'measure.copied': 'Målingene er kopiert til utklippstavlen.',
   'measure.zoomTo': 'Zoom til målingen',

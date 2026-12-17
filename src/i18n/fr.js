@@ -277,7 +277,7 @@ export default {
   'measure.chainTitle': 'Longueur le long de plusieurs points (polyligne)',
   'measure.spotTitle': 'Coordonnées et altitude d\'un point',
   'measure.snapLabel': 'Accrocher aux sommets et aux arêtes',
-  'measure.copy': 'Tout copier',
+  'measure.copy': 'Tout copier', 'measure.copyOne': 'Copier cette mesure',
   'measure.clear': 'Tout retirer',
   'measure.copied': 'Mesures copiées dans le presse-papiers.',
   'measure.zoomTo': 'Zoomer sur la mesure',

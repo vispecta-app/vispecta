@@ -125,7 +125,7 @@ export default {
   'measure.title': 'Messen', 'measure.distance': 'Abstand', 'measure.chain': 'Länge', 'measure.spot': 'Punkt',
   'measure.distanceTitle': 'Abstand Punkt zu Punkt mit horizontaler und vertikaler Komponente',
   'measure.chainTitle': 'Länge über mehrere Punkte (Polylinie)', 'measure.spotTitle': 'Koordinaten und Höhe eines Punktes',
-  'measure.snapLabel': 'An Ecken und Kanten fangen', 'measure.copy': 'Alle kopieren', 'measure.clear': 'Alle entfernen',
+  'measure.snapLabel': 'An Ecken und Kanten fangen', 'measure.copy': 'Alle kopieren', 'measure.copyOne': 'Diese Messung kopieren', 'measure.clear': 'Alle entfernen',
   'measure.copied': 'Messungen in die Zwischenablage kopiert.', 'measure.zoomTo': 'Auf Messung zoomen', 'measure.remove': 'Messung entfernen',
   'measure.inProgress': 'läuft',
   'measure.hint.distance': 'Zwei Punkte anklicken. Esc bricht ab.',

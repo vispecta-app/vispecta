@@ -122,7 +122,7 @@ export default {
   'measure.title': 'मापें', 'measure.distance': 'दूरी', 'measure.chain': 'लंबाई', 'measure.spot': 'बिंदु',
   'measure.distanceTitle': 'क्षैतिज और ऊर्ध्वाधर घटकों के साथ बिंदु से बिंदु दूरी', 'measure.chainTitle': 'कई बिंदुओं से होकर लंबाई (पॉलीलाइन)',
   'measure.spotTitle': 'किसी बिंदु के निर्देशांक और ऊँचाई', 'measure.snapLabel': 'कोनों और किनारों पर स्नैप करें',
-  'measure.copy': 'सभी कॉपी करें', 'measure.clear': 'सभी हटाएँ', 'measure.copied': 'माप क्लिपबोर्ड पर कॉपी हो गए।',
+  'measure.copy': 'सभी कॉपी करें', 'measure.copyOne': 'यह माप कॉपी करें', 'measure.clear': 'सभी हटाएँ', 'measure.copied': 'माप क्लिपबोर्ड पर कॉपी हो गए।',
   'measure.zoomTo': 'माप पर ज़ूम करें', 'measure.remove': 'माप हटाएँ', 'measure.inProgress': 'जारी',
   'measure.hint.distance': 'दो बिंदुओं पर क्लिक करें। रद्द करने के लिए Esc।',
   'measure.hint.chain': 'रास्ते पर बिंदुओं पर क्लिक करें। समाप्त करने के लिए डबल-क्लिक या Enter, अंतिम बिंदु हटाने के लिए Backspace।',
