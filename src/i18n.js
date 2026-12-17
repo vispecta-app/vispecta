@@ -798,6 +798,8 @@ const en = {
   'ortho.groupAsk': "Put the {n} orthophotos opened together in one group? A group shares height and opacity.",
   'ortho.levelGroupTitle': "Height of all the orthophotos in the group (m, as the models); empty: under the models",
   'ortho.opacityGroupTitle': "Opacity of all the orthophotos in the group",
+  'ortho.drape': "Drape on the terrain",
+  'ortho.drapeTitle': "Show the picture on every terrain it covers (3D view only). Off, or where there is no terrain, it lies flat at its height.",
   'cad.loading': "Reading {name} …",
   'cad.empty': "{name} has nothing to draw in its model space.",
   'cad.loaded': "{name}: {n} lines on {layers} layers.",

@@ -1329,6 +1329,8 @@ export default {
   'ortho.groupAsk': "Lägga de {n} ortofoton som öppnades tillsammans i en grupp? En grupp delar höjd och opacitet.",
   'ortho.levelGroupTitle': "Höjd för alla ortofoton i gruppen (m, som modellerna); tom: under modellerna",
   'ortho.opacityGroupTitle': "Opacitet för alla ortofoton i gruppen",
+  'ortho.drape': "Drapera på terrängen",
+  'ortho.drapeTitle': "Visa bilden på varje terräng den täcker (endast 3D-vyn). Avstängt, eller där det inte finns någon terräng, ligger den plant på sin höjd.",
   'cad.loading': "Läser {name} …",
   'cad.empty': "{name} har inget att rita i modellrymden.",
   'cad.loaded': "{name}: {n} linjer på {layers} lager.",

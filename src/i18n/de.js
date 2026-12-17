@@ -876,6 +876,8 @@ export default {
   'ortho.groupAsk': "Die {n} zusammen geöffneten Orthofotos in eine Gruppe legen? Eine Gruppe teilt Höhe und Deckkraft.",
   'ortho.levelGroupTitle': "Höhe aller Orthofotos der Gruppe (m, wie die Modelle); leer: unter den Modellen",
   'ortho.opacityGroupTitle': "Deckkraft aller Orthofotos der Gruppe",
+  'ortho.drape': "Auf das Gelände legen",
+  'ortho.drapeTitle': "Das Bild auf jedes Gelände legen, das es überdeckt (nur 3D-Ansicht). Ausgeschaltet oder ohne Gelände liegt es flach auf seiner Höhe.",
   'cad.loading': "{name} wird gelesen …",
   'cad.empty': "{name} hat im Modellbereich nichts zu zeichnen.",
   'cad.loaded': "{name}: {n} Linien auf {layers} Layern.",

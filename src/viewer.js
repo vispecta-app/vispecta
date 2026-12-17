@@ -620,6 +620,7 @@ export class Viewer extends EventTarget {
     const off = [];
     for (const c of this.scene.children) if (c !== this.modelRoot && !c.isLight && c.visible) { c.visible = false; off.push(c); }
     for (const c of this.clouds) if (c.points.visible) { c.points.visible = false; off.push(c.points); }
+    this.modelRoot.traverse((c) => { if (c.userData.drape && c.visible) { c.visible = false; off.push(c); } }); // orthophotos on terrain: 3D only
     const clip = r.clippingPlanes, bg = this.scene.background, fog = this.scene.fog;
     const clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha();
     const canvas = document.createElement('canvas');
