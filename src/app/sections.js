@@ -195,7 +195,14 @@ function openSecView(p, { popOut = false } = {}) {
       if (withPoints && !plan && !$('#ann-classes').children.length) renderAnnotClasses();
       return computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: withPoints && !plan ? annotOptions({ force: true }) : null });
     },
-    title: (pl) => planeLabel(pl, viewer.planes.indexOf(pl)),
+    // with the set it steps through and the label of its station, e.g. the mast (#267)
+    title: (pl) => [planeLabel(pl, viewer.planes.indexOf(pl)), pl.stepSet?.name, setItem(pl)?.label].filter(Boolean).join(' · '),
+    sets: (pl) => {
+      const sets = pl.station ? setsFor(pl.station.al) : [];
+      return sets.length ? [{ value: '', text: t('sset.interval', { step: fmtNum(planeStep()) }) },
+        ...sets.map((x, i) => ({ value: String(i), text: x.name, selected: x === pl.stepSet }))] : [];
+    },
+    setStepSet: (pl, v) => { pl.stepSet = (v !== '' && setsFor(pl.station.al)[+v]) || null; if (pl.stepSet) stepStation(pl, 0); renderPlanes(); },
     station: (pl) => (pl.station ? stationText(pl) : viewer.getPlanePos(pl).toFixed(3)),
     step: (pl, dir) => {
       if (pl.station) stepStation(pl, dir);
@@ -421,9 +428,11 @@ function stationRow(p) {
 
 /** Label of the set station the plane is at ('' between them). */
 function setLabel(p) {
-  const it = p.stepSet?.items.find((x) => Math.abs(x.s - p.station.s) < 1e-3);
+  const it = setItem(p);
   return it ? `${formatStation(it.st)}${it.label ? ` · ${it.label}` : ''}` : '';
 }
+/** The set station the plane is at, if any. */
+function setItem(p) { return p.stepSet?.items.find((x) => Math.abs(x.s - p.station.s) < 1e-3); }
 
 /** Steps a station plane by the interval, or to the next / previous station of its set (dir 0: the nearest). */
 export function stepStation(p, dir) {
