@@ -239,6 +239,12 @@ export class AnnotationLayer extends EventTarget {
       this.preview = this.#fatLine(pts, this.color, this.width);
       this.preview.material.opacity = 0.7;
       this.group.add(this.preview);
+    } else if (this.preview.geometry.attributes.instanceStart.count !== pts.length - 1) {
+      // a growing freehand line needs a new geometry: three.js keeps the segment count of the first render
+      const g = new LineGeometry();
+      g.setPositions(pts.flatMap((x) => [x.x, x.y, x.z]));
+      this.preview.geometry.dispose();
+      this.preview.geometry = g;
     } else this.preview.geometry.setPositions(pts.flatMap((x) => [x.x, x.y, x.z]));
     this.viewer.invalidate?.();
   }

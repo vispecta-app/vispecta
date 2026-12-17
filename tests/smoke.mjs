@@ -1241,6 +1241,13 @@ async function main() {
     await page2.mouse.move(cx, cy + 120);
     await page2.mouse.down();
     for (let i = 1; i <= 10; i++) await page2.mouse.move(cx + i * 12, cy + 120 + Math.sin(i) * 15);
+    // drawn while the mouse is held: every segment of the growing line, not only the first one rendered
+    const penLive = await page2.evaluate(() => {
+      const { notes, viewer } = window.onlineIfc, g = notes.preview?.geometry;
+      viewer.renderFrame({ still: true });
+      return g && { segs: g.attributes.instanceStart.count, drawn: Math.min(g.instanceCount, g._maxInstanceCount ?? Infinity) };
+    });
+    check('annotations: a freehand line is shown whole while it is drawn', penLive?.segs >= 5 && penLive.drawn === penLive.segs, JSON.stringify(penLive));
     await page2.mouse.up();
     const shapes = await page2.evaluate(() => {
       const { notes, viewer } = window.onlineIfc;
