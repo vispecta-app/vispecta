@@ -1360,6 +1360,7 @@ export default {
   'cad.title': "Tekeningen en orthofoto’s",
   'ortho.reading': "Orthofoto {name} wordt gelezen …",
   'ortho.loaded': "{name}: orthofoto {w} × {h} px, {c} m per pixel, plat onder de modellen gelegd.",
+  'ortho.loadedDraped': "{name}: orthofoto {w} × {h} px, {c} m per pixel, op het terrein gelegd.",
   'ortho.failed': "De orthofoto {name} kon niet worden gelezen: {error}",
   'ortho.meta': "Orthofoto · {w} × {h} px · {c} m/px",
   'ortho.levelTitle': "Hoogte van de orthofoto (m, als de modellen); leeg: onder de modellen",

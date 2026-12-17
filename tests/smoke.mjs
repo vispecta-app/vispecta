@@ -1863,13 +1863,18 @@ ENDSEC;
         const us = [], ws = [];
         for (let i = 0; i < uv.count; i++) { us.push(uv.getX(i)); ws.push(uv.getY(i)); }
         r.drape = { n: d.drapes.length, flatHidden: !d.mesh.visible, u: [Math.min(...us), Math.max(...us)], w: [Math.min(...ws), Math.max(...ws)], hi: [uv.getX(hi), uv.getY(hi)], onTerrain: d.drapes.some(([, o]) => o.parent === b0.mesh) };
+        // height colours on the terrain hide the drape, off shows it again
+        const hc0 = ter.heightColors;
+        ter.setHeightColors('default'); const onTer = d.drapes.filter(([, o]) => o.parent?.userData.model === ter); r.drape.hcHides = onTer.length > 0 && onTer.every(([, o]) => !o.visible);
+        ter.setHeightColors(false); r.drape.hcShows = onTer.every(([, o]) => o.visible);
+        ter.setHeightColors(hc0);
       }
       v.drawings.splice(v.drawings.indexOf(d), 1); d.dispose();
       r.cleaned = !b0.geometry.getAttribute(d.uvName) && !b0.mesh.children.length;
       return r;
     }, nModels + 1);
     const nearUv = (a, b) => Math.abs(a - b) < 2e-3, dr = orthoRes.drape;
-    check('orthophoto draped on the terrain it covers, in map position (#178)', !!dr && dr.n >= 1 && dr.flatHidden && dr.onTerrain && nearUv(dr.u[0], 0.5 / 60) && nearUv(dr.u[1], 59.5 / 60) && nearUv(dr.w[0], 0.5 / 40) && nearUv(dr.w[1], 39.5 / 40) && nearUv(dr.hi[0], 59.5 / 60) && nearUv(dr.hi[1], 39.5 / 40) && orthoRes.cleaned, JSON.stringify(dr));
+    check('orthophoto draped on the terrain it covers, in map position (#178); height colours hide it', !!dr && dr.n >= 1 && dr.flatHidden && dr.hcHides && dr.hcShows && dr.onTerrain && nearUv(dr.u[0], 0.5 / 60) && nearUv(dr.u[1], 59.5 / 60) && nearUv(dr.w[0], 0.5 / 40) && nearUv(dr.w[1], 39.5 / 40) && nearUv(dr.hi[0], 59.5 / 60) && nearUv(dr.hi[1], 39.5 / 40) && orthoRes.cleaned, JSON.stringify(dr));
     check('GeoTIFF orthophoto (RGB) opens as a picture in map position, not as terrain', orthoRes.models === 0 && orthoRes.place === 'map' && orthoRes.size.join() === '120,80' && orthoRes.px.join() === '30,160,60,255' && orthoRes.off < 0.51 && orthoRes.card, JSON.stringify(orthoRes));
     // two orthophotos opened together go in one group (accepted at import); height and opacity apply to the whole group
     page2.once('dialog', (dlg) => dlg.accept());

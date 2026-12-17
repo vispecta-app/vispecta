@@ -907,6 +907,7 @@ export default {
   'cad.title': "Tegninger og ortofotos",
   'ortho.reading': "Læser ortofotoet {name} …",
   'ortho.loaded': "{name}: ortofoto {w} × {h} px, {c} m pr. pixel, lagt fladt under modellerne.",
+  'ortho.loadedDraped': "{name}: ortofoto {w} × {h} px, {c} m pr. pixel, lagt på terrænet.",
   'ortho.failed': "Ortofotoet {name} kunne ikke læses: {error}",
   'ortho.meta': "Ortofoto · {w} × {h} px · {c} m/px",
   'ortho.levelTitle': "Ortofotoets højde (m, som modellerne); tom: under modellerne",
