@@ -1631,4 +1631,8 @@ export default {
   'crs.countryAll': "Alle land",
   'mi.transparentDesc': "Valgte elementer gjennomsiktige, resten forblir som det er",
   'mi.solid': "Tilbakestill gjennomsiktighet",
+  'qto.scopeBox': "Innenfor snittboksen (i plan)",
+  'qto.noBox': "Lag først en snittboks (Snitt-menyen).",
+  'qto.boundBox': "Snittboks: {area} m² i plan. Topp og bunn begrenser ikke mengdene.",
+  'qto.planesNote': "Snittplan begrenser ikke mengdene. Velg snittboksen, et tegnet område eller et profilintervall for å telle bare en del av modellen.",
 };

@@ -1178,4 +1178,8 @@ export default {
   'crs.countryAll': "Alle Länder",
   'mi.transparentDesc': "Ausgewählte Elemente durchsichtig, der Rest bleibt wie er ist",
   'mi.solid': "Transparenz zurücksetzen",
+  'qto.scopeBox': "Innerhalb der Schnittbox (im Grundriss)",
+  'qto.noBox': "Zuerst eine Schnittbox anlegen (Menü Schnitt).",
+  'qto.boundBox': "Schnittbox: {area} m² im Grundriss. Ober- und Unterseite begrenzen die Mengen nicht.",
+  'qto.planesNote': "Schnittebenen begrenzen die Mengen nicht. Um nur einen Teil des Modells zu zählen, die Schnittbox, einen gezeichneten Bereich oder einen Stationsbereich wählen.",
 };

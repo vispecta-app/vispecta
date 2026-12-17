@@ -933,6 +933,21 @@ async function main() {
     const q100 = await qtoRead();
     const [qtoDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => [...document.querySelectorAll('#qto-dialog button')].find((b) => b.textContent === 'Export CSV').click())]);
     const qtoCsv = fs.readFileSync(await qtoDl.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n');
+    // the section box as a boundary, and a note that sections do not limit the other scopes (#266)
+    const boxPlanes = (add) => page2.evaluate((on) => {
+      const v = window.onlineIfc.viewer;
+      for (const p of v.planes.filter((x) => x.boxPart)) v.removePlane(p);
+      if (on) v.addSectionBox(v.sceneBox());
+    }, add);
+    await boxPlanes(true);
+    await qtoScope('box');
+    const qBox = await qtoRead();
+    await qtoScope('visible');
+    const qNote = await page2.evaluate(() => !!document.querySelector('#qto-dialog .qto-planes-note'));
+    await boxPlanes(false);
+    check('quantities: a section box around the scene gives the visible totals; sections get a note (#266)',
+      qBox.total[0] === qVis.total[0] && qBox.total.slice(1).every((v, i) => Math.abs(v - qVis.total[i + 1]) <= 0.001 * Math.abs(qVis.total[i + 1])) && /Section box/.test(qBox.info) && qNote,
+      JSON.stringify({ box: qBox.total, vis: qVis.total, info: qBox.info, qNote }));
     await qtoScope('visible');
     await page2.evaluate(() => { const d = window.onlineIfc.drawnPaths; d.splice(d.findIndex((p) => p.name === 'Smoke all'), 2); document.querySelector('#qto-dialog').close(); });
     const near = (a, b, tol) => Math.abs(a - b) <= tol * Math.abs(b);

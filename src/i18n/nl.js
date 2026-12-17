@@ -1631,4 +1631,8 @@ export default {
   'crs.countryAll': "Alle landen",
   'mi.transparentDesc': "Geselecteerde elementen doorzichtig, de rest blijft zoals het is",
   'mi.solid': "Transparantie herstellen",
+  'qto.scopeBox': "Binnen de doorsnedebox (in bovenaanzicht)",
+  'qto.noBox': "Maak eerst een doorsnedebox (menu Doorsnede).",
+  'qto.boundBox': "Doorsnedebox: {area} m² in bovenaanzicht. Boven- en onderkant beperken de hoeveelheden niet.",
+  'qto.planesNote': "Doorsnedevlakken beperken de hoeveelheden niet. Kies de doorsnedebox, een getekend gebied of een metreringsbereik om maar een deel van het model te tellen.",
 };

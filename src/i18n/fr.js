@@ -1631,4 +1631,8 @@ export default {
   'crs.countryAll': "Tous les pays",
   'mi.transparentDesc': "Éléments sélectionnés transparents, le reste reste inchangé",
   'mi.solid': "Réinitialiser la transparence",
+  'qto.scopeBox': "Dans la boîte de coupe (en plan)",
+  'qto.noBox': "Créez d’abord une boîte de coupe (menu Coupe).",
+  'qto.boundBox': "Boîte de coupe : {area} m² en plan. Son dessus et son dessous ne limitent pas les quantités.",
+  'qto.planesNote': "Les plans de coupe ne limitent pas les quantités. Pour ne compter qu’une partie du modèle, choisissez la boîte de coupe, une zone dessinée ou un intervalle de PK.",
 };
