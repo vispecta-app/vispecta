@@ -2256,6 +2256,10 @@ ENDSEC;
       out.open = !!d?.open;
       const rows = [...d.querySelectorAll('.crs-ov-table tbody tr')];
       out.kinds = rows.map((r) => r.dataset.kind).join();
+      // every select is named; a row's system select is not cut off and carries its whole name as a tooltip
+      out.unnamed = [...d.querySelectorAll('select')].filter((e) => !e.labels?.length && !e.getAttribute('aria-label') && !e.getAttribute('aria-labelledby')).length;
+      const sys = rows.map((r) => r.querySelector('.crs-ov-sys select')).find((e) => e?.value);
+      out.sysFits = sys ? sys.getBoundingClientRect().width >= 380 && sys.title === sys.selectedOptions[0].text : 'no system';
       const row = rows.find((r) => r.textContent.includes('survey-utm33.las'));
       row.querySelector('input[type=checkbox]').click();
       const bulk = d.querySelector('#crs-ov-bulk');
@@ -2303,6 +2307,7 @@ ENDSEC;
     check('height system per source: read from the IFC, a warning when sources differ (#230)', ov.hIfc === 'DVR90' && !/Ellipsoidal/.test(ov.hWarn0) && /DVR90/.test(ov.hWarn) && /Ellipsoidal/.test(ov.hWarn) && ov.hCloud === null, JSON.stringify({ hIfc: ov.hIfc, hWarn0: ov.hWarn0, hWarn: ov.hWarn, hCloud: ov.hCloud }));
     check('coordinate system overview: project system in the status bar, sources listed, several changed at once (#219)',
       /UTM zone 33N/.test(ov.chip) && ov.open && /model/.test(ov.kinds) && /cloud/.test(ov.kinds) && ov.bulk === 'EPSG:25832' && ov.back === 'EPSG:25833' && c2b.near < 0.002, JSON.stringify(ov));
+    check('coordinate system overview: every select named, system names get the room and a tooltip', ov.unnamed === 0 && ov.sysFits === true, JSON.stringify({ unnamed: ov.unnamed, sysFits: ov.sysFits }));
     check('extra display systems: a spot measurement also gives its coordinates in them (#229)',
       ov.display === 'EPSG:25833,EPSG:3035' && Number.isFinite(ov.spot.e33) && Math.abs(ov.spot.e33 - ov.spot.e) > 1000 && ov.spot.n3035 > 3e6, JSON.stringify({ display: ov.display, spot: ov.spot }));
     const c3 = await page2.evaluate(async () => {

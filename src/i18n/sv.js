@@ -1622,6 +1622,7 @@ export default {
   'crs.kind.ortho': "Ortofoto",
   'crs.selectAll': "Markera alla",
   'crs.applySel': "Använd på de markerade ({n})",
+  'crs.bulkLabel': "Sätt de markerade till",
   'crs.far': "{km} km från de andra källorna – kontrollera koordinatsystemet.",
   'crs.note.helmert': "Äldre datum, omräknat med EPSG-parametrarna: upp till ungefär en meter, inte för utsättning.",
   'crs.grpWorld': "Globalt",

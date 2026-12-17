@@ -1023,6 +1023,7 @@ const en = {
   'crs.kind.ortho': "Orthophoto",
   'crs.selectAll': "Select all",
   'crs.applySel': "Apply to the selected ({n})",
+  'crs.bulkLabel': "Set the ticked to",
   'crs.far': "{km} km from the other sources – check the coordinate system.",
   'crs.note.helmert': "Older datum, converted with the EPSG parameters: up to about a metre, not for setting out.",
   'crs.grpWorld': "Worldwide",

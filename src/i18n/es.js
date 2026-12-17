@@ -1622,6 +1622,7 @@ export default {
   'crs.kind.ortho': "Ortofoto",
   'crs.selectAll': "Seleccionar todo",
   'crs.applySel': "Aplicar a los seleccionados ({n})",
+  'crs.bulkLabel': "Asignar a los marcados",
   'crs.far': "A {km} km de las demás fuentes – compruebe el sistema de coordenadas.",
   'crs.note.helmert': "Datum antiguo, convertido con los parámetros EPSG: hasta aproximadamente un metro, no para replanteo.",
   'crs.grpWorld': "Mundial",

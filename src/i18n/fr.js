@@ -1622,6 +1622,7 @@ export default {
   'crs.kind.ortho': "Orthophoto",
   'crs.selectAll': "Tout sélectionner",
   'crs.applySel': "Appliquer à la sélection ({n})",
+  'crs.bulkLabel': "Régler les cochés sur",
   'crs.far': "À {km} km des autres sources – vérifiez le système de coordonnées.",
   'crs.note.helmert': "Ancien datum, converti avec les paramètres EPSG : jusqu’à environ un mètre, pas pour l’implantation.",
   'crs.grpWorld': "Mondial",

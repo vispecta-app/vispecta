@@ -1169,6 +1169,7 @@ export default {
   'crs.kind.ortho': "Ortofoto",
   'crs.selectAll': "Vælg alle",
   'crs.applySel': "Brug på de valgte ({n})",
+  'crs.bulkLabel': "Sæt de afkrydsede til",
   'crs.far': "{km} km fra de andre kilder – tjek koordinatsystemet.",
   'crs.note.helmert': "Ældre datum, omregnet med EPSG-parametrene: op til ca. en meter, ikke til afsætning.",
   'crs.grpWorld': "Global",
