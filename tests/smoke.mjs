@@ -14,6 +14,7 @@ import proj4 from 'proj4';
 import { stationAt, sAtStation, stationMarks, stationJumps } from '../src/alignment-math.js';
 import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 import { csvRow } from '../src/csv.js';
+import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
 import { seriesBounds } from '../src/drawing.js';
@@ -311,6 +312,9 @@ async function main() {
       const pages = (pdfSet.match(/\/Type \/Page\b/g) || []).length;
       check('section series from a set: one page per station, with its label', rangeHidden && pages === total && pdfSet.includes('Mast 1'), `${pages} pages of ${total}`);
       await page.evaluate(() => { const sel = document.querySelector('.plane-row.station .pl-set select'); sel.value = ''; sel.dispatchEvent(new Event('change')); });
+      // the set's own CSV reads back without a note about its header line (#252)
+      const back = parseStationList(stationSetCsv([{ st: 1200, label: 'Mast 1', guid: '' }, { st: 1250.5, label: '', guid: '' }], String), (v) => (Number.isFinite(+v) && v !== '' ? +v : null));
+      check('cross-section set CSV reads back without a header note', back.bad.length === 0 && back.items.length === 2 && back.items[0].label === 'Mast 1', JSON.stringify(back));
     }
 
     // ---------------------------------------------------------------- point cloud (XYZ made here)

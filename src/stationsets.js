@@ -13,7 +13,7 @@ function splitStation(words) {
 /**
  * Text -> stations. One station per line: "12+345.6  Mast 117" (station, then an optional label),
  * or CSV columns station;label;GlobalId (also tab or comma separated). `parse` is parseStation.
- * Returns {items: [{st, label, guid}], bad: [line numbers]} – a header line counts as bad.
+ * Returns {items: [{st, label, guid}], bad: [line numbers]}; a first line "Station…" is a header and skipped, other text lines count as bad.
  */
 export function parseStationList(text, parse) {
   const items = [], bad = [];
@@ -27,6 +27,7 @@ export function parseStationList(text, parse) {
     else if (/,\s*[^\d\s]/.test(line) && parse(line.split(',')[0]) !== null) cols = line.split(',');
     else cols = splitStation(line.split(/\s+/));
     cols = cols.map((c) => c.trim().replace(/^"(.*)"$/, '$1').replace(/""/g, '"'));
+    if (!items.length && !bad.length && /^station$/i.test(cols[0])) return; // the header of stationSetCsv (#252)
     const st = parse(cols[0]);
     if (st === null) { bad.push(i + 1); return; }
     items.push({ st, label: cols[1] || '', guid: cols[2] || '' });
