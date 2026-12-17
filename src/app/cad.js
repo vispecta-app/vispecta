@@ -2,7 +2,7 @@
 // level, on top), and keeping them in place when models come and go.
 import { t, fmtNum } from '../i18n.js';
 import { CadDrawing, readCad } from '../cad.js';
-import { Orthophoto } from '../orthophoto.js';
+import { Orthophoto, orthoMaxSize } from '../orthophoto.js';
 import { runTerrainWorker } from './terrain.js';
 import { ICONS, h, toast, viewer, withLoading } from './core.js';
 import { crsFromRules } from './crs.js';
@@ -67,12 +67,13 @@ export function groupOrthophotos(list, name) {
 }
 
 /**
- * An orthophoto (a GeoTIFF picture, not heights): read in the terrain worker, at most 4096 px a side,
- * and kept with the drawings. file.__world: the text of its world file (.tfw), if one came with it.
+ * An orthophoto (a GeoTIFF picture, not heights): read in the terrain worker, at most 4096 px a side and
+ * less once the open orthophotos fill the pixel budget (#251), and kept with the drawings. file.__world: the text of its world file (.tfw), if one came with it.
  */
 async function openOrthophoto(file) {
   try {
-    const maxSize = Math.min(4096, viewer.renderer?.capabilities?.maxTextureSize || 4096);
+    const used = drawings.reduce((n, d) => n + (d.ortho ? d.data.w * d.data.h : 0), 0);
+    const maxSize = orthoMaxSize(used, viewer.renderer?.capabilities?.maxTextureSize || 4096);
     const data = await runTerrainWorker({ ortho: file, world: file.__world || null, maxSize }, t('ortho.reading', { name: file.name }));
     if (!data.crs) data.crs = crsFromRules(file.name); // (#228)
     const d = new Orthophoto(viewer, file.name, data);
@@ -81,7 +82,7 @@ async function openOrthophoto(file) {
     projects.drawingAdded?.(d, file);
     const b = d.getBox();
     if (!b.isEmpty() && !viewer.models.length) viewer.fitBox(b);
-    toast(t(d.drapes.length ? 'ortho.loadedDraped' : 'ortho.loaded', { name: file.name, w: fmtNum(data.W), h: fmtNum(data.H), c: fmtNum(+data.cell.toFixed(3)) }), true);
+    toast(t(d.drapes.length ? 'ortho.loadedDraped' : 'ortho.loaded', { name: file.name, w: fmtNum(data.w), h: fmtNum(data.h), c: fmtNum(+(data.cell * data.W / data.w).toFixed(3)) }), true); // the resolution shown
   } catch (e) {
     console.error(e);
     toast(t('ortho.failed', { name: file.name, error: e.message || e }));
