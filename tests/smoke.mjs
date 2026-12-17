@@ -1931,6 +1931,22 @@ ENDSEC;
     const nearUv = (a, b) => Math.abs(a - b) < 2e-3, dr = orthoRes.drape;
     check('orthophoto draped on the terrain it covers, in map position (#178); height colours hide it', !!dr && dr.n >= 1 && dr.flatHidden && dr.hcHides && dr.hcShows && dr.onTerrain && nearUv(dr.u[0], 0.5 / 60) && nearUv(dr.u[1], 59.5 / 60) && nearUv(dr.w[0], 0.5 / 40) && nearUv(dr.w[1], 39.5 / 40) && nearUv(dr.hi[0], 59.5 / 60) && nearUv(dr.hi[1], 39.5 / 40) && orthoRes.cleaned, JSON.stringify(dr));
     check('GeoTIFF orthophoto (RGB) opens as a picture in map position, not as terrain', orthoRes.models === 0 && orthoRes.place === 'map' && orthoRes.size.join() === '120,80' && orthoRes.px.join() === '30,160,60,255' && orthoRes.off < 0.51 && orthoRes.card, JSON.stringify(orthoRes));
+    // #250: read in bands and from the smallest overview big enough; #251: a pixel budget for all orthophotos
+    {
+      const { fromArrayBuffer } = await import('geotiff');
+      const { readOrthophoto } = await import('../src/raster.js');
+      const { orthoMaxSize } = await import('../src/orthophoto.js');
+      const geo = { SamplesPerPixel: 3, BitsPerSample: [8, 8, 8], PhotometricInterpretation: 2, ModelPixelScale: [0.5, 0.5, 0], ModelTiepoint: [0, 0, 0, 680180, 6150040, 0], ProjectedCSTypeGeoKey: 25832 };
+      const tifOf = (W, H, f) => { const a = new Uint8Array(W * H * 3); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) a.set(f(i, j), (j * W + i) * 3); return writeArrayBuffer(a, { width: W, height: H, ...geo }); };
+      const big = await (await fromArrayBuffer(tifOf(300, 200, (i, j) => [i % 256, j, 100]))).getImage();
+      const whole = await readOrthophoto(big, { maxSize: 100, bandPx: 1e9 }), banded = await readOrthophoto(big, { maxSize: 100, bandPx: 3000 });
+      let diff = 0; for (let i = 0; i < whole.rgba.length; i++) diff = Math.max(diff, Math.abs(whole.rgba[i] - banded.rgba[i]));
+      const small = await (await fromArrayBuffer(tifOf(150, 100, () => [200, 10, 10]))).getImage();
+      const ov = await readOrthophoto(big, { maxSize: 100, tiff: { getImageCount: async () => 2, getImage: async (i) => (i ? small : big) } });
+      const tooSmall = await readOrthophoto(big, { maxSize: 200, tiff: { getImageCount: async () => 2, getImage: async (i) => (i ? small : big) } });
+      check('large orthophotos read in bands and from an overview when there is one (#250)', banded.w === 100 && banded.h === 67 && diff <= 3 && ov.rgba[0] === 200 && ov.W === 300 && ov.corners[2][0] === 680180 + 150 && tooSmall.rgba[0] !== 200, `diff ${diff}, overview ${ov.rgba[0]}, too small ${tooSmall.rgba[0]}`);
+      check('orthophotos share a pixel budget, 1024–4096 px a side (#251)', orthoMaxSize(0) === 4096 && orthoMaxSize(0, 2048) === 2048 && orthoMaxSize(64e6 - 2000 * 2000) === 2000 && orthoMaxSize(64e6) === 1024 && orthoMaxSize(1e9) === 1024, [orthoMaxSize(0), orthoMaxSize(64e6 - 4e6), orthoMaxSize(64e6)].join());
+    }
     // two orthophotos opened together go in one group (accepted at import); height and opacity apply to the whole group
     page2.once('dialog', (dlg) => dlg.accept());
     await page2.setInputFiles('#file-input', [{ name: 'ortho_a.tif', mimeType: 'image/tiff', buffer: Buffer.from(ortho) }, { name: 'ortho_b.tif', mimeType: 'image/tiff', buffer: Buffer.from(ortho) }]);

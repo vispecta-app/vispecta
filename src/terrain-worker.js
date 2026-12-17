@@ -38,8 +38,8 @@ function crsConv(crs, detected) {
 self.onmessage = async ({ data }) => {
   try {
     if (data.ortho) {
-      const img = await (await fromBlob(data.ortho)).getImage();
-      const res = await readOrthophoto(img, data);
+      const tiff = await fromBlob(data.ortho);
+      const res = await readOrthophoto(await tiff.getImage(), { ...data, tiff });
       self.postMessage({ done: res }, [res.rgba.buffer]);
       return;
     }
