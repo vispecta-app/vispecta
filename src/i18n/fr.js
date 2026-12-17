@@ -1622,4 +1622,8 @@ export default {
   'crs.applySel': "Appliquer à la sélection ({n})",
   'crs.far': "À {km} km des autres sources – vérifiez le système de coordonnées.",
   'crs.note.helmert': "Ancien datum, converti avec les paramètres EPSG : jusqu’à environ un mètre, pas pour l’implantation.",
+  'crs.grpWorld': "Mondial",
+  'crs.country': "Pays",
+  'crs.countryTitle': "N’afficher dans les listes que les systèmes de coordonnées d’un pays (plus les systèmes européens, mondiaux et ajoutés). Mémorisé dans ce navigateur.",
+  'crs.countryAll': "Tous les pays",
 };

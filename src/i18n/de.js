@@ -1169,4 +1169,8 @@ export default {
   'crs.applySel': "Auf die ausgewählten anwenden ({n})",
   'crs.far': "{km} km von den anderen Quellen entfernt – Koordinatensystem prüfen.",
   'crs.note.helmert': "Älteres Datum, mit den EPSG-Parametern umgerechnet: bis etwa ein Meter, nicht zum Abstecken.",
+  'crs.grpWorld': "Weltweit",
+  'crs.country': "Land",
+  'crs.countryTitle': "Nur die Koordinatensysteme eines Landes (dazu die europaweiten, weltweiten und hinzugefügten) in den Listen zeigen. Wird in diesem Browser gespeichert.",
+  'crs.countryAll': "Alle Länder",
 };

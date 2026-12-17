@@ -32,8 +32,8 @@ export const CRS_LIST = {
   'EPSG:2196': ['ETRS89 / Kp2000 Jylland', `+proj=tmerc +lat_0=0 +lon_0=9.5 +k=0.99995 +x_0=200000 +y_0=0 ${GRS80}`, 'dk'],
   'EPSG:2197': ['ETRS89 / Kp2000 Sjælland', `+proj=tmerc +lat_0=0 +lon_0=12 +k=0.99995 +x_0=500000 +y_0=0 ${GRS80}`, 'dk'],
   'EPSG:2198': ['ETRS89 / Kp2000 Bornholm', `+proj=tmerc +lat_0=0 +lon_0=15 +k=1 +x_0=900000 +y_0=0 ${GRS80}`, 'dk'],
-  'EPSG:32632': ['WGS 84 / UTM zone 32N', '+proj=utm +zone=32 +datum=WGS84 +units=m +no_defs', 'dk'],
-  'EPSG:32633': ['WGS 84 / UTM zone 33N', '+proj=utm +zone=33 +datum=WGS84 +units=m +no_defs', 'dk'],
+  'EPSG:32632': ['WGS 84 / UTM zone 32N', '+proj=utm +zone=32 +datum=WGS84 +units=m +no_defs', 'world'],
+  'EPSG:32633': ['WGS 84 / UTM zone 33N', '+proj=utm +zone=33 +datum=WGS84 +units=m +no_defs', 'world'],
   'EPSG:31466': ['DHDN / Gauss-Krüger zone 2', `+proj=tmerc +lat_0=0 +lon_0=6 +k=1 +x_0=2500000 +y_0=0 ${DHDN}`, 'de', 'dhdn'],
   'EPSG:31467': ['DHDN / Gauss-Krüger zone 3', `+proj=tmerc +lat_0=0 +lon_0=9 +k=1 +x_0=3500000 +y_0=0 ${DHDN}`, 'de', 'dhdn'],
   'EPSG:31468': ['DHDN / Gauss-Krüger zone 4', `+proj=tmerc +lat_0=0 +lon_0=12 +k=1 +x_0=4500000 +y_0=0 ${DHDN}`, 'de', 'dhdn'],
@@ -44,7 +44,7 @@ export const CRS_LIST = {
   'EPSG:5685': ['DB_REF / 3-degree Gauss-Krüger zone 5 (E-N)', `+proj=tmerc +lat_0=0 +lon_0=15 +k=1 +x_0=5500000 +y_0=0 ${DBREF}`, 'de', 'dbref'],
   'EPSG:4647': ['ETRS89 / UTM zone 32N (zE-N)', tm(9, 0.9996, 32500000, 0), 'de'],
   'EPSG:5650': ['ETRS89 / UTM zone 33N (zE-N)', tm(15, 0.9996, 33500000, 0), 'de'],
-  // Europe-wide (#219): the group is a key of its own; national groups are ISO country codes
+  // Europe-wide (#219) and worldwide: groups with a key of their own; national groups are ISO country codes
   'EPSG:3035': ['ETRS89-extended / LAEA Europe', `+proj=laea +lat_0=52 +lon_0=10 +x_0=4321000 +y_0=3210000 ${GRS80}`, 'eu'],
   'EPSG:3034': ['ETRS89-extended / LCC Europe', `+proj=lcc +lat_0=52 +lon_0=10 +lat_1=35 +lat_2=65 +x_0=4000000 +y_0=2800000 ${GRS80}`, 'eu'],
   ...Object.fromEntries([29, 30, 31, 34, 35].map((z) => [`EPSG:258${z}`, [`ETRS89 / UTM zone ${z}N`, `+proj=utm +zone=${z} ${GRS80}`, 'eu']])),

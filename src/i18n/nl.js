@@ -1622,4 +1622,8 @@ export default {
   'crs.applySel': "Toepassen op de geselecteerde ({n})",
   'crs.far': "{km} km van de andere bronnen – controleer het coördinatenstelsel.",
   'crs.note.helmert': "Ouder datum, omgerekend met de EPSG-parameters: tot ongeveer een meter, niet voor uitzetten.",
+  'crs.grpWorld': "Wereldwijd",
+  'crs.country': "Land",
+  'crs.countryTitle': "Alleen de coördinatenstelsels van één land (plus de Europese, wereldwijde en toegevoegde) in de lijsten tonen. Onthouden in deze browser.",
+  'crs.countryAll': "Alle landen",
 };
