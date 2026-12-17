@@ -958,6 +958,8 @@ export default {
   'ctx.isolateEl': 'Vis bare dette elementet',
   'ctx.isolateSel': 'Vis bare de {n} valgte',
   'ctx.transparent': 'Gjør gjennomsiktig',
+  'ctx.opaque': 'Gjør ugjennomsiktig',
+  'ctx.opaqueAll': 'Gjør alle ugjennomsiktige',
   'ctx.zoom': 'Zoom til',
   'ctx.copyGuid': 'Kopier GlobalId',
   'ctx.copied': 'Kopiert: {text}',

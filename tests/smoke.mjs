@@ -765,6 +765,16 @@ async function main() {
     const kbMenu = await page2.evaluate(() => ({ open: !document.querySelector('.ctx-menu').hidden, inMenu: !!document.activeElement.closest('.ctx-menu') }));
     await page2.keyboard.press('Escape');
     const kbBack = await focused();
+    // "Make transparent" in the row menu turns into "Make opaque", which takes the transparency off again
+    const clickItem = (label) => page2.evaluate((l) => { const b = [...document.querySelectorAll('.ctx-menu .ctx-item')].find((b) => b.textContent.trim() === l); if (!b) return 'missing'; b.click(); return 'ok'; }, label);
+    const nOpaque = () => page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + m.elementOpacity.size, 0));
+    await page2.keyboard.press('Shift+F10');
+    const opT = await clickItem('Make transparent');
+    const opOn = await nOpaque();
+    await page2.keyboard.press('Shift+F10');
+    const opO = await clickItem('Make opaque');
+    const opOff = await nOpaque();
+    check('row menu: "Make opaque" removes the transparency "Make transparent" set', opT !== 'missing' && opO !== 'missing' && opOn > 0 && opOff === 0, JSON.stringify({ opT, opO, opOn, opOff }));
     await page2.evaluate(() => { window.onlineIfc.state.selection.clear(); document.activeElement.blur(); });
     const treeKb = { treeKb0, kbDown, kbOpen, kbChild, kbSel, kbMenu, kbBack };
     check('Structure tree with the keyboard: arrows, open, Enter selects, Shift+F10 menu (#199)', treeKb0.stops === 1 && treeKb0.role === 'tree' && /^tree:/.test(kbDown.key) && kbOpen.expanded === 'true' && +kbChild.level === +kbOpen.level + 1 &&

@@ -76,6 +76,13 @@ export class ContextMenu {
     return items;
   }
 
+  /** "Make transparent", or "Make opaque" when any of the elements already has its own transparency. */
+  #opacityItem(map) {
+    const anyTransparent = [...map].some(([m, ids]) => ids.some((id) => m.elementOpacity.has(id)));
+    const op = anyTransparent ? 1 : 0.25;
+    return { label: t(anyTransparent ? 'ctx.opaque' : 'ctx.transparent'), icon: 'transparent', run: () => { for (const [m, ids] of map) m.setElementOpacity(ids, op); this.ctx.refresh(); } };
+  }
+
   // -------------------------------------------------------------------- open
   /** Menu for an element picked in the 3D view (hit = null: empty space). */
   openForHit(hit, x, y) {
@@ -91,7 +98,7 @@ export class ContextMenu {
     items.push(
       { label: nSel > 1 ? t('ctx.hideSel', { n: fmtNum(nSel) }) : t('ctx.hideEl'), icon: 'hide', kbd: 'H', run: () => { this.#hide(sel); this.ctx.clearSelection(); } },
       { label: nSel > 1 ? t('ctx.isolateSel', { n: fmtNum(nSel) }) : t('ctx.isolateEl'), icon: 'isolate', kbd: 'I', run: () => this.#isolate(sel) },
-      { label: t('ctx.transparent'), icon: 'transparent', run: () => { for (const [m, ids] of sel) m.setElementOpacity(ids, 0.25); this.ctx.refresh(); } },
+      this.#opacityItem(sel),
       { label: t('ctx.zoom'), icon: 'zoom', kbd: 'F', run: () => this.ctx.fitIds(sel) },
     );
     const guid = guidOf(model, id);
@@ -136,7 +143,7 @@ export class ContextMenu {
       { label: t('ctx.hide'), icon: 'hide', run: () => this.#hide(map) },
       { label: t('ctx.isolate'), icon: 'isolate', run: () => this.#isolate(map) },
       { label: t('ctx.show'), icon: 'show', run: () => this.#show(map) },
-      { label: t('ctx.transparent'), icon: 'transparent', run: () => { entry.model.setElementOpacity(entry.ids, 0.25); this.ctx.refresh(); } },
+      this.#opacityItem(map),
       { label: t('ctx.select'), icon: 'select', run: () => this.ctx.select(map) },
       { label: t('ctx.zoom'), icon: 'zoom', run: () => this.ctx.fitIds(map) },
       { sep: true }, { label: t('ctx.showAll'), icon: 'show', kbd: '⇧H', run: () => this.ctx.showAll() }];
@@ -148,6 +155,9 @@ export class ContextMenu {
       { label: t('ctx.showAll'), icon: 'show', kbd: '⇧H', run: () => this.ctx.showAll() },
       { label: t('ctx.zoomAll'), icon: 'zoom', kbd: 'F', run: () => this.ctx.fitIds(null) },
     ];
+    if (this.ctx.viewer.models.some((m) => m.elementOpacity.size)) {
+      items.push({ label: t('ctx.opaqueAll'), icon: 'transparent', run: () => { for (const m of this.ctx.viewer.models) m.resetElementOpacity(); this.ctx.refresh(); } });
+    }
     if (this.ctx.state.selection.size) items.push({ label: t('ctx.clearSel'), icon: 'clear', kbd: 'Esc', run: () => this.ctx.clearSelection() });
     // layers of all models: quick on/off list
     const layers = new Map();

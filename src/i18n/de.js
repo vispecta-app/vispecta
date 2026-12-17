@@ -603,6 +603,8 @@ export default {
   'ctx.isolateEl': 'Nur dieses Element zeigen',
   'ctx.isolateSel': 'Nur die {n} ausgewählten zeigen',
   'ctx.transparent': 'Transparent machen',
+  'ctx.opaque': 'Undurchsichtig machen',
+  'ctx.opaqueAll': 'Alle undurchsichtig machen',
   'ctx.zoom': 'Zoomen auf',
   'ctx.copyGuid': 'GlobalId kopieren',
   'ctx.copied': 'Kopiert: {text}',
