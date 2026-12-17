@@ -14,6 +14,7 @@ import proj4 from 'proj4';
 import { stationAt, sAtStation, stationMarks, stationJumps } from '../src/alignment-math.js';
 import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 import { csvRow } from '../src/csv.js';
+import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
 import { seriesBounds } from '../src/drawing.js';
 
@@ -791,6 +792,64 @@ async function main() {
     }).filter((x) => !x.name).map((x) => x.id));
     await page2.evaluate(() => document.querySelector('#qto-dialog').close());
     check('every dialog has an accessible name from its title (#203)', dlgNames.length === 0, dlgNames.join(', '));
+    // quantities clipped to a drawn area or a station range (#195): first the clipping itself (Node), then the dialog
+    {
+      const vs = [[0, 0, 5], [2, 0, 5], [2, 1, 5], [0, 1, 5], [0, 0, 6], [2, 0, 6], [2, 1, 6], [0, 1, 6]];
+      const P = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].flatMap((f) => f.flatMap((i) => vs[i]));
+      const share = (regions) => clipShares(clipSums(P, makeBoundary(regions)));
+      const half = share(polygonRegions([[1, -1], [3, -1], [3, 2], [1, 2]]));
+      const ell = share(polygonRegions([[-1, -1], [3, -1], [3, 0.5], [1.5, 0.5], [1.5, 3], [-1, 3]])); // concave: a 0.5 × 0.5 corner is outside
+      const poly = [[-10, 0.5], [1, 0.5], [1.5, 0.6], [20, 10]], cum = [0];
+      for (let k = 1; k < poly.length; k++) cum.push(cum[k - 1] + Math.hypot(poly[k][0] - poly[k - 1][0], poly[k][1] - poly[k - 1][1]));
+      const st = share(stationRegions({ poly, cum }, 10.5, 11)); // x 0.5 … 1.0, no lateral limit
+      const r = [half.volume, half.area, ell.volume, st.volume].map((x) => +x.toFixed(9));
+      check('quantities: clipping a box to an area (half, concave) and a station range gives the share inside (#195)', r.join() === '0.5,0.5,0.875,0.25', r.join());
+    }
+    await page2.keyboard.press('q');
+    await page2.waitForSelector('#qto-dialog[open]');
+    const qtoRead = () => page2.evaluate(() => {
+      const d = document.querySelector('#qto-dialog'), num = (td) => +td.textContent.replace(/,/g, '');
+      const row = (tr) => tr && [...tr.children].slice(1).map(num);
+      return { total: row(d.querySelector('tfoot tr')), rail: row([...d.querySelectorAll('tbody tr')].find((tr) => tr.firstChild.textContent === 'IfcRail')), info: d.querySelector('.qto-bound-info')?.textContent || '' };
+    });
+    const qtoScope = (v) => page2.selectOption('#qto-dialog .qto-controls select >> nth=0', v);
+    await qtoScope('visible');
+    const qVis = await qtoRead();
+    // a drawn rectangle around the whole scene, and one across the track from 100 to 200 m along it
+    const alLen = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer, b = v.sceneBox(), p = v.toIfc(b.min), q = v.toIfc(b.max);
+      const al = v.models.filter((m) => m.visible).flatMap((m) => m.alignments || [])[0];
+      const at = (s) => { let k = 1; while (k < al.cum.length - 1 && al.cum[k] < s) k++; const f = (s - al.cum[k - 1]) / (al.cum[k] - al.cum[k - 1]); return [0, 1].map((i) => al.poly[k - 1][i] + (al.poly[k][i] - al.poly[k - 1][i]) * f); };
+      const a = at(100), c = at(200), l = Math.hypot(c[0] - a[0], c[1] - a[1]), n = [(a[1] - c[1]) / l * 60, (c[0] - a[0]) / l * 60];
+      const path = (name, pts) => ({ id: `smoke-${name}`, name, poly: pts, cum: pts.map(() => 0), length: 0, station0: 0, vertical: [], referents: [], zs: pts.map(() => 0), drawn: true, model: null });
+      const x0 = Math.min(p.x, q.x) - 10, x1 = Math.max(p.x, q.x) + 10, y0 = Math.min(p.y, q.y) - 10, y1 = Math.max(p.y, q.y) + 10;
+      window.onlineIfc.drawnPaths.push(path('Smoke all', [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]),
+        path('Smoke part', [[a[0] + n[0], a[1] + n[1]], [c[0] + n[0], c[1] + n[1]], [c[0] - n[0], c[1] - n[1]], [a[0] - n[0], a[1] - n[1]]]));
+      return al.length;
+    });
+    await qtoScope('area');
+    await page2.selectOption('#qto-dialog .qto-bound select', { label: 'Smoke all' });
+    const qAll = await qtoRead();
+    await page2.selectOption('#qto-dialog .qto-bound select', { label: 'Smoke part' });
+    const qPart = await qtoRead();
+    await qtoScope('station'); // the first alignment over its whole length
+    const qRange = await qtoRead();
+    await page2.fill('[data-qto="to"]', await page2.evaluate(() => document.querySelector('[data-qto="from"]').value.replace(/^(\d+)\+(\d+)/, (_, km, m) => `${km}+${String(+m + 100).padStart(3, '0')}`)));
+    await page2.press('[data-qto="to"]', 'Tab');
+    const q100 = await qtoRead();
+    const [qtoDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => [...document.querySelectorAll('#qto-dialog button')].find((b) => b.textContent === 'Export CSV').click())]);
+    const qtoCsv = fs.readFileSync(await qtoDl.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n');
+    await qtoScope('visible');
+    await page2.evaluate(() => { const d = window.onlineIfc.drawnPaths; d.splice(d.findIndex((p) => p.name === 'Smoke all'), 2); document.querySelector('#qto-dialog').close(); });
+    const near = (a, b, tol) => Math.abs(a - b) <= tol * Math.abs(b);
+    check('quantities: an area around the whole scene gives the same totals as all visible elements (#195)',
+      qAll.total[0] === qVis.total[0] && qAll.total.slice(1).every((v, i) => near(v, qVis.total[i + 1], 0.001)), `${qAll.total} / ${qVis.total}`);
+    // rail length (last column) in the part: its share equals the length of the part along the track
+    const railShare = (q) => q.rail[q.rail.length - 1] / qRange.rail[qRange.rail.length - 1];
+    check('quantities: rail length in a 100 m station range and in a 100 m wide area across the track is 100 m per rail (#195)',
+      near(railShare(q100), 100 / alLen, 0.01) && near(railShare(qPart), 100 / alLen, 0.02) && q100.total[1] < qVis.total[1] && qPart.total[1] < qVis.total[1] && /100\.000 m/.test(q100.info),
+      `${railShare(q100) * alLen} m, ${railShare(qPart) * alLen} m; ${q100.info}`);
+    check('quantities: the CSV states the boundary and marks prorated columns (#195)', /Geometry clipped/.test(qtoCsv[0]) && /\(prorated\)/.test(qtoCsv[1]), `${qtoCsv[0]} | ${qtoCsv[1]}`);
     // axe-core with the rail sample loaded, beyond the start page (#204): the Views and Issues tabs, the
     // Settings and IDS dialogs
     await page2.evaluate(fs.readFileSync(path.join(ROOT, 'node_modules/axe-core/axe.min.js'), 'utf8'));
@@ -2002,6 +2061,34 @@ ENDSEC;
     await page2.waitForTimeout(800);
     const c2 = await crsCheck();
     check('project switched to UTM 33N: everything still on top of each other', c2.project === 'EPSG:25833' && c2.d < 0.01 && c2.near < 0.002, `${(c2.d * 1000).toFixed(1)} mm, ${(c2.near * 1000).toFixed(2)} mm`);
+    // #219: the project's system in the status bar; its overview changes several sources at once
+    const ov = await page2.evaluate(async () => {
+      const chip = document.querySelector('#crs-chip');
+      const out = { chip: !chip.hidden && chip.textContent };
+      chip.click();
+      const d = document.querySelector('#crs-dialog');
+      out.open = !!d?.open;
+      const rows = [...d.querySelectorAll('.crs-ov-table tbody tr')];
+      out.kinds = rows.map((r) => r.dataset.kind).join();
+      const row = rows.find((r) => r.textContent.includes('survey-utm33.las'));
+      row.querySelector('input[type=checkbox]').click();
+      const bulk = d.querySelector('#crs-ov-bulk');
+      bulk.value = 'EPSG:25832'; bulk.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      d.querySelector('#crs-ov-apply').click();
+      const c = window.onlineIfc.viewer.clouds.find((q) => q.name === 'survey-utm33.las');
+      out.bulk = c.crs;
+      // and back on the row's own select, as it was
+      const sel = [...d.querySelectorAll('.crs-ov-table tbody tr')].find((r) => r.textContent.includes('survey-utm33.las')).querySelector('select');
+      sel.value = 'EPSG:25833'; sel.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      out.back = c.crs;
+      d.close();
+      return out;
+    });
+    const c2b = await crsCheck();
+    check('coordinate system overview: project system in the status bar, sources listed, several changed at once (#219)',
+      /UTM zone 33N/.test(ov.chip) && ov.open && /model/.test(ov.kinds) && /cloud/.test(ov.kinds) && ov.bulk === 'EPSG:25832' && ov.back === 'EPSG:25833' && c2b.near < 0.002, JSON.stringify(ov));
     const c3 = await page2.evaluate(async () => {
       const { viewer: v, projects: pm } = window.onlineIfc;
       await pm.saveNow();

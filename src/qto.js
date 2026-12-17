@@ -4,6 +4,9 @@
 import { t, fmtNum } from './i18n.js';
 import { keyLabel } from './filters.js';
 import { csvRow } from './csv.js';
+import { parseStation, sAtStation, formatStation, stationAt } from './alignment.js';
+import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from './clip.js';
+import * as THREE from 'three';
 
 const CALC = [['calc:volume', 'm³'], ['calc:area', 'm²'], ['calc:planArea', 'm²'], ['calc:length', 'm']];
 const NONE = '';
@@ -11,7 +14,10 @@ const NONE = '';
 const fmt = (v, d = 3) => (Number.isFinite(v) ? v.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }) : '');
 
 export class QtoTable {
-  /** ctx: {viewer, h, toast, download, state, ensureIndex(), setSelection(Map)} */
+  /**
+   * ctx: {viewer, h, toast, download, state, ensureIndex(), setSelection(Map),
+   *       alignments() (alignments and drawn lines), alnLabel(al), drawnPaths, drawArea(onDone(path))}
+   */
   constructor(ctx, dialog) {
     this.ctx = ctx;
     this.dialog = dialog;
@@ -21,12 +27,16 @@ export class QtoTable {
     this.scope = 'visible';
     this.sort = { col: 'label', dir: 1 };
     this.result = null;
+    // a boundary (#195): 'area' = a drawn line taken as a closed polygon; 'station' = a range along an alignment
+    this.area = null; // the drawn line
+    this.station = { al: null, from: '', to: '', left: '', right: '' };
   }
 
   async open() {
     if (!this.ctx.viewer.models.length) return this.ctx.toast(t('msg.loadFirst'));
     await this.ctx.ensureIndex();
-    this.scope = this.ctx.state.selection.size ? 'selection' : 'visible';
+    if (!this.#boundaryScope()) this.scope = this.ctx.state.selection.size ? 'selection' : 'visible';
+    else this.#defaults();
     this.compute();
     this.render();
     if (!this.dialog.open) this.dialog.showModal();
@@ -44,6 +54,54 @@ export class QtoTable {
     return all;
   }
 
+  #boundaryScope() { return this.scope === 'area' || this.scope === 'station'; }
+
+  /** The boundary of the chosen scope, shifted to a local origin {boundary, origin, info}, or null (info.error). */
+  #boundary() {
+    if (this.scope === 'area') {
+      const p = this.area && this.ctx.drawnPaths.includes(this.area) ? this.area : null;
+      if (!p || p.poly.length < 3) return { error: t('qto.noArea') };
+      const o = p.poly[0];
+      const b = makeBoundary(polygonRegions(p.poly.map((q) => [q[0] - o[0], q[1] - o[1]])));
+      if (!b.regions.length) return { error: t('qto.badArea') };
+      return { boundary: b, origin: o, info: { kind: 'area', name: p.name, n: p.poly.length, area: b.area } };
+    }
+    const st = this.station, al = st.al;
+    if (!al || !this.ctx.alignments().includes(al)) return { error: t('aln.none') };
+    const a = parseStation(st.from), b = parseStation(st.to);
+    if (a === null || b === null) return { error: t('st.bad', { v: a === null ? st.from : st.to }) };
+    const off = (v, sign) => (String(v).trim() === '' ? null : sign * Math.abs(+String(v).replace(',', '.')));
+    const lo = off(st.left, -1), hi = off(st.right, 1);
+    if ((lo !== null && !Number.isFinite(lo)) || (hi !== null && !Number.isFinite(hi))) return { error: t('qto.badOffset') };
+    const s0 = Math.max(0, Math.min(sAtStation(al, a), sAtStation(al, b))), s1 = Math.min(al.length, Math.max(sAtStation(al, a), sAtStation(al, b)));
+    if (!(s1 > s0)) return { error: t('qto.emptyRange') };
+    const o = al.poly[0];
+    const bd = makeBoundary(stationRegions({ poly: al.poly.map((q) => [q[0] - o[0], q[1] - o[1]]), cum: al.cum }, s0, s1, lo, hi));
+    return { boundary: bd, origin: o, info: { kind: 'station', name: al.name, from: formatStation(stationAt(al, s0)), to: formatStation(stationAt(al, s1)), length: s1 - s0, lo, hi, area: lo !== null && hi !== null ? bd.area : null } };
+  }
+
+  /** The triangles of the elements of a model (IFC, shifted by origin), as flat arrays per id. */
+  #triangles(m, origin) {
+    const v = this.ctx.viewer;
+    m.group.updateMatrixWorld(true);
+    const M = (v.referenceMatrix ? v.referenceMatrix.clone().invert() : new THREE.Matrix4()).multiply(m.group.matrixWorld);
+    const q = new THREE.Vector3(), out = new Map();
+    for (const b of m.buckets) {
+      const P = b.positions, I = b.index;
+      for (const it of b.items) {
+        if (m.hidden.has(it.id)) continue;
+        let a = out.get(it.id);
+        if (!a) out.set(it.id, (a = []));
+        for (let k = it.start; k < it.start + it.count; k++) {
+          const vi = I[k] * 3;
+          q.set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(M);
+          a.push(q.x - origin[0], -q.z - origin[1], q.y); // viewer -> IFC
+        }
+      }
+    }
+    return out;
+  }
+
   #elements() {
     const { viewer, state } = this.ctx;
     const out = [];
@@ -51,7 +109,7 @@ export class QtoTable {
       if (this.scope === 'selection') {
         for (const id of state.selection.get(m) || []) out.push([m, id]);
       } else {
-        if (!m.visible) continue;
+        if (!m.visible) continue; // visible, or the visible elements touching a boundary
         for (const id of m.elementIds) if (!m.hidden.has(id)) out.push([m, id]);
       }
     }
@@ -64,9 +122,28 @@ export class QtoTable {
     const blank = () => ({ count: 0, sums: Object.fromEntries(cols.map((c) => [c, 0])), has: Object.fromEntries(cols.map((c) => [c, false])), ids: new Map() });
     const total = blank();
     const label = (v) => (v === undefined || v === '' ? t('qto.unset') : String(v));
+    // a boundary: every element is clipped to it; geometry quantities by their own share inside,
+    // everything else (Qto_ values, the extra column, length) prorated by the share of the volume
+    const bound = this.#boundaryScope() ? this.#boundary() : null;
+    if (bound?.error) { this.result = { cols, rows: [], total, error: bound.error }; return; }
+    const tris = new Map();
+    let clipped = 0;
     for (const [m, id] of this.#elements()) {
-      const d = m._pindex?.data.get(id);
-      if (!d) continue;
+      const d0 = m._pindex?.data.get(id);
+      if (!d0) continue;
+      let d = d0;
+      if (bound) {
+        if (!tris.has(m)) tris.set(m, this.#triangles(m, bound.origin));
+        const P = tris.get(m).get(id);
+        if (!P) continue;
+        const sh = clipShares(clipSums(P, bound.boundary));
+        if (!(sh.area > 1e-9)) continue; // nothing inside
+        if (sh.area < 1 - 1e-6) clipped++;
+        const share = { 'calc:volume': sh.volume, 'calc:area': sh.area, 'calc:planArea': sh.planArea };
+        d = {};
+        for (const c of [this.group1, this.group2].filter(Boolean)) d[c] = d0[c];
+        for (const c of cols) { const v = d0[c]; if (typeof v === 'number') d[c] = v * (share[c] ?? sh.prorate); }
+      }
       const g1 = label(d[this.group1]);
       const g2 = this.group2 ? label(d[this.group2]) : null;
       const key = g2 === null ? g1 : `${g1}\u0000${g2}`;
@@ -82,7 +159,7 @@ export class QtoTable {
         tgt.ids.get(m).push(id);
       }
     }
-    this.result = { cols, rows: [...groups.values()], total };
+    this.result = { cols, rows: [...groups.values()], total, bound: bound?.info || null, clipped };
   }
 
   #sorted() {
@@ -116,14 +193,18 @@ export class QtoTable {
     const recompute = () => { this.compute(); this.render(); };
     const scope = h('select', { class: 'sm' },
       h('option', { value: 'visible', text: t('qto.scopeVisible'), selected: this.scope === 'visible' }),
-      h('option', { value: 'selection', text: t('qto.scopeSelection'), selected: this.scope === 'selection' }));
-    scope.addEventListener('change', () => { this.scope = scope.value; recompute(); });
+      h('option', { value: 'selection', text: t('qto.scopeSelection'), selected: this.scope === 'selection' }),
+      h('option', { value: 'area', text: t('qto.scopeArea'), selected: this.scope === 'area' }),
+      h('option', { value: 'station', text: t('qto.scopeStation'), selected: this.scope === 'station' }));
+    scope.addEventListener('change', () => { this.scope = scope.value; this.#defaults(); recompute(); });
     const controls = h('div', { class: 'qto-controls' },
       h('label', { class: 'field' }, h('span', { text: t('qto.scope') }), scope),
       h('label', { class: 'field' }, h('span', { text: t('qto.group1') }), this.#keySelect(this.group1, (v) => { this.group1 = v; recompute(); })),
       h('label', { class: 'field' }, h('span', { text: t('qto.group2') }), this.#keySelect(this.group2, (v) => { this.group2 = v; recompute(); }, { allowNone: true })),
       h('label', { class: 'field' }, h('span', { text: t('qto.extra') }), this.#keySelect(this.extra, (v) => { this.extra = v; recompute(); }, { numeric: true, allowNone: true })));
 
+    const bound = this.#boundaryScope() ? this.#boundaryControls(recompute) : null;
+    const prorated = (c) => !!r.bound && !['calc:volume', 'calc:area', 'calc:planArea'].includes(c);
     const head = (col, text, num = true) => {
       const arrow = this.sort.col === col ? (this.sort.dir > 0 ? ' ▲' : ' ▼') : '';
       return h('th', { class: num ? 'num' : '', text: text + arrow, onclick: () => { this.sort = { col, dir: this.sort.col === col ? -this.sort.dir : (col === 'label' ? 1 : -1) }; this.render(); } });
@@ -133,7 +214,11 @@ export class QtoTable {
       head('label', keyLabel(this.group1), false),
       this.group2 ? h('th', { text: keyLabel(this.group2) }) : null,
       head('count', t('qto.count')),
-      r.cols.map((c) => head(c, colTitle(c)))));
+      r.cols.map((c) => {
+        const th = head(c, colTitle(c) + (prorated(c) ? ' ≈' : ''));
+        if (prorated(c)) th.title = t('qto.prorated');
+        return th;
+      })));
     const cell = (g, c) => h('td', { class: 'num', text: g.has[c] ? fmt(g.sums[c]) : '' });
     const tbody = h('tbody', {}, this.#sorted().map((g) => {
       const tr = h('tr', { title: t('qto.rowTitle') },
@@ -147,23 +232,82 @@ export class QtoTable {
       h('td', { class: 'num', text: fmtNum(r.total.count) }), r.cols.map((c) => cell(r.total, c))));
     const table = r.rows.length
       ? h('div', { class: 'qto-wrap' }, h('table', { class: 'qto-table' }, thead, tbody, tfoot))
-      : h('div', { class: 'empty-hint', text: t('qto.empty') });
+      : h('div', { class: 'empty-hint', text: r.error || t('qto.empty') });
+    const focus = this.dialog.contains(document.activeElement) ? document.activeElement.dataset.qto : null;
     this.dialog.replaceChildren(
       h('h2', { id: 'qto-dialog-title', text: t('qto.title') }),
       h('p', { class: 'muted small', text: t('qto.intro') }),
-      controls, table,
+      controls, bound,
+      r.bound ? h('p', { class: 'small qto-bound-info', text: `${this.#boundText(r.bound)} ${t('qto.clipped', { n: fmtNum(r.total.count), clipped: fmtNum(r.clipped) })}` }) : null,
+      table,
       h('div', { class: 'dialog-btns' },
         h('button', { class: 'btn', text: t('qto.csv'), onclick: () => this.ctx.download('quantities.csv', this.csv(), 'text/csv;charset=utf-8') }),
       ));
     this.ctx.addCloseX?.(this.dialog);
+    if (focus) this.dialog.querySelector(`[data-qto="${focus}"]`)?.focus(); // typing on in the next field after a change
+  }
+
+  /** Sensible defaults for a boundary scope: the last drawn line with 3+ points, the first alignment over its length. */
+  #defaults() {
+    const lines = this.ctx.drawnPaths.filter((p) => p.poly.length >= 3);
+    if (this.scope === 'area' && !lines.includes(this.area)) this.area = lines[lines.length - 1] || null;
+    const list = this.ctx.alignments();
+    if (this.scope === 'station' && !list.includes(this.station.al)) this.#setAlignment(list[0] || null);
+  }
+
+  #setAlignment(al) {
+    this.station.al = al;
+    if (al) { this.station.from = formatStation(stationAt(al, 0)); this.station.to = formatStation(stationAt(al, al.length)); }
+  }
+
+  /** The controls of the area or station range scope. */
+  #boundaryControls(recompute) {
+    const { h } = this.ctx;
+    if (this.scope === 'area') {
+      const lines = this.ctx.drawnPaths.filter((p) => p.poly.length >= 3);
+      const sel = h('select', { class: 'sm' },
+        lines.length ? null : h('option', { value: '', text: t('qto.noLines') }),
+        lines.map((p, i) => h('option', { value: String(i), text: p.name, selected: p === this.area })));
+      sel.addEventListener('change', () => { this.area = lines[+sel.value] || null; recompute(); });
+      const draw = h('button', { class: 'btn sm', text: t('qto.drawArea'), 'data-action': 'qto-draw-area' });
+      draw.addEventListener('click', () => {
+        this.dialog.close();
+        this.ctx.drawArea((path) => { if (path) this.area = path; this.scope = 'area'; this.compute(); this.render(); this.dialog.showModal(); });
+      });
+      return h('div', {},
+        h('div', { class: 'qto-controls qto-bound' }, h('label', { class: 'field' }, h('span', { text: t('qto.areaLine') }), sel), draw),
+        h('p', { class: 'muted small', text: t('qto.areaHint') }));
+    }
+    const st = this.station, list = this.ctx.alignments();
+    const al = h('select', { class: 'sm' }, list.map((a, i) => h('option', { value: String(i), text: this.ctx.alnLabel(a), selected: a === st.al })));
+    al.addEventListener('change', () => { this.#setAlignment(list[+al.value]); recompute(); });
+    const input = (key, label, placeholder = '') => {
+      const el = h('input', { type: 'text', class: 'sm', value: st[key], placeholder, 'data-qto': key });
+      el.addEventListener('change', () => { st[key] = el.value; recompute(); });
+      return h('label', { class: 'field' }, h('span', { text: label }), el);
+    };
+    return h('div', { class: 'qto-controls qto-bound' },
+      h('label', { class: 'field' }, h('span', { text: t('qto.alignment') }), al),
+      input('from', t('qto.from')), input('to', t('qto.to')),
+      input('left', t('qto.left'), t('qto.unlimited')), input('right', t('qto.right'), t('qto.unlimited')));
+  }
+
+  /** The boundary in words (dialog and CSV). */
+  #boundText(b) {
+    const area = (a) => fmt(a, 1);
+    if (b.kind === 'area') return t('qto.boundArea', { name: b.name, n: fmtNum(b.n), area: area(b.area) });
+    const off = (v) => (v === null ? t('qto.unlimited') : fmt(Math.abs(v), 2));
+    return t('qto.boundStation', { name: b.name, from: b.from, to: b.to, length: fmt(b.length, 3), left: off(b.lo), right: off(b.hi) })
+      + (b.area !== null ? ` ${t('qto.boundStationArea', { area: area(b.area) })}` : '');
   }
 
   csv() {
     const r = this.result;
     const dec = (1.5).toLocaleString().charAt(1); // decimal separator of the user's locale (Excel reads it that way)
     const num = (g, c) => (g.has[c] ? String(Math.round(g.sums[c] * 1000) / 1000).replace('.', dec) : '');
-    const header = [keyLabel(this.group1), ...(this.group2 ? [keyLabel(this.group2)] : []), t('qto.count'), ...r.cols.map((c) => keyLabel(c))];
-    const lines = [header, ...this.#sorted().map((g) => [g.g1, ...(this.group2 ? [g.g2] : []), g.count, ...r.cols.map((c) => num(g, c))]),
+    const mark = (c) => (r.bound && !['calc:volume', 'calc:area', 'calc:planArea'].includes(c) ? ` (${t('qto.proratedShort')})` : '');
+    const header = [keyLabel(this.group1), ...(this.group2 ? [keyLabel(this.group2)] : []), t('qto.count'), ...r.cols.map((c) => keyLabel(c) + mark(c))];
+    const lines = [...(r.bound ? [[`${this.#boundText(r.bound)} ${t('qto.csvClipped')}`]] : []), header, ...this.#sorted().map((g) => [g.g1, ...(this.group2 ? [g.g2] : []), g.count, ...r.cols.map((c) => num(g, c))]),
       [t('qto.total'), ...(this.group2 ? [''] : []), r.total.count, ...r.cols.map((c) => num(r.total, c))]];
     return '﻿' + lines.map((l) => csvRow(l)).join('\r\n');
   }

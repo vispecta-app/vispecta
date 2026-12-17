@@ -516,6 +516,20 @@ details.batch[open] > summary { margin-bottom: 6px; }
   font-size: var(--fs-sm); color: var(--muted); background: var(--panel); /* opaque: the text keeps its contrast (#62) */
   border-top: 1px solid var(--border); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* the project's coordinate system, always in sight; a click opens the overview (#219) */
+.crs-chip {
+  position: absolute; right: 0; bottom: 0; height: 24px; max-width: 30%; padding: 0 12px; z-index: 1;
+  font: inherit; font-size: var(--fs-sm); color: var(--text); background: var(--panel); border: 0; border-top: 1px solid var(--border); border-left: 1px solid var(--border);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+}
+.crs-chip:hover { color: var(--accent); }
+.statusbar:has(+ .crs-chip:not([hidden])) { padding-right: 30%; }
+#crs-dialog { width: min(980px, calc(100vw - 32px)); }
+#crs-dialog .crs-ov-table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+#crs-dialog .crs-ov-table th { text-align: left; font-weight: 600; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--border); }
+#crs-dialog .crs-ov-table td { border-bottom: 1px solid var(--border); }
+#crs-dialog .crs-ov-table select { max-width: 300px; }
+#crs-dialog .dialog-btns select { max-width: 320px; }
 
 /* welcome */
 .welcome { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; gap: 6px; overflow: auto; }
@@ -821,6 +835,7 @@ dialog > h2 { padding-right: 36px; }
 dialog.qto-dialog { width: min(1000px, calc(100vw - 32px)); }
 .qto-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin-bottom: 8px; --ctl: 28px; }
 .qto-controls select { width: 100%; }
+.qto-bound > .btn { align-self: end; justify-self: start; }
 .qto-wrap { max-height: 55vh; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
 .qto-table { width: 100%; border-collapse: collapse; font-size: var(--fs); }
 .qto-table th, .qto-table td { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
