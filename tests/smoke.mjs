@@ -315,6 +315,22 @@ async function main() {
       // the set's own CSV reads back without a note about its header line (#252)
       const back = parseStationList(stationSetCsv([{ st: 1200, label: 'Mast 1', guid: '' }, { st: 1250.5, label: '', guid: '' }], String), (v) => (Number.isFinite(+v) && v !== '' ? +v : null));
       check('cross-section set CSV reads back without a header note', back.bad.length === 0 && back.items.length === 2 && back.items[0].label === 'Mast 1', JSON.stringify(back));
+      // a model replaced (e.g. by a Python script) brings new alignment objects: the set moves to the one
+      // of the same name; a model removed without a successor takes its sets along (#254)
+      const swap = await page.evaluate(() => {
+        const { viewer, projects } = window.onlineIfc;
+        const m = viewer.models.find((x) => (x.alignments || []).some((a) => a.name === 'Track'));
+        const old = m.alignments, fresh = old.map((a) => ({ ...a }));
+        const removed = (alignments) => viewer.dispatchEvent(Object.assign(new Event('modelremoved'), { model: { alignments } }));
+        const shown = () => { document.querySelector('[data-action="station-sets"]').click(); const n = document.querySelector('#sset-pick').options.length; document.querySelector('#sset-dialog').close(); return n; };
+        m.alignments = fresh; removed(old);
+        const moved = shown();
+        m.alignments = []; removed(fresh);
+        const dropped = projects.ctx.getExtra().stationSets?.length || 0;
+        m.alignments = old;
+        return { moved, dropped };
+      });
+      check('cross-section set follows a replaced model and leaves with a removed one', swap.moved === 1 && swap.dropped === 0, JSON.stringify(swap));
     }
 
     // ---------------------------------------------------------------- point cloud (XYZ made here)
