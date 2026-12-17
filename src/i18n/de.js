@@ -1188,4 +1188,8 @@ export default {
   'sset.overviewTitle': "{name}: alle Schnitte",
   'sset.overviewHint': "Jede Station des Satzes im gleichen Maßstab. Klicken, um den Stationsschnitt dorthin zu setzen.",
   'sset.overviewMax': "Nur die ersten {n} Stationen werden gezeigt.",
+  'qto.scopeBox': "Innerhalb der Schnittbox (im Grundriss)",
+  'qto.noBox': "Zuerst eine Schnittbox anlegen (Menü Schnitt).",
+  'qto.boundBox': "Schnittbox: {area} m² im Grundriss. Ober- und Unterseite begrenzen die Mengen nicht.",
+  'qto.planesNote': "Schnittebenen begrenzen die Mengen nicht. Um nur einen Teil des Modells zu zählen, die Schnittbox, einen gezeichneten Bereich oder einen Stationsbereich wählen.",
 };

@@ -1188,4 +1188,8 @@ export default {
   'sset.overviewTitle': "{name}: alle snit",
   'sset.overviewHint': "Alle stationer i sættet i samme målestok. Klik på en for at flytte stationssnittet dertil.",
   'sset.overviewMax': "Kun de første {n} stationer vises.",
+  'qto.scopeBox': "Inden for snitboksen (i plan)",
+  'qto.noBox': "Lav først en snitboks (Snit-menuen).",
+  'qto.boundBox': "Snitboks: {area} m² i plan. Dens top og bund begrænser ikke mængderne.",
+  'qto.planesNote': "Snitplaner begrænser ikke mængderne. Vælg snitboksen, et tegnet område eller et stationsinterval for kun at tælle en del af modellen.",
 };

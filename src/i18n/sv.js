@@ -1641,4 +1641,8 @@ export default {
   'sset.overviewTitle': "{name}: alla sektioner",
   'sset.overviewHint': "Varje station i uppsättningen i samma skala. Klicka på en för att flytta sektionssnittet dit.",
   'sset.overviewMax': "Bara de första {n} stationerna visas.",
+  'qto.scopeBox': "Inom snittlådan (i plan)",
+  'qto.noBox': "Gör först en snittlåda (menyn Snitt).",
+  'qto.boundBox': "Snittlåda: {area} m² i plan. Dess topp och botten begränsar inte mängderna.",
+  'qto.planesNote': "Snittplan begränsar inte mängderna. Välj snittlådan, ett ritat område eller ett sektionsintervall för att bara räkna en del av modellen.",
 };

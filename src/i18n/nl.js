@@ -1641,4 +1641,8 @@ export default {
   'sset.overviewTitle': "{name}: alle doorsneden",
   'sset.overviewHint': "Elk station van de set op dezelfde schaal. Klik erop om de stationsdoorsnede daarheen te verplaatsen.",
   'sset.overviewMax': "Alleen de eerste {n} stations worden getoond.",
+  'qto.scopeBox': "Binnen de doorsnedebox (in bovenaanzicht)",
+  'qto.noBox': "Maak eerst een doorsnedebox (menu Doorsnede).",
+  'qto.boundBox': "Doorsnedebox: {area} m² in bovenaanzicht. Boven- en onderkant beperken de hoeveelheden niet.",
+  'qto.planesNote': "Doorsnedevlakken beperken de hoeveelheden niet. Kies de doorsnedebox, een getekend gebied of een metreringsbereik om maar een deel van het model te tellen.",
 };

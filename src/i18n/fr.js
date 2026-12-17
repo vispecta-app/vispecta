@@ -1641,4 +1641,8 @@ export default {
   'sset.overviewTitle': "{name} : toutes les coupes",
   'sset.overviewHint': "Chaque station de l’ensemble à la même échelle. Cliquez sur l’une pour y déplacer la coupe.",
   'sset.overviewMax': "Seules les {n} premières stations sont affichées.",
+  'qto.scopeBox': "Dans la boîte de coupe (en plan)",
+  'qto.noBox': "Créez d’abord une boîte de coupe (menu Coupe).",
+  'qto.boundBox': "Boîte de coupe : {area} m² en plan. Son dessus et son dessous ne limitent pas les quantités.",
+  'qto.planesNote': "Les plans de coupe ne limitent pas les quantités. Pour ne compter qu’une partie du modèle, choisissez la boîte de coupe, une zone dessinée ou un intervalle de PK.",
 };

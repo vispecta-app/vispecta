@@ -1641,4 +1641,8 @@ export default {
   'sset.overviewTitle': "{name}: todas las secciones",
   'sset.overviewHint': "Cada estación del conjunto a la misma escala. Haga clic en una para mover allí la sección.",
   'sset.overviewMax': "Solo se muestran las primeras {n} estaciones.",
+  'qto.scopeBox': "Dentro de la caja de sección (en planta)",
+  'qto.noBox': "Primero cree una caja de sección (menú Sección).",
+  'qto.boundBox': "Caja de sección: {area} m² en planta. Su parte superior e inferior no limitan las cantidades.",
+  'qto.planesNote': "Los planos de sección no limitan las cantidades. Para contar solo una parte del modelo, elija la caja de sección, un área dibujada o un intervalo de PK.",
 };

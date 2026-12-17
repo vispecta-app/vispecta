@@ -55,10 +55,34 @@ export class QtoTable {
     return all;
   }
 
-  #boundaryScope() { return this.scope === 'area' || this.scope === 'station'; }
+  #boundaryScope() { return this.scope === 'area' || this.scope === 'station' || this.scope === 'box'; }
+
+  /** The section box {min, max} in viewer coordinates, or null when there is none (all six sides on). */
+  #sectionBox() {
+    const parts = this.ctx.viewer.planes.filter((p) => p.boxPart && p.enabled);
+    if (parts.length !== 6) return null;
+    const min = {}, max = {};
+    for (const p of parts) {
+      const n = p.plane.normal, k = ['x', 'y', 'z'].find((a) => Math.abs(n[a]) > 0.999);
+      if (!k) return null;
+      if (n[k] > 0) min[k] = -p.plane.constant / n[k]; else max[k] = -p.plane.constant / n[k]; // as Viewer.#updateBoxHelper
+    }
+    return min.x < max.x && min.z < max.z ? { min, max } : null;
+  }
 
   /** The boundary of the chosen scope, shifted to a local origin {boundary, origin, info}, or null (info.error). */
   #boundary() {
+    // the section box as a plan rectangle (#266); top and bottom are left out: the volume share needs a closed prism
+    if (this.scope === 'box') {
+      const box = this.#sectionBox();
+      if (!box) return { error: t('qto.noBox') };
+      const ref = this.ctx.viewer.referenceMatrix ? this.ctx.viewer.referenceMatrix.clone().invert() : new THREE.Matrix4();
+      const pts = [[box.min.x, box.min.z], [box.max.x, box.min.z], [box.max.x, box.max.z], [box.min.x, box.max.z]]
+        .map(([x, z]) => { const q = new THREE.Vector3(x, 0, z).applyMatrix4(ref); return [q.x, -q.z]; }); // viewer -> IFC plan
+      const o = pts[0];
+      const b = makeBoundary(polygonRegions(pts.map((q) => [q[0] - o[0], q[1] - o[1]])));
+      return { boundary: b, origin: o, info: { kind: 'box', area: b.area } };
+    }
     if (this.scope === 'area') {
       const p = this.area && this.ctx.drawnPaths.includes(this.area) ? this.area : null;
       if (!p || p.poly.length < 3) return { error: t('qto.noArea') };
@@ -212,7 +236,8 @@ export class QtoTable {
       h('option', { value: 'visible', text: t('qto.scopeVisible'), selected: this.scope === 'visible' }),
       h('option', { value: 'selection', text: t('qto.scopeSelection'), selected: this.scope === 'selection' }),
       h('option', { value: 'area', text: t('qto.scopeArea'), selected: this.scope === 'area' }),
-      h('option', { value: 'station', text: t('qto.scopeStation'), selected: this.scope === 'station' }));
+      h('option', { value: 'station', text: t('qto.scopeStation'), selected: this.scope === 'station' }),
+      h('option', { value: 'box', text: t('qto.scopeBox'), selected: this.scope === 'box' }));
     scope.addEventListener('change', () => { this.scope = scope.value; this.#defaults(); recompute(); });
     const controls = h('div', { class: 'qto-controls' },
       h('label', { class: 'field' }, h('span', { text: t('qto.scope') }), scope),
@@ -220,7 +245,9 @@ export class QtoTable {
       h('label', { class: 'field' }, h('span', { text: t('qto.group2') }), this.#keySelect(this.group2, (v) => { this.group2 = v; recompute(); }, { allowNone: true })),
       h('label', { class: 'field' }, h('span', { text: t('qto.extra') }), this.#keySelect(this.extra, (v) => { this.extra = v; recompute(); }, { numeric: true, allowNone: true })));
 
-    const bound = this.#boundaryScope() ? this.#boundaryControls(recompute) : null;
+    const bound = this.scope === 'area' || this.scope === 'station' ? this.#boundaryControls(recompute)
+      // sections cut the view, not the takeoff (#266)
+      : this.scope !== 'box' && this.ctx.viewer.planes.some((p) => p.enabled) ? h('p', { class: 'muted small qto-planes-note', text: t('qto.planesNote') }) : null;
     const prorated = (c) => !!r.bound && !['calc:volume', 'calc:area', 'calc:planArea'].includes(c);
     const head = (col, text, num = true) => {
       const arrow = this.sort.col === col ? (this.sort.dir > 0 ? ' ▲' : ' ▼') : '';
@@ -312,6 +339,7 @@ export class QtoTable {
   /** The boundary in words (dialog and CSV). */
   #boundText(b) {
     const area = (a) => fmt(a, 1);
+    if (b.kind === 'box') return t('qto.boundBox', { area: area(b.area) });
     if (b.kind === 'area') return t('qto.boundArea', { name: b.name, n: fmtNum(b.n), area: area(b.area) });
     const off = (v) => (v === null ? t('qto.unlimited') : fmt(Math.abs(v), 2));
     return t('qto.boundStation', { name: b.name, from: b.from, to: b.to, length: fmt(b.length, 3), left: off(b.lo), right: off(b.hi) })
