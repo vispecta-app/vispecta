@@ -13,7 +13,7 @@ import { renderStatus } from '../main.js';
 import { hasScene, refineClouds } from './clouds.js';
 import { planContourMarks } from './terrain.js';
 import { today } from '../format.js';
-import { openSetsDialog, setsFor, stepInSet } from './stationsets.js';
+import { openSetOverview, openSetsDialog, setsFor, stepInSet } from './stationsets.js';
 
 // ====================================================================== sections
 export const AXIS_LABEL = { x: 'planes.x', y: 'planes.plan', z: 'planes.y', custom: 'planes.face' };
@@ -202,6 +202,7 @@ function openSecView(p, { popOut = false } = {}) {
       return sets.length ? [{ value: '', text: t('sset.interval', { step: fmtNum(planeStep()) }) },
         ...sets.map((x, i) => ({ value: String(i), text: x.name, selected: x === pl.stepSet }))] : [];
     },
+    setOverview: (pl) => pl.stepSet && openSetOverview(pl.stepSet),
     setStepSet: (pl, v) => { pl.stepSet = (v !== '' && setsFor(pl.station.al)[+v]) || null; if (pl.stepSet) stepStation(pl, 0); renderPlanes(); },
     station: (pl) => (pl.station ? stationText(pl) : viewer.getPlanePos(pl).toFixed(3)),
     step: (pl, dir) => {

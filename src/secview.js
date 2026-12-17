@@ -42,6 +42,7 @@ export class SectionViewer {
       this.titleEl,
       h('span', { class: 'sv-ctrl' },
         this.setSel,
+        this.overviewBtn = btn(ICONS.grid, t('sset.overviewBtnTitle'), () => this.plane && this.ctx.setOverview?.(this.plane)),
         btn('‹', t('sv.prev'), () => this.step(-1), 'step'),
         this.stationIn,
         btn('›', t('sv.next'), () => this.step(1), 'step'),
@@ -246,6 +247,7 @@ export class SectionViewer {
     const sets = this.ctx.sets?.(p) || [];
     this.setSel.hidden = !sets.length;
     this.setSel.replaceChildren(...sets.map((o) => this.ctx.h('option', o)));
+    this.overviewBtn.hidden = !sets.length || this.setSel.value === '' || !this.ctx.setOverview; // a set is chosen (#263)
     const st = this.ctx.station(p);
     if (document.activeElement !== this.stationIn && this.win?.document.activeElement !== this.stationIn) { this.stationIn.value = st ?? ''; this.stationIn.removeAttribute('aria-invalid'); }
     this.stepIn.value = String(this.ctx.getStep());
