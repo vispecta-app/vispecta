@@ -15,6 +15,7 @@ import { stationAt, sAtStation, stationMarks, stationJumps } from '../src/alignm
 import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 import { csvRow } from '../src/csv.js';
 import { parseStationList, stationSetCsv } from '../src/stationsets.js';
+import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
 import { seriesBounds } from '../src/drawing.js';
@@ -1941,6 +1942,12 @@ ENDSEC;
     const dhm = await page2.evaluate(() => { const m = window.onlineIfc.viewer.models.at(-1); return { terrain: !!m.terrain, tris: m.buckets.reduce((n, b) => n + b.index.length / 3, 0) }; });
     // 59 × 39 cells, two triangles each, less the cell with the no-data corner (one triangle left)
     check('GeoTIFF height model opens as terrain', dhm.terrain && dhm.tris === 59 * 39 * 2 - 1, `${dhm.tris} triangles`);
+    {
+      // PixelIsPoint (#253): the tie point is a pixel centre, so the raster's corner lies half a cell up and left
+      const img = (point) => ({ fileDirectory: { getValue: () => undefined }, getOrigin: () => [100, 200, 0], getResolution: () => [2, -2, 0], getGeoKeys: () => (point ? { GTRasterTypeGeoKey: 2 } : { GTRasterTypeGeoKey: 1 }) });
+      const area = geoAffine(img(false)), point = geoAffine(img(true));
+      check('GeoTIFF PixelIsPoint is moved half a pixel to the corner', area[2] === 100 && area[5] === 200 && point[2] === 99 && point[5] === 201, JSON.stringify({ area, point }));
+    }
     // an orthophoto as GeoTIFF (RGB, 8 bit) over the same 60 × 40 m: a picture with the drawings, not a terrain
     const OW = 120, OH = 80, rgb = new Uint8Array(OW * OH * 3);
     for (let i = 0; i < OW * OH; i++) { rgb[i * 3] = 30; rgb[i * 3 + 1] = 160; rgb[i * 3 + 2] = 60; }
