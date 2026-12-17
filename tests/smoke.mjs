@@ -1863,13 +1863,18 @@ ENDSEC;
         const us = [], ws = [];
         for (let i = 0; i < uv.count; i++) { us.push(uv.getX(i)); ws.push(uv.getY(i)); }
         r.drape = { n: d.drapes.length, flatHidden: !d.mesh.visible, u: [Math.min(...us), Math.max(...us)], w: [Math.min(...ws), Math.max(...ws)], hi: [uv.getX(hi), uv.getY(hi)], onTerrain: d.drapes.some(([, o]) => o.parent === b0.mesh) };
+        // height colours on the terrain hide the drape, off shows it again
+        const hc0 = ter.heightColors;
+        ter.setHeightColors('default'); const onTer = d.drapes.filter(([, o]) => o.parent?.userData.model === ter); r.drape.hcHides = onTer.length > 0 && onTer.every(([, o]) => !o.visible);
+        ter.setHeightColors(false); r.drape.hcShows = onTer.every(([, o]) => o.visible);
+        ter.setHeightColors(hc0);
       }
       v.drawings.splice(v.drawings.indexOf(d), 1); d.dispose();
       r.cleaned = !b0.geometry.getAttribute(d.uvName) && !b0.mesh.children.length;
       return r;
     }, nModels + 1);
     const nearUv = (a, b) => Math.abs(a - b) < 2e-3, dr = orthoRes.drape;
-    check('orthophoto draped on the terrain it covers, in map position (#178)', !!dr && dr.n >= 1 && dr.flatHidden && dr.onTerrain && nearUv(dr.u[0], 0.5 / 60) && nearUv(dr.u[1], 59.5 / 60) && nearUv(dr.w[0], 0.5 / 40) && nearUv(dr.w[1], 39.5 / 40) && nearUv(dr.hi[0], 59.5 / 60) && nearUv(dr.hi[1], 39.5 / 40) && orthoRes.cleaned, JSON.stringify(dr));
+    check('orthophoto draped on the terrain it covers, in map position (#178); height colours hide it', !!dr && dr.n >= 1 && dr.flatHidden && dr.hcHides && dr.hcShows && dr.onTerrain && nearUv(dr.u[0], 0.5 / 60) && nearUv(dr.u[1], 59.5 / 60) && nearUv(dr.w[0], 0.5 / 40) && nearUv(dr.w[1], 39.5 / 40) && nearUv(dr.hi[0], 59.5 / 60) && nearUv(dr.hi[1], 39.5 / 40) && orthoRes.cleaned, JSON.stringify(dr));
     check('GeoTIFF orthophoto (RGB) opens as a picture in map position, not as terrain', orthoRes.models === 0 && orthoRes.place === 'map' && orthoRes.size.join() === '120,80' && orthoRes.px.join() === '30,160,60,255' && orthoRes.off < 0.51 && orthoRes.card, JSON.stringify(orthoRes));
     // two orthophotos opened together go in one group (accepted at import); height and opacity apply to the whole group
     page2.once('dialog', (dlg) => dlg.accept());
@@ -2133,6 +2138,29 @@ ENDSEC;
       return { crs: v.projectCrs, shown };
     });
     check('the project keeps its coordinate system and its display systems (#229)', c3.crs === 'EPSG:25833' && c3.shown === 'EPSG:25833,EPSG:3035', JSON.stringify(c3));
+    // #228: a rule by file name gives a new file that does not name its system one; a hand choice is remembered
+    await page2.evaluate(async () => {
+      document.querySelector('#crs-chip').click();
+      const d = document.querySelector('#crs-dialog');
+      d.querySelector('#crs-rule-add').click();
+      const row = d.querySelector('.crs-rule:last-of-type');
+      const inp = row.querySelector('.crs-rule-pattern'); inp.value = 'RULE-*.ifc'; inp.dispatchEvent(new Event('change'));
+      const sel = row.querySelector('select'); sel.value = 'EPSG:25833'; sel.dispatchEvent(new Event('change'));
+      await new Promise((r) => setTimeout(r, 50));
+      d.close();
+    });
+    const noCrs = fs.readFileSync(path.join(FIX, 'alignment-utm33.ifc'), 'utf8').replace("IFCPROJECTEDCRS('EPSG:25833','ETRS89 / UTM zone 33N'", "IFCPROJECTEDCRS('Local grid','Local grid'");
+    await page2.setInputFiles('#file-input', { name: 'rule-km1.ifc', mimeType: 'application/x-step', buffer: Buffer.from(noCrs) });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'rule-km1.ifc'));
+    const rule = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer, m = v.models.find((x) => x.name === 'rule-km1.ifc');
+      const out = { detected: m.crsDetected, crs: m.crs, toast: [...document.querySelectorAll('.toast')].some((x) => /from a rule/.test(x.textContent)) };
+      out.saved = JSON.parse(localStorage.getItem('vispecta.crsRules')).rules.map((r) => `${r.pattern}=${r.code}`).join();
+      localStorage.removeItem('vispecta.crsRules');
+      return out;
+    });
+    await page2.evaluate(() => { const v = window.onlineIfc.viewer; v.removeModel(v.models.find((x) => x.name === 'rule-km1.ifc')); });
+    check('coordinate system rule by file name for a file that does not name its system (#228)', !rule.detected && rule.crs === 'EPSG:25833' && rule.saved === 'RULE-*.ifc=EPSG:25833', JSON.stringify(rule));
     // LandXML in UTM 33N (the exported terrain, converted here) lands on the terrain
     const tr = proj4('+proj=utm +zone=32 +ellps=GRS80 +units=m +no_defs', '+proj=utm +zone=33 +ellps=GRS80 +units=m +no_defs');
     const lx33 = lxml.replace(/<CoordinateSystem[^>]*\/>/, '<CoordinateSystem name="ETRS89 / UTM zone 33N" epsgCode="25833"/>')

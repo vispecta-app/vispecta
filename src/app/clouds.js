@@ -7,7 +7,7 @@ import { isCopc, openCopc } from '../copc.js';
 import { ICONS, h, toast, viewer, withLoading } from './core.js';
 import { secViewer } from './sections.js';
 import { breakableName, inlineEdit, renderModels } from './browser.js';
-import { crsChanged, crsRow, projectCrsChosen } from './crs.js';
+import { crsChanged, crsRow, crsFromRules, projectCrsChosen } from './crs.js';
 import { openTerrainDialog } from './terrain.js';
 import { afterModelsChanged, projects, renderStatus } from '../main.js';
 
@@ -36,6 +36,7 @@ export async function openCloudFiles(list) {
       continue;
     }
     const first = !viewer.models.length && viewer.clouds.length === 0;
+    if (!cloud.crs && !pendingCloudSettings.has(file.name)) cloud.crs = crsFromRules(file.name); // (#228)
     if (!projectCrsChosen && !viewer.projectCrs && !viewer.models.length) viewer.projectCrs = cloud.crs; // a cloud first: its system (#107)
     viewer.addCloud(cloud);
     const far = viewer.models.length ? viewer.placeCloud(cloud) : null;

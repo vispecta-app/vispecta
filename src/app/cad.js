@@ -5,6 +5,7 @@ import { CadDrawing, readCad } from '../cad.js';
 import { Orthophoto } from '../orthophoto.js';
 import { runTerrainWorker } from './terrain.js';
 import { ICONS, h, toast, viewer, withLoading } from './core.js';
+import { crsFromRules } from './crs.js';
 import { renderModels } from './browser.js';
 import { afterModelsChanged, projects } from '../main.js';
 
@@ -73,13 +74,14 @@ async function openOrthophoto(file) {
   try {
     const maxSize = Math.min(4096, viewer.renderer?.capabilities?.maxTextureSize || 4096);
     const data = await runTerrainWorker({ ortho: file, world: file.__world || null, maxSize }, t('ortho.reading', { name: file.name }));
+    if (!data.crs) data.crs = crsFromRules(file.name); // (#228)
     const d = new Orthophoto(viewer, file.name, data);
     d.world = file.__world || null;
     drawings.push(d);
     projects.drawingAdded?.(d, file);
     const b = d.getBox();
     if (!b.isEmpty() && !viewer.models.length) viewer.fitBox(b);
-    toast(t('ortho.loaded', { name: file.name, w: fmtNum(data.W), h: fmtNum(data.H), c: fmtNum(+data.cell.toFixed(3)) }), true);
+    toast(t(d.drapes.length ? 'ortho.loadedDraped' : 'ortho.loaded', { name: file.name, w: fmtNum(data.W), h: fmtNum(data.H), c: fmtNum(+data.cell.toFixed(3)) }), true);
   } catch (e) {
     console.error(e);
     toast(t('ortho.failed', { name: file.name, error: e.message || e }));
