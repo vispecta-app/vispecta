@@ -5,7 +5,7 @@ import { t, fmtNum } from '../i18n.js';
 import { SectionViewer } from '../secview.js';
 import { SectionMarks, pointAt, heightAt, project, formatStation, parseStation, stationAt, sAtStation, stationMarks } from '../alignment.js';
 import { computeSection, planeAxes, layout, toSvg, AXIS_COLOR } from '../drawing.js';
-import { $, ICONS, h, toast, viewer } from './core.js';
+import { $, ICONS, h, markInvalid, toast, viewer } from './core.js';
 import { annotOptions, drawingOpts, editAnnotPoint, openDrawingDialog, planeLabel, renderAnnotClasses, resetAnnotPoints } from './drawing.js';
 import { planeStep } from './profile.js';
 import { drawnPaths } from './lines.js';
@@ -201,9 +201,9 @@ function openSecView(p, { popOut = false } = {}) {
       else viewer.setPlanePos(pl, viewer.getPlanePos(pl) + dir * planeStep());
       renderPlanes();
     },
-    setStation: (pl, text) => {
+    setStation: (pl, text, input) => {
       const v = pl.station ? parseStation(text) : (String(text).trim() !== '' && Number.isFinite(+String(text).replace(',', '.')) ? +String(text).replace(',', '.') : null);
-      if (v === null) { toast(t('st.bad', { v: text })); return false; }
+      if (v === null) { markInvalid(input); toast(t('st.bad', { v: text })); return false; }
       if (pl.station) setStationPlane(pl, pl.station.al, sAtStation(pl.station.al, v, pl.station.s));
       else viewer.setPlanePos(pl, v);
       renderPlanes();
@@ -380,12 +380,12 @@ function stationRow(p) {
   const al = p.station.al;
   const slider = h('input', { type: 'range', min: '0', max: String(al.length), step: String(Math.max(0.01, al.length / 4000)), value: String(p.station.s), 'aria-label': t('st.title') });
   const posInput = h('input', { type: 'text', inputmode: 'decimal', title: t('st.title'), class: 'station-input' });
-  const upd = () => { posInput.value = formatStation(stationAt(al, p.station.s)); slider.value = String(p.station.s); };
+  const upd = () => { posInput.value = formatStation(stationAt(al, p.station.s)); posInput.removeAttribute('aria-invalid'); slider.value = String(p.station.s); };
   const moveTo = (s2) => { setStationPlane(p, p.station.al, s2); upd(); };
   slider.addEventListener('input', () => moveTo(+slider.value));
   posInput.addEventListener('change', () => {
     const v = parseStation(posInput.value);
-    if (v === null) { toast(t('st.bad', { v: posInput.value })); return upd(); }
+    if (v === null) { markInvalid(posInput); return toast(t('st.bad', { v: posInput.value })); } // the text stays, marked (#223)
     const s2 = sAtStation(al, v, p.station.s);
     if (s2 < -0.001 || s2 > al.length + 0.001) toast(t('st.outside', { from: formatStation(stationAt(al, 0)), to: formatStation(stationAt(al, al.length)) }));
     moveTo(s2);
