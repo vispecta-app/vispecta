@@ -1629,4 +1629,7 @@ export default {
   'crs.country': "Land",
   'crs.countryTitle': "Alleen de coördinatenstelsels van één land (plus de Europese, wereldwijde en toegevoegde) in de lijsten tonen. Onthouden in deze browser.",
   'crs.countryAll': "Alle landen",
+  'sset.series': "Serie exporteren …",
+  'sset.seriesTitle': "Eén tekenblad per station van deze set (2D-tekeningdialoog)",
+  'sset.seriesNoPlane': "Maak eerst een dwarsdoorsnede op dit tracé (menu Doorsnede → Dwarsdoorsnede op metrering).",
 };

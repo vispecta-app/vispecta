@@ -1176,4 +1176,7 @@ export default {
   'crs.country': "Land",
   'crs.countryTitle': "Vis kun ét lands koordinatsystemer (plus de europæiske, globale og tilføjede) i listerne. Huskes i denne browser.",
   'crs.countryAll': "Alle lande",
+  'sset.series': "Eksportér serie …",
+  'sset.seriesTitle': "Én tegningsside pr. station i dette sæt (2D-tegningsdialogen)",
+  'sset.seriesNoPlane': "Lav først et tværsnit på denne linjeføring (menuen Snit → Tværsnit ved station).",
 };

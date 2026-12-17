@@ -1629,4 +1629,7 @@ export default {
   'crs.country': "Land",
   'crs.countryTitle': "Vis bare ett lands koordinatsystemer (pluss de europeiske, globale og tillagte) i listene. Huskes i denne nettleseren.",
   'crs.countryAll': "Alle land",
+  'sset.series': "Eksporter serie …",
+  'sset.seriesTitle': "Én tegningsside per stasjon i dette settet (2D-tegningsdialogen)",
+  'sset.seriesNoPlane': "Lag først et tverrprofil på denne linjeføringen (menyen Snitt → Tverrprofil i profilnummer).",
 };

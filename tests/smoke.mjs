@@ -307,6 +307,17 @@ async function main() {
       // the series: one page per station of the set, with the label in the title
       await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
       await page.waitForSelector('#drawing-dialog[open]');
+      // opened from a row that steps through a set: series ticked, that set preselected (#264)
+      const presel = await page.evaluate(() => ({ on: document.querySelector('#ser-on').checked, set: document.querySelector('#ser-set').value, range: document.querySelector('#ser-range').hidden }));
+      check('2D dialog from a row stepping through a set preselects the series of that set (#264)', presel.on && presel.set !== '' && presel.range, JSON.stringify(presel));
+      // the sets dialog opens the same dialog with its set (#264)
+      const fromSets = await page.evaluate(() => {
+        document.querySelector('#drawing-dialog').close();
+        document.querySelector('[data-action="station-sets"]').click();
+        document.querySelector('#sset-series').click();
+        return { drw: document.querySelector('#drawing-dialog').open, sets: document.querySelector('#sset-dialog').open, on: document.querySelector('#ser-on').checked, set: document.querySelector('#ser-set').value };
+      });
+      check('sets dialog: Export series opens the 2D dialog with the set (#264)', fromSets.drw && !fromSets.sets && fromSets.on && fromSets.set !== '', JSON.stringify(fromSets));
       await page.selectOption('#drw-format', 'pdf');
       await page.evaluate(() => {
         const s2 = (q, v) => { const el = document.querySelector(q); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
