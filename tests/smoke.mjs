@@ -311,6 +311,22 @@ async function main() {
       const pages = (pdfSet.match(/\/Type \/Page\b/g) || []).length;
       check('section series from a set: one page per station, with its label', rangeHidden && pages === total && pdfSet.includes('Mast 1'), `${pages} pages of ${total}`);
       await page.evaluate(() => { const sel = document.querySelector('.plane-row.station .pl-set select'); sel.value = ''; sel.dispatchEvent(new Event('change')); });
+      // a model replaced (e.g. by a Python script) brings new alignment objects: the set moves to the one
+      // of the same name; a model removed without a successor takes its sets along (#254)
+      const swap = await page.evaluate(() => {
+        const { viewer, projects } = window.onlineIfc;
+        const m = viewer.models.find((x) => (x.alignments || []).some((a) => a.name === 'Track'));
+        const old = m.alignments, fresh = old.map((a) => ({ ...a }));
+        const removed = (alignments) => viewer.dispatchEvent(Object.assign(new Event('modelremoved'), { model: { alignments } }));
+        const shown = () => { document.querySelector('[data-action="station-sets"]').click(); const n = document.querySelector('#sset-pick').options.length; document.querySelector('#sset-dialog').close(); return n; };
+        m.alignments = fresh; removed(old);
+        const moved = shown();
+        m.alignments = []; removed(fresh);
+        const dropped = projects.ctx.getExtra().stationSets?.length || 0;
+        m.alignments = old;
+        return { moved, dropped };
+      });
+      check('cross-section set follows a replaced model and leaves with a removed one', swap.moved === 1 && swap.dropped === 0, JSON.stringify(swap));
     }
 
     // ---------------------------------------------------------------- point cloud (XYZ made here)

@@ -215,3 +215,25 @@ export function setsFromJSON(list) {
     if (al) stationSets.push({ name: x.name, al, items: (x.items || []).map((it) => ({ s: it.s, st: it.st, label: it.label || '', guid: it.guid || '' })) });
   }
 }
+
+// A replaced model (e.g. after a Python script) brings new alignment objects: its sets move to the
+// alignment of the same name; the sets of a removed model go with it (#254).
+viewer.addEventListener('modelremoved', ({ model }) => {
+  const gone = new Set(model.alignments || []);
+  if (!stationSets.some((x) => gone.has(x.al))) return;
+  const als = viewer.models.flatMap((m) => m.alignments || []);
+  for (let i = stationSets.length - 1; i >= 0; i--) {
+    const set = stationSets[i];
+    if (!gone.has(set.al)) continue;
+    const al = als.find((a) => a.name === set.al.name);
+    if (al) {
+      set.al = al;
+      for (const it of set.items) it.s = sAtStation(al, it.st, it.s);
+      sortItems(set);
+    } else {
+      stationSets.splice(i, 1);
+      if (cur === set) cur = null;
+    }
+  }
+  touch();
+});
