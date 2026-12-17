@@ -1722,6 +1722,7 @@ export const projects = new ProjectManager({
       // alignments: alias and visibility per alignment (#89); terrain: height colours on or off (#90)
       alignments: (m.alignments || []).some((a) => a.alias || a.hidden) ? m.alignments.map((a) => ({ alias: a.alias || null, hidden: !!a.hidden })) : undefined,
       crs: m.crs !== m.crsDetected ? m.crs || null : undefined, // a coordinate system chosen by hand (#107)
+      heightSys: m.heightSys !== m.heightSysDetected ? m.heightSys || null : undefined, // a height system chosen by hand (#230)
       heightColors: m.terrain ? m.heightColors || false : undefined, contours: m.terrain ? m.contours || false : undefined })),
     stationFormat: stationFormat.value, // the client's stationing format stays with the project (#29)
     annotEdits: annotEdits.size ? [...annotEdits] : undefined, // points chosen by hand (#48)
@@ -1758,6 +1759,7 @@ export const projects = new ProjectManager({
       if (m.terrain && info && 'contours' in info && (info.contours || false) !== (m.contours || false)) setContours(m, info.contours || false);
       if (info && 'color' in info) m.setColor(info.color || null);
       if (info && info.crs !== undefined) m.crs = info.crs || null; // chosen by hand; else as the file says
+      if (info && info.heightSys !== undefined) m.heightSys = info.heightSys || null;
       const g = groupOf(m);
       m.setGroupHidden(g ? !g.visible : false);
     }
