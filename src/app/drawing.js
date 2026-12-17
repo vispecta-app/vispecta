@@ -351,10 +351,9 @@ export async function exportDrawing() {
   $('#drawing-dialog').close();
   saveDrawingOptions();
   if (entry.station && $('#ser-on').checked) {
-    if (format !== 'pdf') toast(t('ser.pdfOnly'));
     const base = $('#drw-name').value.trim() || 'Section';
     const file = base.replace(/[^\w\-æøåÆØÅäöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '_') || 'sections';
-    return exportSeries(entry, opts, base.replace(/\s*–\s*(Section|Snit|Schnitt|सेक्शन).*$/, ''), `${file}_series`, $('#drw-bg').checked);
+    return exportSeries(entry, opts, base.replace(/\s*–\s*(Section|Snit|Schnitt|सेक्शन).*$/, ''), `${file}_series`, $('#drw-bg').checked, format);
   }
   let section;
   try {

@@ -10,6 +10,7 @@ import { setOrtho, walk } from '../main.js';
 import { allAlignments, alnLabel, renderPlanes, secViewer, sectionLetter, setStationPlane } from './sections.js';
 import { hasScene, streamAlong } from './clouds.js';
 import { today } from '../format.js';
+import { zipSync, strToU8 } from 'fflate';
 import { openSetsDialog, setsFor, stationSets } from './stationsets.js';
 
 // ------------------------------------------------------------------ longitudinal profile
@@ -131,8 +132,11 @@ $('#ser-sets').addEventListener('click', () => {
 });
 $('#sset-dialog').addEventListener('close', () => { if ($('#drawing-dialog').open) updateSeriesUi(); });
 
-/** One PDF page per station from–to with the given interval (or of a set, #218), all at the same scale. */
-export async function exportSeries(entry, opts, baseName, file, withBackground) {
+/**
+ * One PDF page per station from–to with the given interval (or of a set, #218), all at the same scale;
+ * DXF or SVG: one file per station in a zip (#265).
+ */
+export async function exportSeries(entry, opts, baseName, file, withBackground, format = 'pdf') {
   const al = entry.station.al;
   const sOrig = entry.station.s;
   const set = stationSets[+$('#ser-set').value];
@@ -171,7 +175,7 @@ export async function exportSeries(entry, opts, baseName, file, withBackground) 
         const it = items[i];
         const lay = layout({ bounds: it.section.bounds, ...pads }, { ...opts, scale: first.scale });
         let background = null;
-        if (withBackground) {
+        if (withBackground && format !== 'dxf') {
           progress(t('ser.background', { i: i + 1, n: items.length }), i / items.length);
           await new Promise((r) => setTimeout(r, 0));
           setStationPlane(entry, al, it.s);
@@ -183,7 +187,16 @@ export async function exportSeries(entry, opts, baseName, file, withBackground) 
           opts: { ...opts, background },
         });
       }
-      download(`${file}.pdf`, toPdfPages(pages), 'application/pdf');
+      if (format === 'pdf') download(`${file}.pdf`, toPdfPages(pages), 'application/pdf');
+      else {
+        // one file per station, named by its number, station and label, so they sort along the line
+        const files = {}, w = String(pages.length).length;
+        pages.forEach((pg, i) => {
+          const it = items[i], name = `${String(i + 1).padStart(w, '0')}_${fmtSt(it.st)}${it.label ? `_${it.label}` : ''}`.replace(/[^\w\-+.æøåÆØÅäöüÄÖÜß]+/g, '_');
+          files[`${name}.${format}`] = strToU8(format === 'dxf' ? toDxf(pg.section, pg.info, { scale: first.scale, hatch: opts.hatch }) : toSvg(pg.section, pg.lay, pg.info, pg.opts));
+        });
+        download(`${file}.zip`, zipSync(files, { level: 6 }), 'application/zip');
+      }
     });
     toast(t('ser.done', { n: items.length }), true);
   } catch (e) {
