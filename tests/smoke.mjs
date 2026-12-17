@@ -1080,6 +1080,23 @@ async function main() {
       if (h?.kind === 'perp' && Math.hypot(h.p[0] - f.f[0], h.p[1] - f.f[1], h.p[2] - f.f[2]) < 0.002) perp++;
     }
     check('measuring snaps perpendicular from the last point onto an edge', feet.length > 0 && perp === feet.length, `${perp} of ${feet.length} feet`);
+    // the cut follows positions warped in place and a model raised by its matrix (#225)
+    const cutFollows = await page2.evaluate(async () => {
+      const v = window.onlineIfc.viewer, cl = v.cutlines;
+      window.onlineIfc.measure.cancel(); window.onlineIfc.measure.setMode(null);
+      const maxY = () => { const c = cl.snapData()?.corners || []; let m = -Infinity; for (let i = 1; i < c.length; i += 3) m = Math.max(m, c[i]); return m; };
+      const settle = async () => { for (let i = 0; i < 20; i++) { v.renderFrame({ still: true }); await new Promise((r) => setTimeout(r, 50)); if (cl.ready) break; } return maxY(); };
+      const ms = v.models.filter((x) => x.buckets?.length && !x.buckets.some((b) => b.positions0)); // all, so the highest corner moves too
+      const y0 = await settle();
+      for (const m of ms) m.warpPositions((x, y, z) => [x, y + 2, z]);
+      const yWarp = await settle();
+      for (const m of ms) { m.warpPositions(null); m.group.matrix.elements[13] += 3; m.group.matrixWorldNeedsUpdate = true; m.group.updateMatrixWorld(true); }
+      const yMove = await settle();
+      for (const m of ms) { m.group.matrix.elements[13] -= 3; m.group.matrixWorldNeedsUpdate = true; m.group.updateMatrixWorld(true); }
+      await settle();
+      return { y0, yWarp, yMove };
+    });
+    check('3D cut follows positions changed in place and a model raised (#225)', Math.abs(cutFollows.yWarp - cutFollows.y0 - 2) < 0.01 && Math.abs(cutFollows.yMove - cutFollows.y0 - 3) < 0.01, JSON.stringify(cutFollows));
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; window.onlineIfc.measure.cancel(); window.onlineIfc.measure.setMode(null); v.removePlane(window.__snapPlane); v.fitAll?.(); });
 
     // two elements under the mouse: for the object distance and the annotations
