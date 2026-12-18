@@ -40,7 +40,7 @@ export default {
   'classes.empty': 'IFC क्लास देखने के लिए एक मॉडल लोड करें।', 'classes.toggle': 'क्लास दिखाएँ/छिपाएँ',
   'welcome.title': 'ब्राउज़र में IFC मॉडल देखें', 'welcome.local': 'फ़ाइलें आपके ब्राउज़र में ही प्रोसेस होती हैं और कभी अपलोड नहीं होतीं।',
   'planes.title': 'सेक्शन', 'planes.helpers': 'प्लेन दिखाएँ', 'planes.clear': 'सभी हटाएँ',
-  'planes.active': 'सक्रिय', 'planes.flip': 'दिशा उलटें', 'planes.remove': 'सेक्शन हटाएँ', 'planes.x': 'सेक्शन X', 'planes.y': 'सेक्शन Y',
+  'planes.active': "सेक्शन चालू/बंद (हटाए बिना बंद करें)", 'planes.flip': 'दिशा उलटें', 'planes.remove': 'सेक्शन हटाएँ', 'planes.x': 'सेक्शन X', 'planes.y': 'सेक्शन Y',
   'planes.plan': 'प्लान', 'planes.face': 'सतह', 'planes.boxPart': 'बॉक्स',
   'planes.faceHint': 'सेक्शन लगाने के लिए किसी सतह पर क्लिक करें – रद्द करने के लिए Esc',
   'props.title': 'प्रॉपर्टी', 'props.filter': 'प्रॉपर्टी फ़िल्टर करें…', 'props.empty': 'मेटाडेटा देखने के लिए किसी एलिमेंट पर क्लिक करें।',
