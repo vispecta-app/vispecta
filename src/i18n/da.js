@@ -18,6 +18,7 @@ export default {
   'set.themeAuto': 'Som systemet',
   'set.themeLight': 'Lyst',
   'set.themeDark': 'Mørkt',
+  'set.themeBlack': 'Sort (OLED)',
   'set.edl': 'Dybdeskygge på punktskyer (EDL)',
   'set.singleKeys': 'Genveje med én tast (F, H, I, M …)',
   'set.singleKeysHint': 'Slå fra, hvis du bruger taleinput: et enkelt bogstav gør så intet, undtagen på en række i modeltræet',

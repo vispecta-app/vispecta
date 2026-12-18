@@ -18,6 +18,7 @@ export default {
   'set.themeAuto': 'Wie das System',
   'set.themeLight': 'Hell',
   'set.themeDark': 'Dunkel',
+  'set.themeBlack': 'Schwarz (OLED)',
   'set.edl': 'Tiefenschattierung von Punktwolken (EDL)',
   'set.singleKeys': 'Tastenkürzel mit einer Taste (F, H, I, M …)',
   'set.singleKeysHint': 'Ausschalten, wenn Sie Spracheingabe nutzen: ein einzelner Buchstabe bewirkt dann nichts, außer auf einer Zeile im Modellbaum',

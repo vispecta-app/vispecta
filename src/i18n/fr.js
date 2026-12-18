@@ -25,6 +25,7 @@ export default {
   'set.themeAuto': 'Comme le système',
   'set.themeLight': 'Clair',
   'set.themeDark': 'Sombre',
+  'set.themeBlack': 'Noir (OLED)',
   'set.edl': 'Ombrage de profondeur des nuages de points (EDL)',
   'set.singleKeys': 'Raccourcis à une touche (F, H, I, M …)',
   'set.singleKeysHint': 'À désactiver si vous utilisez la saisie vocale : une lettre seule ne fait alors rien, sauf sur une ligne de l’arborescence du modèle',
