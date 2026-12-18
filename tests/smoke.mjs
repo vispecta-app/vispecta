@@ -773,7 +773,10 @@ async function main() {
     await page.selectOption('#station-format', 'km');
     await page.selectOption('#plane-outline', 'yellow');
     await page.selectOption('#measure-unit', 'm');
+    await page.selectOption('#settings-theme', 'black');
+    const black = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, black: document.documentElement.hasAttribute('data-black'), bg: getComputedStyle(document.body).getPropertyValue('--panel').trim() }));
     await page.selectOption('#settings-theme', 'auto');
+    check('settings: black (OLED) theme is the dark theme with black panels, and auto clears it', black.theme === 'dark' && black.black && ['#000', '#000000'].includes(black.bg) && !(await page.evaluate(() => document.documentElement.hasAttribute('data-black'))), JSON.stringify(black));
     await page.check('#settings-viewcube');
     await page.keyboard.press('Escape');
     check('settings: stationing, cut outline, unit, theme and view cube in one dialog', set.fmt === fmt2 && set.outline === 'black' && set.unit === 'mm' && set.theme === 'dark' && set.cube && set.once && set.formats === 1, JSON.stringify(set));
