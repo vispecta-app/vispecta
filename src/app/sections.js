@@ -203,6 +203,7 @@ function openSecView(p, { popOut = false } = {}) {
         ...sets.map((x, i) => ({ value: String(i), text: x.name, selected: x === pl.stepSet }))] : [];
     },
     setOverview: (pl) => pl.stepSet && openSetOverview(pl.stepSet),
+    exportDrawing: (pl) => openDrawingDialog(pl),
     setStepSet: (pl, v) => { pl.stepSet = (v !== '' && setsFor(pl.station.al)[+v]) || null; if (pl.stepSet) stepStation(pl, 0); renderPlanes(); },
     station: (pl) => (pl.station ? stationText(pl) : viewer.getPlanePos(pl).toFixed(3)),
     step: (pl, dir) => {
