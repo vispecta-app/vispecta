@@ -17,6 +17,7 @@ export default {
   'set.themeAuto': 'सिस्टम जैसा',
   'set.themeLight': 'हल्का',
   'set.themeDark': 'गहरा',
+  'set.themeBlack': 'काला (OLED)',
   'set.edl': 'पॉइंट क्लाउड की गहराई छाया (EDL)',
   'set.budget': 'पॉइंट क्लाउड के दिखाए गए पॉइंट (इसके बाद खोले गए क्लाउड के लिए)',
   'set.budgetAuto': 'स्वचालित (इस डिवाइस के अनुसार)',
