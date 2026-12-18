@@ -28,6 +28,7 @@ export function renderPlanes() {
   badge.textContent = String(viewer.planes.length);
   renderStatus();
   if (!viewer.planes.length) return;
+  $('#plane-width').hidden = !viewer.planes.some((p) => p.station); // the width only applies to station sections
 
   for (const p of viewer.planes) list.append(p.station ? stationRow(p) : axisRow(p));
 }
@@ -203,6 +204,7 @@ function openSecView(p, { popOut = false } = {}) {
         ...sets.map((x, i) => ({ value: String(i), text: x.name, selected: x === pl.stepSet }))] : [];
     },
     setOverview: (pl) => pl.stepSet && openSetOverview(pl.stepSet),
+    exportDrawing: (pl) => openDrawingDialog(pl),
     setStepSet: (pl, v) => { pl.stepSet = (v !== '' && setsFor(pl.station.al)[+v]) || null; if (pl.stepSet) stepStation(pl, 0); renderPlanes(); },
     station: (pl) => (pl.station ? stationText(pl) : viewer.getPlanePos(pl).toFixed(3)),
     step: (pl, dir) => {
