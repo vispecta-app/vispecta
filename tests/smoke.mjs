@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { writeArrayBuffer } from 'geotiff';
 import proj4 from 'proj4';
-import { stationAt, sAtStation, stationMarks, stationJumps } from '../src/alignment-math.js';
+import { stationAt, sAtStation, stationMarks, stationJumps, heightAt, verticalElements } from '../src/alignment-math.js';
 import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 import { csvRow } from '../src/csv.js';
 import { parseStationList, stationSetCsv } from '../src/stationsets.js';
@@ -966,6 +966,12 @@ async function main() {
     const pvClick = await page2.evaluate(() => ({ marker: !document.querySelector('#station-panel').hidden, st: document.querySelector('#station-input').value, cur: document.querySelector('.secview.sv-prof .sv-station').value }));
     check('profile window: the cut along the path with stations and heights, the dialog closes, a click moves the station marker',
       !pv.dialog && pv.paths > 3 && pv.st >= 2 && pv.sub >= 2 && pvClick.marker && pvClick.cur !== '' && pvClick.st === pvClick.cur, JSON.stringify({ pv, pvClick }));
+    // the vertical geometry is labelled; Shift+click twice measures distance, height and gradient (#292)
+    const vgeo = await page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-svg > text')].map((x) => x.textContent));
+    await page2.keyboard.down('Shift'); await page2.mouse.click(pvBox[0] - 60, pvBox[1]); await page2.mouse.click(pvBox[0] + 60, pvBox[1] - 10); await page2.keyboard.up('Shift');
+    const pvMeas = await page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-svg > text')].map((x) => x.textContent).find((x) => x.includes('Δh')));
+    check('profile window: gradients, VPIs with R and T and tangent points labelled; Shift+click measures (#292)',
+      vgeo.some((x) => / ‰ · /.test(x)) && vgeo.some((x) => /^VPI \d+\+.* R \d+ .*T /.test(x)) && vgeo.some((x) => /^TP \d+\+/.test(x)) && /m · Δh -?\d+\.\d{3} m · -?\d+\.\d{2} ‰/.test(pvMeas || ''), JSON.stringify({ vgeo: vgeo.slice(0, 6), pvMeas }));
     await page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-head button')].at(-1).click());
     await page2.evaluate(() => document.querySelector('[data-action="station-close"]').click());
     // single-letter shortcuts can be turned off in Settings (#205)
@@ -1755,6 +1761,20 @@ ENDSEC;
         r.fwd.join() === '12499,12650,600,500,1550' && r.back.join() === '12550,470,520,-50'
         && r.marksFwd === '0:12000 100:12100 200:12200 300:12300 400:12400 550:12600 650:12700 750:12800 850:12900 950:13000'
         && r.marksBack === '0:12000 100:12100 200:12200 300:12300 400:12400 550:12500 650:12600 750:12700 850:12800 950:12900', JSON.stringify(r));
+    }
+    // vertical geometry (#292): the VPI of a parabolic curve, a plain change of gradient, an exact circular arc
+    {
+      const al = { vertical: [
+        { s0: 0, L: 390, h0: 25, g0: 0.005, g1: 0.005, type: 'CONSTANTGRADIENT' },
+        { s0: 390, L: 220, h0: 26.95, g0: 0.005, g1: -0.006, type: 'PARABOLICARC', R: 20000 },
+        { s0: 610, L: 100, h0: 26.84, g0: -0.006, g1: -0.006, type: 'CONSTANTGRADIENT' },
+        { s0: 710, L: 50, h0: 26.24, g0: 0.002, g1: 0.002, type: 'CONSTANTGRADIENT' },
+        { s0: 760, L: 159.87, h0: 26.34, g0: 0.04, g1: -0.04, type: 'CIRCULARARC', R: 2000 },
+      ] };
+      const v = verticalElements(al), crest = heightAt(al, 760 + 79.935) - 26.34, exact = 2000 * (1 - Math.cos(Math.atan(0.04)));
+      const r = { vpis: v.vpis.map((p) => `${p.s.toFixed(2)}:${p.z.toFixed(3)}:${p.R}`).join(' '), grades: v.grades.length, crest: crest.toFixed(5), exact: exact.toFixed(5) };
+      check('vertical geometry: VPIs of curves and of a plain change of gradient, circular vertical curves exact (#292)',
+        r.vpis === '500.00:27.500:20000 710.00:26.240:0 839.94:29.537:2000' && r.grades === 3 && Math.abs(crest - exact) < 1e-4, JSON.stringify(r));
     }
     // a 0.2 m long corridor: the rails run through it without a vertex in it. The CSV has the decimal sign of the language
     const setLang = (l) => page2.evaluate((v) => { const s = document.querySelector('#lang-select'); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, l);
