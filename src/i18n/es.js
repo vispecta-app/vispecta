@@ -1605,7 +1605,7 @@ export default {
   'crs.heightsDiffer': "Las fuentes indican sistemas de alturas distintos ({list}). Las alturas no se convierten: compruébelas antes de compararlas.",
   'crs.display': "Mostrar también en",
   'crs.displayTitle': "Las coordenadas de las mediciones y del informe de vía se dan también en estos sistemas. Se guarda con el proyecto.",
-  'crs.displayNone': "—",
+  'crs.displayNone': "Ninguno",
   'crs.export': "Exportar en",
   'crs.exportTitle': "Las coordenadas de mapa del contorno en planta (DXF) y del LandXML del terreno se escriben en este sistema. Los puntos de vista BCF siguen en coordenadas del modelo, como exige BCF. Se guarda con el proyecto.",
   'crs.exportAsIs': "Tal como están",

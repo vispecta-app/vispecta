@@ -1605,7 +1605,7 @@ export default {
   'crs.heightsDiffer': "Les sources indiquent des systèmes altimétriques différents ({list}). Les altitudes ne sont pas converties : vérifiez-les avant de les comparer.",
   'crs.display': "Afficher aussi en",
   'crs.displayTitle': "Les coordonnées des mesures et du rapport de voie sont aussi données dans ces systèmes. Enregistré avec le projet.",
-  'crs.displayNone': "—",
+  'crs.displayNone': "Aucun",
   'crs.export': "Exporter en",
   'crs.exportTitle': "Les coordonnées cartographiques du contour en plan (DXF) et du LandXML du terrain sont écrites dans ce système. Les points de vue BCF restent en coordonnées du modèle, comme l’exige BCF. Enregistré avec le projet.",
   'crs.exportAsIs': "Telles quelles",

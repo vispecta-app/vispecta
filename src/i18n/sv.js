@@ -1605,7 +1605,7 @@ export default {
   'crs.heightsDiffer': "Källorna anger olika höjdsystem ({list}). Höjder räknas inte om: kontrollera höjderna innan de jämförs.",
   'crs.display': "Visa även i",
   'crs.displayTitle': "Koordinater i mätningar och spårrapporten visas även i dessa system. Sparas med projektet.",
-  'crs.displayNone': "—",
+  'crs.displayNone': "Inget",
   'crs.export': "Exportera i",
   'crs.exportTitle': "Kartkoordinater i plankonturen (DXF) och terrängens LandXML skrivs i detta system. BCF-vypunkter stannar i modellkoordinater, som BCF kräver. Sparas med projektet.",
   'crs.exportAsIs': "Som de är",

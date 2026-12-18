@@ -1605,7 +1605,7 @@ export default {
   'crs.heightsDiffer': "Kildene oppgir ulike høydesystemer ({list}). Høyder regnes ikke om: sjekk høydene før de sammenlignes.",
   'crs.display': "Vis også i",
   'crs.displayTitle': "Koordinater i målinger og sporrapporten vises også i disse systemene. Lagres med prosjektet.",
-  'crs.displayNone': "—",
+  'crs.displayNone': "Ingen",
   'crs.export': "Eksporter i",
   'crs.exportTitle': "Kartkoordinater i planomrisset (DXF) og terrengets LandXML skrives i dette systemet. BCF-visningspunkter blir i modellkoordinater, slik BCF krever. Lagres med prosjektet.",
   'crs.exportAsIs': "Som de er",

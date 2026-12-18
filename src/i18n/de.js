@@ -1152,7 +1152,7 @@ export default {
   'crs.heightsDiffer': "Die Quellen nennen verschiedene Höhensysteme ({list}). Höhen werden nicht umgerechnet: Höhen vor dem Vergleich prüfen.",
   'crs.display': "Auch anzeigen in",
   'crs.displayTitle': "Koordinaten in Messungen und im Gleisbericht werden auch in diesen Systemen angegeben. Wird mit dem Projekt gespeichert.",
-  'crs.displayNone': "—",
+  'crs.displayNone': "Keines",
   'crs.export': "Exportieren in",
   'crs.exportTitle': "Kartenkoordinaten im Grundrissumriss (DXF) und im LandXML des Geländes werden in diesem System geschrieben. BCF-Viewpoints bleiben in Modellkoordinaten, wie BCF es verlangt. Wird mit dem Projekt gespeichert.",
   'crs.exportAsIs': "Wie sie sind",
