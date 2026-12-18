@@ -37,6 +37,8 @@ export class SectionViewer {
     const btn = (text, title, fn, cls = '') => h('button', { class: `btn xs ${cls}`, [text.startsWith('<') ? 'html' : 'text']: text, title, 'aria-label': title, onclick: fn });
     // the cross-section set the station section steps through (#267); hidden when the alignment has none
     this.setSel = h('select', { class: 'sv-set', title: t('sset.stepBy'), 'aria-label': t('sset.stepBy'), onchange: () => { if (this.plane) { this.ctx.setStepSet?.(this.plane, this.setSel.value); this.update(); } } });
+    // a button in the ⋯ menu: its icon and a short label (the long text stays the tooltip)
+    const item = (b, key) => { b.classList.add('sv-mi'); b.setAttribute('role', 'menuitem'); b.append(h('span', { text: t(key) })); return b; };
     this.popBtn = btn(ICONS.popOut, t('sv.popOut'), () => (this.win ? this.dock() : this.popOut()));
     this.head = h('div', { class: 'sv-head' },
       this.titleEl,
@@ -50,17 +52,20 @@ export class SectionViewer {
         btn('−', t('sv.zoomOut'), () => this.zoom(1.4)),
         btn('+', t('sv.zoomIn'), () => this.zoom(1 / 1.4)),
         btn(ICONS.fit, t('sv.fit'), () => { this.fit(); this.render(); }),
-        btn(ICONS.refresh, t('sv.refresh'), () => this.update()),
         this.cutBtn = btn(ICONS.cut, t('planes.cut3d'), () => this.plane && this.ctx.toggleCut?.(this.plane)),
-        this.ptsBtn = btn(ICONS.points, t('sv.points'), () => { this.showPoints = !this.showPoints; try { localStorage.setItem('onlineifc.sv.points', this.showPoints ? '1' : ''); } catch { /* ignore */ } this.update(); }),
-        this.resetPtsBtn = btn(ICONS.reset, t('sv.resetPoints'), () => { if (this.plane) { this.ctx.resetPoints?.(this.plane); this.update(); } }),
         this.sheetBtn = btn(ICONS.sheet, t('sv.sheet'), () => {
           this.sheet = !this.sheet;
           try { localStorage.setItem('onlineifc.sv.sheet', this.sheet ? '1' : ''); } catch { /* ignore */ }
           this.sheetView = { s: 1, x: 0, y: 0 };
           this.update();
         }),
-        this.keyBtn = btn(ICONS.keyPlan, t('sv.keyPlan'), () => { this.showKey = !this.showKey; try { localStorage.setItem('onlineifc.sv.key', this.showKey ? '1' : '0'); } catch { /* ignore */ } this.renderKey(); }),
+        btn(t('sv.export'), t('sv.exportTitle'), () => this.plane && this.ctx.exportDrawing?.(this.plane), 'sv-export'),
+        // the rarely used ones in a ⋯ menu
+        h('span', { class: 'sv-more-wrap' }, this.moreBtn = btn('⋯', t('sv.more'), () => this.toggleMore()), this.more = h('div', { class: 'sv-more', role: 'menu', hidden: true },
+          item(btn(ICONS.refresh, t('sv.refresh'), () => this.update()), 'sv.miRefresh'),
+          this.ptsBtn = item(btn(ICONS.points, t('sv.points'), () => { this.showPoints = !this.showPoints; try { localStorage.setItem('onlineifc.sv.points', this.showPoints ? '1' : ''); } catch { /* ignore */ } this.update(); }), 'sv.miPoints'),
+          this.resetPtsBtn = item(btn(ICONS.reset, t('sv.resetPoints'), () => { if (this.plane) { this.ctx.resetPoints?.(this.plane); this.update(); } }), 'sv.miReset'),
+          this.keyBtn = item(btn(ICONS.keyPlan, t('sv.keyPlan'), () => { this.showKey = !this.showKey; try { localStorage.setItem('onlineifc.sv.key', this.showKey ? '1' : '0'); } catch { /* ignore */ } this.renderKey(); }), 'sv.miKey'))),
         this.popBtn,
         btn(ICONS.close, t('common.close'), () => this.close())));
     this.svg = document.createElementNS(SVG, 'svg');
@@ -90,7 +95,10 @@ export class SectionViewer {
       else if (e.key === '-' || e.key === '_') { e.preventDefault(); this.zoom(1.4); }
     };
     // popped out, the window itself listens (see popOut), otherwise the floating window
-    this.el.addEventListener('keydown', (e) => { if (!this.win) this.onKey(e); });
+    this.el.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !this.more.hidden) { e.stopPropagation(); this.toggleMore(false); this.moreBtn.focus(); return; }
+      if (!this.win) this.onKey(e);
+    });
     // zoom (#65): wheel / trackpad pinch at the cursor, two-finger pinch on touch screens, the
     // − + buttons and the + − keys; pan by dragging; double-click (or ⤢, F) fits the whole section.
     // The zoom is kept while stepping through the stations.
@@ -190,6 +198,18 @@ export class SectionViewer {
   }
 
   step(dir) { if (this.plane) this.ctx.step(this.plane, dir); }
+
+  /** Opens or closes the ⋯ menu; a press anywhere outside it closes it (also when popped out). */
+  toggleMore(open = this.more.hidden) {
+    this.more.hidden = !open;
+    this.moreBtn.setAttribute('aria-expanded', String(open));
+    const doc = this.el.ownerDocument;
+    doc.removeEventListener('pointerdown', this.moreOff, true);
+    if (!open) return;
+    this.moreOff = (e) => { if (!this.more.contains(e.target) && !this.moreBtn.contains(e.target)) this.toggleMore(false); };
+    doc.addEventListener('pointerdown', this.moreOff, true);
+    this.more.querySelector('button:not([hidden])')?.focus();
+  }
 
   /** Called when planes change: recompute the cut (at most one at a time, the latest wins). */
   planesChanged() {

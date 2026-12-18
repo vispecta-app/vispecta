@@ -52,7 +52,8 @@ import { showComparison, setCompareColors } from './compare.js';
 import { $, $$, EYE, EYE_OFF, ICONS, PALETTE, setCheck, addCloseX, download, h, state, toast, viewer, withLoading } from './app/core.js';
 import { comparison, dropStaleChecks, endComparison, openCompareDialog, openIdsDialog, renderComparison, runCompare, runIds } from './app/checks.js';
 import { annotEdits, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
-import { closeDrive, drive, drivePose, exportProfile, openDrive, openProfileDialog, profilePath, setDrivePlaying, showProfile } from './app/profile.js';
+import { closeTracker, flipDriveDir, openTracker, sectionAtTracker, setDrivePlaying, tracker, trackerAlignmentsChanged } from './app/station.js';
+import { exportProfile, openProfileDialog, profilePath, showProfile } from './app/profile.js';
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
 import { addStationPlane, allAlignments, alnLabel, autoSecView, renderPlanes, secViewer } from './app/sections.js';
 import { openSetsDialog, setsFromJSON, setsToJSON, stationSets } from './app/stationsets.js';
@@ -112,10 +113,14 @@ const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 function currentTheme() {
   let saved = null;
   try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
-  return saved === 'dark' || saved === 'light' ? saved : darkQuery.matches ? 'dark' : 'light';
+  return saved === 'dark' || saved === 'light' ? saved : saved === 'black' || darkQuery.matches ? 'dark' : 'light';
 }
+// "black" (OLED) is the dark theme with pure black surfaces, so every dark rule and check still applies
 function applyTheme() {
   document.documentElement.dataset.theme = currentTheme();
+  let saved = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
+  document.documentElement.toggleAttribute('data-black', saved === 'black');
 }
 darkQuery.addEventListener?.('change', applyTheme);
 applyTheme();
@@ -456,6 +461,7 @@ export function updateAlignments() {
   setCheck($('#alignments-check'), alignmentLayer.visible);
   setCheck($('#trackparams-check'), trackParamsShown());
   renderTrackParams(); // the track parameters follow the alignments (#137)
+  trackerAlignmentsChanged();
 }
 
 export function afterModelsChanged() {
@@ -699,11 +705,12 @@ document.addEventListener('click', (e) => {
     'prof-export': () => exportProfile(btn.dataset.fmt),
     'prof-draw': () => { $('#profile-dialog').close(); startLineTool((path) => openProfileDialog(path)); },
     'prof-remove-line': () => { const al = profilePath(); if (al?.drawn && confirmRemoveLine(al)) { removeDrawnPath(al); openProfileDialog(); } },
-    drive: () => openDrive(),
     'draw-line': () => startLineTool((path) => { if (path) toast(t('line.done', { name: path.name }), true); }),
-    'drive-play': () => setDrivePlaying(!drive.playing),
-    'drive-dir': () => { drive.dir = -drive.dir; $('#drive-dir').innerHTML = drive.dir > 0 ? ICONS.arrowRight : ICONS.arrowLeft; drivePose(); },
-    'drive-close': () => closeDrive(),
+    station: () => openTracker(),
+    'station-close': () => closeTracker(),
+    'station-section': () => sectionAtTracker(),
+    'drive-play': () => setDrivePlaying(!tracker.playing),
+    'drive-dir': () => flipDriveDir(),
     'model-group-new': () => newModelGroup(),
     'ann-all': () => { for (const b of $$('#ann-classes input')) b.checked = true; },
     'ann-none': () => { for (const b of $$('#ann-classes input')) b.checked = false; },
@@ -964,7 +971,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); finishLineTool(false); return; }
     if (e.key === 'Backspace') { e.preventDefault(); lineTool.pts.pop(); updateAlignments(); return; }
   }
-  if (e.key === 'Escape' && drive.playing) { setDrivePlaying(false); return; }
+  if (e.key === 'Escape' && tracker.playing) { setDrivePlaying(false); return; }
   if (e.target.closest('input, textarea, select, .cm-editor')) return;
   // with Ctrl or Cmd held a letter is the browser's (Ctrl+F find, Ctrl+H history ...): no letter
   // shortcut then, only Ctrl+O to open a file (#155)
@@ -1630,7 +1637,7 @@ function openSettings(section = null) {
   $('#settings-lang').value = getLang();
   let theme = null;
   try { theme = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
-  $('#settings-theme').value = theme === 'dark' || theme === 'light' ? theme : 'auto';
+  $('#settings-theme').value = ['dark', 'light', 'black'].includes(theme) ? theme : 'auto';
   $('#settings-viewcube').checked = !viewCube.el.hidden;
   $('#settings-edl').checked = !!viewer.edl;
   $('#settings-single-keys').checked = singleKeyShortcuts();

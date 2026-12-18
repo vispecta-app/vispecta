@@ -161,7 +161,7 @@
           <button class="menu-item" data-action="station-sets"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12"/><path d="M6 13v8M12 9v10M18 5v10"/></svg></span><span class="mi-text"><b data-i18n="sset.menu"></b><small data-i18n="sset.menuDesc"></small></span></button>
           <button class="menu-item" data-action="sight"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M19 3v5M17 5h4"/></svg></span><span class="mi-text"><b data-i18n="sight.menu"></b><small data-i18n="sight.menuDesc"></small></span></button>
           <button class="menu-item" data-action="profile"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 4-7 5 5M3 21h18"/></svg></span><span class="mi-text"><b data-i18n="prof.menu"></b><small data-i18n="prof.menuDesc"></small></span></button>
-          <button class="menu-item" data-action="drive"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 21l3-18M18 21l-3-18M7.5 12h9M8.5 6h7M6.8 17h10.4"/></svg></span><span class="mi-text"><b data-i18n="drive.menu"></b><small data-i18n="drive.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="station"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 21l3-18M18 21l-3-18M7.5 12h9M8.5 6h7M6.8 17h10.4"/></svg></span><span class="mi-text"><b data-i18n="drive.menu"></b><small data-i18n="drive.menuDesc"></small></span></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="draw-line"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 19 10 9l5 5 5-9"/><circle cx="4" cy="19" r="1.5"/><circle cx="10" cy="9" r="1.5"/><circle cx="15" cy="14" r="1.5"/><circle cx="20" cy="5" r="1.5"/></svg></span><span class="mi-text"><b data-i18n="line.menu"></b><small data-i18n="line.menuDesc"></small></span></button>
         </div>
@@ -344,15 +344,24 @@
             <p class="small"><a class="welcome-about" href="./about/" data-i18n="welcome.about">What is Vispecta? →</a></p>
           </div>
           <div class="float tool-hint" id="tool-hint" hidden></div>
-          <div class="float drive-panel" id="drive-panel" hidden>
-            <b data-i18n="drive.title"></b>
-            <select id="drive-path" data-i18n-title="st.alignment"></select>
-            <input id="drive-station" class="station-input" type="text" inputmode="decimal" data-i18n-title="drive.stationTitle" />
-            <button class="btn sm primary" id="drive-play" data-action="drive-play" data-i18n-title="drive.play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
-            <button class="btn sm" data-action="drive-dir" id="drive-dir" data-i18n-title="drive.dir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button>
-            <label><select id="drive-speed"><option value="5">5</option><option value="20">20</option><option value="40">40</option><option value="80" selected>80</option><option value="120">120</option><option value="200">200</option></select> km/h</label>
-            <label><span data-i18n="drive.eye"></span> <input id="drive-eye" type="number" step="0.5" value="3.5" /> m</label>
-            <button class="icon-btn" data-action="drive-close" data-i18n-title="common.close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          <div class="float station-panel" id="station-panel" hidden>
+            <div class="float-head">
+              <b data-i18n="stn.title"></b>
+              <select id="station-path" data-i18n-title="stt.alignment"></select>
+              <input id="station-input" class="station-input" type="text" inputmode="decimal" data-i18n-title="drive.stationTitle" />
+              <button class="icon-btn" data-action="station-close" data-i18n-title="common.close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            </div>
+            <dl id="station-xyz" aria-live="polite"></dl>
+            <div class="station-row">
+              <button class="btn sm" data-action="station-section" data-i18n-title="stn.sectionTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18c5-1 8-6 18-12M12 5v14M9 12h6"/></svg><span data-i18n="stn.section"></span></button>
+              <span class="station-drive">
+                <button class="btn sm primary" id="drive-play" data-action="drive-play" data-i18n-title="drive.play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+                <button class="btn sm" data-action="drive-dir" id="drive-dir" data-i18n-title="drive.dir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button>
+                <label><select id="drive-speed"><option value="5">5</option><option value="20">20</option><option value="40">40</option><option value="80" selected>80</option><option value="120">120</option><option value="200">200</option></select> km/h</label>
+                <label><span data-i18n="drive.eye"></span> <input id="drive-eye" type="number" step="0.5" value="3.5" /> m</label>
+              </span>
+            </div>
+            <p class="small muted" data-i18n="stt.hint"></p>
           </div>
           <div class="float planes-panel" id="planes-panel" hidden>
             <div class="float-head">
@@ -364,7 +373,7 @@
             <div class="planes-opts">
               <label class="planes-step" data-i18n-title="planes.stepHint"><span data-i18n="planes.step"></span>
                 <input type="number" id="plane-step" min="0.001" step="any" value="1" /> m</label>
-              <label class="planes-step" data-i18n-title="planes.widthHint"><span data-i18n="planes.width"></span>
+              <label class="planes-step" id="plane-width" data-i18n-title="planes.widthHint"><span data-i18n="planes.width"></span>
                 <input type="number" id="plane-wl" min="0" step="any" placeholder="∞" data-i18n-title="planes.widthLeft" />
                 <span aria-hidden="true">|</span>
                 <input type="number" id="plane-wr" min="0" step="any" placeholder="∞" data-i18n-title="planes.widthRight" /> m</label>
@@ -955,7 +964,7 @@
         <label class="field"><span data-i18n="tb.language"></span>
           <select id="settings-lang"><option value="en">English</option><option value="da">Dansk</option><option value="de">Deutsch</option><option value="sv">Svenska</option><option value="nb">Norsk</option><option value="nl">Nederlands</option><option value="fr">Français</option><option value="es">Español</option><option value="hi">हिन्दी</option></select></label>
         <label class="field"><span data-i18n="set.theme"></span>
-          <select id="settings-theme"><option value="auto" data-i18n="set.themeAuto"></option><option value="light" data-i18n="set.themeLight"></option><option value="dark" data-i18n="set.themeDark"></option></select></label>
+          <select id="settings-theme"><option value="auto" data-i18n="set.themeAuto"></option><option value="light" data-i18n="set.themeLight"></option><option value="dark" data-i18n="set.themeDark"></option><option value="black" data-i18n="set.themeBlack"></option></select></label>
         <label class="chk"><input type="checkbox" id="settings-viewcube" checked /> <span data-i18n="mi.viewcube"></span></label>
         <label class="chk"><input type="checkbox" id="settings-edl" /> <span data-i18n="set.edl"></span></label>
         <label class="chk" data-i18n-title="set.singleKeysHint"><input type="checkbox" id="settings-single-keys" checked /> <span data-i18n="set.singleKeys"></span></label>

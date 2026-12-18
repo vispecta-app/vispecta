@@ -1,12 +1,10 @@
 // Along a path (#63, moved out of main.js): the longitudinal profile, the cross section series
 // and driving along an alignment.
-import * as THREE from 'three';
 import { t, fmtNum } from '../i18n.js';
-import { pointAt, heightAt, project, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
+import { heightAt, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
 import { computeSection, computeProfile, layout, seriesBounds, toSvg, toPdf, toPdfPages, toDxf, renderBackground } from '../drawing.js';
-import { $, $$, ICONS, download, h, markInvalid, toast, viewer, withLoading } from './core.js';
+import { $, $$, download, h, markInvalid, toast, viewer, withLoading } from './core.js';
 import { annotOptions } from './drawing.js';
-import { setOrtho, walk } from '../main.js';
 import { allAlignments, alnLabel, renderPlanes, secViewer, sectionLetter, setStationPlane } from './sections.js';
 import { hasScene, streamAlong } from './clouds.js';
 import { today } from '../format.js';
@@ -207,100 +205,6 @@ export async function exportSeries(entry, opts, baseName, file, withBackground, 
     renderPlanes();
   }
 }
-
-// ------------------------------------------------------------------ drive along
-export const drive = { al: null, s: 0, dir: 1, playing: false, last: 0, raf: 0, shown: 0 };
-
-export function openDrive() {
-  const list = allAlignments();
-  if (!viewer.models.length) return toast(t('msg.loadFirst'));
-  if (!list.length) return toast(t('aln.none'));
-  if (walk.active) walk.toggle();
-  if (viewer.isOrtho) setOrtho(false);
-  const c = viewer.toIfc(viewer.controls.target);
-  let best = null;
-  for (const al of list) { const r = project(al, c); if (!best || r.dist < best.r.dist) best = { al, r }; }
-  drive.al = drive.al && list.includes(drive.al) ? drive.al : best.al;
-  if (drive.al === best.al) drive.s = best.r.s;
-  const sel = $('#drive-path');
-  sel.replaceChildren(...list.map((a, i) => h('option', { value: String(i), text: alnLabel(a), selected: a === drive.al })));
-  $('#drive-panel').hidden = false;
-  drivePose();
-  $('#drive-station').select();
-}
-
-export function drivePose() {
-  const al = drive.al;
-  if (!al) return;
-  drive.s = Math.min(Math.max(drive.s, 0), al.length);
-  const eye = +$('#drive-eye').value || 0;
-  const zAt = (s) => {
-    const z = heightAt(al, s);
-    if (z !== null) return z;
-    const box = viewer.sceneBox();
-    return box.isEmpty() ? 0 : viewer.toIfc(box.getCenter(new THREE.Vector3())).z;
-  };
-  const q = pointAt(al, drive.s);
-  const P = viewer.fromIfc(q.x, q.y, zAt(drive.s) + eye);
-  // look ahead along the path (follows the curves)
-  const speed = (+$('#drive-speed').value || 60) / 3.6;
-  const look = Math.max(20, speed * 2.5);
-  const sa = Math.min(Math.max(drive.s + drive.dir * look, 0), al.length);
-  let T;
-  if (Math.abs(sa - drive.s) > 1) { const qa = pointAt(al, sa); T = viewer.fromIfc(qa.x, qa.y, zAt(sa) + eye * 0.85); }
-  else T = viewer.fromIfc(q.x + q.dx * drive.dir * look, q.y + q.dy * drive.dir * look, zAt(drive.s) + eye * 0.85);
-  viewer.camera.position.copy(P);
-  viewer.controls.target.copy(T);
-  viewer.camera.lookAt(T);
-  viewer.controls.update?.();
-  const now = performance.now();
-  if (now - drive.shown > 120 || !drive.playing) { $('#drive-station').value = fmtSt(stationAt(al, drive.s)); $('#drive-station').removeAttribute('aria-invalid'); drive.shown = now; }
-}
-
-function driveTick(now) {
-  if (!drive.playing) return;
-  const dt = Math.min(0.1, (now - drive.last) / 1000);
-  drive.last = now;
-  drive.s += drive.dir * ((+$('#drive-speed').value || 60) / 3.6) * dt;
-  if (drive.s <= 0 || drive.s >= drive.al.length) { drivePose(); setDrivePlaying(false); return; }
-  drivePose();
-  drive.raf = requestAnimationFrame(driveTick);
-}
-
-export function setDrivePlaying(on) {
-  if (on && !drive.al) return;
-  if (on && ((drive.dir > 0 && drive.s >= drive.al.length - 0.01) || (drive.dir < 0 && drive.s <= 0.01))) drive.dir = -drive.dir; // at the end: turn round
-  drive.playing = on;
-  $('#drive-play').innerHTML = on ? ICONS.pause : ICONS.play;
-  $('#drive-dir').innerHTML = drive.dir > 0 ? ICONS.arrowRight : ICONS.arrowLeft;
-  cancelAnimationFrame(drive.raf);
-  if (on) { drive.last = performance.now(); drive.raf = requestAnimationFrame(driveTick); }
-  else drivePose();
-}
-
-export function closeDrive() { setDrivePlaying(false); $('#drive-panel').hidden = true; }
-
-$('#drive-path').addEventListener('change', (e) => {
-  const al = allAlignments()[+e.target.value];
-  if (!al) return;
-  const r = project(al, viewer.toIfc(viewer.camera.position));
-  drive.al = al; drive.s = r.s;
-  drivePose();
-});
-$('#drive-station').addEventListener('change', (e) => {
-  const v = parseStation(e.target.value);
-  if (v === null) { markInvalid(e.target); return toast(t('st.bad', { v: e.target.value })); } // the text stays, marked, to be corrected (#223)
-  if (!drive.al) { toast(t('st.bad', { v: e.target.value })); return drivePose(); }
-  drive.s = sAtStation(drive.al, v, drive.s);
-  drivePose();
-});
-$('#drive-station').addEventListener('keydown', (e) => {
-  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); drive.s += (e.key === 'ArrowUp' ? 1 : -1) * planeStep(); drivePose(); }
-});
-$('#drive-eye').addEventListener('change', () => drivePose());
-// taking the camera (drag, wheel) pauses the drive
-viewer.container.addEventListener('pointerdown', (e) => { if (drive.playing && e.target === viewer.renderer.domElement) setDrivePlaying(false); }, { capture: true });
-viewer.container.addEventListener('wheel', () => { if (drive.playing) setDrivePlaying(false); }, { capture: true, passive: true });
 
 /** Step length (m) for the ‹ › buttons of the section planes; remembered in the browser. */
 export function planeStep() {

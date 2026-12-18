@@ -28,6 +28,7 @@ export function renderPlanes() {
   badge.textContent = String(viewer.planes.length);
   renderStatus();
   if (!viewer.planes.length) return;
+  $('#plane-width').hidden = !viewer.planes.some((p) => p.station); // the width only applies to station sections
 
   for (const p of viewer.planes) list.append(p.station ? stationRow(p) : axisRow(p));
 }
@@ -113,14 +114,14 @@ export function setStationPlane(entry, al, s, sign = null) {
   viewer.updatePlane(entry);
 }
 
-export function addStationPlane() {
+/** A cross section at distance s along al; without them at the alignment point nearest to the centre of the view. */
+export function addStationPlane(al = null, s = 0) {
   if (!hasScene()) return toast(t('msg.loadFirst'));
   const list = allAlignments();
   if (!list.length) return toast(t('aln.none'));
-  // start at the alignment point nearest to the centre of the view
+  let best = al && { al, r: { s } };
   const c = viewer.toIfc(viewer.controls.target);
-  let best = null;
-  for (const al of list) { const r = project(al, c); if (!best || r.dist < best.r.dist) best = { al, r }; }
+  if (!best) for (const a of list) { const r = project(a, c); if (!best || r.dist < best.r.dist) best = { al: a, r }; }
   const { P, T } = stationFrame(best.al, best.r.s);
   const entry = viewer.addPlane('custom', { normal: T.clone().negate(), point: P });
   setStationPlane(entry, best.al, best.r.s, 1);
@@ -203,6 +204,7 @@ function openSecView(p, { popOut = false } = {}) {
         ...sets.map((x, i) => ({ value: String(i), text: x.name, selected: x === pl.stepSet }))] : [];
     },
     setOverview: (pl) => pl.stepSet && openSetOverview(pl.stepSet),
+    exportDrawing: (pl) => openDrawingDialog(pl),
     setStepSet: (pl, v) => { pl.stepSet = (v !== '' && setsFor(pl.station.al)[+v]) || null; if (pl.stepSet) stepStation(pl, 0); renderPlanes(); },
     station: (pl) => (pl.station ? stationText(pl) : viewer.getPlanePos(pl).toFixed(3)),
     step: (pl, dir) => {
@@ -423,7 +425,7 @@ function stationRow(p) {
         h('option', { value: '', text: t('sset.interval', { step: fmtNum(planeStep()) }) }),
         sets.map((x, i) => h('option', { value: String(i), text: x.name, selected: x === p.stepSet })))),
     p.stepSet ? h('span', { class: 'muted small pl-setlabel', text: setLabel(p), title: setLabel(p) }) : null,
-    h('button', { class: 'btn xs', text: '…', title: t('sset.edit'), onclick: () => openSetsDialog(al) })));
+    h('button', { class: 'btn xs', html: ICONS.edit, title: t('sset.edit'), 'aria-label': t('sset.edit'), onclick: () => openSetsDialog(al) })));
   return row;
 }
 

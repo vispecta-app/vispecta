@@ -307,9 +307,11 @@ async function main() {
         sel.value = '0'; sel.dispatchEvent(new Event('change'));
         const before = document.querySelector('.plane-row.station .val input').value;
         document.querySelector('.plane-row.station .pl-pos .step:last-of-type').click();
-        return { before, after: document.querySelector('.plane-row.station .val input').value, label: document.querySelector('.plane-row.station .pl-setlabel')?.textContent || '' };
+        return { before, after: document.querySelector('.plane-row.station .val input').value, label: document.querySelector('.plane-row.station .pl-setlabel')?.textContent || '',
+          picker: document.querySelector('.plane-row.station .pl-setpick span').textContent, width: !document.querySelector('#plane-width').hidden };
       });
       check('station section steps to the next station of its set', stepped.after !== stepped.before && stepped.label.startsWith(stepped.after), JSON.stringify(stepped));
+      check('sections panel: the set picker is "Stations" (not a second "Step"); Width shown with a station section', stepped.picker === 'Stations' && stepped.width, JSON.stringify(stepped));
       // the section window names the set and offers the set picker (#267)
       const svSet = await page.evaluate(() => {
         const v = document.querySelector('.secview'), sel = v?.querySelector('.sv-set');
@@ -333,6 +335,21 @@ async function main() {
         return r;
       });
       check('set overview: one drawn thumbnail per station; a click moves the station section (#263)', sheet.n === total && sheet.drawn > 0 && sheet.closed && sheet.at === sheet.pick, JSON.stringify(sheet));
+      // the section window exports itself (the same dialog as 2D in the row); rarely used buttons in its ⋯ menu
+      const svMore = await page.evaluate(() => {
+        const v = document.querySelector('.secview'), more = v.querySelector('.sv-more');
+        v.querySelector('.sv-more-wrap > button').click();
+        const r = { open: !more.hidden, items: more.querySelectorAll('.sv-mi').length, label: more.querySelector('.sv-mi span')?.textContent };
+        document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        r.closed = more.hidden;
+        v.querySelector('.sv-export').click();
+        r.drw = document.querySelector('#drawing-dialog').open;
+        r.series = document.querySelector('#ser-on').checked;
+        document.querySelector('#drawing-dialog').close();
+        return r;
+      });
+      check('section window: Export … opens the drawing dialog with the series of its set; ⋯ menu opens and closes',
+        svMore.open && svMore.items === 4 && svMore.label === 'Cut again' && svMore.closed && svMore.drw && svMore.series, JSON.stringify(svMore));
       // the series: one page per station of the set, with the label in the title
       await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
       await page.waitForSelector('#drawing-dialog[open]');
@@ -758,7 +775,10 @@ async function main() {
     await page.selectOption('#station-format', 'km');
     await page.selectOption('#plane-outline', 'yellow');
     await page.selectOption('#measure-unit', 'm');
+    await page.selectOption('#settings-theme', 'black');
+    const black = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, black: document.documentElement.hasAttribute('data-black'), bg: getComputedStyle(document.body).getPropertyValue('--panel').trim() }));
     await page.selectOption('#settings-theme', 'auto');
+    check('settings: black (OLED) theme is the dark theme with black panels, and auto clears it', black.theme === 'dark' && black.black && ['#000', '#000000'].includes(black.bg) && !(await page.evaluate(() => document.documentElement.hasAttribute('data-black'))), JSON.stringify(black));
     await page.check('#settings-viewcube');
     await page.keyboard.press('Escape');
     check('settings: stationing, cut outline, unit, theme and view cube in one dialog', set.fmt === fmt2 && set.outline === 'black' && set.unit === 'mm' && set.theme === 'dark' && set.cube && set.once && set.formats === 1, JSON.stringify(set));
@@ -888,6 +908,37 @@ async function main() {
       status: document.querySelector('#toasts-status')?.getAttribute('role'),
     }));
     check('toasts are announced: errors as alert, others as status (#202)', live.err === 'alert' && live.status === 'status', JSON.stringify(live));
+    // Station tracker: a marker on the alignment with X, Y, Z; dragging the marker moves it along the alignment
+    // (not the view), typing a station moves it there
+    await page2.evaluate(() => document.querySelector('[data-action="station"]').click());
+    await page2.waitForSelector('#station-panel:not([hidden])');
+    await idle(page2);
+    const trk0 = await page2.evaluate(() => ({ rows: document.querySelectorAll('#station-xyz dt').length, st: document.querySelector('#station-input').value }));
+    const lab = await page2.evaluate(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const r = document.querySelector('.tracker-label').getBoundingClientRect(); return [r.x + r.width / 2, r.bottom + 3]; });
+    const cam0 = await page2.evaluate(() => window.onlineIfc.viewer.camera.position.toArray());
+    await page2.mouse.move(...lab); await page2.mouse.down();
+    await page2.mouse.move(lab[0] + 150, lab[1] + 30, { steps: 6 }); await page2.mouse.up();
+    await idle(page2);
+    const trk1 = await page2.evaluate((cam0) => ({ st: document.querySelector('#station-input').value, cam: window.onlineIfc.viewer.camera.position.distanceTo({ x: cam0[0], y: cam0[1], z: cam0[2] }) }), cam0);
+    await page2.fill('#station-input', '12+215');
+    await page2.press('#station-input', 'Enter');
+    const trkTyped = await page2.evaluate(() => document.querySelector('#station-input').value);
+    check('station tracker: X, Y, Z shown, dragging moves the marker (not the view), a typed station moves it',
+      trk0.rows >= 3 && trk1.st !== trk0.st && trk1.cam < 1e-6 && trkTyped === '12+215.000', JSON.stringify({ trk0, dragged: trk1.st, camMoved: trk1.cam, trkTyped }));
+    // the same panel: a cross section at the marker, and driving along from it hides the marker
+    const nPl = await page2.evaluate(() => window.onlineIfc.viewer.planes.length);
+    await page2.evaluate(() => document.querySelector('[data-action="station-section"]').click());
+    await idle(page2);
+    const stSec = await page2.evaluate(() => ({ n: window.onlineIfc.viewer.planes.length, st: [...document.querySelectorAll('.plane-row.station .val input')].at(-1)?.value }));
+    await page2.evaluate(() => [...document.querySelectorAll('.plane-row.station')].at(-1).querySelector('.pl-head button:last-child').click());
+    await page2.evaluate(() => document.querySelector('[data-action="drive-play"]').click());
+    await page2.waitForTimeout(300);
+    const cab = await page2.evaluate(() => ({ label: document.querySelector('.tracker-label').hidden, st: document.querySelector('#station-input').value }));
+    await page2.evaluate(() => document.querySelector('[data-action="drive-play"]').click());
+    const nPl2 = await page2.evaluate(() => window.onlineIfc.viewer.planes.length);
+    check('station panel: "Cross section here" adds a section at the marker, driving starts there and hides the marker',
+      nPl2 === nPl && stSec.n === nPl + 1 && stSec.st === '12+215.000' && cab.label && cab.st !== '12+215.000', JSON.stringify({ nPl, stSec, cab }));
+    await page2.evaluate(() => document.querySelector('[data-action="station-close"]').click());
     // single-letter shortcuts can be turned off in Settings (#205)
     const keysOff = async (on) => {
       await page2.click('#settings-btn');
