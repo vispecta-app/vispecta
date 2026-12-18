@@ -333,6 +333,21 @@ async function main() {
         return r;
       });
       check('set overview: one drawn thumbnail per station; a click moves the station section (#263)', sheet.n === total && sheet.drawn > 0 && sheet.closed && sheet.at === sheet.pick, JSON.stringify(sheet));
+      // the section window exports itself (the same dialog as 2D in the row); rarely used buttons in its ⋯ menu
+      const svMore = await page.evaluate(() => {
+        const v = document.querySelector('.secview'), more = v.querySelector('.sv-more');
+        v.querySelector('.sv-more-wrap > button').click();
+        const r = { open: !more.hidden, items: more.querySelectorAll('.sv-mi').length, label: more.querySelector('.sv-mi span')?.textContent };
+        document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        r.closed = more.hidden;
+        v.querySelector('.sv-export').click();
+        r.drw = document.querySelector('#drawing-dialog').open;
+        r.series = document.querySelector('#ser-on').checked;
+        document.querySelector('#drawing-dialog').close();
+        return r;
+      });
+      check('section window: Export … opens the drawing dialog with the series of its set; ⋯ menu opens and closes',
+        svMore.open && svMore.items === 4 && svMore.label === 'Cut again' && svMore.closed && svMore.drw && svMore.series, JSON.stringify(svMore));
       // the series: one page per station of the set, with the label in the title
       await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
       await page.waitForSelector('#drawing-dialog[open]');
