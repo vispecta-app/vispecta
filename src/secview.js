@@ -13,6 +13,9 @@ export class SectionViewer {
    * ctx: {t, h, compute(plane) -> section, title(plane) -> string, station(plane) -> string|null,
    *       step(plane, dir), setStation(plane, text, input) -> bool (marks input when the text is not a station), getStep() -> m, setStep(m), colors() -> opts,
    *       planes() -> current plane list, container (element to dock into)}
+   * Optional for other drawings than a plane's cut (the longitudinal profile, #291): xTicks(plane, x0, x1, step) ->
+   * [{x, text, sub}] labels along, yText(plane, y) -> label up, coordText(plane, x, y) -> footer text, click(plane, x, y),
+   * marks(plane) -> extra marks (as section.marks), winName (of the popped-out window).
    */
   constructor(ctx) {
     this.ctx = ctx;
@@ -127,7 +130,7 @@ export class SectionViewer {
     });
     this.body.addEventListener('pointermove', (e) => {
       const p = this.#toModel(e);
-      if (p) this.coord.textContent = this.ctx.t('sv.coord', { x: p.x.toFixed(3), z: (-p.y).toFixed(3) });
+      if (p) this.coord.textContent = this.ctx.coordText?.(this.plane, p.x, -p.y) ?? this.ctx.t('sv.coord', { x: p.x.toFixed(3), z: (-p.y).toFixed(3) });
       if (!ptrs.has(e.pointerId)) return;
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const r = this.body.getBoundingClientRect();
@@ -154,7 +157,9 @@ export class SectionViewer {
       // a click (not a drag) with the points shown: remove or add an annotated point (#48)
       const pr = this.press;
       this.press = null;
-      if (e.type === 'pointerup' && pr && !ptrs.size && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 4 && this.showPoints && !this.sheetShown) this.#pointClick(e);
+      const click = e.type === 'pointerup' && pr && !ptrs.size && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 4 && !this.sheetShown;
+      if (click && this.showPoints && this.ctx.editPoint) this.#pointClick(e);
+      else if (click && this.ctx.click) { const q = this.#toModel(e); if (q && this.plane) this.ctx.click(this.plane, q.x, -q.y); }
       startDrag();
     };
     this.body.addEventListener('pointerup', lift);
@@ -374,16 +379,20 @@ export class SectionViewer {
     const step = niceSteps.find((s) => s / px >= 70) || 1000;
     const g = mk('g', { class: 'sv-grid' });
     const fs = 11 * px;
-    for (let x = Math.ceil(v.x / step) * step; x <= v.x + v.w; x += step) {
+    let ticks = this.ctx.xTicks?.(this.plane, v.x, v.x + v.w, step);
+    if (!ticks) { ticks = []; for (let x = Math.ceil(v.x / step) * step; x <= v.x + v.w; x += step) ticks.push({ x }); }
+    for (const tk of ticks) {
+      const x = tk.x;
       g.append(mk('line', { x1: x, y1: v.y, x2: x, y2: v.y + v.h, 'vector-effect': 'non-scaling-stroke' }));
       const tx = mk('text', { x: x + 3 * px, y: v.y + v.h - 4 * px, 'font-size': fs });
-      tx.textContent = `${+x.toFixed(3)}`;
+      tx.textContent = tk.text ?? `${+x.toFixed(3)}`;
       g.append(tx);
+      if (tk.sub) { const sx = mk('text', { x: x + 3 * px, y: v.y + v.h - 17 * px, 'font-size': fs, class: 'sv-sub' }); sx.textContent = tk.sub; g.append(sx); }
     }
     for (let y = Math.ceil(v.y / step) * step; y <= v.y + v.h; y += step) {
       g.append(mk('line', { x1: v.x, y1: y, x2: v.x + v.w, y2: y, 'vector-effect': 'non-scaling-stroke' }));
       const tx = mk('text', { x: v.x + 4 * px, y: y - 3 * px, 'font-size': fs });
-      tx.textContent = `${+(-y).toFixed(3)}`;
+      tx.textContent = this.ctx.yText ? this.ctx.yText(this.plane, -y) : `${+(-y).toFixed(3)}`;
       g.append(tx);
     }
     svg.append(g);
@@ -414,16 +423,18 @@ export class SectionViewer {
       }
       // marks: the alignment axis
       let axisNo = 0;
-      for (const m of sec.marks || []) {
+      for (const m of [...(sec.marks || []), ...(this.ctx.marks?.(this.plane) || [])]) {
         // names of the axes at the top (which alignment each dash-dot line is), one line lower for each
         if (m.text && m.layer === 'ALIGNMENT_AXIS' && m.at) { const tx = mk('text', { x: m.at[0] + 3 * px, y: -m.at[1] + (12 + 13 * axisNo++) * px, 'font-size': 11 * px, fill: m.color || '#c0392b' }); tx.textContent = m.text; svg.append(tx); continue; }
         if (!m.line) continue;
-        svg.append(mk('path', { d: `M${m.line.map((q) => `${q[0]} ${-q[1]}`).join('L')}`, fill: 'none', stroke: m.color || '#c0392b', 'stroke-width': 1.2, 'stroke-dasharray': m.dash === 'dash' ? '6 4' : '10 3 2 3', 'vector-effect': 'non-scaling-stroke' }));
+        svg.append(mk('path', { d: `M${m.line.map((q) => `${q[0]} ${-q[1]}`).join('L')}`, fill: 'none', stroke: m.color || '#c0392b', 'stroke-width': 1.2, 'stroke-dasharray': m.dash === 'solid' ? 'none' : m.dash === 'dash' ? '6 4' : '10 3 2 3', 'vector-effect': 'non-scaling-stroke' }));
         if (m.layer === 'OFFSET_LINES') { const tx = mk('text', { x: m.line[0][0] + 3 * px, y: -m.line[1][1] + 12 * px, 'font-size': 11 * px, fill: m.color }); tx.textContent = `${m.line[0][0] > 0 ? '+' : ''}${m.line[0][0].toFixed(2)}`; svg.append(tx); }
       }
     }
     this.ptsBtn.classList.toggle('on', !!this.showPoints);
-    this.resetPtsBtn.hidden = !this.showPoints;
+    this.ptsBtn.hidden = !this.ctx.editPoint;
+    this.resetPtsBtn.hidden = !this.showPoints || !this.ctx.editPoint;
+    this.keyBtn.hidden = !this.ctx.keyPlan;
     this.el.classList.toggle('points', !!this.showPoints);
     // break points of the top outline with offset / height (not closer than the labels need)
     const A = sec?.annot;
@@ -548,7 +559,7 @@ export class SectionViewer {
 
   /** Into a browser window of its own (e.g. a second screen). */
   popOut() {
-    const w = window.open('', 'vispecta-section', 'width=960,height=640');
+    const w = window.open('', this.ctx.winName || 'vispecta-section', 'width=960,height=640');
     if (!w) { this.ctx.toast?.(this.ctx.t('sv.blocked')); return; }
     let css = '';
     // relative url()s (the fonts) are relative to the style sheet, not to the new window: made absolute

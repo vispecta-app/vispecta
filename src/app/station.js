@@ -80,6 +80,7 @@ function update() {
     $('#station-input').value = st;
     $('#station-input').removeAttribute('aria-invalid');
     readout(q);
+    tracker.onMove?.(); // the profile window's cursor (#291)
   }
   label.textContent = st;
   if (tracker.cab) return;

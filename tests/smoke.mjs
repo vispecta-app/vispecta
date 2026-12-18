@@ -951,6 +951,23 @@ async function main() {
     check('station panel: "Cross section here" adds a section at the marker, driving starts there and hides the marker',
       nPl2 === nPl && stSec.n === nPl + 1 && stSec.st === '12+215.000' && cab.label && cab.st !== '12+215.000', JSON.stringify({ nPl, stSec, cab }));
     await page2.evaluate(() => document.querySelector('[data-action="station-close"]').click());
+    // the profile window (#291): the live cut along the path with stations along and real heights up; a click moves the station marker
+    await page2.evaluate(() => document.querySelector('[data-action="profile"]').click());
+    await page2.waitForSelector('#profile-dialog[open]');
+    await page2.evaluate(() => { const sel = document.querySelector('#prof-path'); sel.value = sel.options[0].value; sel.dispatchEvent(new Event('change')); });
+    await page2.evaluate(() => document.querySelector('[data-action="prof-window"]').click());
+    await page2.waitForFunction(() => document.querySelector('.secview.sv-prof:not([hidden]) .sv-info')?.textContent, null, { timeout: 60000 });
+    const pv = await page2.evaluate(() => {
+      const v = document.querySelector('.secview.sv-prof'), texts = [...v.querySelectorAll('.sv-grid text')];
+      return { dialog: document.querySelector('#profile-dialog').open, paths: v.querySelectorAll('.sv-svg > path').length, st: texts.filter((x) => /^\d+\+\d/.test(x.textContent)).length, sub: v.querySelectorAll('.sv-grid text.sv-sub').length, title: v.querySelector('.sv-title').textContent };
+    });
+    const pvBox = await page2.evaluate(() => { const r = document.querySelector('.secview.sv-prof .sv-svg').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await page2.mouse.click(...pvBox);
+    const pvClick = await page2.evaluate(() => ({ marker: !document.querySelector('#station-panel').hidden, st: document.querySelector('#station-input').value, cur: document.querySelector('.secview.sv-prof .sv-station').value }));
+    check('profile window: the cut along the path with stations and heights, the dialog closes, a click moves the station marker',
+      !pv.dialog && pv.paths > 3 && pv.st >= 2 && pv.sub >= 2 && pvClick.marker && pvClick.cur !== '' && pvClick.st === pvClick.cur, JSON.stringify({ pv, pvClick }));
+    await page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-head button')].at(-1).click());
+    await page2.evaluate(() => document.querySelector('[data-action="station-close"]').click());
     // single-letter shortcuts can be turned off in Settings (#205)
     const keysOff = async (on) => {
       await page2.click('#settings-btn');
