@@ -910,13 +910,14 @@ async function main() {
     await page2.evaluate(() => document.querySelector('[data-action="station-section"]').click());
     await idle(page2);
     const stSec = await page2.evaluate(() => ({ n: window.onlineIfc.viewer.planes.length, st: [...document.querySelectorAll('.plane-row.station .val input')].at(-1)?.value }));
-    await page2.evaluate(() => [...[...document.querySelectorAll('.plane-row.station')].at(-1).querySelectorAll('button')].at(-1).click());
+    await page2.evaluate(() => [...document.querySelectorAll('.plane-row.station')].at(-1).querySelector('.pl-head button:last-child').click());
     await page2.evaluate(() => document.querySelector('[data-action="drive-play"]').click());
     await page2.waitForTimeout(300);
     const cab = await page2.evaluate(() => ({ label: document.querySelector('.tracker-label').hidden, st: document.querySelector('#station-input').value }));
     await page2.evaluate(() => document.querySelector('[data-action="drive-play"]').click());
+    const nPl2 = await page2.evaluate(() => window.onlineIfc.viewer.planes.length);
     check('station panel: "Cross section here" adds a section at the marker, driving starts there and hides the marker',
-      stSec.n === nPl + 1 && stSec.st === '12+215.000' && cab.label && cab.st !== '12+215.000', JSON.stringify({ nPl, stSec, cab }));
+      nPl2 === nPl && stSec.n === nPl + 1 && stSec.st === '12+215.000' && cab.label && cab.st !== '12+215.000', JSON.stringify({ nPl, stSec, cab }));
     await page2.evaluate(() => document.querySelector('[data-action="station-close"]').click());
     // single-letter shortcuts can be turned off in Settings (#205)
     const keysOff = async (on) => {
