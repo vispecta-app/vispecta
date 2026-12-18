@@ -113,10 +113,14 @@ const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 function currentTheme() {
   let saved = null;
   try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
-  return saved === 'dark' || saved === 'light' ? saved : darkQuery.matches ? 'dark' : 'light';
+  return saved === 'dark' || saved === 'light' ? saved : saved === 'black' || darkQuery.matches ? 'dark' : 'light';
 }
+// "black" (OLED) is the dark theme with pure black surfaces, so every dark rule and check still applies
 function applyTheme() {
   document.documentElement.dataset.theme = currentTheme();
+  let saved = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
+  document.documentElement.toggleAttribute('data-black', saved === 'black');
 }
 darkQuery.addEventListener?.('change', applyTheme);
 applyTheme();
@@ -1633,7 +1637,7 @@ function openSettings(section = null) {
   $('#settings-lang').value = getLang();
   let theme = null;
   try { theme = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
-  $('#settings-theme').value = theme === 'dark' || theme === 'light' ? theme : 'auto';
+  $('#settings-theme').value = ['dark', 'light', 'black'].includes(theme) ? theme : 'auto';
   $('#settings-viewcube').checked = !viewCube.el.hidden;
   $('#settings-edl').checked = !!viewer.edl;
   $('#settings-single-keys').checked = singleKeyShortcuts();

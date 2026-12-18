@@ -423,7 +423,7 @@ function stationRow(p) {
         h('option', { value: '', text: t('sset.interval', { step: fmtNum(planeStep()) }) }),
         sets.map((x, i) => h('option', { value: String(i), text: x.name, selected: x === p.stepSet })))),
     p.stepSet ? h('span', { class: 'muted small pl-setlabel', text: setLabel(p), title: setLabel(p) }) : null,
-    h('button', { class: 'btn xs', text: '…', title: t('sset.edit'), onclick: () => openSetsDialog(al) })));
+    h('button', { class: 'btn xs', html: ICONS.edit, title: t('sset.edit'), 'aria-label': t('sset.edit'), onclick: () => openSetsDialog(al) })));
   return row;
 }
 
