@@ -52,6 +52,7 @@ import { showComparison, setCompareColors } from './compare.js';
 import { $, $$, EYE, EYE_OFF, ICONS, PALETTE, setCheck, addCloseX, download, h, state, toast, viewer, withLoading } from './app/core.js';
 import { comparison, dropStaleChecks, endComparison, openCompareDialog, openIdsDialog, renderComparison, runCompare, runIds } from './app/checks.js';
 import { annotEdits, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
+import { closeTracker, openTracker, trackerAlignmentsChanged } from './app/tracker.js';
 import { closeDrive, drive, drivePose, exportProfile, openDrive, openProfileDialog, profilePath, setDrivePlaying, showProfile } from './app/profile.js';
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
 import { addStationPlane, allAlignments, alnLabel, autoSecView, renderPlanes, secViewer } from './app/sections.js';
@@ -456,6 +457,7 @@ export function updateAlignments() {
   setCheck($('#alignments-check'), alignmentLayer.visible);
   setCheck($('#trackparams-check'), trackParamsShown());
   renderTrackParams(); // the track parameters follow the alignments (#137)
+  trackerAlignmentsChanged();
 }
 
 export function afterModelsChanged() {
@@ -704,6 +706,8 @@ document.addEventListener('click', (e) => {
     'drive-play': () => setDrivePlaying(!drive.playing),
     'drive-dir': () => { drive.dir = -drive.dir; $('#drive-dir').innerHTML = drive.dir > 0 ? ICONS.arrowRight : ICONS.arrowLeft; drivePose(); },
     'drive-close': () => closeDrive(),
+    tracker: () => openTracker(),
+    'tracker-close': () => closeTracker(),
     'model-group-new': () => newModelGroup(),
     'ann-all': () => { for (const b of $$('#ann-classes input')) b.checked = true; },
     'ann-none': () => { for (const b of $$('#ann-classes input')) b.checked = false; },

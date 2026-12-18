@@ -888,6 +888,24 @@ async function main() {
       status: document.querySelector('#toasts-status')?.getAttribute('role'),
     }));
     check('toasts are announced: errors as alert, others as status (#202)', live.err === 'alert' && live.status === 'status', JSON.stringify(live));
+    // Station tracker: a marker on the alignment with X, Y, Z; dragging the marker moves it along the alignment
+    // (not the view), typing a station moves it there
+    await page2.evaluate(() => document.querySelector('[data-action="tracker"]').click());
+    await page2.waitForSelector('#tracker-panel:not([hidden])');
+    await idle(page2);
+    const trk0 = await page2.evaluate(() => ({ rows: document.querySelectorAll('#tracker-xyz dt').length, st: document.querySelector('#tracker-station').value }));
+    const lab = await page2.evaluate(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const r = document.querySelector('.tracker-label').getBoundingClientRect(); return [r.x + r.width / 2, r.bottom + 3]; });
+    const cam0 = await page2.evaluate(() => window.onlineIfc.viewer.camera.position.toArray());
+    await page2.mouse.move(...lab); await page2.mouse.down();
+    await page2.mouse.move(lab[0] + 150, lab[1] + 30, { steps: 6 }); await page2.mouse.up();
+    await idle(page2);
+    const trk1 = await page2.evaluate((cam0) => ({ st: document.querySelector('#tracker-station').value, cam: window.onlineIfc.viewer.camera.position.distanceTo({ x: cam0[0], y: cam0[1], z: cam0[2] }) }), cam0);
+    await page2.fill('#tracker-station', '12+215');
+    await page2.press('#tracker-station', 'Enter');
+    const trkTyped = await page2.evaluate(() => document.querySelector('#tracker-station').value);
+    check('station tracker: X, Y, Z shown, dragging moves the marker (not the view), a typed station moves it',
+      trk0.rows >= 3 && trk1.st !== trk0.st && trk1.cam < 1e-6 && trkTyped === '12+215.000', JSON.stringify({ trk0, dragged: trk1.st, camMoved: trk1.cam, trkTyped }));
+    await page2.evaluate(() => document.querySelector('[data-action="tracker-close"]').click());
     // single-letter shortcuts can be turned off in Settings (#205)
     const keysOff = async (on) => {
       await page2.click('#settings-btn');
