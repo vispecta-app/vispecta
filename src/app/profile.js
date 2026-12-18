@@ -1,7 +1,7 @@
 // Along a path (#63, moved out of main.js): the longitudinal profile, the cross section series
 // and driving along an alignment.
 import { t, fmtNum } from '../i18n.js';
-import { heightAt, formatStation, parseStation, stationAt, sAtStation, stationMarks } from '../alignment.js';
+import { heightAt, formatStation, parseStation, stationAt, sAtStation, stationMarks, verticalElements } from '../alignment.js';
 import { computeSection, computeProfile, layout, seriesBounds, toSvg, toPdf, toPdfPages, toDxf, renderBackground } from '../drawing.js';
 import { $, $$, download, h, markInvalid, toast, viewer, withLoading } from './core.js';
 import { annotOptions } from './drawing.js';
@@ -73,6 +73,9 @@ function profileInfo(al, from, to, exag, n) {
   };
 }
 
+/** The vertical geometry of an alignment labelled in the profile (#292); nothing for a drawn line. */
+const verticalOpts = (al) => (al.vertical?.length ? { vertical: verticalElements(al), labels: { vpi: t('prof.vpi'), tp: t('prof.tp') } } : {});
+
 const elementCount = (section) => { let n = 0; for (const L of section.layers.values()) n += L.elements; return n; };
 
 async function computeProfileNow() {
@@ -87,7 +90,7 @@ async function computeProfileNow() {
       await new Promise((r) => setTimeout(r, 30));
       const sFrom = sAtStation(al, from), sTo = sAtStation(al, to);
       await streamAlong(al, sFrom, sTo); // COPC: the points along the path (#52)
-      return computeProfile(viewer, al, (s) => heightAt(al, s), { from: sFrom, to: sTo, exag, fmt: fmtSt });
+      return computeProfile(viewer, al, (s) => heightAt(al, s), { from: sFrom, to: sTo, exag, fmt: fmtSt, ...verticalOpts(al) });
     });
   } catch (e) { console.error(e); toast(t('drw.failed', { error: e.message || e })); return null; }
   const n = elementCount(section);
@@ -139,7 +142,7 @@ export async function openProfileViewer() {
     winName: 'vispecta-profile',
     planes: () => [profViewer.plane],
     compute: (p) => {
-      const sec = computeProfile(viewer, p.al, (s) => heightAt(p.al, s), { from: p.s0, to: p.s1, exag: p.exag, fmt: fmtSt });
+      const sec = computeProfile(viewer, p.al, (s) => heightAt(p.al, s), { from: p.s0, to: p.s1, exag: p.exag, fmt: fmtSt, ...verticalOpts(p.al) });
       for (const m of sec.marks) if (m.layer === 'PROFILE_LINE') m.dash = 'solid';
       return sec;
     },
@@ -162,11 +165,24 @@ export async function openProfileViewer() {
       return { x: s, text: fmtSt(station), sub: z === null || !Number.isFinite(z) ? undefined : z.toFixed(2) };
     }),
     yText: (p, y) => `${+(y / p.exag).toFixed(3)}`,
-    coordText: (p, x, y) => t('prof.coord', { st: fmtSt(stationAt(p.al, Math.min(Math.max(x, 0), p.al.length))), z: (y / p.exag).toFixed(3) }),
-    click: (p, x) => moveCursor(p, x),
+    coordText: (p, x, y) => `${t('prof.coord', { st: fmtSt(stationAt(p.al, Math.min(Math.max(x, 0), p.al.length))), z: (y / p.exag).toFixed(3) })} · ${t('prof.measureHint')}`,
+    // Shift+click: two points to measure between (#292); a third starts again
+    click: (p, x, y, e) => {
+      if (!e?.shiftKey) return moveCursor(p, x);
+      p.measure = p.measure?.length === 1 ? [...p.measure, [x, y]] : [[x, y]];
+      profViewer.render();
+    },
     marks: (p) => {
       const b = profViewer.section?.bounds;
-      return p.cursor === null || !b ? [] : [{ line: [[p.cursor, b.minY], [p.cursor, b.maxY]], color: '#1c6dd0', dash: 'dash' }];
+      const out = p.cursor === null || !b ? [] : [{ line: [[p.cursor, b.minY], [p.cursor, b.maxY]], color: '#1c6dd0', dash: 'dash' }];
+      const [A, B] = p.measure || [];
+      if (A) out.push({ text: '+', at: A, size: 4, anchor: 'middle', dy: 1.3, color: '#d35400', live: true });
+      if (B) {
+        const ds = B[0] - A[0], dh = (B[1] - A[1]) / p.exag;
+        out.push({ line: [A, B], color: '#d35400', dash: 'solid' }, { text: '+', at: B, size: 4, anchor: 'middle', dy: 1.3, color: '#d35400', live: true },
+          { text: t('prof.measure', { d: Math.abs(ds).toFixed(2), dh: dh.toFixed(3), g: ds ? ((dh / ds) * 1000).toFixed(2) : '–' }), at: [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], size: 2.6, dy: -2, anchor: 'middle', color: '#d35400', live: true });
+      }
+      return out;
     },
     // the sheet as the dialog exports it, from the cut already made
     sheetSvg: (p) => {

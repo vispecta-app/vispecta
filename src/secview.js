@@ -14,7 +14,7 @@ export class SectionViewer {
    *       step(plane, dir), setStation(plane, text, input) -> bool (marks input when the text is not a station), getStep() -> m, setStep(m), colors() -> opts,
    *       planes() -> current plane list, container (element to dock into)}
    * Optional for other drawings than a plane's cut (the longitudinal profile, #291): xTicks(plane, x0, x1, step) ->
-   * [{x, text, sub}] labels along, yText(plane, y) -> label up, coordText(plane, x, y) -> footer text, click(plane, x, y),
+   * [{x, text, sub}] labels along, yText(plane, y) -> label up, coordText(plane, x, y) -> footer text, click(plane, x, y, event),
    * marks(plane) -> extra marks (as section.marks), winName (of the popped-out window).
    */
   constructor(ctx) {
@@ -159,7 +159,7 @@ export class SectionViewer {
       this.press = null;
       const click = e.type === 'pointerup' && pr && !ptrs.size && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 4 && !this.sheetShown;
       if (click && this.showPoints && this.ctx.editPoint) this.#pointClick(e);
-      else if (click && this.ctx.click) { const q = this.#toModel(e); if (q && this.plane) this.ctx.click(this.plane, q.x, -q.y); }
+      else if (click && this.ctx.click) { const q = this.#toModel(e); if (q && this.plane) this.ctx.click(this.plane, q.x, -q.y, e); }
       startDrag();
     };
     this.body.addEventListener('pointerup', lift);
@@ -426,6 +426,14 @@ export class SectionViewer {
       for (const m of [...(sec.marks || []), ...(this.ctx.marks?.(this.plane) || [])]) {
         // names of the axes at the top (which alignment each dash-dot line is), one line lower for each
         if (m.text && m.layer === 'ALIGNMENT_AXIS' && m.at) { const tx = mk('text', { x: m.at[0] + 3 * px, y: -m.at[1] + (12 + 13 * axisNo++) * px, 'font-size': 11 * px, fill: m.color || '#c0392b' }); tx.textContent = m.text; svg.append(tx); continue; }
+        // texts of the drawing shown here too (#292): sizes in paper mm, about 4.5 px each
+        if (m.text !== undefined && m.live && m.at) {
+          const k = 4.5 * px, x = m.at[0] + (m.dx || 0) * k, y = -m.at[1] + (m.dy || 0) * k;
+          const tx = mk('text', { x, y, 'font-size': (m.size ?? 3) * k, fill: m.color || '#333', 'text-anchor': m.anchor || 'start', ...(m.rot ? { transform: `rotate(${-m.rot} ${x} ${y})` } : {}) });
+          tx.textContent = m.text;
+          svg.append(tx);
+          continue;
+        }
         if (!m.line) continue;
         svg.append(mk('path', { d: `M${m.line.map((q) => `${q[0]} ${-q[1]}`).join('L')}`, fill: 'none', stroke: m.color || '#c0392b', 'stroke-width': 1.2, 'stroke-dasharray': m.dash === 'solid' ? 'none' : m.dash === 'dash' ? '6 4' : '10 3 2 3', 'vector-effect': 'non-scaling-stroke' }));
         if (m.layer === 'OFFSET_LINES') { const tx = mk('text', { x: m.line[0][0] + 3 * px, y: -m.line[1][1] + 12 * px, 'font-size': 11 * px, fill: m.color }); tx.textContent = `${m.line[0][0] > 0 ? '+' : ''}${m.line[0][0].toFixed(2)}`; svg.append(tx); }

@@ -1,7 +1,7 @@
 // 2D drawings from section planes: the cut through all visible elements is computed from the
 // triangles, stitched into outlines and written as SVG, PDF or DXF.
 import * as THREE from 'three';
-import { stationMarks } from './alignment-math.js';
+import { stationAt, stationMarks } from './alignment-math.js';
 import { escXml } from './format.js';
 
 /** Drawing axes for a section plane: we look from the cut-away side towards the kept side. */
@@ -602,9 +602,10 @@ const niceStep = (range, maxCount, steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 25, 
  * Longitudinal profile along a path (an alignment or a drawn line): the visible elements are cut with
  * the vertical surface that follows the path, and unrolled. Drawing coordinates: x = station,
  * y = height × exag. path: {poly: [[x, y]] (IFC), cum, length, station0, name}; heightOf(s) gives
- * the profile line of the path (or null). opts: {from, to (distance along), exag, fmt(station)}.
+ * the profile line of the path (or null). opts: {from, to (distance along), exag, fmt(station)}, and
+ * vertical: verticalElements(path) with labels {vpi, tp} to label the vertical geometry (#292).
  */
-export function computeProfile(viewer, path, heightOf, { from = 0, to = path.length, exag = 1, fmt = (st) => st.toFixed(1) } = {}) {
+export function computeProfile(viewer, path, heightOf, { from = 0, to = path.length, exag = 1, fmt = (st) => st.toFixed(1), vertical = null, labels = { vpi: 'VPI', tp: 'TP' } } = {}) {
   const s0 = Math.max(0, Math.min(from, to)), s1 = Math.min(path.length, Math.max(from, to));
   const { poly, cum } = path;
   // segments of the path inside the range
@@ -772,6 +773,32 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
     line.push([s, z * exag]);
   }
   for (const p of line) { bounds.minY = Math.min(bounds.minY, p[1]); bounds.maxY = Math.max(bounds.maxY, p[1]); }
+  // vertical geometry (#292): gradient and length of the straight parts, the tangents of each vertical curve
+  // to their intersection (VPI) with its station, height, R and T, and the tangent points; 'live' = also as
+  // text in the profile window
+  let vText = false;
+  if (vertical && line.length > 1) {
+    const VC = '#0B6F69', inR = (s) => s >= s0 - 1e-6 && s <= s1 + 1e-6;
+    const txt = (text, s, z, o = {}) => marks.push({ text, at: [s, z * exag], size: 2.2, color: VC, layer: 'PROFILE_VERTICAL', live: true, ...o });
+    for (const g of vertical.grades) {
+      const a = Math.max(g.s0, s0), b = Math.min(g.s1, s1);
+      if (b - a < 1e-6) continue;
+      const m = (a + b) / 2;
+      txt(`${(g.g * 1000).toFixed(2)} ‰ · ${(g.s1 - g.s0).toFixed(2)} m`, m, heightOf(m), { anchor: 'middle', dy: -1.5 });
+    }
+    for (const p of vertical.vpis) {
+      if (!inR(p.s)) continue;
+      vText = true;
+      if (p.a !== null) {
+        marks.push({ line: [[p.a, heightOf(p.a) * exag], [p.s, p.z * exag], [p.b, heightOf(p.b) * exag]], color: VC, w: 0.18, dash: 'dash', layer: 'PROFILE_VERTICAL' });
+        bounds.minY = Math.min(bounds.minY, p.z * exag); bounds.maxY = Math.max(bounds.maxY, p.z * exag);
+      }
+      const parts = [`${labels.vpi} ${fmt(stationAt(path, p.s))}`, p.z.toFixed(3)];
+      if (p.R) parts.push(`R ${Math.round(p.R)}`, `T ${p.T.toFixed(2)}`);
+      txt(parts.join('  '), p.s, Math.max(p.z, heightOf(p.s)), { rot: 90, dx: 0.8, dy: -2 });
+      for (const s of [p.a, p.b]) if (s !== null && inR(s)) txt(`${labels.tp} ${fmt(stationAt(path, s))}`, s, heightOf(s), { rot: 90, dx: 0.7, dy: 2, anchor: 'end', size: 1.8 });
+    }
+  }
   bounds.minX = Math.min(bounds.minX, s0); bounds.maxX = Math.max(bounds.maxX, s1);
   if (!Number.isFinite(bounds.minY)) { bounds.minY = 0; bounds.maxY = 1; }
   // grid of stations and heights; chosen when the scale on paper is known (marksFor)
@@ -801,7 +828,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
     out.push({ line: [[s0, y0 - band], [s1, y0 - band]], color: '#333333', w: 0.25, layer });
     return out;
   };
-  return { layers, bounds, axes: null, marks, marksFor, profile: true, cloud };
+  return { layers, bounds, axes: null, marks, marksFor, profile: true, cloud, padTopMm: vText ? 32 : 0 };
 }
 const DASH = { dashdot: [6, 1.5, 1, 1.5], dash: [3, 2], dot: [0.6, 1.2] };
 const dashOf = (d) => (Array.isArray(d) ? d : DASH[d]) || null;

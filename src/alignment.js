@@ -259,7 +259,7 @@ export async function readAlignments(model) {
   return out;
 }
 
-export { heightAt, pointAt, stationAt, sAtStation, stationMarks, stationBreaks, stationJumps } from './alignment-math.js';
+export { heightAt, pointAt, stationAt, sAtStation, stationMarks, stationBreaks, stationJumps, verticalElements } from './alignment-math.js';
 import { heightAt, pointAt, stationAt, stationMarks } from './alignment-math.js';
 
 /**
