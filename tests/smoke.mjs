@@ -919,6 +919,9 @@ async function main() {
     const alnMenu = await page2.evaluate(() => [...document.querySelectorAll('[data-pop="alignment"] > *')]
       .map((x) => (x.classList.contains('menu-head') ? `#${x.textContent}` : x.dataset.action)).filter(Boolean).join(' '));
     check('Alignment menu grouped: View, Go to, Sections, Analyse, Report', alnMenu.startsWith('#View toggle-alignments toggle-trackparams #Go to station draw-line #Sections plane-station station-sets #Analyse profile corridor sight #Report trackreport'), alnMenu);
+    // the marker's label stays hidden until the panel opens (no empty blue pill in the corner)
+    const lab0 = await page2.evaluate(() => document.querySelector('.tracker-label').hidden);
+    check('station label hidden before the station panel opens', lab0 === true, String(lab0));
     await page2.evaluate(() => document.querySelector('[data-action="station"]').click());
     await page2.waitForSelector('#station-panel:not([hidden])');
     await idle(page2);
