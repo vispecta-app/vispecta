@@ -53,7 +53,7 @@ import { $, $$, EYE, EYE_OFF, ICONS, PALETTE, setCheck, addCloseX, download, h, 
 import { comparison, dropStaleChecks, endComparison, openCompareDialog, openIdsDialog, renderComparison, runCompare, runIds } from './app/checks.js';
 import { annotEdits, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
 import { closeTracker, flipDriveDir, openTracker, sectionAtTracker, setDrivePlaying, tracker, trackerAlignmentsChanged } from './app/station.js';
-import { exportProfile, openProfileDialog, profilePath, showProfile } from './app/profile.js';
+import { exportProfile, openProfileDialog, openProfileViewer, profilePath, showProfile } from './app/profile.js';
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
 import { addStationPlane, allAlignments, alnLabel, autoSecView, renderPlanes, secViewer } from './app/sections.js';
 import { openSetsDialog, setsFromJSON, setsToJSON, stationSets } from './app/stationsets.js';
@@ -702,6 +702,7 @@ document.addEventListener('click', (e) => {
     'plane-station': () => addStationPlane(),
     profile: () => openProfileDialog(),
     'prof-show': () => showProfile(),
+    'prof-window': () => openProfileViewer(),
     'prof-export': () => exportProfile(btn.dataset.fmt),
     'prof-draw': () => { $('#profile-dialog').close(); startLineTool((path) => openProfileDialog(path)); },
     'prof-remove-line': () => { const al = profilePath(); if (al?.drawn && confirmRemoveLine(al)) { removeDrawnPath(al); openProfileDialog(); } },

@@ -1,7 +1,7 @@
 // Along a path (#63, moved out of main.js): the longitudinal profile, the cross section series
 // and driving along an alignment.
 import { t, fmtNum } from '../i18n.js';
-import { heightAt, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
+import { heightAt, formatStation, parseStation, stationAt, sAtStation, stationMarks } from '../alignment.js';
 import { computeSection, computeProfile, layout, seriesBounds, toSvg, toPdf, toPdfPages, toDxf, renderBackground } from '../drawing.js';
 import { $, $$, download, h, markInvalid, toast, viewer, withLoading } from './core.js';
 import { annotOptions } from './drawing.js';
@@ -10,6 +10,8 @@ import { hasScene, streamAlong } from './clouds.js';
 import { today } from '../format.js';
 import { zipSync, strToU8 } from 'fflate';
 import { openSetsDialog, setsFor, stationSets } from './stationsets.js';
+import { SectionViewer } from '../secview.js';
+import { openTracker, tracker } from './station.js';
 
 // ------------------------------------------------------------------ longitudinal profile
 let profileResult = null; // {section, info, opts}
@@ -45,7 +47,8 @@ function profilePathChanged() {
 }
 $('#prof-path').addEventListener('change', profilePathChanged);
 
-async function computeProfileNow() {
+/** The path, stations from–to and exaggeration of the dialog; null (with a message) when they are not valid. */
+function profileRange() {
   const al = profilePath();
   if (!al) { toast(t('prof.noPath')); return null; }
   const from = parseStation($('#prof-from').value), to = parseStation($('#prof-to').value);
@@ -53,9 +56,30 @@ async function computeProfileNow() {
     for (const [v, id] of [[from, '#prof-from'], [to, '#prof-to']]) if (v === null) markInvalid($(id));
     toast(t('st.bad', { v: from === null ? $('#prof-from').value : $('#prof-to').value })); return null;
   }
-  const exag = +$('#prof-exag').value || 1;
+  return { al, from, to, exag: +$('#prof-exag').value || 1 };
+}
+
+function profileOpts() {
   const colors = $('#prof-colors').value;
-  const opts = { paper: $('#prof-paper').value, scale: 'fit', fill: $('#prof-fill').checked, mono: colors === 'mono', colors };
+  return { paper: $('#prof-paper').value, scale: 'fit', fill: $('#prof-fill').checked, mono: colors === 'mono', colors };
+}
+
+function profileInfo(al, from, to, exag, n) {
+  return {
+    title: `${t('prof.drawingTitle')} ${fmtSt(Math.min(from, to))} – ${fmtSt(Math.max(from, to))}`,
+    subtitle: `${al.name} · ${t('prof.exagText', { n: exag })} · ${t('prof.nElements', { n: fmtNum(n) })} · ${viewer.models.filter((m) => m.visible).map((m) => m.name).join(', ')}`,
+    date: today(),
+    exag,
+  };
+}
+
+const elementCount = (section) => { let n = 0; for (const L of section.layers.values()) n += L.elements; return n; };
+
+async function computeProfileNow() {
+  const r = profileRange();
+  if (!r) return null;
+  const { al, from, to, exag } = r;
+  const opts = profileOpts();
   let section;
   try {
     section = await withLoading(async (progress) => {
@@ -66,14 +90,8 @@ async function computeProfileNow() {
       return computeProfile(viewer, al, (s) => heightAt(al, s), { from: sFrom, to: sTo, exag, fmt: fmtSt });
     });
   } catch (e) { console.error(e); toast(t('drw.failed', { error: e.message || e })); return null; }
-  let n = 0;
-  for (const L of section.layers.values()) n += L.elements;
-  const info = {
-    title: `${t('prof.drawingTitle')} ${fmtSt(Math.min(from, to))} – ${fmtSt(Math.max(from, to))}`,
-    subtitle: `${al.name} · ${t('prof.exagText', { n: exag })} · ${t('prof.nElements', { n: fmtNum(n) })} · ${viewer.models.filter((m) => m.visible).map((m) => m.name).join(', ')}`,
-    date: today(),
-    exag,
-  };
+  const n = elementCount(section);
+  const info = profileInfo(al, from, to, exag, n);
   profileResult = { section, info, opts, n };
   return profileResult;
 }
@@ -101,6 +119,91 @@ export async function exportProfile(fmt) {
   else download(`${file}.pdf`, toPdf(r.section, lay, r.info, r.opts), 'application/pdf');
 }
 for (const id of ['#prof-from', '#prof-to', '#prof-exag', '#prof-colors', '#prof-paper', '#prof-fill']) $(id).addEventListener('change', () => { profileResult = null; });
+
+// ------------------------------------------------------------------ profile window (#291)
+// The longitudinal profile live in a window like the section window: stations along, real heights up,
+// and a cursor that goes with the station marker in 3D. The dialog chooses what is shown and exports.
+let profViewer = null;
+
+export async function openProfileViewer() {
+  const r = profileRange();
+  if (!r) return;
+  const { al, from, to, exag } = r;
+  const sf = sAtStation(al, from), st = sAtStation(al, to);
+  const pv = { al, s0: Math.max(0, Math.min(sf, st)), s1: Math.min(al.length, Math.max(sf, st)), exag, cursor: tracker.al === al ? tracker.s : null };
+  try { await streamAlong(al, pv.s0, pv.s1); } catch (e) { console.warn('points along the path', e); } // COPC (#52)
+  $('#profile-dialog').close();
+  profViewer ||= new SectionViewer({
+    t, h, toast,
+    container: $('#viewport'),
+    winName: 'vispecta-profile',
+    planes: () => [profViewer.plane],
+    compute: (p) => {
+      const sec = computeProfile(viewer, p.al, (s) => heightAt(p.al, s), { from: p.s0, to: p.s1, exag: p.exag, fmt: fmtSt });
+      for (const m of sec.marks) if (m.layer === 'PROFILE_LINE') m.dash = 'solid';
+      return sec;
+    },
+    title: (p) => `${t('prof.drawingTitle')} ${fmtSt(stationAt(p.al, p.s0))} – ${fmtSt(stationAt(p.al, p.s1))} · ${p.al.name}`,
+    station: (p) => (p.cursor === null ? '' : fmtSt(stationAt(p.al, p.cursor))),
+    step: (p, dir) => moveCursor(p, (p.cursor ?? p.s0) + dir * planeStep()),
+    setStation: (p, text, input) => {
+      const v = parseStation(text);
+      if (v === null) { markInvalid(input); toast(t('st.bad', { v: text })); return false; }
+      moveCursor(p, sAtStation(p.al, v, p.cursor));
+      return true;
+    },
+    getStep: () => planeStep(),
+    setStep: (v) => { $('#plane-step').value = String(v); $('#plane-step').dispatchEvent(new Event('change')); },
+    colors: () => ({ colors: $('#prof-colors').value, fill: $('#prof-fill').checked }),
+    hatch: () => $('#plane-hatch').checked,
+    // stationing: the grid along in stations (both sides of a jump), with the height of the profile line
+    xTicks: (p, x0, x1, step) => stationMarks(p.al, Math.max(x0, p.s0), Math.min(x1, p.s1), step).map(({ s, station }) => {
+      const z = heightAt(p.al, s);
+      return { x: s, text: fmtSt(station), sub: z === null || !Number.isFinite(z) ? undefined : z.toFixed(2) };
+    }),
+    yText: (p, y) => `${+(y / p.exag).toFixed(3)}`,
+    coordText: (p, x, y) => t('prof.coord', { st: fmtSt(stationAt(p.al, Math.min(Math.max(x, 0), p.al.length))), z: (y / p.exag).toFixed(3) }),
+    click: (p, x) => moveCursor(p, x),
+    marks: (p) => {
+      const b = profViewer.section?.bounds;
+      return p.cursor === null || !b ? [] : [{ line: [[p.cursor, b.minY], [p.cursor, b.maxY]], color: '#1c6dd0', dash: 'dash' }];
+    },
+    // the sheet as the dialog exports it, from the cut already made
+    sheetSvg: (p) => {
+      const sec = profViewer.section;
+      if (!sec) return null;
+      const opts = profileOpts();
+      return toSvg(sec, layout(sec, opts), profileInfo(p.al, stationAt(p.al, p.s0), stationAt(p.al, p.s1), p.exag, elementCount(sec)), opts);
+    },
+    exportDrawing: (p) => {
+      openProfileDialog(p.al);
+      $('#prof-from').value = fmtSt(stationAt(p.al, p.s0));
+      $('#prof-to').value = fmtSt(stationAt(p.al, p.s1));
+      $('#prof-exag').value = String(p.exag);
+    },
+  });
+  profViewer.el.classList.add('sv-prof');
+  profViewer.open(pv);
+}
+
+/** Puts the cursor of the profile window at distance s (in view) and the station marker in 3D there. */
+function moveCursor(p, s) {
+  p.cursor = Math.min(Math.max(s, 0), p.al.length);
+  const v = profViewer.view;
+  if (v && (p.cursor < v.x || p.cursor > v.x + v.w)) profViewer.view = { ...v, x: p.cursor - v.w / 2 };
+  profViewer.stationIn.value = fmtSt(stationAt(p.al, p.cursor));
+  profViewer.render();
+  if (!p.al.hidden) { tracker.al = p.al; tracker.s = p.cursor; openTracker({ focus: false }); }
+}
+
+// the marker moved in 3D (dragged, typed, driving): the cursor follows
+tracker.onMove = () => {
+  const p = profViewer?.isOpen ? profViewer.plane : null;
+  if (!p || tracker.al !== p.al || tracker.s === p.cursor) return;
+  p.cursor = tracker.s;
+  profViewer.stationIn.value = fmtSt(stationAt(p.al, p.cursor));
+  profViewer.render();
+};
 
 // ------------------------------------------------------------- cross section series
 /** Shows the series options when the chosen plane is a cross section at a station. */
