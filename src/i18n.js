@@ -771,7 +771,7 @@ const en = {
   'sset.far': "{n} element(s) too far from the alignment, skipped: {list}",
   'sset.recomputed': "Recomputed: {moved} station(s) moved, {missing} element(s) not found (kept).",
   'sset.edit': "Sets …",
-  'sset.stepBy': "Step",
+  'sset.stepBy': "Stations",
   'sset.interval': "Interval ({step} m)",
   'sset.first': "First station of the set.",
   'sset.last': "Last station of the set.",

@@ -1133,7 +1133,7 @@ export default {
   'sset.far': "{n} element(er) for langt fra linjeføringen, hoppet over: {list}",
   'sset.recomputed': "Beregnet på nytt: {moved} stasjon(er) flyttet, {missing} element(er) ikke funnet (beholdt).",
   'sset.edit': "Sett …",
-  'sset.stepBy': "Trinn",
+  'sset.stepBy': "Stasjoner",
   'sset.interval': "Intervall ({step} m)",
   'sset.first': "Første stasjon i settet.",
   'sset.last': "Siste stasjon i settet.",
