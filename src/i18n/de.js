@@ -743,7 +743,7 @@ export default {
   'sset.far': "{n} Element(e) zu weit von der Trasse, übersprungen: {list}",
   'sset.recomputed': "Neu berechnet: {moved} Station(en) verschoben, {missing} Element(e) nicht gefunden (behalten).",
   'sset.edit': "Sätze …",
-  'sset.stepBy': "Schritt",
+  'sset.stepBy': "Stationen",
   'sset.interval': "Intervall ({step} m)",
   'sset.first': "Erste Station des Satzes.",
   'sset.last': "Letzte Station des Satzes.",

@@ -1132,7 +1132,7 @@ export default {
   'sset.far': "{n} element(en) te ver van het alignement, overgeslagen: {list}",
   'sset.recomputed': "Herberekend: {moved} station(s) verplaatst, {missing} element(en) niet gevonden (behouden).",
   'sset.edit': "Sets …",
-  'sset.stepBy': "Stap",
+  'sset.stepBy': "Stations",
   'sset.interval': "Interval ({step} m)",
   'sset.first': "Eerste station van de set.",
   'sset.last': "Laatste station van de set.",

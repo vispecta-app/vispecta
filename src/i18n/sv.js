@@ -1132,7 +1132,7 @@ export default {
   'sset.far': "{n} element för långt från linjeföringen, hoppades över: {list}",
   'sset.recomputed': "Omräknat: {moved} station(er) flyttade, {missing} element hittades inte (behållna).",
   'sset.edit': "Set …",
-  'sset.stepBy': "Steg",
+  'sset.stepBy': "Stationer",
   'sset.interval': "Intervall ({step} m)",
   'sset.first': "Setets första station.",
   'sset.last': "Setets sista station.",

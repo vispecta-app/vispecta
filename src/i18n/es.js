@@ -1132,7 +1132,7 @@ export default {
   'sset.far': "{n} elemento(s) demasiado lejos del eje, omitidos: {list}",
   'sset.recomputed': "Recalculado: {moved} estación(es) movida(s), {missing} elemento(s) no encontrado(s) (conservados).",
   'sset.edit': "Conjuntos …",
-  'sset.stepBy': "Paso",
+  'sset.stepBy': "Estaciones",
   'sset.interval': "Intervalo ({step} m)",
   'sset.first': "Primera estación del conjunto.",
   'sset.last': "Última estación del conjunto.",

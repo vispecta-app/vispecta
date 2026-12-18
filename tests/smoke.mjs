@@ -307,9 +307,11 @@ async function main() {
         sel.value = '0'; sel.dispatchEvent(new Event('change'));
         const before = document.querySelector('.plane-row.station .val input').value;
         document.querySelector('.plane-row.station .pl-pos .step:last-of-type').click();
-        return { before, after: document.querySelector('.plane-row.station .val input').value, label: document.querySelector('.plane-row.station .pl-setlabel')?.textContent || '' };
+        return { before, after: document.querySelector('.plane-row.station .val input').value, label: document.querySelector('.plane-row.station .pl-setlabel')?.textContent || '',
+          picker: document.querySelector('.plane-row.station .pl-setpick span').textContent, width: !document.querySelector('#plane-width').hidden };
       });
       check('station section steps to the next station of its set', stepped.after !== stepped.before && stepped.label.startsWith(stepped.after), JSON.stringify(stepped));
+      check('sections panel: the set picker is "Stations" (not a second "Step"); Width shown with a station section', stepped.picker === 'Stations' && stepped.width, JSON.stringify(stepped));
       // the section window names the set and offers the set picker (#267)
       const svSet = await page.evaluate(() => {
         const v = document.querySelector('.secview'), sel = v?.querySelector('.sv-set');
