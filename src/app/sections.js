@@ -390,7 +390,7 @@ export function planMarks(bounds) {
 function stationRow(p) {
   const al = p.station.al;
   const slider = h('input', { type: 'range', min: '0', max: String(al.length), step: String(Math.max(0.01, al.length / 4000)), value: String(p.station.s), title: t('st.title'), 'aria-label': t('st.title') });
-  const posInput = h('input', { type: 'text', inputmode: 'decimal', title: t('st.title'), class: 'station-input' });
+  const posInput = h('input', { type: 'text', inputmode: 'decimal', title: t('st.title'), 'aria-label': t('st.title'), class: 'station-input' });
   const upd = () => { posInput.value = formatStation(stationAt(al, p.station.s)); posInput.removeAttribute('aria-invalid'); slider.value = String(p.station.s); };
   const moveTo = (s2) => { setStationPlane(p, p.station.al, s2); upd(); };
   slider.addEventListener('input', () => moveTo(+slider.value));
