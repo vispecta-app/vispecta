@@ -10,6 +10,9 @@ This file is updated when a release is made, from the pull requests merged since
 ## 2026.12.03 – 18.12.2026
 
 ### Added
+- **Station panel** ([#285](https://github.com/vispecta-app/vispecta/pull/285), [#217](https://github.com/vispecta-app/vispecta/pull/217)):
+  go to a station, a draggable station marker with a coordinate readout, *Cross section here* and drive-along in one panel.
+- **Black (OLED) theme** ([#284](https://github.com/vispecta-app/vispecta/pull/284)).
 - **Cross-section sets** ([#218](https://github.com/vispecta-app/vispecta/issues/218)): named station lists on an
   alignment (typed, CSV, from selected elements or round stations) for section series and stepping; export a series
   from the set ([#264](https://github.com/vispecta-app/vispecta/issues/264)), an overview of all its sections
@@ -50,6 +53,12 @@ This file is updated when a release is made, from the pull requests merged since
 - **Sets** follow a replaced model and are removed with a removed one ([#254](https://github.com/vispecta-app/vispecta/issues/254)).
 - **Height colours** hide an orthophoto draped on the same terrain ([#235](https://github.com/vispecta-app/vispecta/pull/235)).
 - **Micro-interactions** for copy, station errors, menus, dialogs and toasts ([#223](https://github.com/vispecta-app/vispecta/issues/223)).
+- **Section window** has an Export button and a ⋯ menu for rarely used buttons
+  ([#286](https://github.com/vispecta-app/vispecta/pull/286)); the station-row set picker is called *Stations* and
+  *Width* shows only with a station section ([#287](https://github.com/vispecta-app/vispecta/pull/287)).
+- **Unslop pass 3** ([#248](https://github.com/vispecta-app/vispecta/pull/248)): press feedback, a pencil icon for
+  sets, *None* in *Also show in* ([#282](https://github.com/vispecta-app/vispecta/pull/282),
+  [#283](https://github.com/vispecta-app/vispecta/pull/283)).
 - **Long names** of alignments and coordinate systems show in full ([#261](https://github.com/vispecta-app/vispecta/pull/261),
   [#273](https://github.com/vispecta-app/vispecta/pull/273)).
 - **Faster:** station-range quantities ([#249](https://github.com/vispecta-app/vispecta/issues/249)), drawings
