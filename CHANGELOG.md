@@ -7,6 +7,72 @@ This file is updated when a release is made, from the pull requests merged since
 
 ## Unreleased
 
+## 2026.12.03 – 18.12.2026
+
+### Added
+- **Station panel** ([#285](https://github.com/vispecta-app/vispecta/pull/285), [#217](https://github.com/vispecta-app/vispecta/pull/217)):
+  go to a station, a draggable station marker with a coordinate readout, *Cross section here* and drive-along in one panel.
+- **Black (OLED) theme** ([#284](https://github.com/vispecta-app/vispecta/pull/284)).
+- **Cross-section sets** ([#218](https://github.com/vispecta-app/vispecta/issues/218)): named station lists on an
+  alignment (typed, CSV, from selected elements or round stations) for section series and stepping; export a series
+  from the set ([#264](https://github.com/vispecta-app/vispecta/issues/264)), an overview of all its sections
+  ([#263](https://github.com/vispecta-app/vispecta/issues/263)), a set picker and label in the section window
+  ([#267](https://github.com/vispecta-app/vispecta/issues/267)), and an entry in the Section menu
+  ([#270](https://github.com/vispecta-app/vispecta/issues/270)).
+- **Section series as DXF/SVG** ([#265](https://github.com/vispecta-app/vispecta/issues/265)): a zip with one file per station.
+- **GeoTIFF orthophotos** ([#178](https://github.com/vispecta-app/vispecta/issues/178)): opened as pictures
+  ([#212](https://github.com/vispecta-app/vispecta/pull/212)), grouped with shared height and opacity
+  ([#213](https://github.com/vispecta-app/vispecta/pull/213)) and draped on terrain
+  ([#232](https://github.com/vispecta-app/vispecta/pull/232)).
+- **Quantity takeoff clipped** to a drawn area or a station range ([#195](https://github.com/vispecta-app/vispecta/issues/195))
+  or to the section box in plan ([#266](https://github.com/vispecta-app/vispecta/issues/266)).
+- **Coordinate systems** ([#219](https://github.com/vispecta-app/vispecta/issues/219)): overview panel with a quick
+  switch in the status bar, 63 more European systems, a country filter
+  ([#245](https://github.com/vispecta-app/vispecta/pull/245)), rules for new files by file name
+  ([#228](https://github.com/vispecta-app/vispecta/issues/228)), extra display systems and an export system
+  ([#229](https://github.com/vispecta-app/vispecta/issues/229)), height system per source
+  ([#230](https://github.com/vispecta-app/vispecta/issues/230)), and the overview from *Settings*
+  ([#268](https://github.com/vispecta-app/vispecta/issues/268)).
+- **Measurements** can be selected in the 3D view and deleted with Delete/Backspace
+  ([#215](https://github.com/vispecta-app/vispecta/pull/215)).
+- **BCF issues** can be edited after creation, with labels, due date and extra views
+  ([#222](https://github.com/vispecta-app/vispecta/pull/222)).
+- **Transparency:** *Make opaque* in the context menu ([#242](https://github.com/vispecta-app/vispecta/pull/242)),
+  transparency in the Visibility menu ([#269](https://github.com/vispecta-app/vispecta/issues/269)), and a slider for
+  DWG/DXF drawings ([#246](https://github.com/vispecta-app/vispecta/pull/246)).
+- **Python jobs** show in the corner with a progress bar ([#221](https://github.com/vispecta-app/vispecta/pull/221)).
+
+### Changed
+- **The project coordinate system bar** is gone from the model browser; use the overview
+  ([#271](https://github.com/vispecta-app/vispecta/pull/271)). WGS 84 / UTM is listed under *Worldwide*.
+- **Colour TIFFs** open as orthophotos, not height models; large ones are read in bands or from overviews and share
+  a pixel budget ([#250](https://github.com/vispecta-app/vispecta/issues/250),
+  [#251](https://github.com/vispecta-app/vispecta/issues/251)).
+- **Measurements** are collapsed in the measure panel ([#247](https://github.com/vispecta-app/vispecta/pull/247)).
+- **Section series pages** are centred on their own cut ([#214](https://github.com/vispecta-app/vispecta/pull/214)).
+- **Sets** follow a replaced model and are removed with a removed one ([#254](https://github.com/vispecta-app/vispecta/issues/254)).
+- **Height colours** hide an orthophoto draped on the same terrain ([#235](https://github.com/vispecta-app/vispecta/pull/235)).
+- **Micro-interactions** for copy, station errors, menus, dialogs and toasts ([#223](https://github.com/vispecta-app/vispecta/issues/223)).
+- **Section window** has an Export button and a ⋯ menu for rarely used buttons
+  ([#286](https://github.com/vispecta-app/vispecta/pull/286)); the station-row set picker is called *Stations* and
+  *Width* shows only with a station section ([#287](https://github.com/vispecta-app/vispecta/pull/287)).
+- **Unslop pass 3** ([#248](https://github.com/vispecta-app/vispecta/pull/248)): press feedback, a pencil icon for
+  sets, *None* in *Also show in* ([#282](https://github.com/vispecta-app/vispecta/pull/282),
+  [#283](https://github.com/vispecta-app/vispecta/pull/283)).
+- **Long names** of alignments and coordinate systems show in full ([#261](https://github.com/vispecta-app/vispecta/pull/261),
+  [#273](https://github.com/vispecta-app/vispecta/pull/273)).
+- **Faster:** station-range quantities ([#249](https://github.com/vispecta-app/vispecta/issues/249)), drawings
+  ([#226](https://github.com/vispecta-app/vispecta/issues/226)) and wheel zoom over empty space
+  ([#227](https://github.com/vispecta-app/vispecta/issues/227)).
+
+### Fixed
+- IDS checks, merge, split and scripts failed when the opened file had changed on disk; the model in memory is used
+  ([#220](https://github.com/vispecta-app/vispecta/pull/220)).
+- GeoTIFF PixelIsPoint rasters were half a pixel off ([#253](https://github.com/vispecta-app/vispecta/issues/253)).
+- The 3D cut did not follow warped or raised models ([#225](https://github.com/vispecta-app/vispecta/issues/225)).
+- A set's own CSV reported its header as a bad line ([#252](https://github.com/vispecta-app/vispecta/issues/252)).
+- A freehand line only showed after the mouse was released ([#272](https://github.com/vispecta-app/vispecta/pull/272)).
+
 ## 2026.12.02 – 14.12.2026
 
 ### Added
