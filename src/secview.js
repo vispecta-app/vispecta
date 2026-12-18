@@ -32,11 +32,11 @@ export class SectionViewer {
   #build() {
     const { h, t } = this.ctx;
     this.titleEl = h('b', { class: 'sv-title' });
-    this.stationIn = h('input', { type: 'text', inputmode: 'decimal', class: 'sv-station', title: t('st.title') });
-    this.stepIn = h('input', { type: 'number', min: '0.01', step: 'any', class: 'sv-step', title: t('planes.stepTitle') });
+    this.stationIn = h('input', { type: 'text', inputmode: 'decimal', class: 'sv-station', title: t('st.title'), 'aria-label': t('st.title') });
+    this.stepIn = h('input', { type: 'number', min: '0.01', step: 'any', class: 'sv-step', title: t('planes.stepTitle'), 'aria-label': t('planes.stepTitle') });
     const btn = (text, title, fn, cls = '') => h('button', { class: `btn xs ${cls}`, [text.startsWith('<') ? 'html' : 'text']: text, title, 'aria-label': title, onclick: fn });
     // the cross-section set the station section steps through (#267); hidden when the alignment has none
-    this.setSel = h('select', { class: 'sv-set', title: t('sset.stepBy'), 'aria-label': t('sset.stepBy'), onchange: () => { if (this.plane) { this.ctx.setStepSet?.(this.plane, this.setSel.value); this.update(); } } });
+    this.setSel = h('select', { class: 'sv-set', title: t('sset.stepByTitle'), 'aria-label': t('sset.stepBy'), onchange: () => { if (this.plane) { this.ctx.setStepSet?.(this.plane, this.setSel.value); this.update(); } } });
     // a button in the ⋯ menu: its icon and a short label (the long text stays the tooltip)
     const item = (b, key) => { b.classList.add('sv-mi'); b.setAttribute('role', 'menuitem'); b.append(h('span', { text: t(key) })); return b; };
     this.popBtn = btn(ICONS.popOut, t('sv.popOut'), () => (this.win ? this.dock() : this.popOut()));
@@ -322,6 +322,7 @@ export class SectionViewer {
   /** Shows the sheet (the SVG of the export) instead of the live cut, when on (#51). */
   #renderSheet() {
     this.sheetBtn.classList.toggle('on', !!this.sheet);
+    this.sheetBtn.setAttribute('aria-pressed', String(!!this.sheet));
     this.sheetShown = !!(this.sheet && this.sheetSvg);
     this.svg.style.display = this.sheetShown ? 'none' : '';
     if (this.sheetShown) this.keySvg.style.display = 'none'; else this.renderKey(); // the sheet has its own title block
@@ -563,6 +564,7 @@ export class SectionViewer {
     this.el.classList.add('popped');
     this.popBtn.innerHTML = ICONS.dock;
     this.popBtn.title = this.ctx.t('sv.dock');
+    this.popBtn.setAttribute('aria-label', this.popBtn.title);
     this.win = w;
     w.addEventListener('keydown', this.onKey);
     // the user closed the popup window itself: bring the section back without closing it again (#38)
@@ -586,6 +588,7 @@ export class SectionViewer {
     if (this.saved) this.el.setAttribute('style', this.saved);
     this.popBtn.innerHTML = ICONS.popOut;
     this.popBtn.title = this.ctx.t('sv.popOut');
+    this.popBtn.setAttribute('aria-label', this.popBtn.title);
     if (!closing && !w.closed) w.close();
     setTimeout(() => { this.fit(); this.render(); }, 30);
   }

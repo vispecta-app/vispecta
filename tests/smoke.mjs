@@ -323,6 +323,11 @@ async function main() {
         return r;
       });
       check('section window shows the set and picks it (#267)', svSet.open && svSet.title.includes(' · ') && svSet.shown && svSet.value === '0' && svSet.off === '' && svSet.on === '0', JSON.stringify(svSet));
+      // every control in the section window head, its ⋯ menu and the section rows has a tooltip and a name
+      const untitled = await page.evaluate(() => [...document.querySelectorAll('.secview .sv-head :is(button, input, select), .plane-row :is(button, input, select)')]
+        .filter((el) => !el.title.trim() || !(el.getAttribute('aria-label') || el.labels?.[0]?.textContent || '').trim())
+        .map((el) => el.outerHTML.slice(0, 80)));
+      check('section window and section rows: every button and field has a tooltip and an accessible name', untitled.length === 0, JSON.stringify(untitled));
       // all sections of the set at a glance, from the section window; a click moves the section (#263)
       await page.evaluate(() => [...document.querySelectorAll('.secview .sv-head button')].find((b) => b.title === 'All sections of the set at a glance').click());
       await page.waitForSelector('.sset-sheet-dialog[open]', { timeout: 60000 });

@@ -50,7 +50,7 @@ const en = {
   'welcome.title': 'Review IFC models in your browser', 'welcome.local': 'Files are processed locally in your browser and are never uploaded.',
   // sections
   'planes.title': 'Sections', 'planes.helpers': 'Show planes', 'planes.clear': 'Remove all',
-  'planes.active': 'Active', 'planes.flip': 'Flip direction', 'planes.remove': 'Remove section',
+  'planes.active': "Section on/off (switch it off without removing it)", 'planes.flip': 'Flip direction', 'planes.remove': 'Remove section',
   'planes.x': 'Section X', 'planes.y': 'Section Y', 'planes.plan': 'Plan', 'planes.face': 'Face', 'planes.boxPart': 'Box',
   'planes.faceHint': 'Click a face to place a section – Esc to cancel',
   // properties
@@ -770,8 +770,8 @@ const en = {
   'sset.reading': "Reading properties …",
   'sset.far': "{n} element(s) too far from the alignment, skipped: {list}",
   'sset.recomputed': "Recomputed: {moved} station(s) moved, {missing} element(s) not found (kept).",
-  'sset.edit': "Sets …",
-  'sset.stepBy': "Stations",
+  'sset.edit': "Edit cross-section sets …",
+  'sset.stepBy': "Stations", 'sset.stepByTitle': "What ‹ › step through: the stations of a cross-section set, or the interval",
   'sset.interval': "Interval ({step} m)",
   'sset.first': "First station of the set.",
   'sset.last': "Last station of the set.",
@@ -793,7 +793,7 @@ const en = {
   'sv.prev': 'Previous section (←)',
   'sv.export': 'Export …',
   'sv.exportTitle': 'Export this section as a drawing (PDF, SVG, DXF), also the whole set as a series',
-  'sv.more': 'More',
+  'sv.more': "More: cut again, break points, key plan",
   'sv.miRefresh': 'Cut again',
   'sv.miPoints': 'Break points',
   'sv.miReset': 'Reset points',

@@ -38,20 +38,20 @@ export function renderPlanes() {
  * parts: {name (text or element), slider, posInput, unit, step(dir), cls}
  */
 function planeRow(p, { name, slider, posInput, unit, step, cls = '' }) {
-  const enabled = h('input', { type: 'checkbox', checked: p.enabled, title: t('planes.active') });
+  const enabled = h('input', { type: 'checkbox', checked: p.enabled, title: t('planes.active'), 'aria-label': t('planes.active') });
   enabled.addEventListener('change', () => viewer.togglePlane(p, enabled.checked));
-  const stepBtn = (dir) => h('button', {
-    class: 'btn xs step', text: dir > 0 ? '›' : '‹', title: t(dir > 0 ? 'planes.stepFwd' : 'planes.stepBack', { step: fmtNum(planeStep()) }),
-    onclick: () => step(dir),
-  });
-  const act = (text, title, fn) => h('button', { class: 'btn xs', [text.startsWith('<') ? 'html' : 'text']: text, title, onclick: fn });
+  const stepBtn = (dir) => {
+    const title = t(dir > 0 ? 'planes.stepFwd' : 'planes.stepBack', { step: fmtNum(planeStep()) });
+    return h('button', { class: 'btn xs step', text: dir > 0 ? '›' : '‹', title, 'aria-label': title, onclick: () => step(dir) });
+  };
+  const act = (text, title, fn) => h('button', { class: 'btn xs', [text.startsWith('<') ? 'html' : 'text']: text, title, 'aria-label': title, onclick: fn });
   return h('div', { class: `plane-row ${cls}` },
     h('div', { class: 'pl-head' },
       enabled,
       typeof name === 'string' ? h('span', { class: 'pl-name', text: name, title: name }) : name,
       act(ICONS.flip, t('planes.flip'), () => { viewer.flipPlane(p); renderPlanes(); }),
       // station sections: cut the 3D view or show the whole model (the section stays, #39)
-      p.station ? h('button', { class: `btn xs${p.cut3d !== false ? ' on' : ''}`, html: ICONS.cut, title: t('planes.cut3d'), 'aria-pressed': String(p.cut3d !== false), onclick: () => togglePlaneCut(p) }) : null,
+      p.station ? h('button', { class: `btn xs${p.cut3d !== false ? ' on' : ''}`, html: ICONS.cut, title: t('planes.cut3d'), 'aria-label': t('planes.cut3d'), 'aria-pressed': String(p.cut3d !== false), onclick: () => togglePlaneCut(p) }) : null,
       p.boxPart ? null : act(ICONS.section, t('sv.open'), () => openSecView(p)),
       p.boxPart ? null : act('2D', t('drw.title'), () => openDrawingDialog(p)),
       act(ICONS.close, t('planes.remove'), () => { viewer.removePlane(p); renderPlanes(); })),
@@ -69,7 +69,7 @@ function togglePlaneCut(p) {
 /** Row of a plan / X / Y / face section or a side of the section box. */
 function axisRow(p) {
   const range = viewer.planeRange(p);
-  const slider = h('input', { type: 'range', min: String(range.min), max: String(range.max), step: String((range.max - range.min) / 1000), value: String(viewer.getPlanePos(p)), 'aria-label': t('planes.posTitle') });
+  const slider = h('input', { type: 'range', min: String(range.min), max: String(range.max), step: String((range.max - range.min) / 1000), value: String(viewer.getPlanePos(p)), title: t('planes.posTitle'), 'aria-label': t('planes.posTitle') });
   // exact position: type it, or step with the arrow buttons / arrow keys in the field
   const posInput = h('input', { type: 'number', step: 'any', title: t('planes.posTitle') });
   const upd = () => { posInput.value = viewer.getPlanePos(p).toFixed(3); slider.value = String(viewer.getPlanePos(p)); };
@@ -389,7 +389,7 @@ export function planMarks(bounds) {
 /** Row of a cross section at a station: alignment, ‹ slider › station. */
 function stationRow(p) {
   const al = p.station.al;
-  const slider = h('input', { type: 'range', min: '0', max: String(al.length), step: String(Math.max(0.01, al.length / 4000)), value: String(p.station.s), 'aria-label': t('st.title') });
+  const slider = h('input', { type: 'range', min: '0', max: String(al.length), step: String(Math.max(0.01, al.length / 4000)), value: String(p.station.s), title: t('st.title'), 'aria-label': t('st.title') });
   const posInput = h('input', { type: 'text', inputmode: 'decimal', title: t('st.title'), class: 'station-input' });
   const upd = () => { posInput.value = formatStation(stationAt(al, p.station.s)); posInput.removeAttribute('aria-invalid'); slider.value = String(p.station.s); };
   const moveTo = (s2) => { setStationPlane(p, p.station.al, s2); upd(); };
@@ -421,7 +421,7 @@ function stationRow(p) {
   if (p.stepSet && !sets.includes(p.stepSet)) p.stepSet = null;
   if (sets.length) row.append(h('div', { class: 'pl-set' },
     h('label', { class: 'pl-setpick' }, h('span', { text: t('sset.stepBy') }),
-      h('select', { onchange: (e) => { p.stepSet = sets[+e.target.value] || null; if (p.stepSet) stepStation(p, 0); renderPlanes(); } },
+      h('select', { title: t('sset.stepByTitle'), onchange: (e) => { p.stepSet = sets[+e.target.value] || null; if (p.stepSet) stepStation(p, 0); renderPlanes(); } },
         h('option', { value: '', text: t('sset.interval', { step: fmtNum(planeStep()) }) }),
         sets.map((x, i) => h('option', { value: String(i), text: x.name, selected: x === p.stepSet })))),
     p.stepSet ? h('span', { class: 'muted small pl-setlabel', text: setLabel(p), title: setLabel(p) }) : null,
