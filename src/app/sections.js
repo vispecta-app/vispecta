@@ -28,7 +28,6 @@ export function renderPlanes() {
   badge.textContent = String(viewer.planes.length);
   renderStatus();
   if (!viewer.planes.length) return;
-  $('#plane-width').hidden = !viewer.planes.some((p) => p.station); // the width only applies to station sections
 
   for (const p of viewer.planes) list.append(p.station ? stationRow(p) : axisRow(p));
 }

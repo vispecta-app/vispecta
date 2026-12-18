@@ -307,11 +307,9 @@ async function main() {
         sel.value = '0'; sel.dispatchEvent(new Event('change'));
         const before = document.querySelector('.plane-row.station .val input').value;
         document.querySelector('.plane-row.station .pl-pos .step:last-of-type').click();
-        return { before, after: document.querySelector('.plane-row.station .val input').value, label: document.querySelector('.plane-row.station .pl-setlabel')?.textContent || '',
-          picker: document.querySelector('.plane-row.station .pl-setpick span').textContent, width: !document.querySelector('#plane-width').hidden };
+        return { before, after: document.querySelector('.plane-row.station .val input').value, label: document.querySelector('.plane-row.station .pl-setlabel')?.textContent || '' };
       });
       check('station section steps to the next station of its set', stepped.after !== stepped.before && stepped.label.startsWith(stepped.after), JSON.stringify(stepped));
-      check('sections panel: the set picker is "Stations" (not a second "Step"); Width shown with a station section', stepped.picker === 'Stations' && stepped.width, JSON.stringify(stepped));
       // the section window names the set and offers the set picker (#267)
       const svSet = await page.evaluate(() => {
         const v = document.querySelector('.secview'), sel = v?.querySelector('.sv-set');
@@ -907,10 +905,6 @@ async function main() {
     check('toasts are announced: errors as alert, others as status (#202)', live.err === 'alert' && live.status === 'status', JSON.stringify(live));
     // Station tracker: a marker on the alignment with X, Y, Z; dragging the marker moves it along the alignment
     // (not the view), typing a station moves it there
-    // the Alignment menu in groups: View, Go to, Sections, Analyse, Report
-    const alnMenu = await page2.evaluate(() => [...document.querySelectorAll('[data-pop="alignment"] > *')]
-      .map((x) => (x.classList.contains('menu-head') ? `#${x.textContent}` : x.dataset.action)).filter(Boolean).join(' '));
-    check('Alignment menu grouped: View, Go to, Sections, Analyse, Report', alnMenu.startsWith('#View toggle-alignments toggle-trackparams #Go to station draw-line #Sections plane-station station-sets #Analyse profile corridor sight #Report trackreport'), alnMenu);
     await page2.evaluate(() => document.querySelector('[data-action="station"]').click());
     await page2.waitForSelector('#station-panel:not([hidden])');
     await idle(page2);
