@@ -1133,7 +1133,7 @@ export default {
   'sset.far': "{n} élément(s) trop loin de l’axe, ignoré(s) : {list}",
   'sset.recomputed': "Recalculé : {moved} station(s) déplacée(s), {missing} élément(s) introuvable(s) (conservé(s)).",
   'sset.edit': "Jeux …",
-  'sset.stepBy': "Pas",
+  'sset.stepBy': "Stations",
   'sset.interval': "Intervalle ({step} m)",
   'sset.first': "Première station du jeu.",
   'sset.last': "Dernière station du jeu.",
