@@ -113,14 +113,14 @@ export function setStationPlane(entry, al, s, sign = null) {
   viewer.updatePlane(entry);
 }
 
-export function addStationPlane() {
+/** A cross section at distance s along al; without them at the alignment point nearest to the centre of the view. */
+export function addStationPlane(al = null, s = 0) {
   if (!hasScene()) return toast(t('msg.loadFirst'));
   const list = allAlignments();
   if (!list.length) return toast(t('aln.none'));
-  // start at the alignment point nearest to the centre of the view
+  let best = al && { al, r: { s } };
   const c = viewer.toIfc(viewer.controls.target);
-  let best = null;
-  for (const al of list) { const r = project(al, c); if (!best || r.dist < best.r.dist) best = { al, r }; }
+  if (!best) for (const a of list) { const r = project(a, c); if (!best || r.dist < best.r.dist) best = { al: a, r }; }
   const { P, T } = stationFrame(best.al, best.r.s);
   const entry = viewer.addPlane('custom', { normal: T.clone().negate(), point: P });
   setStationPlane(entry, best.al, best.r.s, 1);

@@ -891,6 +891,37 @@ async function main() {
       status: document.querySelector('#toasts-status')?.getAttribute('role'),
     }));
     check('toasts are announced: errors as alert, others as status (#202)', live.err === 'alert' && live.status === 'status', JSON.stringify(live));
+    // Station tracker: a marker on the alignment with X, Y, Z; dragging the marker moves it along the alignment
+    // (not the view), typing a station moves it there
+    await page2.evaluate(() => document.querySelector('[data-action="station"]').click());
+    await page2.waitForSelector('#station-panel:not([hidden])');
+    await idle(page2);
+    const trk0 = await page2.evaluate(() => ({ rows: document.querySelectorAll('#station-xyz dt').length, st: document.querySelector('#station-input').value }));
+    const lab = await page2.evaluate(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const r = document.querySelector('.tracker-label').getBoundingClientRect(); return [r.x + r.width / 2, r.bottom + 3]; });
+    const cam0 = await page2.evaluate(() => window.onlineIfc.viewer.camera.position.toArray());
+    await page2.mouse.move(...lab); await page2.mouse.down();
+    await page2.mouse.move(lab[0] + 150, lab[1] + 30, { steps: 6 }); await page2.mouse.up();
+    await idle(page2);
+    const trk1 = await page2.evaluate((cam0) => ({ st: document.querySelector('#station-input').value, cam: window.onlineIfc.viewer.camera.position.distanceTo({ x: cam0[0], y: cam0[1], z: cam0[2] }) }), cam0);
+    await page2.fill('#station-input', '12+215');
+    await page2.press('#station-input', 'Enter');
+    const trkTyped = await page2.evaluate(() => document.querySelector('#station-input').value);
+    check('station tracker: X, Y, Z shown, dragging moves the marker (not the view), a typed station moves it',
+      trk0.rows >= 3 && trk1.st !== trk0.st && trk1.cam < 1e-6 && trkTyped === '12+215.000', JSON.stringify({ trk0, dragged: trk1.st, camMoved: trk1.cam, trkTyped }));
+    // the same panel: a cross section at the marker, and driving along from it hides the marker
+    const nPl = await page2.evaluate(() => window.onlineIfc.viewer.planes.length);
+    await page2.evaluate(() => document.querySelector('[data-action="station-section"]').click());
+    await idle(page2);
+    const stSec = await page2.evaluate(() => ({ n: window.onlineIfc.viewer.planes.length, st: [...document.querySelectorAll('.plane-row.station .val input')].at(-1)?.value }));
+    await page2.evaluate(() => [...document.querySelectorAll('.plane-row.station')].at(-1).querySelector('.pl-head button:last-child').click());
+    await page2.evaluate(() => document.querySelector('[data-action="drive-play"]').click());
+    await page2.waitForTimeout(300);
+    const cab = await page2.evaluate(() => ({ label: document.querySelector('.tracker-label').hidden, st: document.querySelector('#station-input').value }));
+    await page2.evaluate(() => document.querySelector('[data-action="drive-play"]').click());
+    const nPl2 = await page2.evaluate(() => window.onlineIfc.viewer.planes.length);
+    check('station panel: "Cross section here" adds a section at the marker, driving starts there and hides the marker',
+      nPl2 === nPl && stSec.n === nPl + 1 && stSec.st === '12+215.000' && cab.label && cab.st !== '12+215.000', JSON.stringify({ nPl, stSec, cab }));
+    await page2.evaluate(() => document.querySelector('[data-action="station-close"]').click());
     // single-letter shortcuts can be turned off in Settings (#205)
     const keysOff = async (on) => {
       await page2.click('#settings-btn');

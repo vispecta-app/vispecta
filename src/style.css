@@ -590,7 +590,7 @@ body.dragging .drop-overlay { display: flex; }
 /* panels move by their header (floating.js); a double-click puts them back */
 .float > .float-head { cursor: move; }
 .float.dragging { user-select: none; box-shadow: var(--shadow); opacity: 0.97; }
-.drive-panel > b, .cmp-panel > :first-child { cursor: move; }
+.cmp-panel > :first-child { cursor: move; }
 .mode-hint, .tool-hint {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 6; max-width: 80%; text-align: center;
   background: var(--accent); color: var(--on-accent); border: 0; padding: 6px 14px; border-radius: 16px; box-shadow: var(--shadow); font-size: var(--fs);
@@ -691,11 +691,19 @@ body.py-open .planes-panel { max-height: calc(100% - 60px); }
 .m-lines td:last-child { text-align: right; font-variant-numeric: tabular-nums; padding-left: 8px; word-break: break-word; }
 
 /* drive along */
-.drive-panel { top: 12px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: var(--fs); max-width: calc(100% - 24px); padding: 6px 10px; }
-.drive-panel label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
-.drive-panel #drive-station { width: 96px; font-variant-numeric: tabular-nums; }
-.drive-panel #drive-eye { width: 56px; }
-.drive-panel #drive-path { max-width: 180px; }
+.station-panel { top: 12px; left: 50%; transform: translateX(-50%); z-index: 6; font-size: var(--fs); max-width: calc(100% - 24px); padding: 6px 10px; }
+.station-panel .float-head { margin-bottom: 0; }
+.station-panel #station-path { max-width: 180px; }
+.station-panel #station-input { width: 110px; font-variant-numeric: tabular-nums; }
+#station-xyz { display: grid; grid-template-columns: auto auto auto auto; gap: 2px 10px; margin: 6px 0 4px; user-select: text; }
+#station-xyz dt { color: var(--muted); white-space: nowrap; }
+#station-xyz dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.station-row, .station-drive { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.station-row { justify-content: space-between; }
+.station-row label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.station-row #drive-eye { width: 56px; }
+.station-panel p { margin: 4px 0 0; }
+.m-label.tracker-label { --m-color: #1c6dd0; }
 
 /* section window */
 .secview {
