@@ -1,0 +1,66 @@
+name: PR preview
+
+# Builds every pull request and publishes it to the separate repository vispecta-app/vispecta-preview,
+# served by GitHub Pages at https://vispecta-app.github.io/vispecta-preview/pr/pr-<number>/.
+# The preview is removed when the PR is closed or merged. Production (deploy.yml, vispecta.com) is not touched.
+#
+# One-time setup:
+#   1. Create the public repository vispecta-app/vispecta-preview with an empty file `.nojekyll` in it.
+#   2. In that repository: Settings → Pages → Deploy from a branch → gh-pages, / (root).
+#      (The branch appears after the first preview; until then pick any branch and change it after.)
+#   3. Create a fine-grained token with "Contents: Read and write" on vispecta-preview only, and save it in
+#      this repository as the Actions secret PREVIEW_TOKEN.
+# Without the secret the job does nothing, so PR checks stay green.
+#
+# Previews are public to anyone who has the link (not indexed by search engines). PRs from forks get no
+# preview: their workflows do not get the secret.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+
+permissions:
+  contents: read
+  pull-requests: write # the sticky comment with the preview link
+
+# shortcut: two PRs deploying in the same second can overwrite each other's commit on gh-pages; the next push
+# of the losing PR restores it. Use one global group if that ever happens often.
+concurrency:
+  group: preview-${{ github.event.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PREVIEW_TOKEN: ${{ secrets.PREVIEW_TOKEN }}
+    steps:
+      - name: Skip without PREVIEW_TOKEN
+        if: env.PREVIEW_TOKEN == ''
+        run: echo "::notice::No preview – the PREVIEW_TOKEN secret is not set (see .github/workflows/preview.yml)."
+      - uses: actions/checkout@v4
+        if: env.PREVIEW_TOKEN != '' && github.event.action != 'closed'
+        with:
+          fetch-depth: 0 # the build reads the version from the latest release tag
+      - uses: actions/setup-node@v4
+        if: env.PREVIEW_TOKEN != '' && github.event.action != 'closed'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build
+        if: env.PREVIEW_TOKEN != '' && github.event.action != 'closed'
+        # build:app leaves out the Python runtime: the preview loads it from jsDelivr instead (src/config.js)
+        run: |
+          npm ci
+          npm run build:app
+          # keep previews out of search engines
+          sed -i -E 's|<meta name="robots"[^>]*>||; s|<head>|<head><meta name="robots" content="noindex, nofollow">|' $(find dist -name '*.html')
+      - uses: rossjrw/pr-preview-action@v1.8.2
+        if: env.PREVIEW_TOKEN != ''
+        with:
+          source-dir: dist
+          deploy-repository: vispecta-app/vispecta-preview
+          token: ${{ env.PREVIEW_TOKEN }}
+          umbrella-dir: pr
+          qr-code: 'false'
