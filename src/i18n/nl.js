@@ -25,6 +25,7 @@ export default {
   'set.themeAuto': 'Zoals het systeem',
   'set.themeLight': 'Licht',
   'set.themeDark': 'Donker',
+  'set.themeBlack': 'Zwart (OLED)',
   'set.edl': 'Diepteschaduw van puntenwolken (EDL)',
   'set.singleKeys': 'Sneltoetsen met één toets (F, H, I, M …)',
   'set.singleKeysHint': 'Uitzetten als u spraakinvoer gebruikt: een losse letter doet dan niets, behalve op een rij in de modelboom',

@@ -23,6 +23,7 @@ const en = {
   'set.themeAuto': 'Like the system',
   'set.themeLight': 'Light',
   'set.themeDark': 'Dark',
+  'set.themeBlack': 'Black (OLED)',
   'set.edl': 'Depth shading of point clouds (EDL)',
   'set.singleKeys': 'Single-key shortcuts (F, H, I, M …)',
   'set.singleKeysHint': 'Turn off if you use speech input: a single letter then does nothing, except on a row in the model tree',

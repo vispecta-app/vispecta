@@ -25,6 +25,7 @@ export default {
   'set.themeAuto': 'Como el sistema',
   'set.themeLight': 'Claro',
   'set.themeDark': 'Oscuro',
+  'set.themeBlack': 'Negro (OLED)',
   'set.edl': 'Sombreado de profundidad de nubes de puntos (EDL)',
   'set.singleKeys': 'Atajos de una sola tecla (F, H, I, M …)',
   'set.singleKeysHint': 'Desactívelo si usa entrada por voz: una letra sola no hará nada, salvo en una fila del árbol del modelo',

@@ -25,6 +25,7 @@ export default {
   'set.themeAuto': 'Som systemet',
   'set.themeLight': 'Lyst',
   'set.themeDark': 'Mørkt',
+  'set.themeBlack': 'Svart (OLED)',
   'set.edl': 'Dybdeskygge på punktskyer (EDL)',
   'set.singleKeys': 'Hurtigtaster med én tast (F, H, I, M …)',
   'set.singleKeysHint': 'Slå av hvis du bruker taleinndata: en enkelt bokstav gjør da ingenting, unntatt på en rad i modelltreet',

@@ -25,6 +25,7 @@ export default {
   'set.themeAuto': 'Som systemet',
   'set.themeLight': 'Ljust',
   'set.themeDark': 'Mörkt',
+  'set.themeBlack': 'Svart (OLED)',
   'set.edl': 'Djupskuggning av punktmoln (EDL)',
   'set.singleKeys': 'Kortkommandon med en tangent (F, H, I, M …)',
   'set.singleKeysHint': 'Stäng av om du använder röstinmatning: en enskild bokstav gör då ingenting, utom på en rad i modellträdet',
