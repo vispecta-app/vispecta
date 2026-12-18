@@ -1022,7 +1022,7 @@ const en = {
   'crs.heightsDiffer': "The sources name different height systems ({list}). Heights are not converted: check the heights before comparing them.",
   'crs.display': "Also show in",
   'crs.displayTitle': "Coordinates in measurements and the track report are also given in these systems. Saved with the project.",
-  'crs.displayNone': "—",
+  'crs.displayNone': "None",
   'crs.export': "Export in",
   'crs.exportTitle': "Map coordinates in the plan outline (DXF) and the terrain LandXML are written in this system. BCF viewpoints stay in model coordinates, as BCF requires. Saved with the project.",
   'crs.exportAsIs': "As they are",

@@ -1152,7 +1152,7 @@ export default {
   'crs.heightsDiffer': "Kilderne angiver forskellige højdesystemer ({list}). Højder omregnes ikke: tjek højderne, før de sammenlignes.",
   'crs.display': "Vis også i",
   'crs.displayTitle': "Koordinater i målinger og sporrapporten vises også i disse systemer. Gemmes med projektet.",
-  'crs.displayNone': "—",
+  'crs.displayNone': "Ingen",
   'crs.export': "Eksportér i",
   'crs.exportTitle': "Kortkoordinater i planomridset (DXF) og terrænets LandXML skrives i dette system. BCF-viewpoints forbliver i modelkoordinater, som BCF kræver. Gemmes med projektet.",
   'crs.exportAsIs': "Som de er",

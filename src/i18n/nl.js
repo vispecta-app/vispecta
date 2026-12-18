@@ -1605,7 +1605,7 @@ export default {
   'crs.heightsDiffer': "De bronnen noemen verschillende hoogtesystemen ({list}). Hoogtes worden niet omgerekend: controleer de hoogtes voordat je ze vergelijkt.",
   'crs.display': "Ook tonen in",
   'crs.displayTitle': "Coördinaten in metingen en het sporrapport worden ook in deze systemen gegeven. Opgeslagen met het project.",
-  'crs.displayNone': "—",
+  'crs.displayNone': "Geen",
   'crs.export': "Exporteren in",
   'crs.exportTitle': "Kaartcoördinaten in de plattegrondomtrek (DXF) en de LandXML van het terrein worden in dit systeem geschreven. BCF-viewpoints blijven in modelcoördinaten, zoals BCF vereist. Wordt met het project opgeslagen.",
   'crs.exportAsIs': "Zoals ze zijn",
