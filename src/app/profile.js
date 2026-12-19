@@ -2,7 +2,7 @@
 // and driving along an alignment.
 import { t, fmtNum } from '../i18n.js';
 import { heightAt, formatStation, parseStation, stationAt, sAtStation, stationMarks, verticalElements } from '../alignment.js';
-import { computeSection, computeProfile, layout, seriesBounds, toSvg, toPdf, toPdfPages, toDxf, renderBackground } from '../drawing.js';
+import { computeSection, computeProfile, setProfileBands, layout, seriesBounds, toSvg, toPdf, toPdfPages, toDxf, renderBackground } from '../drawing.js';
 import { $, $$, download, h, markInvalid, toast, viewer, withLoading } from './core.js';
 import { annotOptions } from './drawing.js';
 import { allAlignments, alnLabel, renderPlanes, secViewer, sectionLetter, setStationPlane } from './sections.js';
@@ -12,6 +12,7 @@ import { zipSync, strToU8 } from 'fflate';
 import { openSetsDialog, setsFor, stationSets } from './stationsets.js';
 import { SectionViewer } from '../secview.js';
 import { openTracker, tracker } from './station.js';
+import { BAND_KEYS, profileBands } from '../profilebands.js';
 
 // ------------------------------------------------------------------ longitudinal profile
 let profileResult = null; // {section, info, opts}
@@ -76,6 +77,26 @@ function profileInfo(al, from, to, exag, n) {
 /** The vertical geometry of an alignment labelled in the profile (#292); nothing for a drawn line. */
 const verticalOpts = (al) => (al.vertical?.length ? { vertical: verticalElements(al), labels: { vpi: t('prof.vpi'), tp: t('prof.tp') } } : {});
 
+// geometry bands under the stationing (#293): each on or off, remembered in this browser
+const BANDS_KEY = 'vispecta.profBands';
+try { const on = JSON.parse(localStorage.getItem(BANDS_KEY) || 'null'); if (on) for (const k of BAND_KEYS) if (k in on) $(`#prof-band-${k}`).checked = !!on[k]; } catch { /* ignore */ }
+const bandsOn = () => Object.fromEntries(BAND_KEYS.map((k) => [k, $(`#prof-band-${k}`).checked]));
+for (const k of BAND_KEYS) {
+  $(`#prof-band-${k}`).addEventListener('change', () => {
+    profileResult = null;
+    try { localStorage.setItem(BANDS_KEY, JSON.stringify(bandsOn())); } catch { /* ignore */ }
+    if (profViewer?.isOpen) profViewer.update();
+  });
+}
+
+/** The profile of a path between distances a and b, with its geometry bands; shared by the dialog and the window. */
+function profileSection(al, a, b, exag) {
+  const on = bandsOn(), s0 = Math.max(0, Math.min(a, b)), s1 = Math.min(al.length, Math.max(a, b));
+  const sec = computeProfile(viewer, al, (s) => heightAt(al, s), { from: s0, to: s1, exag, fmt: fmtSt, designHeight: on.height, ...verticalOpts(al) });
+  const labels = Object.fromEntries(BAND_KEYS.map((k) => [k, t(`prof.band.${k}`)]));
+  return setProfileBands(sec, profileBands(al, s0, s1, on, { labels, terrainAt: sec.terrainAt }));
+}
+
 const elementCount = (section) => { let n = 0; for (const L of section.layers.values()) n += L.elements; return n; };
 
 async function computeProfileNow() {
@@ -90,7 +111,7 @@ async function computeProfileNow() {
       await new Promise((r) => setTimeout(r, 30));
       const sFrom = sAtStation(al, from), sTo = sAtStation(al, to);
       await streamAlong(al, sFrom, sTo); // COPC: the points along the path (#52)
-      return computeProfile(viewer, al, (s) => heightAt(al, s), { from: sFrom, to: sTo, exag, fmt: fmtSt, ...verticalOpts(al) });
+      return profileSection(al, sFrom, sTo, exag);
     });
   } catch (e) { console.error(e); toast(t('drw.failed', { error: e.message || e })); return null; }
   const n = elementCount(section);
@@ -142,7 +163,7 @@ export async function openProfileViewer() {
     winName: 'vispecta-profile',
     planes: () => [profViewer.plane],
     compute: (p) => {
-      const sec = computeProfile(viewer, p.al, (s) => heightAt(p.al, s), { from: p.s0, to: p.s1, exag: p.exag, fmt: fmtSt, ...verticalOpts(p.al) });
+      const sec = profileSection(p.al, p.s0, p.s1, p.exag);
       for (const m of sec.marks) if (m.layer === 'PROFILE_LINE') m.dash = 'solid';
       return sec;
     },
@@ -161,7 +182,7 @@ export async function openProfileViewer() {
     hatch: () => $('#plane-hatch').checked,
     // stationing: the grid along in stations (both sides of a jump), with the height of the profile line
     xTicks: (p, x0, x1, step) => stationMarks(p.al, Math.max(x0, p.s0), Math.min(x1, p.s1), step).map(({ s, station }) => {
-      const z = heightAt(p.al, s);
+      const z = $('#prof-band-height').checked ? heightAt(p.al, s) : null;
       return { x: s, text: fmtSt(station), sub: z === null || !Number.isFinite(z) ? undefined : z.toFixed(2) };
     }),
     yText: (p, y) => `${+(y / p.exag).toFixed(3)}`,

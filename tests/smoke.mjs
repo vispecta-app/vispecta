@@ -19,6 +19,7 @@ import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
 import { seriesBounds } from '../src/drawing.js';
+import { profileBands, topAlong } from '../src/profilebands.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -972,6 +973,15 @@ async function main() {
     const pvMeas = await page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-svg > text')].map((x) => x.textContent).find((x) => x.includes('Δh')));
     check('profile window: gradients, VPIs with R and T and tangent points labelled; Shift+click measures (#292)',
       vgeo.some((x) => / ‰ · /.test(x)) && vgeo.some((x) => /^VPI \d+\+.* R \d+ .*T /.test(x)) && vgeo.some((x) => /^TP \d+\+/.test(x)) && /m · Δh -?\d+\.\d{3} m · -?\d+\.\d{2} ‰/.test(pvMeas || ''), JSON.stringify({ vgeo: vgeo.slice(0, 6), pvMeas }));
+    // geometry bands (#293) at the bottom of the window; turning one off in the dialog removes its row
+    const bandLabels = () => page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-bands .sv-band-label')].map((x) => x.textContent));
+    const bands1 = await bandLabels();
+    await page2.evaluate(() => { const c = document.querySelector('#prof-band-grade'); c.checked = false; c.dispatchEvent(new Event('change')); });
+    await page2.waitForFunction(() => ![...document.querySelectorAll('.secview.sv-prof .sv-band-label')].some((x) => x.textContent === 'Gradient'));
+    const bands2 = await bandLabels();
+    await page2.evaluate(() => { const c = document.querySelector('#prof-band-grade'); c.checked = true; c.dispatchEvent(new Event('change')); });
+    check('profile window: geometry bands under the profile (terrain, gradient, …), each can be turned off (#293)',
+      bands1.includes('Terrain') && bands1.includes('Gradient') && !bands2.includes('Gradient') && bands2.length === bands1.length - 1, JSON.stringify({ bands1, bands2 }));
     await page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-head button')].at(-1).click());
     await page2.evaluate(() => document.querySelector('[data-action="station-close"]').click());
     // single-letter shortcuts can be turned off in Settings (#205)
@@ -1775,6 +1785,21 @@ ENDSEC;
       const r = { vpis: v.vpis.map((p) => `${p.s.toFixed(2)}:${p.z.toFixed(3)}:${p.R}`).join(' '), grades: v.grades.length, crest: crest.toFixed(5), exact: exact.toFixed(5) };
       check('vertical geometry: VPIs of curves and of a plain change of gradient, circular vertical curves exact (#292)',
         r.vpis === '500.00:27.500:20000 710.00:26.240:0 839.94:29.537:2000' && r.grades === 3 && Math.abs(crest - exact) < 1e-4, JSON.stringify(r));
+    }
+    // geometry bands (#293): terrain from the top of the cut, gradients and vertical radii, curvature, cant, cut to the range
+    {
+      const al = { length: 300,
+        vertical: [{ s0: 0, L: 100, h0: 10, g0: 0.01, g1: 0.01, type: 'CONSTANTGRADIENT' }, { s0: 100, L: 50, h0: 11, g0: 0.01, g1: -0.005, type: 'PARABOLICARC', R: 3333 }, { s0: 150, L: 150, h0: 11.1875, g0: -0.005, g1: -0.005, type: 'CONSTANTGRADIENT' }],
+        horizontal: [{ s0: 0, L: 100, type: 'LINE', r0: 0, r1: 0 }, { s0: 100, L: 50, type: 'CLOTHOID', r0: 0, r1: 800, sr0: 0, sr1: -800 }, { s0: 150, L: 150, type: 'CIRCULARARC', r0: 800, r1: 800, sr0: -800, sr1: -800 }],
+        cant: { segs: [{ s0: 0, L: 100, cl0: 0, cl1: 0, cr0: 0, cr1: 0 }, { s0: 100, L: 50, cl0: 0, cl1: 0.09, cr0: 0, cr1: 0 }, { s0: 150, L: 150, cl0: 0.09, cl1: 0.09, cr0: 0, cr1: 0 }] } };
+      const top = topAlong([[[0, 50], [200, 70]], [[0, 40], [300, 40]]], 10, 0, 300);
+      const rows = profileBands(al, 50, 250, { terrain: true, grade: true, curve: true, cant: true }, { terrainAt: top });
+      const r = { keys: rows.map((x) => x.key).join(), terrain: [rows[0].value(100), rows[0].value(250)].join(), grade: rows[1].spans.map((x) => `${x.a}-${x.b}:${x.text}`).join(' '),
+        curve: rows[2].spans.map((x) => x.text).join('|') + rows[2].line.map((p) => p.join(':')).join(' '), cant: rows[3].spans.at(-1).text + rows[3].line.at(-1).join(':'),
+        none: profileBands({ length: 100 }, 0, 100, { terrain: true, grade: true, curve: true, cant: true }, { terrainAt: () => null }).length };
+      check('profile bands: terrain, gradient, curvature and cant rows, cut to the range; none without data (#293)',
+        r.keys === 'terrain,grade,curve,cant' && r.terrain === '6.00,4.00' && r.grade === '50-100:10.00 ‰ 100-150:R 3333 150-250:-5.00 ‰'
+        && r.curve === '|L 50.0|R 80050:0 100:0 100:0 150:-1 150:-1 250:-1' && r.cant === 'D 90250:1' && r.none === 0, JSON.stringify(r));
     }
     // a 0.2 m long corridor: the rails run through it without a vertex in it. The CSV has the decimal sign of the language
     const setLang = (l) => page2.evaluate((v) => { const s = document.querySelector('#lang-select'); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, l);

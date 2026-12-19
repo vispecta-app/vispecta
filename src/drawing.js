@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { stationAt, stationMarks } from './alignment-math.js';
 import { escXml } from './format.js';
+import { topAlong } from './profilebands.js';
 
 /** Drawing axes for a section plane: we look from the cut-away side towards the kept side. */
 export function planeAxes(entry) {
@@ -605,7 +606,7 @@ const niceStep = (range, maxCount, steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 25, 
  * the profile line of the path (or null). opts: {from, to (distance along), exag, fmt(station)}, and
  * vertical: verticalElements(path) with labels {vpi, tp} to label the vertical geometry (#292).
  */
-export function computeProfile(viewer, path, heightOf, { from = 0, to = path.length, exag = 1, fmt = (st) => st.toFixed(1), vertical = null, labels = { vpi: 'VPI', tp: 'TP' } } = {}) {
+export function computeProfile(viewer, path, heightOf, { from = 0, to = path.length, exag = 1, fmt = (st) => st.toFixed(1), vertical = null, labels = { vpi: 'VPI', tp: 'TP' }, designHeight = true } = {}) {
   const s0 = Math.max(0, Math.min(from, to)), s1 = Math.min(path.length, Math.max(from, to));
   const { poly, cum } = path;
   // segments of the path inside the range
@@ -641,6 +642,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
   const X = new Float64Array(9);
   const stamp = new Int32Array(segs.length);
   let tri = 0;
+  const terrainPieces = []; // the cut of terrain models, for the terrain band (#293)
   for (const m of viewer.models) {
     if (!m.visible || !segs.length) continue;
     m.group.updateMatrixWorld(true);
@@ -713,6 +715,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
         (L.open ||= []).push(...open);
         (L.openCols ||= []).push(...open.map(() => col));
         L.segments.push(...pieces);
+        if (m.terrain) terrainPieces.push(...pieces);
       }
     }
   }
@@ -822,13 +825,59 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
     for (const { s, station: st } of stationMarks(path, s0, s1, sStep)) { // both sides of a jump in the chainage (#160)
       out.push({ line: [[s, y0 - band], [s, y1]], color: GRID, w: 0.12, dash: 'dot', layer });
       out.push({ text: fmt(st), at: [s, y0 - band], dy: 3.2, size: 2.4, anchor: 'middle', color: '#333333', layer });
-      const z = heightOf(s);
+      const z = designHeight ? heightOf(s) : null;
       if (z !== null && Number.isFinite(z)) out.push({ text: z.toFixed(2), at: [s, y0 - band], dy: 6.4, size: 2.2, anchor: 'middle', color: AXIS_COLOR, layer });
     }
     out.push({ line: [[s0, y0 - band], [s1, y0 - band]], color: '#333333', w: 0.25, layer });
+    if (sec.bands?.length) out.push(...bandMarks(sec, path, lay, s0, s1, y0 - band, sStep));
     return out;
   };
-  return { layers, bounds, axes: null, marks, marksFor, profile: true, cloud, padTopMm: vText ? 32 : 0 };
+  const sec = { layers, bounds, axes: null, marks, marksFor, profile: true, cloud, padTopMm: vText ? 32 : 0, terrainAt: topAlong(terrainPieces, exag, s0, s1) };
+  return sec;
+}
+
+const BAND_TOP = 9, BAND_ROW = 7; // mm: the rows start under the station texts
+
+/** Sets the geometry bands of a profile (rows of profileBands) and makes room for them on the sheet (#293). */
+export function setProfileBands(section, rows) {
+  section.bands = rows;
+  section.padBottomMm = rows.length ? BAND_TOP + rows.length * BAND_ROW + 2 : 0;
+  return section;
+}
+
+/** The band rows as marks under the stationing line yB: a frame, the label left of the start, values / spans / line. */
+function bandMarks(section, path, lay, s0, s1, yB, sStep) {
+  const b = section.bounds, layer = 'PROFILE_BANDS', out = [];
+  const k = lay ? lay.scale / 1000 : Math.max(b.maxX - b.minX, b.maxY - b.minY) / 300; // metres per paper mm
+  const size = 2.2, ink = '#333333', thin = '#9aa0a6';
+  const txt = (text, s, y, o = {}) => out.push({ text, at: [s, y], size, anchor: 'middle', color: ink, layer, dxfH: size * k, ...o });
+  section.bands.forEach((row, i) => {
+    const top = yB - (BAND_TOP + i * BAND_ROW) * k, bot = top - BAND_ROW * k, mid = (top + bot) / 2, base = mid - 0.8 * k;
+    out.push({ line: [[s0, top], [s1, top]], color: thin, w: 0.15, layer }, { line: [[s0, bot], [s1, bot]], color: thin, w: 0.15, layer });
+    // the label inside the row at its start; texts keep clear of it
+    txt(row.label, s0 + 1 * k, base, { anchor: 'start', color: '#5f6368', bold: true });
+    const free = s0 + (textW(row.label, size, true) + 2.5) * k;
+    const clear = (x, str) => Math.max(x, free + (textW(str, size) / 2) * k);
+    if (row.value) {
+      for (const { s } of stationMarks(path, s0, s1, sStep)) {
+        const v = row.value(s);
+        if (v !== null && s - (textW(v, size) / 2) * k >= free) txt(v, s, base);
+      }
+    }
+    if (row.line) for (const ln of clipPolylineX(row.line.map(([s, v]) => [s, mid + v * 0.32 * BAND_ROW * k]), free, s1)) out.push({ line: ln, color: AXIS_COLOR, w: 0.3, layer });
+    if (row.spans) {
+      const edges = new Set();
+      for (const x of row.spans) { edges.add(x.a); edges.add(x.b); }
+      for (const s of edges) if (s > s0 + 1e-6 && s < s1 - 1e-6) out.push({ line: [[s, top], [s, bot]], color: thin, w: 0.15, layer });
+      // texts: in the middle of their span, spread apart where spans are shorter than the texts
+      const named = row.spans.filter((x) => x.text);
+      const gap = (Math.max(0, ...named.map((x) => textW(x.text, size))) + 1.5) * k;
+      const xs = spreadLabels(named.map((x) => (x.a + x.b) / 2), gap);
+      // with a line: on the side away from it (side + : the line is up)
+      named.forEach((x, j) => txt(x.text, clear(xs[j], x.text), x.side > 0 ? bot + 1 * k : x.side < 0 ? top - 2.6 * k : base));
+    }
+  });
+  return out;
 }
 const DASH = { dashdot: [6, 1.5, 1, 1.5], dash: [3, 2], dot: [0.6, 1.2] };
 const dashOf = (d) => (Array.isArray(d) ? d : DASH[d]) || null;
