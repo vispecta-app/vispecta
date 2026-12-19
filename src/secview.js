@@ -358,6 +358,32 @@ export class SectionViewer {
     this.#sheetTransform();
   }
 
+  /**
+   * The geometry bands of a profile (#293) as rows at the bottom, above the station texts: label at the left,
+   * values at the station ticks, spans with their texts (where they fit) and the line of curvature or cant.
+   */
+  #bands(rows, ticks, v, px, mk) {
+    const g = mk('g', { class: 'sv-bands' }), H = 16 * px, fs = 10.5 * px, x0 = v.x, x1 = v.x + v.w;
+    const text = (str, x, y, cls, anchor = 'middle') => { const e = mk('text', { x, y, 'font-size': fs, 'text-anchor': anchor, ...(cls ? { class: cls } : {}) }); e.textContent = str; g.append(e); };
+    const line = (pts, cls) => g.append(mk('path', { d: `M${pts.map((q) => `${q[0]} ${q[1]}`).join('L')}`, class: cls, 'vector-effect': 'non-scaling-stroke' }));
+    rows.forEach((row, i) => {
+      const bot = v.y + v.h - 30 * px - i * H, top = bot - H, mid = (top + bot) / 2, base = mid + 3.6 * px;
+      g.append(mk('rect', { x: x0, y: top, width: v.w, height: H, class: 'sv-band' }));
+      if (row.value) for (const tk of ticks) { const val = row.value(tk.x); if (val !== null) text(val, tk.x, base); }
+      if (row.line) line(row.line.map(([s, val]) => [s, mid - val * 0.3 * H]), 'sv-band-line');
+      for (const sp of row.spans || []) {
+        if (sp.b < x0 || sp.a > x1) continue;
+        for (const s of [sp.a, sp.b]) line([[s, top], [s, bot]], 'sv-band-edge');
+        const w = sp.text.length * 6 * px;
+        if (sp.text && (sp.b - sp.a) > w + 6 * px) text(sp.text, (Math.max(sp.a, x0) + Math.min(sp.b, x1)) / 2, sp.side > 0 ? bot - 2 * px : sp.side < 0 ? top + fs : base);
+      }
+      const lw = row.label.length * 6.2 * px + 8 * px;
+      g.append(mk('rect', { x: x0, y: top, width: lw, height: H, class: 'sv-band-head' }));
+      text(row.label, x0 + 4 * px, base, 'sv-band-label', 'start');
+    });
+    return g;
+  }
+
   render() {
     if (this.isOpen && this.#renderSheet()) {
       const sec = this.section;
@@ -438,6 +464,7 @@ export class SectionViewer {
         svg.append(mk('path', { d: `M${m.line.map((q) => `${q[0]} ${-q[1]}`).join('L')}`, fill: 'none', stroke: m.color || '#c0392b', 'stroke-width': 1.2, 'stroke-dasharray': m.dash === 'solid' ? 'none' : m.dash === 'dash' ? '6 4' : '10 3 2 3', 'vector-effect': 'non-scaling-stroke' }));
         if (m.layer === 'OFFSET_LINES') { const tx = mk('text', { x: m.line[0][0] + 3 * px, y: -m.line[1][1] + 12 * px, 'font-size': 11 * px, fill: m.color }); tx.textContent = `${m.line[0][0] > 0 ? '+' : ''}${m.line[0][0].toFixed(2)}`; svg.append(tx); }
       }
+      if (sec.bands?.length) svg.append(this.#bands(sec.bands, ticks, v, px, mk));
     }
     this.ptsBtn.classList.toggle('on', !!this.showPoints);
     this.ptsBtn.hidden = !this.ctx.editPoint;
