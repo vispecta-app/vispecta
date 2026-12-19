@@ -743,6 +743,13 @@ body.py-open .planes-panel { max-height: calc(100% - 60px); }
 .sv-grid line { stroke: #e3e6e8; stroke-width: 1; }
 .sv-grid text { fill: #8a9196; font-family: system-ui, sans-serif; }
 .sv-grid text.sv-sub { fill: #c8372d; } /* height of the profile line at a station (#291) */
+/* geometry bands under the profile (#293) */
+.sv-bands .sv-band { fill: rgba(255, 255, 255, 0.88); stroke: #d5d9dc; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.sv-bands .sv-band-head { fill: #f3f5f6; stroke: none; }
+.sv-bands text { fill: #333; font-family: system-ui, sans-serif; }
+.sv-bands .sv-band-label { fill: #5f6368; font-weight: 600; }
+.sv-bands .sv-band-edge { stroke: #b8bec3; stroke-width: 1; fill: none; }
+.sv-bands .sv-band-line { stroke: #c8372d; stroke-width: 1.5; fill: none; }
 .sv-foot { display: flex; justify-content: space-between; gap: 8px; padding: 3px 8px; font-size: var(--fs-xs); color: var(--muted); border-top: 1px solid var(--border); }
 /* one line, always: text that comes and goes (the coordinates under the cursor) must not resize the drawing */
 .sv-foot > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -865,6 +872,7 @@ dialog > h2 { padding-right: 36px; }
 .prof-row .field { flex: 1; min-width: 220px; margin-bottom: 0; }
 .prof-grid { align-items: end; }
 .prof-fill { align-self: center; }
+.prof-bands { display: flex; gap: 4px 14px; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
 .prof-preview { margin: 10px 0; border: 1px solid var(--border); border-radius: var(--r); background: #fff; min-height: 120px; max-height: 46vh; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .prof-preview img { width: 100%; height: auto; display: block; }
 dialog.qto-dialog { width: min(1000px, calc(100vw - 32px)); }

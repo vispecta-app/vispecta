@@ -675,6 +675,14 @@
           <select id="prof-colors"><option value="shown" data-i18n="drw.colShown" selected></option><option value="class" data-i18n="drw.colClass"></option><option value="original" data-i18n="drw.colOriginal"></option><option value="mono" data-i18n="drw.mono"></option></select></label>
         <label class="chk prof-fill"><input type="checkbox" id="prof-fill" checked /> <span data-i18n="drw.fill"></span></label>
       </div>
+      <div class="prof-bands" role="group" aria-labelledby="prof-bands-label" data-i18n-title="prof.bandsTitle">
+        <span id="prof-bands-label" class="muted small" data-i18n="prof.bands"></span>
+        <label class="chk"><input type="checkbox" id="prof-band-height" checked /> <span data-i18n="prof.band.height"></span></label>
+        <label class="chk"><input type="checkbox" id="prof-band-terrain" checked /> <span data-i18n="prof.band.terrain"></span></label>
+        <label class="chk"><input type="checkbox" id="prof-band-grade" checked /> <span data-i18n="prof.band.grade"></span></label>
+        <label class="chk"><input type="checkbox" id="prof-band-curve" checked /> <span data-i18n="prof.band.curve"></span></label>
+        <label class="chk"><input type="checkbox" id="prof-band-cant" checked /> <span data-i18n="prof.band.cant"></span></label>
+      </div>
       <div class="prof-preview" id="prof-preview"><p class="muted small" data-i18n="prof.previewHint"></p></div>
       <div class="dialog-btns">
         <button class="btn" data-action="prof-export" data-fmt="dxf">DXF</button>
