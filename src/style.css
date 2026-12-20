@@ -185,7 +185,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
   display: flex; align-items: center; gap: var(--tb-gap); padding: 6px 10px;
   background: var(--panel); border-bottom: 1px solid var(--border);
   overflow-x: auto; scrollbar-width: none;
-  position: relative; z-index: 20; /* its menus open over the 3D view and the view cube (z-index 5) */
+  position: relative; z-index: 20; /* over the 3D view; its menus are moved to <body> (main.js), where the scroll cannot clip them */
 }
 .toolbar > * { flex-shrink: 0; }
 .brand { display: flex; align-items: center; gap: 7px; font-family: var(--display); font-weight: 600; font-size: var(--fs-lg); margin-right: 8px; letter-spacing: -0.025em; }

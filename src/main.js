@@ -105,6 +105,9 @@ for (const d of $$('dialog')) addCloseX(d);
 applyStaticTranslations();
 // roles, keyboard use and names for screen readers (#62)
 const a11y = initA11y({ t, canvas: viewer.renderer.domElement, closeMenus: () => closeMenus() });
+// Safari on iPhone/iPad clips a fixed pop-up to its sideways-scrolling toolbar, so the menus seemed to open
+// behind the 3D view: they live in <body> instead (after initA11y has paired each button with its pop-up).
+for (const pop of $$('.toolbar .menu-pop')) document.body.append(pop);
 for (const [id, tab] of [['#tree', 'tabbtn-tree'], ['#classes', 'tabbtn-classes']]) treeKeyboard($(id), tab); // keyboard tree (#199)
 
 // ======================================================================== theme
@@ -836,7 +839,7 @@ document.addEventListener('click', (e) => {
 
 // Drop-down menus in the toolbar. The pop-ups are positioned 'fixed' because the toolbar scrolls sideways.
 function toggleMenu(btn) {
-  const pop = btn.parentElement.querySelector('.menu-pop');
+  const pop = $(`.menu-pop[data-pop="${btn.dataset.menu}"]`);
   const open = pop.hidden;
   closeMenus();
   if (!open) return;
