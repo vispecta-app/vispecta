@@ -18,7 +18,7 @@ import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
-import { seriesBounds } from '../src/drawing.js';
+import { profileSheets, seriesBounds } from '../src/drawing.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -982,6 +982,18 @@ async function main() {
     await page2.evaluate(() => { const c = document.querySelector('#prof-band-grade'); c.checked = true; c.dispatchEvent(new Event('change')); });
     check('profile window: geometry bands under the profile (terrain, gradient, …), each can be turned off (#293)',
       bands1.includes('Terrain') && bands1.includes('Gradient') && !bands2.includes('Gradient') && bands2.length === bands1.length - 1, JSON.stringify({ bands1, bands2 }));
+    // scale and sheets (#294): at 1:500 / 1:50 the profile is split into A3 sheets; the window exports them as one PDF with the title block;
+    // the masts are higher than the sheet, so the cut is clipped to the drawing area around the profile line
+    const profSet = (vals) => page2.evaluate((v) => { for (const [id, x] of Object.entries(v)) { const el = document.querySelector(id); el.value = x; el.dispatchEvent(new Event('change')); } }, vals);
+    await profSet({ '#prof-paper': 'A3', '#prof-hscale': '500', '#prof-vscale': '50', '#prof-overlap': '10', '#prof-tb-project': 'SmokeProj' });
+    await page2.evaluate(() => document.querySelector('.secview.sv-prof .sv-export').click());
+    const expItems = await page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-exp button')].map((b) => b.textContent));
+    const [profDl] = await Promise.all([page2.waitForEvent('download', { timeout: 120000 }), page2.evaluate(() => document.querySelector('.secview.sv-prof .sv-exp button').click())]);
+    const profPdf = fs.readFileSync(await profDl.path()).toString('latin1');
+    const nSheets = +(profPdf.match(/\/Count (\d+)/) || [])[1];
+    await profSet({ '#prof-hscale': 'fit', '#prof-tb-project': '', '#prof-overlap': '20', '#prof-vscale': '100' });
+    check('profile window: export at a horizontal / vertical scale gives one PDF page per sheet, with the title block fields, too high sheets clipped (#294)',
+      expItems.slice(0, 3).join() === 'PDF,SVG,DXF' && nSheets >= 2 && profPdf.includes('(SmokeProj)') && profPdf.includes(`(${nSheets} / ${nSheets})`) && profPdf.includes('1:500 / 1:50') && profPdf.includes(' re W n'), JSON.stringify({ expItems, nSheets, file: profDl.suggestedFilename() }));
     await page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-head button')].at(-1).click());
     await page2.evaluate(() => document.querySelector('[data-action="station-close"]').click());
     // single-letter shortcuts can be turned off in Settings (#205)
@@ -1785,6 +1797,12 @@ ENDSEC;
       const r = { vpis: v.vpis.map((p) => `${p.s.toFixed(2)}:${p.z.toFixed(3)}:${p.R}`).join(' '), grades: v.grades.length, crest: crest.toFixed(5), exact: exact.toFixed(5) };
       check('vertical geometry: VPIs of curves and of a plain change of gradient, circular vertical curves exact (#292)',
         r.vpis === '500.00:27.500:20000 710.00:26.240:0 839.94:29.537:2000' && r.grades === 3 && Math.abs(crest - exact) < 1e-4, JSON.stringify(r));
+    }
+    // sheets of a long profile at a fixed scale (#294): A3 at 1:1000 is 376 m beside the height labels, 20 m overlap
+    {
+      const sh = profileSheets(0, 1000, { paper: 'A3', scale: 1000, overlap: 20, labelMm: 14 });
+      check('profile sheets: split along with overlap, the last one shorter (#294)',
+        sh.map((x) => `${x.a}-${x.b}`).join(' ') === '0-376 356-732 712-1000' && profileSheets(0, 50, { scale: 1000 }).length === 1, JSON.stringify(sh));
     }
     // geometry bands (#293): terrain from the top of the cut, gradients and vertical radii, curvature, cant, cut to the range
     {

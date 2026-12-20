@@ -605,8 +605,9 @@ const niceStep = (range, maxCount, steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 25, 
  * y = height × exag. path: {poly: [[x, y]] (IFC), cum, length, station0, name}; heightOf(s) gives
  * the profile line of the path (or null). opts: {from, to (distance along), exag, fmt(station)}, and
  * vertical: verticalElements(path) with labels {vpi, tp} to label the vertical geometry (#292).
+ * zClip: [lo, hi] heights to draw (a sheet at a fixed scale, #294); the cut is clipped to them on paper.
  */
-export function computeProfile(viewer, path, heightOf, { from = 0, to = path.length, exag = 1, fmt = (st) => st.toFixed(1), vertical = null, labels = { vpi: 'VPI', tp: 'TP' }, designHeight = true } = {}) {
+export function computeProfile(viewer, path, heightOf, { from = 0, to = path.length, exag = 1, fmt = (st) => st.toFixed(1), vertical = null, labels = { vpi: 'VPI', tp: 'TP' }, designHeight = true, zClip = null } = {}) {
   const s0 = Math.max(0, Math.min(from, to)), s1 = Math.min(path.length, Math.max(from, to));
   const { poly, cum } = path;
   // segments of the path inside the range
@@ -805,7 +806,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
   bounds.minX = Math.min(bounds.minX, s0); bounds.maxX = Math.max(bounds.maxX, s1);
   if (!Number.isFinite(bounds.minY)) { bounds.minY = 0; bounds.maxY = 1; }
   // grid of stations and heights; chosen when the scale on paper is known (marksFor)
-  const zLo = bounds.minY / exag, zHi = Math.max(bounds.maxY / exag, zLo + 0.5);
+  const zLo = zClip ? zClip[0] : bounds.minY / exag, zHi = zClip ? zClip[1] : Math.max(bounds.maxY / exag, zLo + 0.5);
   const yPad = (zHi - zLo) * exag * 0.06;
   const y0 = zLo * exag - yPad, y1 = zHi * exag + yPad;
   const band = (y1 - y0) * 0.06;
@@ -832,7 +833,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
     if (sec.bands?.length) out.push(...bandMarks(sec, path, lay, s0, s1, y0 - band, sStep));
     return out;
   };
-  const sec = { layers, bounds, axes: null, marks, marksFor, profile: true, cloud, padTopMm: vText ? 32 : 0, terrainAt: topAlong(terrainPieces, exag, s0, s1) };
+  const sec = { layers, bounds, axes: null, marks, marksFor, profile: true, cloud, clip: !!zClip, padTopMm: vText ? 32 : 0, terrainAt: topAlong(terrainPieces, exag, s0, s1) };
   return sec;
 }
 
@@ -1082,6 +1083,38 @@ export function stitch(segs) {
 // --------------------------------------------------------------- layout
 export const PAPERS = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], A0: [1189, 841] };
 export const SCALES = [10, 20, 50, 100, 200, 500, 1000, 2000];
+const FIELDS_H = 8; // mm: the row of title block fields
+
+/**
+ * A long profile at a fixed scale split into sheets (#294): [{a, b}] distances along from s0 to s1, each
+ * as long as fits on the paper beside the height labels (labelMm), each starting overlap metres before
+ * the end of the one before it.
+ */
+export function profileSheets(s0, s1, { paper = 'A3', scale = 1000, overlap = 0, labelMm = 14 } = {}) {
+  const [W] = PAPERS[paper] || PAPERS.A3;
+  const len = ((W - 2 * 15 - labelMm) * scale) / 1000;
+  const ov = Math.min(Math.max(overlap || 0, 0), len / 2);
+  const out = [];
+  for (let a = s0; ; a += len - ov) {
+    const b = Math.min(a + len, s1);
+    out.push({ a, b, len });
+    if (b >= s1 - 1e-6 || out.length >= 500) break;
+  }
+  return out;
+}
+
+/** [x, y, w, h] paper mm of the drawing area of a section to clip its cut to, or null when it is not clipped. */
+function clipBox(section, lay) {
+  if (!section.clip) return null;
+  const b = section.bounds, [x0, y0] = lay.map([b.minX, b.maxY]), [x1, y1] = lay.map([b.maxX, b.minY]);
+  return [x0, y0, x1 - x0, y1 - y0];
+}
+
+/** The title block fields [{label, value}] as cells side by side over the width of the sheet (paper mm). */
+function fieldCells(lay, fields) {
+  const m = lay.margin, x0 = m / 2, w = (lay.W - m) / fields.length, y = lay.H - m / 2 - lay.fieldsH;
+  return fields.map((f, i) => ({ x: x0 + i * w, y, w, label: fit(String(f.label), 1.9, w - 3), value: fit(String(f.value ?? ''), 3, w - 3, true) }));
+}
 
 /**
  * Bounds of the pages of a cross-section series: the same width (axis at the same place) and height on
@@ -1103,7 +1136,8 @@ export function seriesBounds(list) {
 export function layout(section, opts) {
   const b = section.bounds;
   const wM = Math.max(b.maxX - b.minX, 0.01), hM = Math.max(b.maxY - b.minY, 0.01);
-  const margin = 15, title = 22;
+  // the title block, with a row of fields (project, drawing no., sheet …) under it when there are any
+  const margin = 15, fieldsH = opts.fields?.length ? FIELDS_H : 0, title = 22 + fieldsH;
   // room for annotations above / below the drawing (e.g. the band of offsets and heights)
   const padT = section.padTopMm || 0, padB = section.padBottomMm || 0;
   let [W, H] = opts.paper === 'auto' ? [0, 0] : PAPERS[opts.paper] || PAPERS.A3;
@@ -1117,7 +1151,7 @@ export function layout(section, opts) {
   if (!W) { W = Math.ceil(dw + 2 * margin); H = Math.ceil(dh + 2 * margin + title + padT + padB); }
   const ox = (W - dw) / 2, oy = margin + padT + (H - 2 * margin - title - padT - padB - dh) / 2;
   return {
-    W, H, scale, margin, title,
+    W, H, scale, margin, title, fieldsH,
     // metres -> paper mm (y down)
     map: (p) => [ox + ((p[0] - b.minX) * 1000) / scale, oy + ((b.maxY - p[1]) * 1000) / scale],
     fits: dw <= W - 2 * margin + 0.01 && dh <= H - 2 * margin - title - padT - padB + 0.01,
@@ -1233,6 +1267,9 @@ export function toSvg(section, lay, info, opts) {
   }
   let i = 0;
   const path = (poly, close) => `M${poly.map((p) => lay.map(p).map(f2).join(' ')).join('L')}${close ? 'Z' : ''}`;
+  // a profile sheet at a fixed scale: the cut only inside the drawing area (#294)
+  const clip = clipBox(section, lay);
+  if (clip) out.push(`<clipPath id="drawing-area"><rect x="${f2(clip[0])}" y="${f2(clip[1])}" width="${f2(clip[2])}" height="${f2(clip[3])}"/></clipPath><g clip-path="url(#drawing-area)">`);
   for (const [cls, L] of section.layers) {
     if (isModelColors(opts)) {
       // model colours: one path per colour, filled with the element colour and a darker outline
@@ -1269,6 +1306,7 @@ export function toSvg(section, lay, info, opts) {
     }
     out.push('</g>');
   }
+  if (clip) out.push('</g>');
   out.push(marksSvg(section, lay));
   // frame, title and scale bar
   const m = lay.margin;
@@ -1280,6 +1318,10 @@ export function toSvg(section, lay, info, opts) {
   out.push(`<g><path d="M${tm.line.map((p) => p.map(f2).join(' ')).join('L')}" fill="none" stroke="#0C2A30" stroke-width="${f2(tm.w)}" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${f2(tm.dot[0])}" cy="${f2(tm.dot[1])}" r="${f2(tm.dot[2])}" fill="#0A7A73"/></g>`);
   out.push(scaleBarSvg(lay, ty));
   out.push(legendSvg(section, lay, ty, opts));
+  if (lay.fieldsH && opts.fields?.length) {
+    const cells = fieldCells(lay, opts.fields);
+    out.push(`<g font-family="Helvetica, Arial, sans-serif"><line x1="${m / 2}" y1="${f2(cells[0].y)}" x2="${lay.W - m / 2}" y2="${f2(cells[0].y)}" stroke="#000" stroke-width="0.25"/>${cells.map((c, i) => `${i ? `<line x1="${f2(c.x)}" y1="${f2(c.y)}" x2="${f2(c.x)}" y2="${f2(c.y + lay.fieldsH)}" stroke="#000" stroke-width="0.25"/>` : ''}<text x="${f2(c.x + 1.5)}" y="${f2(c.y + 2.6)}" font-size="1.9" fill="#555">${escXml(c.label)}</text><text x="${f2(c.x + 1.5)}" y="${f2(c.y + 6.6)}" font-size="3" font-weight="bold">${escXml(c.value)}</text>`).join('')}</g>`);
+  }
   out.push('</svg>');
   return out.join('\n');
 }
@@ -1310,7 +1352,7 @@ function legendSvg(section, lay, ty, opts) {
     const col = classColor(cls, i++);
     s += `<rect x="${f2(x)}" y="${f2(y - 2)}" width="3" height="2.2" fill="${tint(col, 0.6)}" stroke="${col}" stroke-width="0.3"/><text x="${f2(x + 4.5)}" y="${f2(y)}">${escXml(cls)}</text>`;
     y += 3.6;
-    if (y > ty + lay.title - 2) { y = ty + 5; x += 42; }
+    if (y > ty + lay.title - (lay.fieldsH || 0) - 2) { y = ty + 5; x += 42; }
     if (x > lay.W - 110) break;
   }
   return `${s}</g>`;
@@ -1354,6 +1396,8 @@ function pdfPage(section, lay, info, opts) {
     c.push(`q /GS1 gs ${(bw * k).toFixed(2)} 0 0 ${(bh * k).toFixed(2)} ${(bx * k).toFixed(2)} ${(Hpt - (by + bh) * k).toFixed(2)} cm /Im1 Do Q`);
   }
   let i = 0;
+  const clip = clipBox(section, lay);
+  if (clip) c.push(`q ${P(clip[0], clip[1] + clip[3])} ${(clip[2] * k).toFixed(2)} ${(clip[3] * k).toFixed(2)} re W n`);
   for (const [cls, L] of section.layers) {
     if (isModelColors(opts)) {
       c.push(`${((opts.lw ?? 0.35) * k).toFixed(3)} w`);
@@ -1401,6 +1445,7 @@ function pdfPage(section, lay, info, opts) {
       c.push(parts.join(' '));
     }
   }
+  if (clip) c.push('Q');
   c.push(...marksPdf(section, lay, P, k, rgb));
   const m = lay.margin;
   const ty = lay.H - m / 2 - lay.title;
@@ -1424,6 +1469,14 @@ function pdfPage(section, lay, info, opts) {
   c.push('0 0 0 rg');
   for (let q = 0; q <= 4; q++) c.push(text(x0 + q * segMm - 1, y + 6, 2.5, `${+(q * step).toFixed(2)}`));
   c.push(text(x0 + 4 * segMm + 3, y + 2, 2.5, 'm'));
+  if (lay.fieldsH && opts.fields?.length) {
+    const cells = fieldCells(lay, opts.fields);
+    c.push(`0 0 0 RG ${(0.25 * k).toFixed(3)} w ${P(m / 2, cells[0].y)} m ${P(lay.W - m / 2, cells[0].y)} l S`);
+    for (const [i, cl] of cells.entries()) {
+      if (i) c.push(`${P(cl.x, cl.y)} m ${P(cl.x, cl.y + lay.fieldsH)} l S`);
+      c.push('0.333 0.333 0.333 rg', text(cl.x + 1.5, cl.y + 2.6, 1.9, cl.label), '0 0 0 rg', text(cl.x + 1.5, cl.y + 6.6, 3, cl.value, true));
+    }
+  }
   const content = c.join('\n');
   return { content, W: (lay.W * k).toFixed(2), Hpt, img: opts.background?.jpeg || null };
 }
@@ -1531,6 +1584,7 @@ export function toDxf(section, info, opts = {}) {
     }
   }
   g(0, 'TEXT'); g(8, '0'); g(10, section.bounds.minX); g(20, section.bounds.minY - 1); g(40, 0.25); g(1, ascii(`${info.title} - ${info.subtitle}`));
+  if (opts.fields?.length) { g(0, 'TEXT'); g(8, '0'); g(10, section.bounds.minX); g(20, section.bounds.minY - 1.5); g(40, 0.25); g(1, ascii(opts.fields.map((f) => `${f.label}: ${f.value}`).join('  |  '))); }
   g(0, 'ENDSEC'); g(0, 'EOF');
   return L.join('\r\n');
 }

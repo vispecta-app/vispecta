@@ -41,7 +41,7 @@ export class SectionViewer {
     // the cross-section set the station section steps through (#267); hidden when the alignment has none
     this.setSel = h('select', { class: 'sv-set', title: t('sset.stepByTitle'), 'aria-label': t('sset.stepBy'), onchange: () => { if (this.plane) { this.ctx.setStepSet?.(this.plane, this.setSel.value); this.update(); } } });
     // a button in the ⋯ menu: its icon and a short label (the long text stays the tooltip)
-    const item = (b, key) => { b.classList.add('sv-mi'); b.setAttribute('role', 'menuitem'); b.append(h('span', { text: t(key) })); return b; };
+    const item = (b, key, text = t(key)) => { b.classList.add('sv-mi'); b.setAttribute('role', 'menuitem'); b.append(h('span', { text })); return b; };
     this.popBtn = btn(ICONS.popOut, t('sv.popOut'), () => (this.win ? this.dock() : this.popOut()));
     this.head = h('div', { class: 'sv-head' },
       this.titleEl,
@@ -62,7 +62,13 @@ export class SectionViewer {
           this.sheetView = { s: 1, x: 0, y: 0 };
           this.update();
         }),
-        btn(t('sv.export'), t('sv.exportTitle'), () => this.plane && this.ctx.exportDrawing?.(this.plane), 'sv-export'),
+        // with exportItems(plane) -> [{text, title, fn}] a menu of them (the profile, #294), else the drawing dialog
+        h('span', { class: 'sv-exp-wrap' }, this.expBtn = btn(t('sv.export'), t('sv.exportTitle'), () => {
+          if (!this.plane) return;
+          if (!this.ctx.exportItems) return this.ctx.exportDrawing?.(this.plane);
+          this.expMenu.replaceChildren(...this.ctx.exportItems(this.plane).map((it) => item(btn('', it.title, () => { this.toggleMore(false, this.expMenu, this.expBtn); it.fn(); }), null, it.text)));
+          this.toggleMore(this.expMenu.hidden, this.expMenu, this.expBtn);
+        }, 'sv-export'), this.expMenu = h('div', { class: 'sv-exp', role: 'menu', hidden: true })),
         // the rarely used ones in a ⋯ menu
         h('span', { class: 'sv-more-wrap' }, this.moreBtn = btn('⋯', t('sv.more'), () => this.toggleMore()), this.more = h('div', { class: 'sv-more', role: 'menu', hidden: true },
           item(btn(ICONS.refresh, t('sv.refresh'), () => this.update()), 'sv.miRefresh'),
@@ -100,6 +106,7 @@ export class SectionViewer {
     // popped out, the window itself listens (see popOut), otherwise the floating window
     this.el.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !this.more.hidden) { e.stopPropagation(); this.toggleMore(false); this.moreBtn.focus(); return; }
+      if (e.key === 'Escape' && !this.expMenu.hidden) { e.stopPropagation(); this.toggleMore(false, this.expMenu, this.expBtn); this.expBtn.focus(); return; }
       if (!this.win) this.onKey(e);
     });
     // zoom (#65): wheel / trackpad pinch at the cursor, two-finger pinch on touch screens, the
@@ -204,16 +211,17 @@ export class SectionViewer {
 
   step(dir) { if (this.plane) this.ctx.step(this.plane, dir); }
 
-  /** Opens or closes the ⋯ menu; a press anywhere outside it closes it (also when popped out). */
-  toggleMore(open = this.more.hidden) {
-    this.more.hidden = !open;
-    this.moreBtn.setAttribute('aria-expanded', String(open));
+  /** Opens or closes the ⋯ menu (or another one); a press anywhere outside it closes it (also when popped out). */
+  toggleMore(open = this.more.hidden, menu = this.more, button = this.moreBtn) {
+    menu.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
     const doc = this.el.ownerDocument;
     doc.removeEventListener('pointerdown', this.moreOff, true);
     if (!open) return;
-    this.moreOff = (e) => { if (!this.more.contains(e.target) && !this.moreBtn.contains(e.target)) this.toggleMore(false); };
+    for (const [m, b] of [[this.more, this.moreBtn], [this.expMenu, this.expBtn]]) if (m !== menu) { m.hidden = true; b.setAttribute('aria-expanded', 'false'); }
+    this.moreOff = (e) => { if (!menu.contains(e.target) && !button.contains(e.target)) this.toggleMore(false, menu, button); };
     doc.addEventListener('pointerdown', this.moreOff, true);
-    this.more.querySelector('button:not([hidden])')?.focus();
+    menu.querySelector('button:not([hidden])')?.focus();
   }
 
   /** Called when planes change: recompute the cut (at most one at a time, the latest wins). */

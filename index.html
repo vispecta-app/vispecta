@@ -675,6 +675,20 @@
           <select id="prof-colors"><option value="shown" data-i18n="drw.colShown" selected></option><option value="class" data-i18n="drw.colClass"></option><option value="original" data-i18n="drw.colOriginal"></option><option value="mono" data-i18n="drw.mono"></option></select></label>
         <label class="chk prof-fill"><input type="checkbox" id="prof-fill" checked /> <span data-i18n="drw.fill"></span></label>
       </div>
+      <fieldset class="prof-sheet">
+        <legend data-i18n="prof.sheets"></legend>
+        <div class="grid3 prof-grid">
+          <label class="field"><span data-i18n="prof.hscale"></span>
+            <select id="prof-hscale" data-i18n-title="prof.hscaleTitle"><option value="fit" data-i18n="prof.scaleFit" selected></option><option value="200">1:200</option><option value="500">1:500</option><option value="1000">1:1000</option><option value="2000">1:2000</option><option value="5000">1:5000</option><option value="10000">1:10000</option></select></label>
+          <label class="field"><span data-i18n="prof.vscale"></span>
+            <select id="prof-vscale" data-i18n-title="prof.vscaleTitle"><option value="10">1:10</option><option value="20">1:20</option><option value="50">1:50</option><option value="100" selected>1:100</option><option value="200">1:200</option><option value="500">1:500</option><option value="1000">1:1000</option></select></label>
+          <label class="field"><span data-i18n="prof.overlap"></span><input id="prof-overlap" type="number" min="0" step="any" value="20" data-i18n-title="prof.overlapTitle" /></label>
+          <label class="field"><span data-i18n="prof.tb.project"></span><input id="prof-tb-project" type="text" /></label>
+          <label class="field"><span data-i18n="prof.tb.number"></span><input id="prof-tb-number" type="text" /></label>
+          <label class="field"><span data-i18n="prof.tb.rev"></span><input id="prof-tb-rev" type="text" /></label>
+          <label class="field"><span data-i18n="prof.tb.drawn"></span><input id="prof-tb-drawn" type="text" /></label>
+        </div>
+      </fieldset>
       <div class="prof-bands" role="group" aria-labelledby="prof-bands-label" data-i18n-title="prof.bandsTitle">
         <span id="prof-bands-label" class="muted small" data-i18n="prof.bands"></span>
         <label class="chk"><input type="checkbox" id="prof-band-height" checked /> <span data-i18n="prof.band.height"></span></label>
