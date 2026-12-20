@@ -12,7 +12,7 @@ import { zipSync, strToU8 } from 'fflate';
 import { openSetsDialog, setsFor, stationSets } from './stationsets.js';
 import { SectionViewer } from '../secview.js';
 import { openTracker, tracker } from './station.js';
-import { BAND_KEYS, profileBands } from '../profilebands.js';
+import { BAND_GROUPS, BAND_KEYS, profileBands } from '../profilebands.js';
 import { NOTE_KINDS, noteAt, noteKey, notesFromJSON, profileNoteMarks } from '../profilenotes.js';
 import { ANNOT_COLORS } from '../annotations.js';
 import { projects } from '../main.js';
@@ -115,29 +115,82 @@ function profileInfo(al, from, to, exag, n) {
 /** The vertical geometry of an alignment labelled in the profile (#292); nothing for a drawn line. */
 const verticalOpts = (al) => (al.vertical?.length ? { vertical: verticalElements(al), labels: { vpi: t('prof.vpi'), tp: t('prof.tp') } } : {});
 
-// geometry bands under the stationing (#293): each on or off, remembered in this browser
+// what the profile shows (#293, #296): a layer list built from BAND_GROUPS, in groups that switch together,
+// with a filter and all / none; each option on or off, remembered in this browser (same key and shape as the
+// old checkboxes, so earlier settings still apply; options missing there get their default)
 const BANDS_KEY = 'vispecta.profBands';
-try { const on = JSON.parse(localStorage.getItem(BANDS_KEY) || 'null'); if (on) for (const k of BAND_KEYS) if (k in on) $(`#prof-band-${k}`).checked = !!on[k]; } catch { /* ignore */ }
-const bandsOn = () => Object.fromEntries(BAND_KEYS.map((k) => [k, $(`#prof-band-${k}`).checked]));
-for (const k of BAND_KEYS) {
-  $(`#prof-band-${k}`).addEventListener('change', () => {
-    profileResult = null;
-    try { localStorage.setItem(BANDS_KEY, JSON.stringify(bandsOn())); } catch { /* ignore */ }
-    if (profViewer?.isOpen) profViewer.update();
-  });
+const bandBox = (k) => $(`#prof-band-${k}`);
+{
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(BANDS_KEY) || 'null'); } catch { /* ignore */ }
+  const list = $('#prof-layers-list');
+  for (const g of BAND_GROUPS) {
+    const all = h('input', { type: 'checkbox', class: 'prof-group-box', 'data-group': g.key });
+    const items = g.bands.map((b) => h('label', { class: 'chk prof-layer', 'data-key': b.key },
+      h('input', { type: 'checkbox', id: `prof-band-${b.key}`, checked: (saved && b.key in saved ? !!saved[b.key] : b.def !== false) || null }), ' ',
+      h('span', { 'data-i18n': `prof.band.${b.key}`, text: t(`prof.band.${b.key}`) })));
+    list.append(h('fieldset', { class: 'prof-group', 'data-group': g.key },
+      h('legend', {}, h('label', { class: 'chk' }, all, ' ', h('span', { 'data-i18n': `prof.group.${g.key}`, text: t(`prof.group.${g.key}`) }))),
+      h('div', { class: 'prof-group-items' }, items)));
+    all.addEventListener('change', () => setBands(g.bands.map((b) => b.key), all.checked));
+  }
 }
+const bandsOn = () => Object.fromEntries(BAND_KEYS.map((k) => [k, bandBox(k).checked]));
+/** The count in the summary and the state of each group box (mixed when only some of its options are on). */
+function bandsState() {
+  const on = bandsOn();
+  $('#prof-layers-count').textContent = `${BAND_KEYS.filter((k) => on[k]).length} / ${BAND_KEYS.length}`;
+  for (const g of BAND_GROUPS) {
+    const box = $(`.prof-group-box[data-group="${g.key}"]`), n = g.bands.filter((b) => on[b.key]).length;
+    box.checked = n === g.bands.length;
+    box.indeterminate = n > 0 && n < g.bands.length;
+  }
+}
+function bandsChanged() {
+  profileResult = null;
+  bandsState();
+  try { localStorage.setItem(BANDS_KEY, JSON.stringify(bandsOn())); } catch { /* ignore */ }
+  if (profViewer?.isOpen) profViewer.update();
+}
+function setBands(keys, on) {
+  for (const k of keys) bandBox(k).checked = on;
+  bandsChanged();
+}
+for (const k of BAND_KEYS) bandBox(k).addEventListener('change', bandsChanged);
+// only the options the filter shows, so filtering and then "All" turns on just what was found
+const shownBands = () => BAND_KEYS.filter((k) => !bandBox(k).closest('.prof-layer').hidden && !bandBox(k).closest('.prof-group').hidden);
+$('#prof-layers-all').addEventListener('click', () => setBands(shownBands(), true));
+$('#prof-layers-none').addEventListener('click', () => setBands(shownBands(), false));
+$('#prof-layers-filter').addEventListener('input', (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  for (const g of $$('#prof-layers-list .prof-group')) {
+    const groupHit = !q || g.querySelector('legend').textContent.toLowerCase().includes(q);
+    let any = false;
+    for (const it of g.querySelectorAll('.prof-layer')) { it.hidden = !groupHit && !it.textContent.toLowerCase().includes(q); any ||= !it.hidden; }
+    g.hidden = !any;
+  }
+});
+bandsState();
 
-// silhouettes of the elements near the path (#296): on, ±4 m by default, remembered in this browser
+// silhouettes of the elements near the path (#296): an option of the layer list with its width beside it
+// (±4 m by default); the width, and the on/off of browsers from before the layer list, in vispecta.profSil
 const SIL_KEY = 'vispecta.profSil';
-try { const o = JSON.parse(localStorage.getItem(SIL_KEY) || 'null'); if (o) { $('#prof-sil').checked = !!o.on; if (o.w > 0) $('#prof-sil-w').value = o.w; } } catch { /* ignore */ }
-const silWidth = () => ($('#prof-sil').checked ? Math.abs(+$('#prof-sil-w').value) || 0 : 0);
-for (const id of ['#prof-sil', '#prof-sil-w']) {
-  $(id).addEventListener('change', () => {
-    profileResult = null;
-    try { localStorage.setItem(SIL_KEY, JSON.stringify({ on: $('#prof-sil').checked, w: +$('#prof-sil-w').value })); } catch { /* ignore */ }
-    if (profViewer?.isOpen) profViewer.update();
-  });
+{
+  const row = bandBox('sil').closest('label');
+  Object.assign(row.dataset, { i18nTitle: 'prof.silTitle' });
+  row.title = t('prof.silTitle');
+  row.append(' ± ', h('input', { id: 'prof-sil-w', class: 'prof-sil-w', type: 'number', min: '0.1', step: 'any', value: '4', 'data-i18n-aria-label': 'prof.silWidth', 'aria-label': t('prof.silWidth') }), ' m');
 }
+try {
+  const o = JSON.parse(localStorage.getItem(SIL_KEY) || 'null');
+  if (o?.w > 0) $('#prof-sil-w').value = o.w;
+  if (o && 'on' in o && !('sil' in (JSON.parse(localStorage.getItem(BANDS_KEY) || 'null') || {}))) { bandBox('sil').checked = !!o.on; bandsState(); }
+} catch { /* ignore */ }
+const silWidth = () => (bandBox('sil').checked ? Math.abs(+$('#prof-sil-w').value) || 0 : 0);
+$('#prof-sil-w').addEventListener('change', () => {
+  try { localStorage.setItem(SIL_KEY, JSON.stringify({ w: +$('#prof-sil-w').value })); } catch { /* ignore */ }
+  bandsChanged();
+});
 
 /** The profile of a path between distances a and b, with its geometry bands; shared by the dialog and the window. */
 function profileSection(al, a, b, exag, zClip = null) {

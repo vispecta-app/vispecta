@@ -6,7 +6,7 @@ import { formatStation, heightAt, pointAt, stationAt } from '../alignment.js';
 import { tablesToCsv, tablesToPdf, tablesToXlsx, trackTables } from '../trackreport.js';
 import { $, download, h, setCheck, toast, viewer } from './core.js';
 import { allAlignments, alnLabel } from './sections.js';
-import { today } from '../format.js';
+import { ABBR, today } from '../format.js';
 import { converter } from '../crs.js';
 
 // ------------------------------------------------------------------ labels in 3D
@@ -27,7 +27,7 @@ function labelsOf(al) {
     out.push({ pos: viewer.fromIfc(p.x, p.y, z), row, text, title: `${al.name} · ${formatStation(stationAt(al, s))}\n${title}` });
   };
   for (const hz of al.horizontal || []) {
-    const type = /LINE/i.test(hz.type) ? t('trk.h.LINE') : /CIRCULAR/i.test(hz.type) ? `R ${num(hz.r0, 0)}` : `${t('trk.h.CLOTHOID')} L ${num(hz.L, 0)}` // a transition by its length;
+    const type = /LINE/i.test(hz.type) ? t('trk.h.LINE') : /CIRCULAR/i.test(hz.type) ? `${ABBR.radius} ${num(hz.r0, 0)}` : `${t('trk.h.CLOTHOID')} ${ABBR.length} ${num(hz.L, 0)}` // a transition by its length;
     at(hz.s0, 0, type, `${t('trk.horizontal')}: ${type}, L ${num(hz.L, 1)} m`);
   }
   for (const v of al.vertical || []) {
@@ -36,7 +36,7 @@ function labelsOf(al) {
   }
   for (const c of al.cant?.segs || []) {
     const d0 = Math.abs(c.cl0 - c.cr0) * 1000, d1 = Math.abs(c.cl1 - c.cr1) * 1000;
-    const txt = Math.abs(d0 - d1) < 0.5 ? `D ${num(d0, 0)}` : `D ${num(d0, 0)}→${num(d1, 0)}`;
+    const txt = Math.abs(d0 - d1) < 0.5 ? `${ABBR.cant} ${num(d0, 0)}` : `${ABBR.cant} ${num(d0, 0)}→${num(d1, 0)}`;
     at(c.s0, 2, txt, `${t('trk.cant')}: ${txt} mm, L ${num(c.L, 1)} m`);
   }
   return out;

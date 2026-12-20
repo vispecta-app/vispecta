@@ -697,21 +697,15 @@
           <label class="field"><span data-i18n="prof.tb.drawn"></span><input id="prof-tb-drawn" type="text" /></label>
         </div>
       </fieldset>
-      <div class="prof-bands" role="group" aria-labelledby="prof-bands-label" data-i18n-title="prof.bandsTitle">
-        <span id="prof-bands-label" class="muted small" data-i18n="prof.bands"></span>
-        <label class="chk"><input type="checkbox" id="prof-band-height" checked /> <span data-i18n="prof.band.height"></span></label>
-        <label class="chk"><input type="checkbox" id="prof-band-design" checked /> <span data-i18n="prof.band.design"></span></label>
-        <label class="chk"><input type="checkbox" id="prof-band-terrain" checked /> <span data-i18n="prof.band.terrain"></span></label>
-        <label class="chk"><input type="checkbox" id="prof-band-diff" checked /> <span data-i18n="prof.band.diff"></span></label>
-        <label class="chk"><input type="checkbox" id="prof-band-grade" checked /> <span data-i18n="prof.band.grade"></span></label>
-        <label class="chk"><input type="checkbox" id="prof-band-vcurve" checked /> <span data-i18n="prof.band.vcurve"></span></label>
-        <label class="chk"><input type="checkbox" id="prof-band-curve" checked /> <span data-i18n="prof.band.curve"></span></label>
-        <label class="chk"><input type="checkbox" id="prof-band-cant" checked /> <span data-i18n="prof.band.cant"></span></label>
-      </div>
-      <div class="prof-bands" data-i18n-title="prof.silTitle">
-        <label class="chk"><input type="checkbox" id="prof-sil" checked /> <span data-i18n="prof.sil"></span></label>
-        <label class="chk">± <input id="prof-sil-w" class="prof-sil-w" type="number" min="0.1" step="any" value="4" data-i18n-aria-label="prof.silWidth" /> m</label>
-      </div>
+      <details class="prof-layers" id="prof-layers">
+        <summary data-i18n-title="prof.bandsTitle"><span data-i18n="prof.bands"></span> <span class="badge" id="prof-layers-count"></span></summary>
+        <div class="prof-layers-tools">
+          <input class="search" id="prof-layers-filter" type="search" data-i18n-placeholder="prof.layersFilter" data-i18n-aria-label="prof.layersFilter" />
+          <button class="btn sm" type="button" id="prof-layers-all" data-i18n="prof.layersAll"></button>
+          <button class="btn sm" type="button" id="prof-layers-none" data-i18n="prof.layersNone"></button>
+        </div>
+        <div class="prof-layers-list" id="prof-layers-list"></div>
+      </details>
       <div class="prof-preview" id="prof-preview"><p class="muted small" data-i18n="prof.previewHint"></p></div>
       <div class="dialog-btns">
         <button class="btn" data-action="prof-export" data-fmt="dxf">DXF</button>

@@ -88,7 +88,7 @@ export function walk(sg) {
  * {crs: 'EPSG:n' | null, alignments: [{name, desc, staStart, length, horizontal: [{type, start: [E, N],
  * dir (rad from east, ccw), L, r0, r1 (signed, + left, 0 = straight), staStart}], vertical: [{type, s0, L,
  * h0, g0, g1, R (+ sag, - crest)}], equations: [{along, staBack, staAhead}], cant: {railHead, segs: [{type,
- * s0, L, cl0, cl1, cr0, cr1}]} | null}], warnings: [{code, alignment, ...}]}
+ * s0, L, cl0, cl1, cr0, cr1}]} | null, speeds: [{s, v (km/h)}]}], warnings: [{code, alignment, ...}]}
  */
 export function readLandXmlAlignments(text) {
   const root = parseXml(text);
@@ -113,9 +113,10 @@ export function readLandXmlAlignments(text) {
       const equations = readEquations(a, f, staStart);
       const vertical = readProfile(a, f, staStart, warn);
       const cant = readCant(a, f, units?.name === 'Imperial', staStart, horizontal, length, warn);
+      const speeds = readSpeeds(a, f, staStart, length, velocityFactor(units));
       // road superelevation (cross slopes per side) is not rail cant: no IFC mapping here yet
       if (kids(a, 'Superelevation').length) warn('superelevation');
-      alignments.push({ name, desc: a.attrs.desc || '', staStart, length, horizontal, vertical, equations, cant });
+      alignments.push({ name, desc: a.attrs.desc || '', staStart, length, horizontal, vertical, equations, cant, speeds });
     }
   }
   return { crs, alignments, warnings };
@@ -191,6 +192,30 @@ function readHorizontal(cg, f, dirUnit, staStart, warn) {
 }
 
 /** Station equations: the distance along the alignment where the stationing jumps. */
+/** km/h per unit of the file's velocityUnit (Metric: km/h by default, Imperial: mph). */
+function velocityFactor(units) {
+  const u = String(units?.attrs.velocityUnit || '').toLowerCase();
+  if (/met(er|re).*sec/.test(u)) return 3.6;
+  if (/(feet|foot).*sec/.test(u)) return 1.09728;
+  if (/mile/.test(u) || (!u && units?.name === 'Imperial')) return 1.609344;
+  return 1;
+}
+
+/**
+ * Design speeds (<Speeds> with <DesignSpeed staStart speed>, LandXML 1.2; PostedSpeed when there is no
+ * DesignSpeed) as [{s (along), v (km/h)}], each valid until the next one. Same shortcut as the profile:
+ * stations taken as continuous from staStart.
+ */
+function readSpeeds(a, f, staStart, length, kmh) {
+  const sp = kids(a, 'Speeds');
+  let els = sp.flatMap((x) => kids(x, 'DesignSpeed'));
+  if (!els.length) els = sp.flatMap((x) => kids(x, 'PostedSpeed'));
+  return els.map((el) => ({ s: (Number(el.attrs.staStart ?? staStart / f) * f) - staStart, v: Number(el.attrs.speed) * kmh }))
+    .filter((x) => Number.isFinite(x.s) && Number.isFinite(x.v) && x.v > 0 && x.s < length - 1e-9)
+    .map((x) => ({ s: Math.max(0, x.s), v: x.v }))
+    .sort((x, y) => x.s - y.s);
+}
+
 function readEquations(a, f, staStart) {
   const out = [];
   let regionAlong = 0, regionSta = staStart;
@@ -347,5 +372,6 @@ export function transformAlignments(alignments, m) {
     vertical: a.vertical.map((v) => ({ ...v, s0: v.s0 * k, L: v.L * k, h0: v.h0 * kz + m[14], g0: (v.g0 * kz) / k, g1: (v.g1 * kz) / k, R: v.R * k })),
     equations: a.equations.map((q) => ({ ...q, along: q.along * k })),
     cant: a.cant && { ...a.cant, segs: a.cant.segs.map((c) => ({ ...c, s0: c.s0 * k, L: c.L * k })) },
+    speeds: (a.speeds || []).map((x) => ({ ...x, s: x.s * k })),
   }));
 }
