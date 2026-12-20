@@ -2,7 +2,7 @@
 // and driving along an alignment.
 import { t, fmtNum } from '../i18n.js';
 import { heightAt, formatStation, parseStation, stationAt, sAtStation, stationMarks, verticalElements } from '../alignment.js';
-import { computeSection, computeProfile, setProfileBands, layout, seriesBounds, toSvg, toPdf, toPdfPages, toDxf, renderBackground } from '../drawing.js';
+import { computeSection, computeProfile, setProfileBands, layout, seriesBounds, toSvg, toPdfPages, toDxf, renderBackground, profileSheets } from '../drawing.js';
 import { $, $$, download, h, markInvalid, toast, viewer, withLoading } from './core.js';
 import { annotOptions } from './drawing.js';
 import { allAlignments, alnLabel, renderPlanes, secViewer, sectionLetter, setStationPlane } from './sections.js';
@@ -57,12 +57,47 @@ function profileRange() {
     for (const [v, id] of [[from, '#prof-from'], [to, '#prof-to']]) if (v === null) markInvalid($(id));
     toast(t('st.bad', { v: from === null ? $('#prof-from').value : $('#prof-to').value })); return null;
   }
-  return { al, from, to, exag: +$('#prof-exag').value || 1 };
+  const fixed = fixedScale();
+  return { al, from, to, exag: fixed ? fixed.h / fixed.v : +$('#prof-exag').value || 1 };
+}
+
+// scale, sheets and title block (#294): remembered in this browser
+const SHEET_KEY = 'vispecta.profSheet';
+const SHEET_IDS = { h: '#prof-hscale', v: '#prof-vscale', overlap: '#prof-overlap', project: '#prof-tb-project', number: '#prof-tb-number', rev: '#prof-tb-rev', drawn: '#prof-tb-drawn' };
+try { const o = JSON.parse(localStorage.getItem(SHEET_KEY) || 'null'); if (o) for (const [k, id] of Object.entries(SHEET_IDS)) if (o[k] != null) $(id).value = String(o[k]); } catch { /* ignore */ }
+if (!$('#prof-hscale').value) $('#prof-hscale').value = 'fit';
+if (!$('#prof-vscale').value) $('#prof-vscale').value = '100';
+
+/** The horizontal and vertical scale {h, v} (1:h, 1:v) chosen for the drawing; null = fit to one sheet. */
+function fixedScale() {
+  const h = +$('#prof-hscale').value, v = +$('#prof-vscale').value;
+  return h > 0 && v > 0 ? { h, v } : null;
+}
+function sheetUi() {
+  const fixed = !!fixedScale();
+  $('#prof-exag').disabled = fixed; // the exaggeration is h / v then
+  $('#prof-vscale').disabled = !fixed;
+  $('#prof-overlap').disabled = !fixed;
+}
+sheetUi();
+for (const id of Object.values(SHEET_IDS)) {
+  $(id).addEventListener('change', () => {
+    profileResult = null;
+    sheetUi();
+    try { localStorage.setItem(SHEET_KEY, JSON.stringify(Object.fromEntries(Object.entries(SHEET_IDS).map(([k, i]) => [k, $(i).value])))); } catch { /* ignore */ }
+  });
+}
+
+/** The filled-in fields of the title block [{label, value}], with the sheet number when there are several. */
+function titleFields(i = 0, n = 1) {
+  const out = ['project', 'number', 'rev', 'drawn'].map((k) => ({ label: t(`prof.tb.${k}`), value: $(SHEET_IDS[k]).value.trim() })).filter((f) => f.value);
+  if (n > 1) out.push({ label: t('prof.tb.sheet'), value: `${i + 1} / ${n}` });
+  return out;
 }
 
 function profileOpts() {
-  const colors = $('#prof-colors').value;
-  return { paper: $('#prof-paper').value, scale: 'fit', fill: $('#prof-fill').checked, mono: colors === 'mono', colors };
+  const colors = $('#prof-colors').value, fields = titleFields();
+  return { paper: $('#prof-paper').value, scale: 'fit', fill: $('#prof-fill').checked, mono: colors === 'mono', colors, ...(fields.length ? { fields } : {}) };
 }
 
 function profileInfo(al, from, to, exag, n) {
@@ -90,9 +125,9 @@ for (const k of BAND_KEYS) {
 }
 
 /** The profile of a path between distances a and b, with its geometry bands; shared by the dialog and the window. */
-function profileSection(al, a, b, exag) {
+function profileSection(al, a, b, exag, zClip = null) {
   const on = bandsOn(), s0 = Math.max(0, Math.min(a, b)), s1 = Math.min(al.length, Math.max(a, b));
-  const sec = computeProfile(viewer, al, (s) => heightAt(al, s), { from: s0, to: s1, exag, fmt: fmtSt, designHeight: on.height, ...verticalOpts(al) });
+  const sec = computeProfile(viewer, al, (s) => heightAt(al, s), { from: s0, to: s1, exag, fmt: fmtSt, designHeight: on.height, zClip, ...verticalOpts(al) });
   const labels = Object.fromEntries(BAND_KEYS.map((k) => [k, t(`prof.band.${k}`)]));
   return setProfileBands(sec, profileBands(al, s0, s1, on, { labels, terrainAt: sec.terrainAt }));
 }
@@ -116,31 +151,106 @@ async function computeProfileNow() {
   } catch (e) { console.error(e); toast(t('drw.failed', { error: e.message || e })); return null; }
   const n = elementCount(section);
   const info = profileInfo(al, from, to, exag, n);
-  profileResult = { section, info, opts, n };
+  const sf = sAtStation(al, from), stt = sAtStation(al, to);
+  profileResult = { section, info, opts, n, al, s0: Math.max(0, Math.min(sf, stt)), s1: Math.min(al.length, Math.max(sf, stt)) };
   return profileResult;
+}
+
+const LABEL_MM = 14; // room left of a sheet for the height labels
+
+/**
+ * The drawings of the profile of al between distances s0 and s1: one page fitted to the sheet, or at a
+ * fixed horizontal / vertical scale split into sheets with overlap (#294). section: the cut already made
+ * and its info (fitted only); only(sheets) -> the one sheet wanted. Pages [{section, lay, info, opts, sheet, n}].
+ */
+function profilePages(al, s0, s1, exag, { section = null, info = null, only = null } = {}) {
+  const opts = profileOpts(), fixed = fixedScale();
+  if (!fixed) {
+    const sec = section || profileSection(al, s0, s1, exag);
+    return [{ section: sec, lay: layout(sec, opts), info: info || profileInfo(al, stationAt(al, s0), stationAt(al, s1), exag, elementCount(sec)), opts }];
+  }
+  const sheets = profileSheets(s0, s1, { paper: opts.paper === 'auto' ? 'A3' : opts.paper, scale: fixed.h, overlap: Math.abs(+$('#prof-overlap').value) || 0, labelMm: LABEL_MM });
+  const pages = [];
+  sheets.forEach((sh, i) => {
+    if (only !== null && i !== only(sheets)) return;
+    const o = { ...opts, paper: opts.paper === 'auto' ? 'A3' : opts.paper, scale: fixed.h };
+    const fields = titleFields(i, sheets.length);
+    if (fields.length) o.fields = fields; else delete o.fields;
+    // every sheet as long as the first, the profile starting at the same place on each
+    const widen = (sec) => { sec.bounds = { ...sec.bounds, minX: sh.a - (LABEL_MM * fixed.h) / 1000, maxX: sh.a + sh.len }; return sec; };
+    let sec = widen(profileSection(al, sh.a, sh.b, exag));
+    const clipped = !layout(sec, o).fits;
+    if (clipped) sec = widen(profileSection(al, sh.a, sh.b, exag, sheetHeights(sec, layout(sec, o), exag)));
+    const info = profileInfo(al, stationAt(al, sh.a), stationAt(al, sh.b), exag, elementCount(sec));
+    pages.push({ section: sec, lay: layout(sec, o), info, opts: o, sheet: i, n: sheets.length, clipped });
+  });
+  return pages;
+}
+
+/**
+ * The heights [lo, hi] that fit on a sheet at its scale, centred on the profile line (else on the cut): a sheet
+ * higher than the paper shows the part around the line, the rest of the cut clipped off (#294).
+ */
+function sheetHeights(sec, lay, exag) {
+  const b = sec.bounds, line = sec.marks.find((m) => m.layer === 'PROFILE_LINE')?.line;
+  const ys = line?.length ? line.map((p) => p[1]) : [b.minY, b.maxY];
+  const zc = (Math.min(...ys) + Math.max(...ys)) / 2 / exag;
+  const availMm = lay.H - 2 * lay.margin - lay.title - (sec.padTopMm || 0) - (sec.padBottomMm || 0);
+  // the profile adds 6 % above and below the heights and 6 % for the stationing (computeProfile)
+  const range = (availMm * lay.scale) / 1000 / exag / (1.12 * 1.06) - 1e-3;
+  return [zc - range / 2, zc + range / 2];
+}
+
+/** A warning when a sheet is higher than the paper at the vertical scale (and so clipped). */
+function checkFits(pages) {
+  const bad = pages.find((p) => p.clipped || !p.lay.fits);
+  const fixed = fixedScale();
+  if (bad && fixed) toast(t('prof.tooHigh', { v: fixed.v, i: (bad.sheet ?? 0) + 1 }));
+  else if (bad) toast(t('drw.tooBig', { scale: bad.lay.scale }));
 }
 
 export async function showProfile() {
   const r = await computeProfileNow();
   if (!r) return;
-  const lay = layout(r.section, r.opts);
+  const [pg] = profilePages(r.al, r.s0, r.s1, r.info.exag, { section: r.section, info: r.info, only: () => 0 });
   // as an image, so the page's styles do not touch the drawing
   const box = $('#prof-preview');
-  const url = URL.createObjectURL(new Blob([toSvg(r.section, lay, r.info, r.opts)], { type: 'image/svg+xml' }));
-  const img = h('img', { src: url, alt: r.info.title });
+  const url = URL.createObjectURL(new Blob([toSvg(pg.section, pg.lay, pg.info, pg.opts)], { type: 'image/svg+xml' }));
+  const img = h('img', { src: url, alt: pg.info.title });
   for (const ev of ['load', 'error']) img.addEventListener(ev, () => URL.revokeObjectURL(url), { once: true });
   box.replaceChildren(img);
+  if (pg.n > 1) box.prepend(h('p', { class: 'muted small', text: t('prof.sheetsN', { n: pg.n }) }));
   if (!r.n) box.prepend(h('p', { class: 'muted small', text: t('prof.noElements') }));
+}
+
+/** Exports the profile of al from s0 to s1: PDF with a page per sheet, SVG / DXF one file (a zip of one per sheet). */
+async function exportRange(al, s0, s1, exag, fmt, cut = {}) {
+  let pages;
+  try {
+    pages = await withLoading(async (progress) => {
+      progress(t('prof.cutting'), 0.3);
+      await new Promise((r) => setTimeout(r, 30));
+      return profilePages(al, s0, s1, exag, cut);
+    });
+  } catch (e) { console.error(e); toast(t('drw.failed', { error: e.message || e })); return; }
+  checkFits(pages);
+  const clean = (x) => x.replace(/[^\w\-æøåÆØÅäöüÄÖÜß+ ]+/g, '').trim().replace(/\s+/g, '_');
+  const file = clean((cut.info || profileInfo(al, stationAt(al, s0), stationAt(al, s1), exag, 0)).title) || 'profile';
+  const one = (pg) => (fmt === 'dxf' ? toDxf(pg.section, pg.info, { ...(pg.opts.scale !== 'fit' ? { scale: pg.opts.scale } : {}), ...(pg.opts.fields ? { fields: pg.opts.fields } : {}) }) : toSvg(pg.section, pg.lay, pg.info, pg.opts));
+  if (fmt === 'pdf') download(`${file}.pdf`, toPdfPages(pages), 'application/pdf');
+  else if (pages.length === 1) download(`${file}.${fmt}`, one(pages[0]), fmt === 'dxf' ? 'application/dxf' : 'image/svg+xml');
+  else {
+    // one file per sheet, numbered so they sort along the line
+    const files = {}, w = String(pages.length).length;
+    pages.forEach((pg, i) => { files[`${String(i + 1).padStart(w, '0')}_${clean(pg.info.title)}.${fmt}`] = strToU8(one(pg)); });
+    download(`${file}.zip`, zipSync(files, { level: 6 }), 'application/zip');
+  }
+  if (pages.length > 1) toast(t('prof.sheetsDone', { n: pages.length }), true);
 }
 
 export async function exportProfile(fmt) {
   const r = profileResult || (await computeProfileNow());
-  if (!r) return;
-  const file = r.info.title.replace(/[^\w\-æøåÆØÅäöüÄÖÜß+ ]+/g, '').trim().replace(/\s+/g, '_') || 'profile';
-  if (fmt === 'dxf') return download(`${file}.dxf`, toDxf(r.section, r.info), 'application/dxf');
-  const lay = layout(r.section, r.opts);
-  if (fmt === 'svg') download(`${file}.svg`, toSvg(r.section, lay, r.info, r.opts), 'image/svg+xml');
-  else download(`${file}.pdf`, toPdf(r.section, lay, r.info, r.opts), 'application/pdf');
+  if (r) await exportRange(r.al, r.s0, r.s1, r.info.exag, fmt, { section: r.section, info: r.info });
 }
 for (const id of ['#prof-from', '#prof-to', '#prof-exag', '#prof-colors', '#prof-paper', '#prof-fill']) $(id).addEventListener('change', () => { profileResult = null; });
 
@@ -205,13 +315,19 @@ export async function openProfileViewer() {
       }
       return out;
     },
-    // the sheet as the dialog exports it, from the cut already made
+    // the sheet as it is exported: fitted, from the cut already made; at a scale, the sheet with the cursor (#294)
     sheetSvg: (p) => {
       const sec = profViewer.section;
       if (!sec) return null;
-      const opts = profileOpts();
-      return toSvg(sec, layout(sec, opts), profileInfo(p.al, stationAt(p.al, p.s0), stationAt(p.al, p.s1), p.exag, elementCount(sec)), opts);
+      const fixed = fixedScale();
+      const [pg] = fixed ? profilePages(p.al, p.s0, p.s1, windowExag(p), { only: (sh) => sheetAt(sh, p.cursor) }) : profilePages(p.al, p.s0, p.s1, p.exag, { section: sec });
+      return pg ? toSvg(pg.section, pg.lay, pg.info, pg.opts) : null;
     },
+    // export from the window (#294): with the scale, sheets and title block of the dialog
+    exportItems: (p) => [
+      ...['pdf', 'svg', 'dxf'].map((f) => ({ text: f.toUpperCase(), title: t('prof.exportFmt', { f: f.toUpperCase() }), fn: () => exportRange(p.al, p.s0, p.s1, windowExag(p), f, fixedScale() ? {} : { section: profViewer.section }) })),
+      { text: t('prof.exportSettings'), title: t('prof.exportSettingsTitle'), fn: () => profViewer.ctx.exportDrawing(p) },
+    ],
     exportDrawing: (p) => {
       openProfileDialog(p.al);
       $('#prof-from').value = fmtSt(stationAt(p.al, p.s0));
@@ -222,6 +338,11 @@ export async function openProfileViewer() {
   profViewer.el.classList.add('sv-prof');
   profViewer.open(pv);
 }
+
+/** The exaggeration of an export from the window: h / v at a fixed scale, else the window's own. */
+const windowExag = (p) => { const f = fixedScale(); return f ? f.h / f.v : p.exag; };
+/** The sheet with distance s on it (the later one where two overlap: the first). */
+const sheetAt = (sheets, s) => Math.max(0, sheets.findLastIndex((sh) => s !== null && sh.a <= s + 1e-9));
 
 /** Puts the cursor of the profile window at distance s (in view) and the station marker in 3D there. */
 function moveCursor(p, s) {

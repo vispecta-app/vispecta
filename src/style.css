@@ -716,10 +716,10 @@ body.py-open .planes-panel { max-height: calc(100% - 60px); }
 .sv-title { font-size: var(--fs); flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-ctrl { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; cursor: default; }
 .sv-ctrl input { font-size: var(--fs-sm); padding-inline: 6px; }
-.sv-more-wrap { position: relative; }
-.sv-more { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; display: flex; flex-direction: column; gap: 2px; min-width: 180px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow); }
-.sv-more[hidden] { display: none; }
-.sv-more .sv-mi { justify-content: flex-start; border-color: transparent; }
+.sv-more-wrap, .sv-exp-wrap { position: relative; }
+.sv-more, .sv-exp { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; display: flex; flex-direction: column; gap: 2px; min-width: 180px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow); }
+.sv-more[hidden], .sv-exp[hidden] { display: none; }
+.sv-more .sv-mi, .sv-exp .sv-mi { justify-content: flex-start; border-color: transparent; }
 .sv-station { width: 96px; font-variant-numeric: tabular-nums; }
 .sv-set { max-width: 140px; font-size: var(--fs-sm); }
 .sv-step { width: 56px; }
