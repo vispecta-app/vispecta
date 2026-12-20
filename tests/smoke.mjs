@@ -19,6 +19,7 @@ import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
 import { profileSheets, seriesBounds } from '../src/drawing.js';
+import { envelope } from '../src/silhouette.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
 
@@ -1005,6 +1006,14 @@ async function main() {
     await page2.evaluate(() => { const c = document.querySelector('#prof-band-vcurve'); c.checked = true; c.dispatchEvent(new Event('change')); });
     check('profile window: design height and difference rows, vertical curves in the gradient row can be turned off (#304)',
       bands1.slice(0, 3).join() === 'Design height,Terrain,Difference' && diffs >= 2 && lines2 === lines1 - 1, JSON.stringify({ bands1, diffs, lines1, lines2 }));
+    // silhouettes (#296): elements within ±4 m of the path in grey under the cut; off with the checkbox
+    const sils = () => page2.evaluate(() => document.querySelectorAll('.secview.sv-prof .sv-sil').length);
+    const sil1 = await sils();
+    await page2.evaluate(() => { const c = document.querySelector('#prof-sil'); c.checked = false; c.dispatchEvent(new Event('change')); });
+    await page2.waitForFunction(() => !document.querySelector('.secview.sv-prof .sv-sil'));
+    await page2.evaluate(() => { const c = document.querySelector('#prof-sil'); c.checked = true; c.dispatchEvent(new Event('change')); });
+    await page2.waitForFunction(() => document.querySelector('.secview.sv-prof .sv-sil'));
+    check('profile window: silhouettes of the elements near the path, can be turned off (#296)', sil1 > 0, `${sil1}`);
     // notes in the profile (#295): a text, an arrow and a cloud placed with clicks, shown in the window, exported and saved in the project
     const noteMode = (m) => page2.evaluate((v) => { const sel = document.querySelector('.secview.sv-prof .sv-notes'); sel.value = v; sel.dispatchEvent(new Event('change')); }, m);
     const noteType = async (text) => { await page2.waitForSelector('.secview.sv-prof .sv-note-input'); if (text) await page2.keyboard.type(text); await page2.keyboard.press('Enter'); };
@@ -1848,6 +1857,13 @@ ENDSEC;
       check('profile notes: kept at real heights, drawn times the exaggeration, the arrow tip at the head, hit at their text (#295)',
         items.length === 2 && txt.at[1] === 125 && m1.find((m) => m.text === 'Hi').at[1] === 12.5 && head.tip && head.arrow[1] === 20 && profileNoteMarks(items, 200, 300, 10).length === 0
           && profNoteAt(items, 51, 126, 10, 0.1) === items[0] && profNoteAt(items, 80, 0, 10, 0.1) === null, JSON.stringify({ n: items.length, txt, head }));
+    }
+    // silhouette outlines (#296): a mast as its rectangle, ends follow the element, clipped to the range
+    {
+      const mast = envelope([10, 0, 10.3, 0, 10.3, 8, 10, 0, 10.3, 8, 10, 8], 0, 100, 1);
+      const cut = envelope([90, 0, 120, 0, 120, 1], 0, 100, 5)[0];
+      check('profile silhouettes: a mast is its rectangle, an element past the end is clipped to the range (#296)',
+        JSON.stringify(mast) === '[[[10,8],[10.3,8],[10.3,0],[10,0]]]' && Math.max(...cut.map((p) => p[0])) === 100 && Math.min(...cut.map((p) => p[1])) === 0, JSON.stringify({ mast, cut }));
     }
     // sheets of a long profile at a fixed scale (#294): A3 at 1:1000 is 376 m beside the height labels, 20 m overlap
     {
