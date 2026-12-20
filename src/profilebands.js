@@ -1,16 +1,27 @@
 // Geometry bands under the longitudinal profile (#293): rows along the path, drawn under the stationing of
 // the profile drawing (SVG, PDF, DXF) and at the bottom of the profile window. No UI here (testable in Node).
 import { heightAt, verticalElements } from './alignment-math.js';
+import { ABBR } from './format.js';
 
-export const BAND_KEYS = ['height', 'design', 'terrain', 'diff', 'grade', 'vcurve', 'curve', 'cant'];
+/**
+ * What can be shown in the profile, in groups: the layer list of the profile dialog is built from this, so a
+ * new option is one entry here and its texts prof.band.<key> (and prof.group.<group>). Missing in saved
+ * settings = def (on unless false).
+ */
+export const BAND_GROUPS = [
+  { key: 'heights', bands: [{ key: 'height' }, { key: 'design' }, { key: 'terrain' }, { key: 'diff' }] },
+  { key: 'geometry', bands: [{ key: 'grade' }, { key: 'vcurve' }, { key: 'curve' }, { key: 'cant' }] },
+  { key: 'operation', bands: [{ key: 'speed' }] },
+];
+export const BAND_KEYS = BAND_GROUPS.flatMap((g) => g.bands.map((b) => b.key));
 
 const TRANSITION = /CLOTHOID|CUBIC|HELMERT|BLOSS|SINE|COSINE|VIENNESE/i;
 
 /**
- * The band rows of a path between distances s0 and s1. on: {height, design, terrain, diff, grade, vcurve, curve, cant}
- * (booleans); labels: {design, terrain, diff, grade, curve, cant}; terrainAt(s) -> height of the terrain cut, or null.
+ * The band rows of a path between distances s0 and s1. on: {height, design, terrain, diff, grade, vcurve, curve, cant,
+ * speed} (booleans); labels: {design, terrain, diff, grade, curve, cant, speed}; terrainAt(s) -> height of the terrain cut, or null.
  * A row: {key, label, value?(s) -> text|null (at the station ticks), spans?: [{a, b, text}], line?: [[s, v]]}
- * with v from -1 to 1 (curvature: + left turn; cant: 0 to 1; gradient: + convex vertical curve). Rows without data
+ * with v from -1 to 1 (curvature: + left turn; cant, speed: 0 to 1; gradient: + convex vertical curve). Rows without data
  * are left out. on.height is not a row: it is the design height under the station texts.
  */
 export function profileBands(al, s0, s1, on, { labels = {}, terrainAt = null } = {}) {
@@ -44,7 +55,7 @@ export function profileBands(al, s0, s1, on, { labels = {}, terrainAt = null } =
     for (const p of vpis) {
       const side = p.g1 < p.g0 ? 1 : -1;
       if (p.a !== null) {
-        spans.push({ a: p.a, b: p.b, side: arcs ? side : 0, text: p.R ? `R ${Math.round(p.R)}` : '' });
+        spans.push({ a: p.a, b: p.b, side: arcs ? side : 0, text: p.R ? `${ABBR.radius} ${Math.round(p.R)}` : '' });
         for (let i = 0; i <= 16; i++) {
           const s = p.a + ((p.b - p.a) * i) / 16;
           if (s >= s0 - 1e-9 && s <= s1 + 1e-9) line.push([s, side * 0.8 * Math.sin((Math.PI * i) / 16)]);
@@ -67,7 +78,7 @@ export function profileBands(al, s0, s1, on, { labels = {}, terrainAt = null } =
       const trans = TRANSITION.test(h.type);
       const f = (s) => (h.L ? (s - h.s0) / h.L : 0);
       line.push([a, trans ? v0 + (v1 - v0) * f(a) : v0], [b, trans ? v0 + (v1 - v0) * f(b) : v0]);
-      spans.push({ a, b, side: v0 || v1 ? side : 0, text: lineSeg ? '' : trans ? `L ${h.L.toFixed(1)}` : `R ${Math.round(h.r0 || h.r1)}` });
+      spans.push({ a, b, side: v0 || v1 ? side : 0, text: lineSeg ? '' : trans ? `${ABBR.length} ${h.L.toFixed(1)}` : `${ABBR.radius} ${Math.round(h.r0 || h.r1)}` });
     }
     if (line.length) rows.push({ key: 'curve', label: labels.curve || 'Curvature', spans, line });
   }
@@ -82,13 +93,27 @@ export function profileBands(al, s0, s1, on, { labels = {}, terrainAt = null } =
       const at = (s) => d(c, 0) + ((d(c, 1) - d(c, 0)) * (s - c.s0)) / c.L;
       pts.push([a, at(a)], [b, at(b)]);
       const flat = Math.abs(d(c, 0) - d(c, 1)) < 0.05;
-      spans.push({ a, b, side: d(c, 0) || d(c, 1) ? 1 : 0, text: flat && d(c, 0) >= 0.05 ? `D ${d(c, 0).toFixed(0)}` : '' });
+      spans.push({ a, b, side: d(c, 0) || d(c, 1) ? 1 : 0, text: flat && d(c, 0) >= 0.05 ? `${ABBR.cant} ${d(c, 0).toFixed(0)}` : '' });
     }
     const max = Math.max(...pts.map((p) => p[1]), 0);
     if (pts.length && max > 0) rows.push({ key: 'cant', label: labels.cant || 'Cant', spans, line: pts.map(([s, v]) => [s, v / max]) });
   }
+  // design speed (al.speeds [{s, v km/h}], each valid to the next one): steps scaled to the highest in range
+  if (on.speed && al.speeds?.length) {
+    const sp = [...al.speeds].sort((x, y) => x.s - y.s), spans = [], pts = [];
+    sp.forEach((x, i) => {
+      const [a, b] = cut(x.s, i + 1 < sp.length ? sp[i + 1].s : al.length);
+      if (b - a < 1e-9) return;
+      pts.push([a, x.v], [b, x.v]);
+      spans.push({ a, b, side: 1, text: `${fmtSpeed(x.v)} km/h` });
+    });
+    const max = Math.max(...pts.map((p) => p[1]), 0);
+    if (pts.length && max > 0) rows.push({ key: 'speed', label: labels.speed || 'Speed', spans, line: pts.map(([s, v]) => [s, v / max]) });
+  }
   return rows;
 }
+
+const fmtSpeed = (v) => String(Math.round(v * 10) / 10);
 
 /** Spans cut to [s0, s1], sorted, without the empty ones. */
 function clipSpans(spans, s0, s1) {

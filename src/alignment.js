@@ -241,20 +241,24 @@ export async function readAlignments(model) {
           if (d === null) beside = true; else along = d / scale;
         }
       } catch { /* not placed along the alignment */ }
-      let station = null;
+      let station = null, speed = null;
       try {
         const psets = await api.properties.getPropertySets(mid, child, true);
         for (const ps of psets) {
+          // a design speed (m/s) on any property set, e.g. Vispecta_Speed from the LandXML import
+          for (const p of ps.HasProperties || []) if (fmtValue(p.Name) === 'DesignSpeed') speed = num(p.NominalValue);
           if (fmtValue(ps.Name) !== 'Pset_Stationing') continue;
           for (const p of ps.HasProperties || []) if (fmtValue(p.Name) === 'Station') station = num(p.NominalValue);
         }
       } catch { /* optional */ }
-      referents.push({ id: child, name: fmtValue(ref.Name), type: ref.PredefinedType?.value, along: along === null ? null : along * scale, station: station === null ? null : station * scale, beside });
+      referents.push({ id: child, name: fmtValue(ref.Name), type: ref.PredefinedType?.value, along: along === null ? null : along * scale, station: station === null ? null : station * scale, beside, speed });
     }
     const st = referents.filter((x) => x.station !== null && x.along !== null).sort((a, b) => a.along - b.along);
     // only marks beside the axis: the first one is taken as the start
     const station0 = st.length ? st[0].station - st[0].along : referents.find((x) => x.beside && x.station !== null)?.station ?? 0;
-    out.push({ id: aid, model, name: fmtValue(line?.Name) || `Alignment #${aid}`, poly, cum, length: cum[cum.length - 1], vertical, horizontal, cant, referents, station0 });
+    // design speeds [{s, v (km/h)}] along the alignment, each valid to the next one
+    const speeds = referents.filter((x) => x.speed > 0 && x.along !== null).map((x) => ({ s: x.along, v: x.speed * 3.6 })).sort((a, b) => a.s - b.s);
+    out.push({ id: aid, model, name: fmtValue(line?.Name) || `Alignment #${aid}`, poly, cum, length: cum[cum.length - 1], vertical, horizontal, cant, referents, station0, speeds });
   }
   return out;
 }

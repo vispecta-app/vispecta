@@ -875,7 +875,16 @@ dialog > h2 { padding-right: 36px; }
 .prof-row .field { flex: 1; min-width: 220px; margin-bottom: 0; }
 .prof-grid { align-items: end; }
 .prof-fill { align-self: center; }
-.prof-bands { display: flex; gap: 4px 14px; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
+.prof-layers { margin: 4px 0 8px; border: 1px solid var(--border); border-radius: var(--r); padding: 0 9px; }
+.prof-layers > summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); padding: 6px 0; display: flex; gap: 6px; align-items: center; }
+.prof-layers > summary .badge { color: var(--muted); font-weight: 400; font-size: var(--fs-xs); }
+.prof-layers-tools { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.prof-layers-tools .search { flex: 0 1 220px; }
+.prof-layers-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px 14px; max-height: 32vh; overflow: auto; padding-bottom: 8px; }
+.prof-group { border: 0; margin: 0; padding: 0; min-width: 0; }
+.prof-group > legend { padding: 0; font-weight: 600; font-size: var(--fs-sm); }
+.prof-group-items { display: flex; flex-direction: column; gap: 2px; padding-left: 20px; }
+.prof-layer[hidden], .prof-group[hidden] { display: none; }
 .prof-preview { margin: 10px 0; border: 1px solid var(--border); border-radius: var(--r); background: #fff; min-height: 120px; max-height: 46vh; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .prof-preview img { width: 100%; height: auto; display: block; }
 dialog.qto-dialog { width: min(1000px, calc(100vw - 32px)); }

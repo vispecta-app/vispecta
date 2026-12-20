@@ -85,6 +85,7 @@ xml = f'''<?xml version="1.0" encoding="UTF-8"?>
       </CoordGeom>
       <Profile name="Spor 1"><ProfAlign name="Top of rail">{PROFILE1}</ProfAlign></Profile>
       <Cant name="Spor 1" gauge="1.435" rotationPoint="insideRail">{CANT1}</Cant>
+      <Speeds><DesignSpeed staStart="12000" speed="160"/><DesignSpeed staStart="12400" speed="120"/><DesignSpeed staStart="12750" speed="140"/></Speeds>
     </Alignment>
     <Alignment name="Mirror" length="1000" staStart="12000">
       <CoordGeom>

@@ -5,6 +5,7 @@ import { heightAt, pointAt, stationAt } from './alignment.js';
 import { pdfBytes, pdfStr } from './drawing.js';
 import { writeXlsx } from './xlsx.js';
 import { csvField } from './csv.js';
+import { ABBR } from './format.js';
 
 // ------------------------------------------------------------------ along the alignment
 /** Radius (m, positive) of the horizontal alignment at distance s: from its segments, or estimated from the line. */
@@ -112,7 +113,7 @@ export function trackTables(al, ctx) {
   if (al.cant?.segs?.length) {
     out.push({
       key: 'cant', name: t('trk.cant'),
-      header: ['#', t('trk.from'), t('trk.to'), `${t('trk.length')} (m)`, `D ${t('trk.start')} (mm)`, `D ${t('trk.end')} (mm)`, t('trk.highRail')],
+      header: ['#', t('trk.from'), t('trk.to'), `${t('trk.length')} (m)`, `${ABBR.cant} ${t('trk.start')} (mm)`, `${ABBR.cant} ${t('trk.end')} (mm)`, t('trk.highRail')],
       rows: al.cant.segs.filter((c) => c.L > 1e-9).map((c, i) => {
         const d0 = (c.cl0 - c.cr0) * 1000, d1 = (c.cl1 - c.cr1) * 1000;
         return [i + 1, st(c.s0), st(c.s0 + c.L), r(c.L, 3), r(Math.abs(d0), 1), r(Math.abs(d1), 1), side(Math.abs(d0) > Math.abs(d1) ? d0 : d1)];
@@ -132,7 +133,7 @@ export function trackTables(al, ctx) {
         has('gMax') && [row[7], row[8]].some((x) => Math.abs(x) > L.gMax) ? `|i| > ${L.gMax}` : '',
         has('rvMin') && row[9] !== null && row[9] < L.rvMin ? `Rv < ${L.rvMin}` : '',
       ],
-      cant: (row) => [has('dMax') && Math.max(row[4], row[5]) > L.dMax ? `D > ${L.dMax}` : ''],
+      cant: (row) => [has('dMax') && Math.max(row[4], row[5]) > L.dMax ? `${ABBR.cant} > ${L.dMax}` : ''],
     };
     for (const tb of out) {
       if (!fails[tb.key]) continue;

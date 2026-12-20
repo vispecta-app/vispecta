@@ -991,6 +991,23 @@ async function main() {
     await page2.waitForFunction((n) => document.querySelectorAll('.secview.sv-prof .sv-bands .sv-band-line').length < n, lines1);
     const lines2 = await bandLines();
     await page2.evaluate(() => { const c = document.querySelector('#prof-band-vcurve'); c.checked = true; c.dispatchEvent(new Event('change')); });
+    // the layer list (#296): grouped options, a group box switches its group, the filter hides what does not match
+    const lay = await page2.evaluate(async () => {
+      const q = (x) => document.querySelector(x), count = () => q('#prof-layers-count').textContent;
+      const n0 = count(), geo = q('.prof-group-box[data-group="geometry"]');
+      geo.checked = false; geo.dispatchEvent(new Event('change'));
+      const off = ['grade', 'vcurve', 'curve', 'cant'].every((k) => !q(`#prof-band-${k}`).checked), n1 = count();
+      const saved = JSON.parse(localStorage.getItem('vispecta.profBands'));
+      q('#prof-band-grade').click();
+      const mixed = geo.indeterminate;
+      geo.checked = true; geo.dispatchEvent(new Event('change'));
+      const f = q('#prof-layers-filter'); f.value = 'speed'; f.dispatchEvent(new Event('input'));
+      const shown = [...document.querySelectorAll('.prof-layer')].filter((x) => !x.hidden && !x.closest('.prof-group').hidden).map((x) => x.dataset.key);
+      f.value = ''; f.dispatchEvent(new Event('input'));
+      return { n0, n1, off, mixed, saved: saved.grade === false && saved.speed === true, shown: shown.join(), groups: document.querySelectorAll('.prof-group').length, n2: count() };
+    });
+    check('profile layer list: groups switch together (mixed state), a filter, the count and saved settings (#296)',
+      lay.n0 === '9 / 9' && lay.off && lay.n1 === '5 / 9' && lay.mixed && lay.saved && lay.shown === 'speed' && lay.groups === 3 && lay.n2 === '9 / 9', JSON.stringify(lay));
     check('profile window: design height and difference rows, vertical curves in the gradient row can be turned off (#304)',
       bands1.slice(0, 3).join() === 'Design height,Terrain,Difference' && diffs >= 2 && lines2 === lines1 - 1, JSON.stringify({ bands1, diffs, lines1, lines2 }));
     // notes in the profile (#295): a text, an arrow and a cloud placed with clicks, shown in the window, exported and saved in the project
@@ -1856,7 +1873,7 @@ ENDSEC;
         none: profileBands({ length: 100 }, 0, 100, { terrain: true, grade: true, curve: true, cant: true }, { terrainAt: () => null }).length };
       check('profile bands: terrain, gradient, curvature and cant rows, cut to the range; none without data (#293)',
         r.keys === 'terrain,grade,curve,cant' && r.terrain === '6.00,4.00' && r.grade === '50-100:10.00 ‰ 100-150:R 3333 150-250:-5.00 ‰'
-        && r.curve === '|L 50.0|R 80050:0 100:0 100:0 150:-1 150:-1 250:-1' && r.cant === 'D 90250:1' && r.none === 0, JSON.stringify(r));
+        && r.curve === '|L 50.0|R 80050:0 100:0 100:0 150:-1 150:-1 250:-1' && r.cant === 'C 90250:1' && r.none === 0, JSON.stringify(r));
       // design height and design minus terrain (signed), vertical curves as arcs in the gradient row (#304)
       const on = { design: true, terrain: true, diff: true, grade: true, vcurve: true };
       const b = profileBands(al, 50, 250, on, { terrainAt: top }), low = profileBands(al, 50, 250, on, { terrainAt: () => 12 });
@@ -2437,6 +2454,10 @@ ENDSEC;
         && mir.horizontal.every((x) => x.r0 <= 0 && x.r1 <= 0) && mir.vertical.length === 6 && mir.equations[0]?.along === 600 && codes === 'Mirror:cantTransition,Mirror:superelevation,PI only:piOnly'
         && mir.cant?.segs[2].cl0 === 0.055 && mir.cant.segs[2].cr0 === -0.055, codes);
       const ft = readLandXmlAlignments(lxText.replace('<Metric linearUnit="meter"', '<Imperial linearUnit="USSurveyFoot"'));
+      // design speeds (<Speeds><DesignSpeed>): km/h along the alignment, mph in an Imperial file
+      check('LandXML design speeds read: km/h at the distance along, mph converted',
+        lx.alignments[0].speeds.map((x) => `${x.s}:${x.v}`).join() === '0:160,400:120,750:140' && !mir.speeds.length
+        && Math.abs(ft.alignments[0].speeds[1].v - 120 * 1.609344) < 1e-9, JSON.stringify(lx.alignments[0].speeds));
       check('LandXML in US survey feet converted to metres', Math.abs(ft.alignments[0].length - 1000 * 1200 / 3937) < 1e-6, ft.alignments[0].length.toFixed(3));
       // without a gauge attribute the default (1.435 m) is not converted from feet (ponytail audit 2026-12-12)
       const ftNoGauge = readLandXmlAlignments(lxText.replace('<Metric linearUnit="meter"', '<Imperial linearUnit="USSurveyFoot"').replace(/ gauge="[^"]*"/g, ''));
@@ -2460,13 +2481,19 @@ ENDSEC;
         let dCant = a.cant && b.cant && a.cant.segs.length === b.cant.segs.length && a.cant.railHead === b.cant.railHead ? 0 : Infinity;
         a.cant?.segs.forEach((x, i) => { const y = b.cant?.segs[i]; if (y) for (const k of ['s0', 'L', 'cl0', 'cl1', 'cr0', 'cr1']) dCant = Math.max(dCant, Math.abs(x[k] - y[k])); });
         const text = new TextDecoder().decode(await m.getBytes());
-        return { n: m.alignments.length, dPlan, dH, dCant, mirrorLeft: c?.cant?.segs[2]?.cl0, len: b.length, st: b.station0, segs: b.horizontal?.length, mirror: c && { st: c.station0, jumps: c.referents.length, v: c.vertical.length },
+        return { speeds: b.speeds, n: m.alignments.length, dPlan, dH, dCant, mirrorLeft: c?.cant?.segs[2]?.cl0, len: b.length, st: b.station0, segs: b.horizontal?.length, mirror: c && { st: c.station0, jumps: c.referents.length, v: c.vertical.length },
           ifc: /FILE_SCHEMA\(\('IFC4X3_ADD2'\)\)/.test(text) && /IFCMAPCONVERSION/.test(text) && (text.match(/IFCALIGNMENT\(/g) || []).length === 2 && (text.match(/IFCALIGNMENTCANT\(/g) || []).length === 2 };
       });
       check('LandXML alignment imported as an IFC 4.3 model on top of the original', lxr.n === 2 && lxr.dPlan < 0.001 && lxr.dH < 0.001 && Math.abs(lxr.len - 1000) < 0.001 && lxr.st === 12000 && lxr.segs === 5,
         `plan ${(lxr.dPlan * 1000).toFixed(2)} mm, height ${(lxr.dH * 1000).toFixed(2)} mm, ${JSON.stringify(lxr.mirror)}`);
       check('LandXML cant imported: same cant segments as the original, raised rail from the curve when not given', lxr.dCant < 1e-6 && lxr.mirrorLeft === 0.055, `max ${lxr.dCant}`);
       check('converted alignment model downloadable as IFC 4.3 with map conversion and cant', lxr.ifc);
+      // speeds survive the IFC (user-defined referents with Vispecta_Speed.DesignSpeed in m/s) and make the speed band
+      const spRow = profileBands({ length: 1000, speeds: lxr.speeds }, 300, 1000, { speed: true }).find((x) => x.key === 'speed');
+      check('LandXML design speeds kept in the IFC and shown as a speed band in the profile',
+        lxr.speeds?.map((x) => `${Math.round(x.s * 1000) / 1000}:${Math.round(x.v * 1000) / 1000}`).join() === '0:160,400:120,750:140'
+        && spRow?.spans.map((x) => `${x.a}-${x.b} ${x.text}`).join() === '300-400 160 km/h,400-750 120 km/h,750-1000 140 km/h' && spRow.line[0][1] === 1,
+        JSON.stringify({ speeds: lxr.speeds, spans: spRow?.spans }));
       const lxToasts = (await toasts(page2)).join('\n');
       check('LandXML import lists what it did not import', /2 alignment/.test(lxToasts) && /Mirror: road superelevation/.test(lxToasts) && /bloss/.test(lxToasts) && /PI only: only PIs/.test(lxToasts));
     }
