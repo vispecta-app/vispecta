@@ -949,6 +949,7 @@ export default {
   'mi.stationAuto': 'Automatique',
   'mi.stationCustom': 'Autre intervalle …',
   'mi.stationOff': 'Désactivé (ligne seule)',
+  'aln.tangentMarks': 'Marquer les points de tangence (haltère au début d’un alignement droit, d’une courbe ou d’un raccordement)',
   'ctx.count': '{n} éléments',
   'ctx.hide': 'Masquer',
   'ctx.isolate': 'Afficher uniquement ceux-ci',

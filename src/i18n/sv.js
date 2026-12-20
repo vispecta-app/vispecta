@@ -949,6 +949,7 @@ export default {
   'mi.stationAuto': 'Automatisk',
   'mi.stationCustom': 'Annat intervall …',
   'mi.stationOff': 'Av (bara linjen)',
+  'aln.tangentMarks': 'Markera tangentpunkter (hantel där en rak linje, kurva eller övergångskurva börjar)',
   'ctx.count': '{n} element',
   'ctx.hide': 'Dölj',
   'ctx.isolate': 'Visa bara dessa',

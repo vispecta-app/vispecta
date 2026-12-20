@@ -915,6 +915,18 @@ async function main() {
       status: document.querySelector('#toasts-status')?.getAttribute('role'),
     }));
     check('toasts are announced: errors as alert, others as status (#202)', live.err === 'alert' && live.status === 'status', JSON.stringify(live));
+    // tangent points: one dumbbell per inner boundary of the horizontal elements, switchable in Settings
+    const tang = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer, cb = document.querySelector('#tangent-marks');
+      const count = () => { let n = 0; v.scene.traverse((o) => { if (o.name === 'tangent-marks') n += o.geometry.attributes.position.count / 68; }); return n; };
+      const want = v.models.filter((m) => m.visible).flatMap((m) => m.alignments || []).reduce((a, al) => a + Math.max(0, (al.horizontal?.length || 0) - 1), 0);
+      const on = count();
+      cb.checked = false; cb.dispatchEvent(new Event('change'));
+      const off = count();
+      cb.checked = true; cb.dispatchEvent(new Event('change'));
+      return { want, on, off, again: count() };
+    });
+    check('tangent points: a dumbbell where each horizontal element begins, switchable', tang.want > 0 && tang.on === tang.want && tang.off === 0 && tang.again === tang.want, JSON.stringify(tang));
     // Station tracker: a marker on the alignment with X, Y, Z; dragging the marker moves it along the alignment
     // (not the view), typing a station moves it there
     // the Alignment menu in groups: View, Go to, Sections, Analyse, Report

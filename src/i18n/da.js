@@ -594,6 +594,7 @@ export default {
   'mi.stationAuto': 'Automatisk',
   'mi.stationCustom': 'Andet interval …',
   'mi.stationOff': 'Fra (kun linjen)',
+  'aln.tangentMarks': 'Markér tangentpunkter (håndvægt hvor en ret linje, kurve eller overgangskurve begynder)',
   'ctx.count': '{n} elementer',
   'ctx.hide': 'Skjul',
   'ctx.isolate': 'Vis kun disse',

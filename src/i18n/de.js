@@ -594,6 +594,7 @@ export default {
   'mi.stationAuto': 'Automatisch',
   'mi.stationCustom': 'Anderes Intervall …',
   'mi.stationOff': 'Aus (nur Linie)',
+  'aln.tangentMarks': 'Tangentenpunkte markieren (Hantel, wo eine Gerade, ein Bogen oder ein Übergangsbogen beginnt)',
   'ctx.count': '{n} Elemente',
   'ctx.hide': 'Ausblenden',
   'ctx.isolate': 'Nur diese zeigen',

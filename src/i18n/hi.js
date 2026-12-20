@@ -483,6 +483,7 @@ export default {
   'mi.stationAuto': 'स्वचालित',
   'mi.stationCustom': 'अन्य अंतराल …',
   'mi.stationOff': 'बंद (केवल रेखा)',
+  'aln.tangentMarks': 'स्पर्श बिंदु चिह्नित करें (जहाँ सीधी रेखा, वक्र या संक्रमण वक्र शुरू होता है)',
   'ctx.count': '{n} तत्व',
   'ctx.hide': 'छिपाएँ',
   'ctx.isolate': 'केवल इन्हें दिखाएँ',

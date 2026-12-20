@@ -949,6 +949,7 @@ export default {
   'mi.stationAuto': 'Automático',
   'mi.stationCustom': 'Otro intervalo …',
   'mi.stationOff': 'Desactivado (solo la línea)',
+  'aln.tangentMarks': 'Marcar puntos de tangencia (pesa donde empieza una recta, una curva o una clotoide)',
   'ctx.count': '{n} elementos',
   'ctx.hide': 'Ocultar',
   'ctx.isolate': 'Mostrar solo estos',
