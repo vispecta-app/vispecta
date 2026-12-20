@@ -613,6 +613,7 @@ const en = {
   'mi.stationAuto': 'Automatic',
   'mi.stationCustom': 'Other interval …',
   'mi.stationOff': 'Off (line only)',
+  'aln.tangentMarks': 'Mark tangent points (dumbbell where a straight, curve or transition begins)',
   'ctx.count': '{n} elements',
   'ctx.hide': 'Hide',
   'ctx.isolate': 'Show only these',

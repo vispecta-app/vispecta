@@ -949,6 +949,7 @@ export default {
   'mi.stationAuto': 'Automatisk',
   'mi.stationCustom': 'Annet intervall …',
   'mi.stationOff': 'Av (bare linjen)',
+  'aln.tangentMarks': 'Marker tangentpunkter (manual der en rettlinje, kurve eller overgangskurve begynner)',
   'ctx.count': '{n} elementer',
   'ctx.hide': 'Skjul',
   'ctx.isolate': 'Vis bare disse',

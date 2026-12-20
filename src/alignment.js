@@ -358,6 +358,7 @@ export class AlignmentLayer {
     this.alignments = [];
     this.format = null; // null: the app's stationing format (#29)
     this.interval = 'auto'; // station marks: 'auto', a distance in metres, or 0 = line only
+    this.tangentMarks = true; // a dumbbell where a horizontal element begins (straight, curve, transition)
     viewer.renderHooks.push(() => this.#place());
   }
 
@@ -427,6 +428,7 @@ export class AlignmentLayer {
         tl.frustumCulled = false;
         this.group.add(tl);
       }
+      if (this.tangentMarks) this.#tangentMarks(al, zOf);
       // name at the start
       const el = document.createElement('div');
       el.className = 'm-label align name';
@@ -438,6 +440,30 @@ export class AlignmentLayer {
   }
 
   setVisible(v) { this.visible = v; this.rebuild(); }
+
+  /** Dumbbells across the line at the inner boundaries of the horizontal elements (tangent points). */
+  #tangentMarks(al, zOf) {
+    const hz = al.horizontal || [];
+    if (hz.length < 2) return;
+    const half = Math.min(Math.max(1.5, al.length / 400), 12), r = half * 0.3, segs = [];
+    for (const { s0: s } of hz.slice(1)) {
+      const p = pointAt(al, s), z = zOf(s), nx = -p.dy, ny = p.dx;
+      for (const k of [1, -1]) {
+        const cx = p.x + k * nx * half, cy = p.y + k * ny * half;
+        // the bar ends on the circle; the circle as 16 chords
+        segs.push(this.viewer.fromIfc(p.x, p.y, z), this.viewer.fromIfc(p.x + k * nx * (half - r), p.y + k * ny * (half - r), z));
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * 2 * Math.PI, b = ((i + 1) / 16) * 2 * Math.PI;
+          segs.push(this.viewer.fromIfc(cx + r * Math.cos(a), cy + r * Math.sin(a), z), this.viewer.fromIfc(cx + r * Math.cos(b), cy + r * Math.sin(b), z));
+        }
+      }
+    }
+    const tl = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segs), new THREE.LineBasicMaterial({ color: 0xf08a24, depthTest: false }));
+    tl.renderOrder = OVERLAY_ORDER + 25;
+    tl.frustumCulled = false;
+    tl.name = 'tangent-marks';
+    this.group.add(tl);
+  }
 
   #place() {
     if (!this.labels.length) return;

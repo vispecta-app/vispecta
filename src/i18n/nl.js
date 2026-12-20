@@ -949,6 +949,7 @@ export default {
   'mi.stationAuto': 'Automatisch',
   'mi.stationCustom': 'Ander interval …',
   'mi.stationOff': 'Uit (alleen de lijn)',
+  'aln.tangentMarks': 'Raaklijnpunten markeren (halter waar een recht stuk, boog of overgangsboog begint)',
   'ctx.count': '{n} elementen',
   'ctx.hide': 'Verbergen',
   'ctx.isolate': 'Alleen deze tonen',
