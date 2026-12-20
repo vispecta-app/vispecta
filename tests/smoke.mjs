@@ -20,6 +20,7 @@ import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } fr
 import { fingerprint } from '../src/store.js';
 import { profileSheets, seriesBounds } from '../src/drawing.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
+import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -992,6 +993,25 @@ async function main() {
     await page2.evaluate(() => { const c = document.querySelector('#prof-band-vcurve'); c.checked = true; c.dispatchEvent(new Event('change')); });
     check('profile window: design height and difference rows, vertical curves in the gradient row can be turned off (#304)',
       bands1.slice(0, 3).join() === 'Design height,Terrain,Difference' && diffs >= 2 && lines2 === lines1 - 1, JSON.stringify({ bands1, diffs, lines1, lines2 }));
+    // notes in the profile (#295): a text, an arrow and a cloud placed with clicks, shown in the window, exported and saved in the project
+    const noteMode = (m) => page2.evaluate((v) => { const sel = document.querySelector('.secview.sv-prof .sv-notes'); sel.value = v; sel.dispatchEvent(new Event('change')); }, m);
+    const noteType = async (text) => { await page2.waitForSelector('.secview.sv-prof .sv-note-input'); if (text) await page2.keyboard.type(text); await page2.keyboard.press('Enter'); };
+    await noteMode('text'); await page2.mouse.click(pvBox[0] - 120, pvBox[1] - 30); await noteType('SmokeNote');
+    await noteMode('arrow'); await page2.mouse.click(pvBox[0] - 40, pvBox[1] - 40); await page2.mouse.click(pvBox[0], pvBox[1]); await noteType('');
+    await noteMode('cloud'); await page2.mouse.click(pvBox[0] + 60, pvBox[1] - 40); await page2.mouse.click(pvBox[0] + 140, pvBox[1] + 10); await noteType('CloudNote');
+    const pvNotes = await page2.evaluate(() => ({
+      texts: [...document.querySelectorAll('.secview.sv-prof .sv-svg > text')].map((x) => x.textContent).filter((x) => /Note$/.test(x)),
+      saved: window.onlineIfc.projects.ctx.getExtra().profileNotes?.map((n) => `${n.kind}:${n.text}`).join(),
+    }));
+    await noteMode('');
+    await page2.evaluate(() => document.querySelector('.secview.sv-prof .sv-export').click());
+    const [noteDl] = await Promise.all([page2.waitForEvent('download', { timeout: 120000 }), page2.evaluate(() => document.querySelectorAll('.secview.sv-prof .sv-exp button')[1].click())]);
+    const noteSvg = fs.readFileSync(await noteDl.path(), 'utf8');
+    await noteMode('delete'); await page2.mouse.click(pvBox[0] - 120, pvBox[1] - 30); await noteMode('');
+    const afterDel = await page2.evaluate(() => window.onlineIfc.projects.ctx.getExtra().profileNotes?.length);
+    check('profile window: text, arrow and cloud notes placed by clicks, shown, exported to SVG, saved in the project and deleted by a click (#295)',
+      pvNotes.texts.join() === 'SmokeNote,CloudNote' && pvNotes.saved === 'text:SmokeNote,arrow:,cloud:CloudNote' && noteSvg.includes('>SmokeNote</text>') && noteSvg.includes('>CloudNote</text>') && afterDel === 2,
+      JSON.stringify({ pvNotes, afterDel, svg: noteSvg.includes('SmokeNote') }));
     // scale and sheets (#294): at 1:500 / 1:50 the profile is split into A3 sheets; the window exports them as one PDF with the title block;
     // the masts are higher than the sheet, so the cut is clipped to the drawing area around the profile line
     const profSet = (vals) => page2.evaluate((v) => { for (const [id, x] of Object.entries(v)) { const el = document.querySelector(id); el.value = x; el.dispatchEvent(new Event('change')); } }, vals);
@@ -1807,6 +1827,15 @@ ENDSEC;
       const r = { vpis: v.vpis.map((p) => `${p.s.toFixed(2)}:${p.z.toFixed(3)}:${p.R}`).join(' '), grades: v.grades.length, crest: crest.toFixed(5), exact: exact.toFixed(5) };
       check('vertical geometry: VPIs of curves and of a plain change of gradient, circular vertical curves exact (#292)',
         r.vpis === '500.00:27.500:20000 710.00:26.240:0 839.94:29.537:2000' && r.grades === 3 && Math.abs(crest - exact) < 1e-4, JSON.stringify(r));
+    }
+    // profile notes (#295): real heights, drawn at the exaggeration of the drawing; hit by their text; bad project entries dropped
+    {
+      const items = notesFromJSON([{ key: 'alignment:A', kind: 'text', pts: [[50, 12.5]], text: 'Hi' }, { key: 'alignment:A', kind: 'arrow', pts: [[10, 1], [20, 2]], color: '#00ff00' }, { key: 'x', kind: 'text', pts: [[1, NaN]] }, { key: 'x', kind: 'script', pts: [[1, 1]] }]);
+      const m10 = profileNoteMarks(items, 0, 100, 10), m1 = profileNoteMarks(items, 0, 100, 1);
+      const txt = m10.find((m) => m.text === 'Hi'), head = m10.find((m) => m.arrow);
+      check('profile notes: kept at real heights, drawn times the exaggeration, the arrow tip at the head, hit at their text (#295)',
+        items.length === 2 && txt.at[1] === 125 && m1.find((m) => m.text === 'Hi').at[1] === 12.5 && head.tip && head.arrow[1] === 20 && profileNoteMarks(items, 200, 300, 10).length === 0
+          && profNoteAt(items, 51, 126, 10, 0.1) === items[0] && profNoteAt(items, 80, 0, 10, 0.1) === null, JSON.stringify({ n: items.length, txt, head }));
     }
     // sheets of a long profile at a fixed scale (#294): A3 at 1:1000 is 376 m beside the height labels, 20 m overlap
     {

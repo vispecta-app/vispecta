@@ -468,6 +468,13 @@ export class SectionViewer {
           svg.append(tx);
           continue;
         }
+        // arrowheads of the profile notes (#295): about 12 px, the point is the tip
+        if (m.arrow && m.live) {
+          const L = Math.hypot(m.dir[0], m.dir[1]) || 1, ux = m.dir[0] / L, uy = -m.dir[1] / L, sz = 12 * px, tx = m.arrow[0], ty = -m.arrow[1];
+          const bx = tx - ux * sz, by = ty - uy * sz, w = sz * 0.3;
+          svg.append(mk('path', { d: `M${tx} ${ty}L${bx - uy * w} ${by + ux * w}L${bx + uy * w} ${by - ux * w}Z`, fill: m.color || '#c0392b', stroke: 'none' }));
+          continue;
+        }
         if (!m.line) continue;
         svg.append(mk('path', { d: `M${m.line.map((q) => `${q[0]} ${-q[1]}`).join('L')}`, fill: 'none', stroke: m.color || '#c0392b', 'stroke-width': 1.2, 'stroke-dasharray': m.dash === 'solid' ? 'none' : m.dash === 'dash' ? '6 4' : '10 3 2 3', 'vector-effect': 'non-scaling-stroke' }));
         if (m.layer === 'OFFSET_LINES') { const tx = mk('text', { x: m.line[0][0] + 3 * px, y: -m.line[1][1] + 12 * px, 'font-size': 11 * px, fill: m.color }); tx.textContent = `${m.line[0][0] > 0 ? '+' : ''}${m.line[0][0].toFixed(2)}`; svg.append(tx); }

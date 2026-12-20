@@ -886,14 +886,15 @@ const dashOf = (d) => (Array.isArray(d) ? d : DASH[d]) || null;
 /**
  * Annotation marks of a drawing, coordinates in drawing metres, sizes in paper mm:
  *   {line: [[x, y], ...], color, w, dash: 'dashdot'|'dash'|'dot'|[mm...], closed, fill, layer}
- *   {arrow: [x, y], dir: [dx, dy], size, color, layer}    stub with an arrowhead, pointing along dir
+ *   {arrow: [x, y], dir: [dx, dy], size, color, layer}    stub with an arrowhead, pointing along dir (tip: true = [x, y] is the tip)
  *   {text, at: [x, y], dx, dy, size, color, anchor: 'start'|'middle'|'end', bold, layer}
  */
 function arrowShape(lay, mk) {
-  const [bx, by] = lay.map(mk.arrow);
+  let [bx, by] = lay.map(mk.arrow);
   let vx = mk.dir[0], vy = -mk.dir[1];
   const L = Math.hypot(vx, vy) || 1; vx /= L; vy /= L;
   const sz = mk.size ?? 5;
+  if (mk.tip) { bx -= vx * sz; by -= vy * sz; } // the point is the tip, not the base (#295)
   const stubEnd = [bx + vx * sz * 0.55, by + vy * sz * 0.55];
   const tip = [bx + vx * sz, by + vy * sz];
   const px = -vy, py = vx, hw = sz * 0.28;
@@ -1572,8 +1573,9 @@ export function toDxf(section, info, opts = {}) {
       // the arrow in drawing units: about 1 % of the drawing width
       const b = section.bounds, sz = (mk.size ?? 5) * Math.max(b.maxX - b.minX, b.maxY - b.minY) / 300;
       const [vx, vy] = mk.dir, L = Math.hypot(vx, vy) || 1, ux = vx / L, uy = vy / L;
-      const tip = [mk.arrow[0] + ux * sz, mk.arrow[1] + uy * sz], base = [mk.arrow[0] + ux * sz * 0.55, mk.arrow[1] + uy * sz * 0.55];
-      poly(ln, [mk.arrow, base], false);
+      const a0 = mk.tip ? [mk.arrow[0] - ux * sz, mk.arrow[1] - uy * sz] : mk.arrow;
+      const tip = [a0[0] + ux * sz, a0[1] + uy * sz], base = [a0[0] + ux * sz * 0.55, a0[1] + uy * sz * 0.55];
+      poly(ln, [a0, base], false);
       poly(ln, [tip, [base[0] - uy * sz * 0.28, base[1] + ux * sz * 0.28], [base[0] + uy * sz * 0.28, base[1] - ux * sz * 0.28]], true);
     } else if (mk.text !== undefined) {
       const b = section.bounds, h = mk.dxfH ?? ((mk.size ?? 3) * Math.max(b.maxX - b.minX, b.maxY - b.minY)) / 300;

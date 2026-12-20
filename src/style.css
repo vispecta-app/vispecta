@@ -756,6 +756,9 @@ body.py-open .planes-panel { max-height: calc(100% - 60px); }
 .sv-foot { flex: none; }
 body.sv-popup { margin: 0; height: 100vh; background: var(--bg); }
 .secview.sv-prof { width: min(900px, calc(100% - 376px)); height: min(320px, 45%); } /* a profile is long and low (#291) */
+.sv-notes { max-width: 120px; font-size: var(--fs-sm); }
+.secview.noting .sv-body { cursor: crosshair; }
+.sv-note-input { position: absolute; z-index: 2; width: 200px; font-size: var(--fs-sm); padding: 2px 6px; }
 .secview.popped { position: static; width: 100vw; height: 100vh; max-width: none; resize: none; border-radius: 0; border: 0; box-shadow: none; }
 
 /* comparison and IDS results */
