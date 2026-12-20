@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { stationAt, stationMarks } from './alignment-math.js';
 import { escXml } from './format.js';
 import { topAlong } from './profilebands.js';
+import { envelope } from './silhouette.js';
 
 /** Drawing axes for a section plane: we look from the cut-away side towards the kept side. */
 export function planeAxes(entry) {
@@ -593,6 +594,7 @@ function annotationMarks(section, lay) {
 }
 
 export const AXIS_COLOR = '#C8372D';
+const SIL_FILL = '#e4e7ea', SIL_LINE = '#9aa0a6'; // silhouettes in the profile (#296)
 export const OFFSET_LINE_COLOR = '#8E44AD'; // offset lines (#26)
 
 // ----------------------------------------------------------- longitudinal profile
@@ -607,7 +609,7 @@ const niceStep = (range, maxCount, steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 25, 
  * vertical: verticalElements(path) with labels {vpi, tp} to label the vertical geometry (#292).
  * zClip: [lo, hi] heights to draw (a sheet at a fixed scale, #294); the cut is clipped to them on paper.
  */
-export function computeProfile(viewer, path, heightOf, { from = 0, to = path.length, exag = 1, fmt = (st) => st.toFixed(1), vertical = null, labels = { vpi: 'VPI', tp: 'TP' }, designHeight = true, zClip = null } = {}) {
+export function computeProfile(viewer, path, heightOf, { from = 0, to = path.length, exag = 1, fmt = (st) => st.toFixed(1), vertical = null, labels = { vpi: 'VPI', tp: 'TP' }, designHeight = true, zClip = null, silhouette = 0 } = {}) {
   const s0 = Math.max(0, Math.min(from, to)), s1 = Math.min(path.length, Math.max(from, to));
   const { poly, cum } = path;
   // segments of the path inside the range
@@ -721,6 +723,54 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
     }
   }
 
+  // silhouettes (#296): elements (not terrain) with a corner within ±silhouette m of the path, every corner
+  // moved to its nearest point on the path, outlined in grey under the cut
+  const marks = [];
+  if (silhouette > 0 && segs.length) {
+    const W = silhouette, res = Math.max(0.05, (s1 - s0) / 1500);
+    const near = (x, y, lim = W) => { // distance along at the nearest point of the path, or null beyond lim
+      let best = null, bd = lim;
+      const r = Math.ceil(lim / cell);
+      const ci = Math.floor((x - gx0) / cell), cj = Math.floor((y - gy0) / cell);
+      for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) {
+        for (const si of grid.get(ckey(i, j)) || []) {
+          const g = segs[si], t = Math.max(0, Math.min(g.L, (x - g.a[0]) * g.ux + (y - g.a[1]) * g.uy));
+          const d = Math.hypot(x - g.a[0] - g.ux * t, y - g.a[1] - g.uy * t);
+          if (d <= bd) { bd = d; best = g.c0 + t; }
+        }
+      }
+      return best;
+    };
+    for (const m of viewer.models) {
+      if (!m.visible || m.terrain) continue;
+      const M = inv.clone().multiply(m.group.matrixWorld);
+      for (const b of m.buckets) {
+        const P = b.positions, I = b.index;
+        for (const it of b.items) {
+          if (m.hidden.has(it.id) || (m.elementOpacity.get(it.id) ?? 1) < 0.1) continue;
+          const tri = [];
+          for (let k = it.start; k + 2 < it.start + it.count; k += 3) {
+            for (let j = 0; j < 3; j++) {
+              const vi = I[k + j] * 3;
+              v.set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(M);
+              X[j * 3] = v.x; X[j * 3 + 1] = -v.z; X[j * 3 + 2] = v.y; // three -> IFC
+            }
+            if (Math.max(X[0], X[3], X[6]) < gx0 - W || Math.min(X[0], X[3], X[6]) > gx1 + W || Math.max(X[1], X[4], X[7]) < gy0 - W || Math.min(X[1], X[4], X[7]) > gy1 + W) continue;
+            const ss = [0, 1, 2].map((q) => near(X[q * 3], X[q * 3 + 1]));
+            if (ss.every((q) => q === null)) continue;
+            // a corner beyond W (a wide platform): its own nearest point, so the element is not cut off at the edge
+            const any = ss.find((q) => q !== null);
+            for (let q = 0; q < 3; q++) tri.push(ss[q] ?? near(X[q * 3], X[q * 3 + 1], 4 * W) ?? any, X[q * 3 + 2]);
+          }
+          for (const pts of tri.length ? envelope(tri, s0, s1, res) : []) {
+            marks.push({ line: pts.map(([s, z]) => [s, z * exag]), closed: true, fill: SIL_FILL, color: SIL_LINE, w: 0.13, under: true, layer: 'PROFILE_SILHOUETTE' });
+            for (const p of pts) { bounds.minY = Math.min(bounds.minY, p[1] * exag); bounds.maxY = Math.max(bounds.maxY, p[1] * exag); }
+          }
+        }
+      }
+    }
+  }
+
   // point clouds (#27): points within ±viewer.cloudSlab of the path, unrolled by station
   let cloud = null;
   if (viewer.clouds?.length && segs.length) {
@@ -767,7 +817,6 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
   }
 
   // profile line of the path
-  const marks = [];
   const line = [];
   const n = Math.min(2000, Math.max(50, Math.ceil((s1 - s0) / 2)));
   for (let i = 0; i <= n; i++) {
@@ -904,9 +953,11 @@ const textX = (x, mk) => { const w = textW(String(mk.text), mk.size ?? 3, mk.bol
 
 const allMarks = (section, lay) => [...(section.marksFor?.(lay) || []), ...(section.marks || [])];
 
-function marksSvg(section, lay) {
+/** under: only the marks drawn under the cut (mk.under, the silhouettes #296), else only the others. */
+function marksSvg(section, lay, under = false) {
   const out = [];
   for (const mk of allMarks(section, lay)) {
+    if (!!mk.under !== under) continue;
     const col = mk.color || '#000';
     if (mk.line) {
       const pts = mk.line.map((p) => lay.map(p));
@@ -924,9 +975,10 @@ function marksSvg(section, lay) {
   return out.join('\n');
 }
 
-function marksPdf(section, lay, P, k, rgb) {
+function marksPdf(section, lay, P, k, rgb, under = false) {
   const c = [];
   for (const mk of allMarks(section, lay)) {
+    if (!!mk.under !== under) continue;
     const col = rgb(mk.color || '#000000');
     if (mk.line) {
       const pts = mk.line.map((p) => lay.map(p));
@@ -1271,6 +1323,7 @@ export function toSvg(section, lay, info, opts) {
   // a profile sheet at a fixed scale: the cut only inside the drawing area (#294)
   const clip = clipBox(section, lay);
   if (clip) out.push(`<clipPath id="drawing-area"><rect x="${f2(clip[0])}" y="${f2(clip[1])}" width="${f2(clip[2])}" height="${f2(clip[3])}"/></clipPath><g clip-path="url(#drawing-area)">`);
+  out.push(marksSvg(section, lay, true));
   for (const [cls, L] of section.layers) {
     if (isModelColors(opts)) {
       // model colours: one path per colour, filled with the element colour and a darker outline
@@ -1399,6 +1452,7 @@ function pdfPage(section, lay, info, opts) {
   let i = 0;
   const clip = clipBox(section, lay);
   if (clip) c.push(`q ${P(clip[0], clip[1] + clip[3])} ${(clip[2] * k).toFixed(2)} ${(clip[3] * k).toFixed(2)} re W n`);
+  c.push(...marksPdf(section, lay, P, k, rgb, true));
   for (const [cls, L] of section.layers) {
     if (isModelColors(opts)) {
       c.push(`${((opts.lw ?? 0.35) * k).toFixed(3)} w`);
@@ -1532,7 +1586,7 @@ export function toDxf(section, info, opts = {}) {
   const hatchSp = opts.hatch ? (HATCH_MM * (opts.scale || 100)) / 1000 : 0;
   const hatches = hatchSp ? [...section.layers].map(([cls, L]) => [cls, hatchSegments(L.loops, hatchSp)]).filter(([, h]) => h.length) : [];
   // layer colours (AutoCAD colour index): band 7, points 4, slopes 3, dimensions 5, axis/marks 1, hatch 8
-  const MARK_ACI = { ANNOTATION_BAND: 7, ANNOTATION_POINTS: 4, ANNOTATION_SLOPES: 3, DIMENSIONS: 5, ALIGNMENT_AXIS: 1, OFFSET_LINES: 6, SECTION_MARKS: 1, CONTOURS: 32 };
+  const MARK_ACI = { PROFILE_SILHOUETTE: 8, ANNOTATION_BAND: 7, ANNOTATION_POINTS: 4, ANNOTATION_SLOPES: 3, DIMENSIONS: 5, ALIGNMENT_AXIS: 1, OFFSET_LINES: 6, SECTION_MARKS: 1, CONTOURS: 32 };
   const markLayers = [...new Set(dxfMarks.map((mk) => mk.layer || 'ANNOTATION'))];
   g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009');
   g(9, '$EXTMIN'); g(10, section.bounds.minX); g(20, section.bounds.minY);

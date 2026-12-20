@@ -127,10 +127,22 @@ for (const k of BAND_KEYS) {
   });
 }
 
+// silhouettes of the elements near the path (#296): on, ±4 m by default, remembered in this browser
+const SIL_KEY = 'vispecta.profSil';
+try { const o = JSON.parse(localStorage.getItem(SIL_KEY) || 'null'); if (o) { $('#prof-sil').checked = !!o.on; if (o.w > 0) $('#prof-sil-w').value = o.w; } } catch { /* ignore */ }
+const silWidth = () => ($('#prof-sil').checked ? Math.abs(+$('#prof-sil-w').value) || 0 : 0);
+for (const id of ['#prof-sil', '#prof-sil-w']) {
+  $(id).addEventListener('change', () => {
+    profileResult = null;
+    try { localStorage.setItem(SIL_KEY, JSON.stringify({ on: $('#prof-sil').checked, w: +$('#prof-sil-w').value })); } catch { /* ignore */ }
+    if (profViewer?.isOpen) profViewer.update();
+  });
+}
+
 /** The profile of a path between distances a and b, with its geometry bands; shared by the dialog and the window. */
 function profileSection(al, a, b, exag, zClip = null) {
   const on = bandsOn(), s0 = Math.max(0, Math.min(a, b)), s1 = Math.min(al.length, Math.max(a, b));
-  const sec = computeProfile(viewer, al, (s) => heightAt(al, s), { from: s0, to: s1, exag, fmt: fmtSt, designHeight: on.height, zClip, ...verticalOpts(al) });
+  const sec = computeProfile(viewer, al, (s) => heightAt(al, s), { from: s0, to: s1, exag, fmt: fmtSt, designHeight: on.height, zClip, silhouette: silWidth(), ...verticalOpts(al) });
   const labels = Object.fromEntries(BAND_KEYS.map((k) => [k, t(`prof.band.${k}`)]));
   return setProfileBands(sec, profileBands(al, s0, s1, on, { labels, terrainAt: sec.terrainAt }));
 }
