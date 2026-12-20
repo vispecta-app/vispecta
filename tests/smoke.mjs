@@ -2670,6 +2670,7 @@ ENDSEC;
         const hit = await page2.evaluate((n) => {
           const p = document.querySelector(`.menu-pop[data-pop="${n}"]`);
           if (p.hidden) return 'closed';
+          if (p.closest('header.toolbar')) return 'inside the scrolling toolbar (Safari clips it there)';
           const r = p.getBoundingClientRect(), i = 16;
           const pts = [[r.left + r.width / 2, r.top + r.height / 2], [r.left + i, r.top + i], [r.right - i, r.top + i], [r.left + i, r.bottom - i], [r.right - i, r.bottom - i]];
           for (const el of document.querySelectorAll('.toast')) el.remove(); // messages may lie over the menu on purpose
