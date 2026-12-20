@@ -2281,6 +2281,9 @@ ENDSEC;
     const firstE = (x) => +(/<P id="1">\S+ (\S+)/.exec(x)?.[1] ?? NaN);
     check('LandXML export in the chosen export system (#229)', /epsgCode="25833"/.test(lxmlEx) && firstE(lxml) - firstE(lxmlEx) > 100000 && (lxmlEx.match(/<P id=/g) || []).length === nP,
       JSON.stringify({ e32: firstE(lxml), e33: firstE(lxmlEx) }));
+    const exportMenu = await page2.evaluate(() => ['export', 'section', 'tools'].map((n) =>
+      [...document.querySelectorAll(`[data-pop="${n}"] [data-action]`)].map((b) => b.dataset.action).filter((x) => ['plan-outline', 'merge', 'split'].includes(x)).join()));
+    check('Export menu holds plan outline, merge and split', exportMenu.join('|') === 'plan-outline,merge,split||', JSON.stringify(exportMenu));
     // plan outline as DXF: the footprint seen from above, in map coordinates (UTM 32)
     const outlineDxf = async () => {
       const [dl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="plan-outline"]').click())]);
