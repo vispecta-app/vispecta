@@ -1,34 +1,59 @@
 // Geometry bands under the longitudinal profile (#293): rows along the path, drawn under the stationing of
 // the profile drawing (SVG, PDF, DXF) and at the bottom of the profile window. No UI here (testable in Node).
-import { verticalElements } from './alignment-math.js';
+import { heightAt, verticalElements } from './alignment-math.js';
 
-export const BAND_KEYS = ['height', 'terrain', 'grade', 'curve', 'cant'];
+export const BAND_KEYS = ['height', 'design', 'terrain', 'diff', 'grade', 'vcurve', 'curve', 'cant'];
 
 const TRANSITION = /CLOTHOID|CUBIC|HELMERT|BLOSS|SINE|COSINE|VIENNESE/i;
 
 /**
- * The band rows of a path between distances s0 and s1. on: {height, terrain, grade, curve, cant} (booleans);
- * labels: {terrain, grade, curve, cant}; terrainAt(s) -> height of the terrain cut, or null.
+ * The band rows of a path between distances s0 and s1. on: {height, design, terrain, diff, grade, vcurve, curve, cant}
+ * (booleans); labels: {design, terrain, diff, grade, curve, cant}; terrainAt(s) -> height of the terrain cut, or null.
  * A row: {key, label, value?(s) -> text|null (at the station ticks), spans?: [{a, b, text}], line?: [[s, v]]}
- * with v from -1 to 1 (curvature: + left turn; cant: 0 to 1). Rows without data are left out. Design height is
- * not a row: it stays under the station texts (on.height).
+ * with v from -1 to 1 (curvature: + left turn; cant: 0 to 1; gradient: + convex vertical curve). Rows without data
+ * are left out. on.height is not a row: it is the design height under the station texts.
  */
 export function profileBands(al, s0, s1, on, { labels = {}, terrainAt = null } = {}) {
   const rows = [];
   const cut = (a, b) => [Math.max(a, s0), Math.min(b, s1)];
-  if (on.terrain && terrainAt) {
-    let any = false;
-    for (let i = 0; i <= 20 && !any; i++) any = terrainAt(s0 + ((s1 - s0) * i) / 20) !== null;
-    if (any) rows.push({ key: 'terrain', label: labels.terrain || 'Terrain', value: (s) => { const z = terrainAt(s); return z === null ? null : z.toFixed(2); } });
+  const somewhere = (f) => { for (let i = 0; i <= 20; i++) if (f(s0 + ((s1 - s0) * i) / 20) !== null) return true; return false; };
+  const design = (s) => { const z = heightAt(al, s); return z === null || !Number.isFinite(z) ? null : z; };
+  const ground = terrainAt || (() => null);
+  const hasDesign = somewhere(design), hasTerrain = somewhere(ground);
+  if (on.design && hasDesign) rows.push({ key: 'design', label: labels.design || 'Design height', value: (s) => design(s)?.toFixed(2) ?? null });
+  if (on.terrain && hasTerrain) rows.push({ key: 'terrain', label: labels.terrain || 'Terrain', value: (s) => ground(s)?.toFixed(2) ?? null });
+  // design minus terrain, signed: + the design is above the terrain (fill), - below it (cut)
+  if (on.diff && hasDesign && hasTerrain) {
+    rows.push({ key: 'diff', label: labels.diff || 'Difference', value: (s) => {
+      const z = design(s), g = ground(s);
+      if (z === null || g === null) return null;
+      const d = Math.round((z - g) * 100) / 100;
+      return `${d > 0 ? '+' : d < 0 ? '-' : '±'}${Math.abs(d).toFixed(2)}`;
+    } });
   }
-  // gradients of the straight parts, the radius of each vertical curve between them
+  // gradients of the straight parts, the radius of each vertical curve between them; with on.vcurve the vertical
+  // curves as arcs on a middle line: up for a convex curve (crest), down for a concave one (sag)
   if (on.grade && al.vertical?.length) {
     const { grades, vpis } = verticalElements(al);
-    const spans = [];
-    for (const g of grades) spans.push({ a: g.s0, b: g.s1, text: `${(g.g * 1000).toFixed(2)} ‰` });
-    for (const p of vpis) if (p.a !== null) spans.push({ a: p.a, b: p.b, text: p.R ? `R ${Math.round(p.R)}` : '' });
+    const spans = [], line = [], arcs = !!on.vcurve;
+    for (const g of grades) {
+      spans.push({ a: g.s0, b: g.s1, side: arcs ? -1 : 0, text: `${(g.g * 1000).toFixed(2)} ‰` });
+      const [a, b] = cut(g.s0, g.s1);
+      if (b > a) line.push([a, 0], [b, 0]);
+    }
+    for (const p of vpis) {
+      const side = p.g1 < p.g0 ? 1 : -1;
+      if (p.a !== null) {
+        spans.push({ a: p.a, b: p.b, side: arcs ? side : 0, text: p.R ? `R ${Math.round(p.R)}` : '' });
+        for (let i = 0; i <= 16; i++) {
+          const s = p.a + ((p.b - p.a) * i) / 16;
+          if (s >= s0 - 1e-9 && s <= s1 + 1e-9) line.push([s, side * 0.8 * Math.sin((Math.PI * i) / 16)]);
+        }
+      } else if (p.s > s0 && p.s < s1) line.push([p.s, 0], [p.s, side * 0.8], [p.s, 0]); // a kink without a curve
+    }
     const inside = clipSpans(spans, s0, s1);
-    if (inside.length) rows.push({ key: 'grade', label: labels.grade || 'Gradient', spans: inside });
+    line.sort((x, y) => x[0] - y[0]);
+    if (inside.length) rows.push({ key: 'grade', label: labels.grade || 'Gradient', spans: inside, ...(arcs && line.length ? { line } : {}) });
   }
   // horizontal curvature: straight on the middle line, arcs up (left) or down (right), transitions as ramps
   if (on.curve && al.horizontal?.length) {

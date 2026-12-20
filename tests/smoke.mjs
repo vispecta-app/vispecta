@@ -982,6 +982,16 @@ async function main() {
     await page2.evaluate(() => { const c = document.querySelector('#prof-band-grade'); c.checked = true; c.dispatchEvent(new Event('change')); });
     check('profile window: geometry bands under the profile (terrain, gradient, …), each can be turned off (#293)',
       bands1.includes('Terrain') && bands1.includes('Gradient') && !bands2.includes('Gradient') && bands2.length === bands1.length - 1, JSON.stringify({ bands1, bands2 }));
+    // design height and difference rows, vertical curves drawn in the gradient row, each with its own checkbox (#304)
+    const bandLines = () => page2.evaluate(() => document.querySelectorAll('.secview.sv-prof .sv-bands .sv-band-line').length);
+    const diffs = await page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-bands text')].map((x) => x.textContent).filter((x) => /^[+±-]\d+\.\d\d$/.test(x)).length);
+    const lines1 = await bandLines();
+    await page2.evaluate(() => { const c = document.querySelector('#prof-band-vcurve'); c.checked = false; c.dispatchEvent(new Event('change')); });
+    await page2.waitForFunction((n) => document.querySelectorAll('.secview.sv-prof .sv-bands .sv-band-line').length < n, lines1);
+    const lines2 = await bandLines();
+    await page2.evaluate(() => { const c = document.querySelector('#prof-band-vcurve'); c.checked = true; c.dispatchEvent(new Event('change')); });
+    check('profile window: design height and difference rows, vertical curves in the gradient row can be turned off (#304)',
+      bands1.slice(0, 3).join() === 'Design height,Terrain,Difference' && diffs >= 2 && lines2 === lines1 - 1, JSON.stringify({ bands1, diffs, lines1, lines2 }));
     // scale and sheets (#294): at 1:500 / 1:50 the profile is split into A3 sheets; the window exports them as one PDF with the title block;
     // the masts are higher than the sheet, so the cut is clipped to the drawing area around the profile line
     const profSet = (vals) => page2.evaluate((v) => { for (const [id, x] of Object.entries(v)) { const el = document.querySelector(id); el.value = x; el.dispatchEvent(new Event('change')); } }, vals);
@@ -1818,6 +1828,14 @@ ENDSEC;
       check('profile bands: terrain, gradient, curvature and cant rows, cut to the range; none without data (#293)',
         r.keys === 'terrain,grade,curve,cant' && r.terrain === '6.00,4.00' && r.grade === '50-100:10.00 ‰ 100-150:R 3333 150-250:-5.00 ‰'
         && r.curve === '|L 50.0|R 80050:0 100:0 100:0 150:-1 150:-1 250:-1' && r.cant === 'D 90250:1' && r.none === 0, JSON.stringify(r));
+      // design height and design minus terrain (signed), vertical curves as arcs in the gradient row (#304)
+      const on = { design: true, terrain: true, diff: true, grade: true, vcurve: true };
+      const b = profileBands(al, 50, 250, on, { terrainAt: top }), low = profileBands(al, 50, 250, on, { terrainAt: () => 12 });
+      const g = b.find((x) => x.key === 'grade'), peak = g.line.reduce((m, p) => (p[1] > m[1] ? p : m), [0, -9]);
+      const r2 = { keys: b.map((x) => x.key).join(), design: b[0].value(50), diff: [b[2].value(50), low[2].value(50)].join(), peak: peak.join(':'),
+        sides: g.spans.map((x) => x.side).join(), flat: profileBands(al, 50, 250, { ...on, vcurve: false }, { terrainAt: top }).find((x) => x.key === 'grade').line === undefined };
+      check('profile bands: design height, signed difference to the terrain and convex / concave vertical curves in the gradient row (#304)',
+        r2.keys === 'design,terrain,diff,grade' && r2.design === '10.50' && r2.diff === '+5.00,-1.50' && r2.peak === '125:0.8' && r2.sides === '-1,1,-1' && r2.flat, JSON.stringify(r2));
     }
     // a 0.2 m long corridor: the rails run through it without a vertex in it. The CSV has the decimal sign of the language
     const setLang = (l) => page2.evaluate((v) => { const s = document.querySelector('#lang-select'); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, l);
