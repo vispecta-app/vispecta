@@ -19,6 +19,7 @@ import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
 import { profileSheets, seriesBounds } from '../src/drawing.js';
+import { envelope } from '../src/silhouette.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
 
@@ -915,6 +916,18 @@ async function main() {
       status: document.querySelector('#toasts-status')?.getAttribute('role'),
     }));
     check('toasts are announced: errors as alert, others as status (#202)', live.err === 'alert' && live.status === 'status', JSON.stringify(live));
+    // tangent points: one dumbbell per inner boundary of the horizontal elements, switchable in Settings
+    const tang = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer, cb = document.querySelector('#tangent-marks');
+      const count = () => { let n = 0; v.scene.traverse((o) => { if (o.name === 'tangent-marks') n += o.geometry.attributes.position.count / 68; }); return n; };
+      const want = v.models.filter((m) => m.visible).flatMap((m) => m.alignments || []).reduce((a, al) => a + Math.max(0, (al.horizontal?.length || 0) - 1), 0);
+      const on = count();
+      cb.checked = false; cb.dispatchEvent(new Event('change'));
+      const off = count();
+      cb.checked = true; cb.dispatchEvent(new Event('change'));
+      return { want, on, off, again: count() };
+    });
+    check('tangent points: a dumbbell where each horizontal element begins, switchable', tang.want > 0 && tang.on === tang.want && tang.off === 0 && tang.again === tang.want, JSON.stringify(tang));
     // Station tracker: a marker on the alignment with X, Y, Z; dragging the marker moves it along the alignment
     // (not the view), typing a station moves it there
     // the Alignment menu in groups: View, Go to, Sections, Analyse, Report
@@ -1007,9 +1020,17 @@ async function main() {
       return { n0, n1, off, mixed, saved: saved.grade === false && saved.speed === true, shown: shown.join(), groups: document.querySelectorAll('.prof-group').length, n2: count() };
     });
     check('profile layer list: groups switch together (mixed state), a filter, the count and saved settings (#296)',
-      lay.n0 === '9 / 9' && lay.off && lay.n1 === '5 / 9' && lay.mixed && lay.saved && lay.shown === 'speed' && lay.groups === 3 && lay.n2 === '9 / 9', JSON.stringify(lay));
+      lay.n0 === '10 / 10' && lay.off && lay.n1 === '6 / 10' && lay.mixed && lay.saved && lay.shown === 'speed' && lay.groups === 4 && lay.n2 === '10 / 10', JSON.stringify(lay));
     check('profile window: design height and difference rows, vertical curves in the gradient row can be turned off (#304)',
       bands1.slice(0, 3).join() === 'Design height,Terrain,Difference' && diffs >= 2 && lines2 === lines1 - 1, JSON.stringify({ bands1, diffs, lines1, lines2 }));
+    // silhouettes (#296): elements within ±4 m of the path in grey under the cut; off with the checkbox
+    const sils = () => page2.evaluate(() => document.querySelectorAll('.secview.sv-prof .sv-sil').length);
+    const sil1 = await sils();
+    await page2.evaluate(() => { const c = document.querySelector('#prof-band-sil'); c.checked = false; c.dispatchEvent(new Event('change')); });
+    await page2.waitForFunction(() => !document.querySelector('.secview.sv-prof .sv-sil'));
+    await page2.evaluate(() => { const c = document.querySelector('#prof-band-sil'); c.checked = true; c.dispatchEvent(new Event('change')); });
+    await page2.waitForFunction(() => document.querySelector('.secview.sv-prof .sv-sil'));
+    check('profile window: silhouettes of the elements near the path, can be turned off (#296)', sil1 > 0, `${sil1}`);
     // notes in the profile (#295): a text, an arrow and a cloud placed with clicks, shown in the window, exported and saved in the project
     const noteMode = (m) => page2.evaluate((v) => { const sel = document.querySelector('.secview.sv-prof .sv-notes'); sel.value = v; sel.dispatchEvent(new Event('change')); }, m);
     const noteType = async (text) => { await page2.waitForSelector('.secview.sv-prof .sv-note-input'); if (text) await page2.keyboard.type(text); await page2.keyboard.press('Enter'); };
@@ -1853,6 +1874,13 @@ ENDSEC;
       check('profile notes: kept at real heights, drawn times the exaggeration, the arrow tip at the head, hit at their text (#295)',
         items.length === 2 && txt.at[1] === 125 && m1.find((m) => m.text === 'Hi').at[1] === 12.5 && head.tip && head.arrow[1] === 20 && profileNoteMarks(items, 200, 300, 10).length === 0
           && profNoteAt(items, 51, 126, 10, 0.1) === items[0] && profNoteAt(items, 80, 0, 10, 0.1) === null, JSON.stringify({ n: items.length, txt, head }));
+    }
+    // silhouette outlines (#296): a mast as its rectangle, ends follow the element, clipped to the range
+    {
+      const mast = envelope([10, 0, 10.3, 0, 10.3, 8, 10, 0, 10.3, 8, 10, 8], 0, 100, 1);
+      const cut = envelope([90, 0, 120, 0, 120, 1], 0, 100, 5)[0];
+      check('profile silhouettes: a mast is its rectangle, an element past the end is clipped to the range (#296)',
+        JSON.stringify(mast) === '[[[10,8],[10.3,8],[10.3,0],[10,0]]]' && Math.max(...cut.map((p) => p[0])) === 100 && Math.min(...cut.map((p) => p[1])) === 0, JSON.stringify({ mast, cut }));
     }
     // sheets of a long profile at a fixed scale (#294): A3 at 1:1000 is 376 m beside the height labels, 20 m overlap
     {

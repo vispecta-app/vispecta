@@ -442,6 +442,8 @@ export class SectionViewer {
         defs.append(pat);
         svg.append(defs);
       }
+      // silhouettes (#296): grey under the cut
+      for (const m of sec.marks || []) if (m.under) svg.append(mk('path', { d: `M${m.line.map((q) => `${q[0]} ${-q[1]}`).join('L')}Z`, fill: m.fill, stroke: m.color, 'stroke-width': 0.8, 'vector-effect': 'non-scaling-stroke', class: 'sv-sil' }));
       for (const p of sectionPaths(sec, this.ctx.colors())) {
         svg.append(mk('path', { d: p.d, fill: p.fill, stroke: p.stroke, 'stroke-width': 1.2, 'fill-rule': 'evenodd', 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
         if (hatch && p.fill && p.fill !== 'none') svg.append(mk('path', { d: p.d, fill: 'url(#sv-hatch)', stroke: 'none', 'fill-rule': 'evenodd' }));
@@ -475,7 +477,7 @@ export class SectionViewer {
           svg.append(mk('path', { d: `M${tx} ${ty}L${bx - uy * w} ${by + ux * w}L${bx + uy * w} ${by - ux * w}Z`, fill: m.color || '#c0392b', stroke: 'none' }));
           continue;
         }
-        if (!m.line) continue;
+        if (!m.line || m.under) continue;
         svg.append(mk('path', { d: `M${m.line.map((q) => `${q[0]} ${-q[1]}`).join('L')}`, fill: 'none', stroke: m.color || '#c0392b', 'stroke-width': 1.2, 'stroke-dasharray': m.dash === 'solid' ? 'none' : m.dash === 'dash' ? '6 4' : '10 3 2 3', 'vector-effect': 'non-scaling-stroke' }));
         if (m.layer === 'OFFSET_LINES') { const tx = mk('text', { x: m.line[0][0] + 3 * px, y: -m.line[1][1] + 12 * px, 'font-size': 11 * px, fill: m.color }); tx.textContent = `${m.line[0][0] > 0 ? '+' : ''}${m.line[0][0].toFixed(2)}`; svg.append(tx); }
       }

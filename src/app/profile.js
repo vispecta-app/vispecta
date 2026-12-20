@@ -172,10 +172,30 @@ $('#prof-layers-filter').addEventListener('input', (e) => {
 });
 bandsState();
 
+// silhouettes of the elements near the path (#296): an option of the layer list with its width beside it
+// (±4 m by default); the width, and the on/off of browsers from before the layer list, in vispecta.profSil
+const SIL_KEY = 'vispecta.profSil';
+{
+  const row = bandBox('sil').closest('label');
+  Object.assign(row.dataset, { i18nTitle: 'prof.silTitle' });
+  row.title = t('prof.silTitle');
+  row.append(' ± ', h('input', { id: 'prof-sil-w', class: 'prof-sil-w', type: 'number', min: '0.1', step: 'any', value: '4', 'data-i18n-aria-label': 'prof.silWidth', 'aria-label': t('prof.silWidth') }), ' m');
+}
+try {
+  const o = JSON.parse(localStorage.getItem(SIL_KEY) || 'null');
+  if (o?.w > 0) $('#prof-sil-w').value = o.w;
+  if (o && 'on' in o && !('sil' in (JSON.parse(localStorage.getItem(BANDS_KEY) || 'null') || {}))) { bandBox('sil').checked = !!o.on; bandsState(); }
+} catch { /* ignore */ }
+const silWidth = () => (bandBox('sil').checked ? Math.abs(+$('#prof-sil-w').value) || 0 : 0);
+$('#prof-sil-w').addEventListener('change', () => {
+  try { localStorage.setItem(SIL_KEY, JSON.stringify({ w: +$('#prof-sil-w').value })); } catch { /* ignore */ }
+  bandsChanged();
+});
+
 /** The profile of a path between distances a and b, with its geometry bands; shared by the dialog and the window. */
 function profileSection(al, a, b, exag, zClip = null) {
   const on = bandsOn(), s0 = Math.max(0, Math.min(a, b)), s1 = Math.min(al.length, Math.max(a, b));
-  const sec = computeProfile(viewer, al, (s) => heightAt(al, s), { from: s0, to: s1, exag, fmt: fmtSt, designHeight: on.height, zClip, ...verticalOpts(al) });
+  const sec = computeProfile(viewer, al, (s) => heightAt(al, s), { from: s0, to: s1, exag, fmt: fmtSt, designHeight: on.height, zClip, silhouette: silWidth(), ...verticalOpts(al) });
   const labels = Object.fromEntries(BAND_KEYS.map((k) => [k, t(`prof.band.${k}`)]));
   return setProfileBands(sec, profileBands(al, s0, s1, on, { labels, terrainAt: sec.terrainAt }));
 }

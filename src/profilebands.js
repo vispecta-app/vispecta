@@ -12,6 +12,7 @@ export const BAND_GROUPS = [
   { key: 'heights', bands: [{ key: 'height' }, { key: 'design' }, { key: 'terrain' }, { key: 'diff' }] },
   { key: 'geometry', bands: [{ key: 'grade' }, { key: 'vcurve' }, { key: 'curve' }, { key: 'cant' }] },
   { key: 'operation', bands: [{ key: 'speed' }] },
+  { key: 'display', bands: [{ key: 'sil' }] }, // silhouettes (#296): not a band row, drawn by computeProfile
 ];
 export const BAND_KEYS = BAND_GROUPS.flatMap((g) => g.bands.map((b) => b.key));
 

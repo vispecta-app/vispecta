@@ -1622,6 +1622,17 @@ try {
 $('#station-interval').addEventListener('change', applyStationInterval);
 $('#station-custom').addEventListener('change', applyStationInterval);
 applyStationInterval();
+// tangent points: a dumbbell where a straight, curve or transition begins (on by default)
+{
+  const cb = $('#tangent-marks');
+  try { cb.checked = localStorage.getItem('vispecta.tangentMarks') !== '0'; } catch { /* ignore */ }
+  alignmentLayer.tangentMarks = cb.checked;
+  cb.addEventListener('change', () => {
+    alignmentLayer.tangentMarks = cb.checked;
+    alignmentLayer.rebuild();
+    try { localStorage.setItem('vispecta.tangentMarks', cb.checked ? '1' : '0'); } catch { /* ignore */ }
+  });
+}
 for (const cb of $$('[data-spot-show]')) {
   cb.checked = !!measure.spotShow[cb.dataset.spotShow];
   cb.addEventListener('change', () => measure.setSpotShow(cb.dataset.spotShow, cb.checked));
