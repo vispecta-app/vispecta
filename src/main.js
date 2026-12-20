@@ -53,7 +53,7 @@ import { $, $$, EYE, EYE_OFF, ICONS, PALETTE, setCheck, addCloseX, download, h, 
 import { comparison, dropStaleChecks, endComparison, openCompareDialog, openIdsDialog, renderComparison, runCompare, runIds } from './app/checks.js';
 import { annotEdits, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
 import { closeTracker, flipDriveDir, openTracker, sectionAtTracker, setDrivePlaying, tracker, trackerAlignmentsChanged } from './app/station.js';
-import { exportProfile, openProfileDialog, openProfileViewer, profilePath, showProfile } from './app/profile.js';
+import { exportProfile, openProfileDialog, openProfileViewer, profilePath, profNotes, profNotesFromJSON, profNotesToJSON, showProfile } from './app/profile.js';
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
 import { addStationPlane, allAlignments, alnLabel, autoSecView, renderPlanes, secViewer } from './app/sections.js';
 import { openSetsDialog, setsFromJSON, setsToJSON, stationSets } from './app/stationsets.js';
@@ -1771,6 +1771,7 @@ export const projects = new ProjectManager({
     annotations: notes.items.length ? notes.toJSON() : undefined, // notes and arrows in the view (#130)
     clash: clashState(), // clash results with their status (#144)
     stationSets: stationSets.length ? setsToJSON() : undefined, // cross-section sets (#218)
+    profileNotes: profNotes.length ? profNotesToJSON() : undefined, // texts, arrows and clouds in the profile (#295)
   }),
   setExtra: (x) => {
     // drawing presets of the project join the ones in this browser (#51)
@@ -1809,6 +1810,7 @@ export const projects = new ProjectManager({
     if (cal) corridor.set({ al: cal, offsets: cd.offsets, from: cd.from, to: cd.to }); else corridor.clear();
     setsFromJSON(x?.stationSets);
     notes.fromJSON(x?.annotations || []);
+    profNotesFromJSON(x?.profileNotes);
     restoreClashes(x?.clash || null);
     renderModels();
   },

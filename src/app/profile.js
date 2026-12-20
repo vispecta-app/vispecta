@@ -13,6 +13,9 @@ import { openSetsDialog, setsFor, stationSets } from './stationsets.js';
 import { SectionViewer } from '../secview.js';
 import { openTracker, tracker } from './station.js';
 import { BAND_KEYS, profileBands } from '../profilebands.js';
+import { NOTE_KINDS, noteAt, noteKey, notesFromJSON, profileNoteMarks } from '../profilenotes.js';
+import { ANNOT_COLORS } from '../annotations.js';
+import { projects } from '../main.js';
 
 // ------------------------------------------------------------------ longitudinal profile
 let profileResult = null; // {section, info, opts}
@@ -167,7 +170,7 @@ function profilePages(al, s0, s1, exag, { section = null, info = null, only = nu
   const opts = profileOpts(), fixed = fixedScale();
   if (!fixed) {
     const sec = section || profileSection(al, s0, s1, exag);
-    return [{ section: sec, lay: layout(sec, opts), info: info || profileInfo(al, stationAt(al, s0), stationAt(al, s1), exag, elementCount(sec)), opts }];
+    return [{ section: withNotes(sec, al, s0, s1, exag), lay: layout(sec, opts), info: info || profileInfo(al, stationAt(al, s0), stationAt(al, s1), exag, elementCount(sec)), opts }];
   }
   const sheets = profileSheets(s0, s1, { paper: opts.paper === 'auto' ? 'A3' : opts.paper, scale: fixed.h, overlap: Math.abs(+$('#prof-overlap').value) || 0, labelMm: LABEL_MM });
   const pages = [];
@@ -182,9 +185,15 @@ function profilePages(al, s0, s1, exag, { section = null, info = null, only = nu
     const clipped = !layout(sec, o).fits;
     if (clipped) sec = widen(profileSection(al, sh.a, sh.b, exag, sheetHeights(sec, layout(sec, o), exag)));
     const info = profileInfo(al, stationAt(al, sh.a), stationAt(al, sh.b), exag, elementCount(sec));
-    pages.push({ section: sec, lay: layout(sec, o), info, opts: o, sheet: i, n: sheets.length, clipped });
+    pages.push({ section: withNotes(sec, al, sh.a, sh.b, exag), lay: layout(sec, o), info, opts: o, sheet: i, n: sheets.length, clipped });
   });
   return pages;
+}
+
+/** The section with the notes of the path between s0 and s1 added to its marks (#295). */
+function withNotes(sec, al, s0, s1, exag) {
+  const m = profileNoteMarks(notesOf(al), s0, s1, exag);
+  return m.length ? { ...sec, marks: [...sec.marks, ...m] } : sec;
 }
 
 /**
@@ -296,9 +305,10 @@ export async function openProfileViewer() {
       return { x: s, text: fmtSt(station), sub: z === null || !Number.isFinite(z) ? undefined : z.toFixed(2) };
     }),
     yText: (p, y) => `${+(y / p.exag).toFixed(3)}`,
-    coordText: (p, x, y) => `${t('prof.coord', { st: fmtSt(stationAt(p.al, Math.min(Math.max(x, 0), p.al.length))), z: (y / p.exag).toFixed(3) })} · ${t('prof.measureHint')}`,
+    coordText: (p, x, y) => `${t('prof.coord', { st: fmtSt(stationAt(p.al, Math.min(Math.max(x, 0), p.al.length))), z: (y / p.exag).toFixed(3) })} · ${noteMode ? t(`prof.note.hint.${noteMode}${notePending ? '2' : ''}`) : t('prof.measureHint')}`,
     // Shift+click: two points to measure between (#292); a third starts again
     click: (p, x, y, e) => {
+      if (noteMode && !e?.shiftKey) return noteClick(p, x, y);
       if (!e?.shiftKey) return moveCursor(p, x);
       p.measure = p.measure?.length === 1 ? [...p.measure, [x, y]] : [[x, y]];
       profViewer.render();
@@ -306,6 +316,8 @@ export async function openProfileViewer() {
     marks: (p) => {
       const b = profViewer.section?.bounds;
       const out = p.cursor === null || !b ? [] : [{ line: [[p.cursor, b.minY], [p.cursor, b.maxY]], color: '#1c6dd0', dash: 'dash' }];
+      out.push(...profileNoteMarks(notesOf(p.al), p.s0, p.s1, p.exag));
+      if (notePending) out.push({ text: '+', at: [notePending[0], notePending[1] * p.exag], size: 4, anchor: 'middle', dy: 1.3, color: ANNOT_COLORS[0], live: true });
       const [A, B] = p.measure || [];
       if (A) out.push({ text: '+', at: A, size: 4, anchor: 'middle', dy: 1.3, color: '#d35400', live: true });
       if (B) {
@@ -335,8 +347,92 @@ export async function openProfileViewer() {
       $('#prof-exag').value = String(p.exag);
     },
   });
-  profViewer.el.classList.add('sv-prof');
+  if (!profViewer.el.classList.contains('sv-prof')) {
+    profViewer.el.classList.add('sv-prof');
+    profViewer.expBtn.parentElement.before(noteSelect());
+    profViewer.el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && noteMode && !e.target.closest('input')) { e.stopPropagation(); setNoteMode(''); } });
+  }
   profViewer.open(pv);
+}
+
+// ------------------------------------------------------------------ notes in the profile (#295)
+// Texts, arrows and revision clouds at (distance along, real height), per path; saved in the project.
+export const profNotes = [];
+const notesOf = (al) => { const k = noteKey(al); return profNotes.filter((n) => n.key === k); };
+let noteMode = ''; // '' | 'text' | 'arrow' | 'cloud' | 'delete'
+let notePending = null; // arrow / cloud: the first point [s, z]
+let noteSel = null; // the tool picker in the window's header, made with the window (texts in the language then)
+const noteSelect = () => (noteSel = h('select', { class: 'sv-notes', title: t('prof.note.title'), 'aria-label': t('prof.note.title'), onchange: () => setNoteMode(noteSel.value) },
+  ...['', ...NOTE_KINDS, 'delete'].map((k) => h('option', { value: k, text: t(`prof.note.${k || 'off'}`) }))));
+
+function setNoteMode(mode) {
+  noteMode = mode;
+  notePending = null;
+  if (noteSel) noteSel.value = mode;
+  profViewer?.el.classList.toggle('noting', !!mode);
+  profViewer?.render();
+}
+
+function notesChanged() {
+  projects.touch?.();
+  if (!profViewer?.isOpen) return;
+  if (profViewer.sheet) profViewer.update(); else profViewer.render();
+}
+
+function noteClick(p, x, y) {
+  const m = profViewer.svg.getScreenCTM?.(), px = m?.a ? 1 / m.a : profViewer.view.w / (profViewer.body.clientWidth || 1);
+  const pt = [Math.min(Math.max(x, p.s0), p.s1), y / p.exag], hit = noteAt(notesOf(p.al), x, y, p.exag, px);
+  if (noteMode === 'delete') {
+    if (hit) { profNotes.splice(profNotes.indexOf(hit), 1); notesChanged(); }
+    return;
+  }
+  if (noteMode === 'text') {
+    if (hit) return editNote(p, hit);
+    const it = { key: noteKey(p.al), kind: 'text', pts: [pt], text: '', color: ANNOT_COLORS[0] };
+    profNotes.push(it);
+    return editNote(p, it);
+  }
+  // arrow (tail, then head) and cloud (two corners): the text is optional
+  if (!notePending) { notePending = pt; profViewer.render(); return; }
+  const it = { key: noteKey(p.al), kind: noteMode, pts: [notePending, pt], text: '', color: ANNOT_COLORS[0] };
+  notePending = null;
+  profNotes.push(it);
+  notesChanged();
+  editNote(p, it);
+}
+
+/** A text box over the window at the note's text: Enter or leaving it keeps the text, Esc drops the change. */
+function editNote(p, it) {
+  profViewer.body.querySelector('.sv-note-input')?.remove();
+  const P = it.kind === 'cloud' ? [Math.min(it.pts[0][0], it.pts[1][0]), Math.max(it.pts[0][1], it.pts[1][1])] : it.pts[0];
+  const m = profViewer.svg.getScreenCTM(), r = profViewer.body.getBoundingClientRect();
+  const q = new DOMPoint(P[0], -P[1] * p.exag).matrixTransform(m);
+  const input = h('input', { type: 'text', class: 'sv-note-input', value: it.text, placeholder: t('prof.note.placeholder'), 'aria-label': t('prof.note.placeholder'), maxlength: '500' });
+  Object.assign(input.style, { left: `${q.x - r.left}px`, top: `${q.y - r.top - 26}px` });
+  let done = false;
+  const finish = (keep) => {
+    if (done) return;
+    done = true;
+    input.remove();
+    if (keep) it.text = input.value.trim();
+    if (it.kind === 'text' && !it.text) profNotes.splice(profNotes.indexOf(it), 1);
+    notesChanged();
+  };
+  input.addEventListener('pointerdown', (e) => e.stopPropagation()); // no pan, no click in the profile
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+  });
+  input.addEventListener('blur', () => finish(true));
+  profViewer.body.append(input);
+  notesChanged();
+  input.focus();
+}
+
+export const profNotesToJSON = () => profNotes.map(({ key, kind, pts, text, color }) => ({ key, kind, pts, text, color }));
+export function profNotesFromJSON(list) {
+  profNotes.splice(0, profNotes.length, ...notesFromJSON(list));
+  if (profViewer?.isOpen) profViewer.render();
 }
 
 /** The exaggeration of an export from the window: h / v at a fixed scale, else the window's own. */
