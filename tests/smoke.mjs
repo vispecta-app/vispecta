@@ -2071,10 +2071,15 @@ async function main() {
         JSON.stringify({ q, c }));
       const pal = {};
       const hidden = () => page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + m.hidden.size - m.spaceIds.size, 0));
-      await page2.evaluate(() => document.activeElement?.blur());
+      // Ctrl+K from the page (not a field); if it does not open, say what had the focus instead of timing out
+      const openPal = async () => {
+        await page2.evaluate(() => document.activeElement?.blur());
+        await page2.keyboard.press('Control+k');
+        const ok = await page2.waitForFunction(() => document.activeElement?.id === 'palette-input', null, { timeout: 5000 }).then(() => true, () => false);
+        if (!ok) throw new Error(`palette did not open; focus on ${await page2.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))}, open dialogs ${await page2.evaluate(() => [...document.querySelectorAll('dialog[open]')].map((d) => d.id).join())}`);
+      };
       const h0 = await hidden();
-      await page2.keyboard.press('Control+k');
-      pal.open = await page2.evaluate(() => document.querySelector('#palette-dialog').open && document.activeElement.id === 'palette-input');
+      pal.open = await openPal().then(() => true, (e) => e.message);
       await page2.keyboard.type('quantity');
       pal.first = await page2.evaluate(() => document.querySelector('#palette-list [aria-selected="true"]')?.textContent);
       pal.combobox = await page2.evaluate(() => { const i = document.querySelector('#palette-input'); return i.getAttribute('aria-activedescendant') === 'palette-opt-0' && i.getAttribute('aria-expanded') === 'true'; });
@@ -2087,12 +2092,12 @@ async function main() {
       pal.closed = await page2.evaluate(() => !document.querySelector('#palette-dialog').open);
       await page2.keyboard.press('Control+z'); await page2.waitForTimeout(400);
       pal.undone = (await hidden()) - h0;
-      await page2.keyboard.press('Control+k');
+      await openPal();
       await page2.fill('#palette-input', 'isolate model:track class:IfcRail');
       await page2.keyboard.press('Enter'); await page2.waitForTimeout(400);
       pal.isolated = await page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + (m.elementIds ? [...m.elementIds].filter((id) => !m.hidden.has(id)).length : 0), 0));
       await page2.keyboard.press('Control+z'); await page2.waitForTimeout(400);
-      await page2.keyboard.press('Control+k');
+      await openPal();
       await page2.fill('#palette-input', 'hide class:door');
       await page2.waitForTimeout(300);
       pal.none = await page2.textContent('#palette-status');
@@ -2100,13 +2105,13 @@ async function main() {
       pal.stillOpen = await page2.evaluate(() => document.querySelector('#palette-dialog').open);
       await page2.keyboard.press('Escape');
       pal.esc = await page2.evaluate(() => !document.querySelector('#palette-dialog').open);
-      await page2.keyboard.press('Control+k');
+      await openPal();
       await page2.fill('#palette-input', 'quantity takeoff');
       await page2.keyboard.press('Enter'); await page2.waitForTimeout(300);
       pal.ranQto = await page2.evaluate(() => document.querySelector('#qto-dialog').open);
       await page2.evaluate(() => document.querySelector('#qto-dialog').close());
       check('palette: Ctrl+K opens, finds and runs a command, hide/isolate queries with live count, undo, zero matches does nothing, Esc closes (#319)',
-        pal.open && /Quantity/.test(pal.first) && pal.combobox && /36 elements/.test(pal.status) && pal.hid === 36 && pal.closed && pal.undone === 0
+        pal.open === true && /Quantity/.test(pal.first) && pal.combobox && /36 elements/.test(pal.status) && pal.hid === 36 && pal.closed && pal.undone === 0
         && pal.isolated === 4 && /No matches/.test(pal.none) && pal.stillOpen && pal.esc && pal.ranQto, JSON.stringify(pal));
     }
     // editing an issue: title, description, labels, due date and an extra view, all in the BCF file
