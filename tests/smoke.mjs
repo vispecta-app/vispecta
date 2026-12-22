@@ -159,7 +159,7 @@ async function main() {
     const bvh = await page.evaluate(() => {
       const v = window.onlineIfc.viewer, rect = v.renderer.domElement.getBoundingClientRect();
       let buckets = 0, fromWorker = 0;
-      for (const m of v.models) for (const b of m.buckets) { buckets++; if (b.bvh) fromWorker++; }
+      for (const m of v.models) for (const b of m.buckets) { if (b.inst) continue; buckets++; if (b.bvh) fromWorker++; } // (instanced: built on first pick, #60)
       let same = 0, hits = 0, n = 0;
       for (let i = 0; i < 20; i++) for (let j = 0; j < 15; j++) {
         const x = rect.left + (i + 0.5) * rect.width / 20, y = rect.top + (j + 0.5) * rect.height / 15;
@@ -921,6 +921,74 @@ async function main() {
       await pv.context().close();
     }
 
+    // ---------------------------------------------------------------- entity inspector, model statistics, material layers (#342)
+    {
+      const pi = await newPage(browser, base, errors);
+      await pi.setInputFiles('#file-input', path.join(ROOT, 'tests/fixtures/layered-wall.ifc'));
+      await pi.waitForFunction(() => window.onlineIfc.viewer.models.length === 1 && document.querySelector('#tree .node[data-key]'), null, { timeout: 60000 });
+      await idle(pi);
+      // right click the wall in the Structure tree, "Inspect entity"
+      const opened = await pi.evaluate(async () => {
+        document.querySelector('#tree .node[data-key$=":cls:IfcWall"] > .caret')?.click(); // the wall is under its class, closed
+        await new Promise((r) => setTimeout(r, 100));
+        const row = [...document.querySelectorAll('#tree .node[data-key]')].find((r) => r.textContent.includes('Layered wall'));
+        if (!row) return 'no row';
+        const b = row.getBoundingClientRect();
+        row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.bottom }));
+        const item = [...document.querySelectorAll('.ctx-menu .ctx-item')].find((x) => x.textContent.trim() === 'Inspect entity');
+        if (!item) return 'no item';
+        item.click();
+        return 'ok';
+      });
+      const insp = await pi.evaluate(async () => {
+        const d = document.querySelector('#inspect-dialog[open]');
+        if (!d) return null;
+        const place = [...d.querySelectorAll('.insp-tree > li > details')].find((x) => x.querySelector('summary .k')?.textContent === 'ObjectPlacement');
+        place.querySelector('summary').focus();
+        place.querySelector('summary').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        await new Promise((r) => setTimeout(r, 50));
+        const out = {
+          head: d.querySelector('.insp-head b')?.textContent,
+          step: d.querySelector('.insp-step')?.textContent,
+          path: d.querySelector('.insp-path')?.textContent,
+          inverse: [...d.querySelectorAll('.insp-tree > li.inv .k')].map((x) => x.textContent),
+          expanded: place.open && place.querySelectorAll(':scope > ul > li').length,
+        };
+        [...d.querySelectorAll('.insp-head button')].find((x) => x.textContent === 'Find users').click();
+        out.users = [...d.querySelectorAll('.insp-list button')].map((x) => x.textContent);
+        const q = d.querySelector('#insp-query'), find = (s) => { q.value = s; q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); };
+        find('IfcProduct');
+        out.byClass = [...d.querySelectorAll('.insp-list button')].map((x) => x.textContent);
+        find('2ZJ6wJ8Pn9sBGSqVHo0d$1');
+        out.byGuid = d.querySelector('.insp-head b')?.textContent;
+        find('#52');
+        out.byId = d.querySelector('.insp-head b')?.textContent;
+        d.close();
+        return out;
+      });
+      check('entity inspector: STEP line, explicit and inverse attributes, path, users, search (#342)', opened === 'ok' && insp && insp.head === '#30 IfcWall'
+        && insp.step.startsWith("#30=IFCWALL('3vB2YO$MX4xv5uCqZZG05x',$,'Layered wall',$,$,#31,#35,$,.STANDARD.);") && /IfcProject #1 › IfcSite #20 › IfcWall #30/.test(insp.path)
+        && insp.inverse.includes('ContainedInStructure') && insp.inverse.includes('HasAssociations') && insp.expanded >= 2
+        && insp.users.join('|') === '#40 IfcRelContainedInSpatialStructure · RelatedElements|#56 IfcRelAssociatesMaterial · RelatedObjects'
+        && insp.byClass.length === 2 && insp.byGuid === '#20 IfcSite' && insp.byId === '#52 IfcMaterialLayer', JSON.stringify({ opened, insp }));
+      // the wall's material layers in the properties panel, and the model statistics on its card
+      const layers = await pi.evaluate(async () => {
+        const row = [...document.querySelectorAll('#tree .node[data-key]')].find((r) => r.textContent.includes('Layered wall'));
+        row.click();
+        for (let i = 0; i < 50 && !document.querySelector('#props .layers'); i++) await new Promise((r) => setTimeout(r, 50));
+        const rows = [...document.querySelectorAll('#props .layers tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent).join('/'));
+        const card = document.querySelector('.model-card');
+        if (!card.classList.contains('open')) card.querySelector('.mg-caret').click();
+        const st = document.querySelector('.model-card .model-stats');
+        st.open = true;
+        await new Promise((r) => setTimeout(r, 50));
+        return { rows, rects: document.querySelectorAll('#props .layers svg rect').length, stats: [...st.querySelectorAll(':scope > table td')].map((td) => td.textContent) };
+      });
+      check('material layers: drawing and table for an IfcMaterialLayerSetUsage; model statistics (#342)', layers.rows.join('|') === '1/Core/0.2/Concrete/-0.15|2/Insulation layer/0.1/Insulation/0.05'
+        && layers.rects === 2 && layers.stats[1] === '25' && layers.stats[3] === '1' && layers.stats[5] === '12' && layers.stats.some((s) => / ms$/.test(s)), JSON.stringify(layers));
+      await pi.context().close();
+    }
+
     // ---------------------------------------------------------------- compare versions without GlobalIds, Excel/HTML report (#327)
     {
       const pc = await newPage(browser, base, errors);
@@ -1643,6 +1711,27 @@ async function main() {
       return { buckets: m.buckets.length, colours, ids: ids.size, elements: m.elementIds.size };
     });
     check('long model split into cells for view culling (#60)', cells.buckets > cells.colours && cells.ids === cells.elements, `${cells.buckets} buckets for ${cells.colours} colours, ${cells.ids} elements`);
+    // repeated geometry (sleepers, fastenings) is drawn instanced (#60): stored once, picked, hidden and measured per element
+    const inst = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer;
+      const m = v.models.find((x) => x.name === '02-Track.ifc');
+      const ib = m.buckets.filter((b) => b.inst);
+      // the largest repeated object (a sleeper), hit from above (the ballast is level with its top: only it is accepted)
+      const b = ib.reduce((a, x) => (x.geometry.boundingSphere.radius > a.geometry.boundingSphere.radius ? x : a));
+      const id = b.inst.ids[Math.floor(b.inst.ids.length / 2)];
+      const box = m.getBox([id]), c = box.getCenter(box.min.clone());
+      const from = c.clone().setY(box.max.y + 20), down = c.clone().set(0, -1, 0);
+      const only = (mm, i) => mm === m && i === id;
+      const hit = v.raycast(from, down, 100, only);
+      const n0 = b.mesh.count;
+      m.hide([id]);
+      const n1 = b.mesh.count;
+      const after = v.raycast(from, down, 100, only);
+      m.show([id]);
+      const q = m.computeQuantities(id);
+      return { buckets: ib.length, instances: ib.reduce((n, x) => n + x.inst.ids.length, 0), hit: hit?.id === id && hit.object.userData.instance >= 0, hidden: n0 - n1, after: !after, back: b.mesh.count === n0, vol: q?.volume > 0 };
+    });
+    check('repeated geometry drawn instanced: picked, hidden and measured per element (#60)', inst.buckets > 0 && inst.instances > 1000 && inst.hit && inst.hidden === 1 && inst.after && inst.back && inst.vol, JSON.stringify(inst));
     check('railway sample: 9 models and a LAZ survey placed in map coordinates', rail.cloud === 'map', `terrain models: ${rail.terrain}`);
     // model groups by drag and drop: a card dragged onto "new group", then onto another group; by finger (touch)
     await page2.click('.tab[data-tab="models"]');
@@ -2985,7 +3074,7 @@ ENDSEC;
       await pm.open(id);
       const r = v.clouds.find((q) => q.name === 'two-scans.e57');
       // the models come from the geometry cache, with their picking index (BVH)
-      const models = { n: v.models.length, cache: v.models.filter((m) => m.geometrySource === 'cache').length, bvh: v.models.filter((m) => m.buckets.every((b) => b.bvh)).length };
+      const models = { n: v.models.length, cache: v.models.filter((m) => m.geometrySource === 'cache').length, bvh: v.models.filter((m) => m.buckets.every((b) => b.bvh || b.inst)).length };
       return { empty, n: v.clouds.length, alias: r?.alias, mode: r?.mode, size: r?.pointSize, count: r?.count, models };
     });
     check('point clouds saved in the project and opened again with their settings', proj.empty === 0 && proj.n === 2 && proj.alias === 'Rooms' && proj.mode === 'intensity' && proj.size === 3 && proj.count === 50000, JSON.stringify({ ...proj, models: undefined }));

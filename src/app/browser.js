@@ -9,6 +9,7 @@ import { cloudCard } from './clouds.js';
 import { cadCard, drawings } from './cad.js';
 import { crsChanged, crsRow } from './crs.js';
 import { moveText, openMoveDialog, setMove } from './move.js';
+import { statsDetails } from './inspect.js';
 import { csvRow } from '../csv.js';
 import { fmtBytes } from '../format.js';
 import { zipSync } from 'fflate';
@@ -265,6 +266,7 @@ function modelCard(m) {
     open ? h('div', { class: 'card-body' },
       h('div', { class: 'card-meta', text: `${fmtBytes(m.fileSize)}` }),
       m.signatures?.length ? signatureList(m.signatures) : null,
+      m.api ? statsDetails(m) : null,
       m.move ? h('div', { class: 'card-row' }, h('span', { class: 'badge-mod move-badge', text: moveText(m.move) }),
         h('button', { class: 'btn xs', text: t('move.reset'), onclick: () => setMove(m, null) })) : null,
       changes,

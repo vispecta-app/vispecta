@@ -506,6 +506,26 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 details.sec > summary .badge { margin-left: auto; color: var(--muted); font-weight: 400; font-size: var(--fs-xs); }
 details.sec > summary .sec-copy { min-width: 24px; min-height: 24px; margin: -4px -4px -4px 0; font-weight: 400; }
 #copy-pset-dialog { width: min(520px, calc(100vw - 32px)); }
+/* entity inspector (#342): inverse attributes in italics */
+#inspect-dialog { width: min(720px, calc(100vw - 32px)); }
+#inspect-dialog .insp-search { display: flex; gap: 6px; margin-bottom: 8px; }
+#inspect-dialog .insp-search input { flex: 1; }
+#inspect-dialog .insp-results select { margin-bottom: 4px; }
+#inspect-dialog .insp-list { list-style: none; margin: 4px 0 8px; padding: 0; max-height: 160px; overflow: auto; }
+#inspect-dialog .insp-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+#inspect-dialog .insp-head b { margin-right: auto; }
+#inspect-dialog .insp-path { margin: 4px 0; word-break: break-word; }
+#inspect-dialog .insp-step { display: block; white-space: pre-wrap; word-break: break-all; padding: 6px 8px; margin: 6px 0; background: var(--panel-2); border-radius: 4px; }
+.insp-tree { list-style: none; margin: 0; padding-left: 16px; }
+.insp-tree > li { padding: 1px 0; }
+.insp-tree .k { color: var(--muted); }
+.insp-tree li.inv > * > .k, .insp-tree li.inv > details > summary .k { font-style: italic; }
+#inspect-dialog > .insp-view > .insp-tree { padding-left: 0; max-height: 50vh; overflow: auto; }
+.model-stats { margin: 4px 0; }
+.model-stats table.props td:first-child { width: 60%; }
+.layers .layer-svg { width: 100%; max-width: 260px; height: 70px; display: block; margin: 6px auto; color: var(--text); }
+.layers .layer-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 4px 9px; }
+.layers .layer-table td:first-child { width: auto; }
 #copy-pset-dialog select[multiple] { width: 100%; min-height: 180px; }
 #copy-pset-dialog .warn { margin: 6px 0 10px; }
 details.sec.qto > summary { color: var(--ok); }

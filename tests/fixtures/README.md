@@ -9,6 +9,7 @@
 | `spherical.e57` | One scan in spherical coordinates, the range as a 20-bit scaled integer, about 10 % of the points marked invalid | `make_e57_sph.py` (libE57Format through pye57) |
 | `alignments.landxml.xml` | LandXML 1.2 alignments: track 1 of the railway sample in UTM 32N, the same mirrored in another exporter's style (no `rot`, grads, circular and unsymmetric profile curves, a station equation, cant) and a PI-only alignment (#174) | `make_landxml.py` |
 | `signed.ifc` | `01-Alignment.ifc` of the railway sample with two ISO 10303-21 `SIGNATURE` sections: RSA, then ECDSA P-256 over the file and the first signature, from throwaway self-signed certificates (#348) | `make_signed.mjs` (openssl) |
+| `layered-wall.ifc` | IFC4: one wall with an `IfcMaterialLayerSetUsage` (two layers, offset −0.15 m) in a site of a project (#342) | by hand |
 | `example_2000.dwg` | A DWG 2000 drawing with layers, blocks, arcs, polylines, texts and dimensions (LibreDWG's test data, GPL-3.0-or-later) | [LibreDWG](https://github.com/LibreDWG/libredwg/tree/master/test/test-data) |
 
 ```
