@@ -2123,4 +2123,13 @@ export default {
   'dash.reset': "Borrar filtros",
   'dash.noChecks': "Ejecute una comprobación IDS, la comprobación rápida o la detección de colisiones, o marque elementos, para ver aquí sus resultados.",
   'dash.noIssues': "Aún no hay incidencias BCF en este proyecto.",
+  'geo.menu': "Estratos geotécnicos",
+  'geo.menuDesc': "Capas de suelo coloreadas por tipo, con el volumen por tipo",
+  'geo.title': "Estratos geotécnicos",
+  'geo.intro': "Los elementos IfcGeotechnicalStratum coloreados por tipo de suelo y semitransparentes, para que los sondeos y la vía sigan visibles. El volumen se calcula a partir de la geometría 3D. Haga clic en una fila para seleccionar sus estratos.",
+  'geo.key': "Tipo de suelo desde",
+  'geo.opacity': "Opacidad",
+  'geo.range': "Volúmenes en un rango …",
+  'geo.none': "No hay estratos geotécnicos (IfcGeotechnicalStratum) en los modelos cargados.",
+  'geo.qtoNote': "Solo estratos geotécnicos.",
 };

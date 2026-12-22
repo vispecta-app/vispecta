@@ -18,6 +18,7 @@ import { csvRow } from '../src/csv.js';
 import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { toggleFlags, flagsFromJSON } from '../src/flags.js';
 import { crossFilter, chartBars, toggleFilter, dueBucket } from '../src/dashboard.js';
+import { strataGroups } from '../src/geotech.js';
 import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
@@ -1164,6 +1165,36 @@ async function main() {
       return { n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc'].map((n) => by(n)?.elementIds.size || 0), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
     });
     check('railway sample: surroundings (power line, road bridge, strata, utilities) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
+    // geotechnical strata (#374): grouped per soil type in Node; on the railway sample the dialog colours
+    // the four strata, makes them see-through, and its volumes per type match the element volumes (0.1 %);
+    // "Volumes in a range" opens the quantity takeoff for the strata only
+    {
+      const fm = { _pindex: { data: new Map([[1, { 'attr:Class': 'IfcGeotechnicalStratum', 'attr:Name': 'Sand', 'calc:volume': 2 }], [2, { 'attr:Class': 'IfcGeotechnicalStratum', 'attr:Name': 'Sand', 'calc:volume': 3 }],
+        [3, { 'attr:Class': 'IfcGeotechnicalStratum', 'calc:volume': 1 }], [4, { 'attr:Class': 'IfcWall', 'attr:Name': 'Sand', 'calc:volume': 9 }]]) } };
+      const sg = strataGroups([fm], 'attr:Name').map((g) => `${g.label}:${g.count}:${g.volume}`).join();
+      check('geotechnical strata: grouped per value, volumes summed, other classes left out (#374)', sg === ':1:1,Sand:2:5', sg);
+      await page2.evaluate(() => document.querySelector('[data-action="geotech"]').click());
+      await page2.waitForSelector('#geotech[open] #geo-table tbody tr', { timeout: 120000 });
+      const geo = await page2.evaluate(async () => {
+        const { viewer } = window.onlineIfc;
+        const m = viewer.models.find((x) => x.name === '13-Geotechnics.ifc');
+        const num = (s) => +s.replace(/[^\d,.-]/g, '').replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.');
+        const rows = [...document.querySelectorAll('#geo-table tbody tr')].map((tr) => num(tr.cells[2].textContent));
+        const ids = [...m._pindex.data].filter(([, d]) => d['attr:Class'] === 'IfcGeotechnicalStratum').map(([id]) => id);
+        const ref = m.sumQuantities(ids).volume, sum = rows.reduce((a, b) => a + b, 0);
+        const out = { rows: rows.length, sum, ref, colored: ids.every((id) => m.elementColor.has(id)), see: ids.every((id) => m.elementOpacity.get(id) < 1) };
+        document.querySelector('#geo-range').click();
+        await new Promise((r) => setTimeout(r, 500));
+        const q = document.querySelector('#qto-dialog');
+        out.qto = q.open && !!q.querySelector('.qto-only') && q.querySelectorAll('.qto-table tbody tr').length;
+        q.close();
+        document.querySelector('#geotech .dialog-btns .btn').click(); // original colours, closes
+        out.reset = !document.querySelector('#geotech[open]') && ids.every((id) => !m.elementColor.has(id) && !m.elementOpacity.has(id));
+        return out;
+      });
+      check('geotechnical strata: four types coloured and see-through, volumes per type = element volumes within 0.1 %, takeoff for strata only, reset (#374)',
+        geo.rows === 4 && geo.colored && geo.see && Math.abs(geo.sum - geo.ref) <= geo.ref * 0.001 && geo.qto === 4 && geo.reset, JSON.stringify(geo));
+    }
     // render styles and background (#321): edges of a cube; the four styles on the railway sample from the View menu
     {
       const P = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1];

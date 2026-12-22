@@ -1670,4 +1670,13 @@ export default {
   'dash.reset': "Filter löschen",
   'dash.noChecks': "Führen Sie eine IDS-Prüfung, die Schnellprüfung oder die Kollisionsprüfung aus oder markieren Sie Elemente, um hier Ergebnisse zu sehen.",
   'dash.noIssues': "Noch keine BCF-Themen in diesem Projekt.",
+  'geo.menu': "Geotechnische Schichten",
+  'geo.menuDesc': "Bodenschichten nach Art eingefärbt, mit Volumen je Art",
+  'geo.title': "Geotechnische Schichten",
+  'geo.intro': "Die IfcGeotechnicalStratum-Elemente nach Bodenart eingefärbt und durchscheinend, damit Bohrungen und das Gleis sichtbar bleiben. Das Volumen wird aus der 3D-Geometrie berechnet. Klicken Sie auf eine Zeile, um ihre Schichten auszuwählen.",
+  'geo.key': "Bodenart aus",
+  'geo.opacity': "Deckkraft",
+  'geo.range': "Volumen in einem Bereich …",
+  'geo.none': "Keine geotechnischen Schichten (IfcGeotechnicalStratum) in den geladenen Modellen.",
+  'geo.qtoNote': "Nur geotechnische Schichten.",
 };
