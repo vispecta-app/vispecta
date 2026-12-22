@@ -21,7 +21,7 @@ import '@fontsource/jetbrains-mono/latin-500.css';
 import '@fontsource/jetbrains-mono/latin-ext-500.css';
 // Vispecta – user interface.
 import { loadIfcFile } from './ifc.js';
-import { isSpatialType, KIND_TYPES, COLOR_STYLES, colorStyle, OKABE_ITO } from './model.js';
+import { isSpatialType, KIND_TYPES, COLOR_STYLES, colorStyle, OKABE_ITO, RENDER_STYLES } from './model.js';
 import { t, getLang, setLang, applyStaticTranslations, fmtNum, decimalSign } from './i18n.js';
 import { PythonPanel } from './scripting.js';
 import { MeasureTool } from './measure.js';
@@ -36,7 +36,7 @@ import { openQcDialog, qcCsv, runQc } from './app/qc.js';
 import { clashActions, clashState, restoreClashes } from './app/clash.js';
 import { exportTrack, openTrackReport, renderTrackParams, toggleTrackParams, trackParamsShown } from './app/track.js';
 import { boxSelect, initBoxSelect, setBoxSelect } from './app/boxselect.js';
-import { closeNotes, initNotes, notes, notesActions, notesCancel, notesClick, toggleNotes } from './app/notes.js';
+import { closeNotes, initNotes, notes, notesActions, notesCancel, notesClick } from './app/notes.js';
 import { ContextMenu } from './contextmenu.js';
 import { layersView, openInspector } from './app/inspect.js';
 import { renderVersion } from './version.js';
@@ -71,6 +71,7 @@ import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCo
 import { openCopyPset } from './app/copypset.js';
 import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
 import { openDataExport } from './app/dataexport.js';
+import { initShortcuts, openShortcuts, applyKeys, shortcutFor } from './app/shortcuts.js';
 import { initPalette } from './app/palette.js';
 import { queryMatches } from './scenequery.js';
 import { openCobieDialog } from './app/cobie.js';
@@ -107,6 +108,7 @@ $('#lang-select').addEventListener('change', async (e) => {
   // the language is loaded first (a small file); when that fails (offline), the current one stays
   if (!(await setLang(e.target.value))) { e.target.value = getLang(); return; }
   applyStaticTranslations();
+  applyKeys();
   python.translate();
   measure.refresh();
   viewCube.relabel();
@@ -115,6 +117,7 @@ $('#lang-select').addEventListener('change', async (e) => {
 });
 for (const d of $$('dialog')) addCloseX(d);
 applyStaticTranslations();
+initShortcuts();
 // roles, keyboard use and names for screen readers (#62)
 const a11y = initA11y({ t, canvas: viewer.renderer.domElement, closeMenus: () => closeMenus() });
 // Safari on iPhone/iPad clips a fixed pop-up to its sideways-scrolling toolbar, so the menus seemed to open
@@ -886,7 +889,7 @@ function toggleMenu(btn) {
   const open = pop.hidden;
   closeMenus();
   if (!open) return;
-  if (pop.dataset.pop === 'view') renderColorStyles();
+  if (pop.dataset.pop === 'view') { renderColorStyles(); renderRenderStyles(); renderBackgrounds(); }
   if (pop.dataset.pop === 'storeys') renderStoreyItems();
   const r = btn.getBoundingClientRect();
   pop.hidden = false;
@@ -1049,8 +1052,9 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && tracker.playing) { setDrivePlaying(false); return; }
   if (e.target.closest('input, textarea, select, .cm-editor')) return;
   // with Ctrl or Cmd held a letter is the browser's (Ctrl+F find, Ctrl+H history ...): no letter
-  // shortcut then, only Ctrl+O to open a file (#155)
-  if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key) && e.key.toLowerCase() !== 'o') return;
+  // shortcut then, only Ctrl+O to open a file (#155) and keys the user gave an action (#320)
+  const action = shortcutFor(e);
+  if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key) && e.key.toLowerCase() !== 'o' && !action) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && measure.selected != null && !measure.current) {
     e.preventDefault();
     measure.remove(measure.selected);
@@ -1066,23 +1070,19 @@ document.addEventListener('keydown', (e) => {
     else if (measure.cancel()) { /* handled by the measure tool */ }
     else if (notesCancel()) { /* handled by the annotations */ }
     else clearSelection();
-  } else if (e.key === 'f' || e.key === 'F') fitSelection();
-  else if (e.key === 'H' && e.shiftKey) showAll();
-  else if (e.key === 'R' && e.shiftKey && !e.ctrlKey && !e.metaKey) resetView(); // (#40)
-  else if (e.key === 'h') hideSelected();
-  else if ((e.key === 'b' || e.key === 'B') && !e.ctrlKey && !e.metaKey) setBoxSelect(!boxSelect.active);
-  else if (e.key === 'i' || e.key === 'I') isolateSelected();
-  else if (e.key === 'e' || e.key === 'E') setEditMode(!state.editMode);
-  else if (e.key === 'm' || e.key === 'M') setMeasureMode(measure.mode ? null : lastMeasureMode);
-  else if ((e.key === 'n' || e.key === 'N') && !e.ctrlKey && !e.metaKey) toggleNotes();
-  else if ((e.key === 'o' || e.key === 'O') && !e.ctrlKey && !e.metaKey) { if (!walk.active) setOrtho(!viewer.isOrtho); }
-  else if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey) walk.toggle();
-  else if ((e.key === 'x' || e.key === 'X') && !e.ctrlKey && !e.metaKey) setXray(!state.xray);
-  else if ((e.key === 'q' || e.key === 'Q') && !e.ctrlKey && !e.metaKey) qto.open();
-  else if ((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey) flagSelected(); // review flags (#334)
-  else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); stepStorey(e.key === 'PageUp' ? 1 : -1); }
+  } else if (action) {
+    if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // not the browser's own Ctrl+… then
+    runShortcut(action);
+  } else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); stepStorey(e.key === 'PageUp' ? 1 : -1); }
   else if ((e.ctrlKey || e.metaKey) && e.key === 'o') { e.preventDefault(); $('#file-input').click(); }
 });
+
+// A key runs its action as its button does (#320); G (flags) has no button, and O does nothing while walking.
+const KEY_ONLY = { flag: () => flagSelected(), 'toggle-ortho': () => { if (!walk.active) setOrtho(!viewer.isOrtho); } };
+function runShortcut(id) {
+  if (KEY_ONLY[id]) KEY_ONLY[id]();
+  else $(`[data-action="${CSS.escape(id)}"]`)?.click();
+}
 
 // ========================================================================= tabs
 for (const tab of $$('.tab')) {
@@ -1778,6 +1778,7 @@ $('#settings-orbit').addEventListener('change', (e) => {
   try { localStorage.setItem(ORBIT_KEY, viewer.orbitMode); } catch { /* ignore */ }
 });
 $('#settings-edl').addEventListener('change', (e) => { setEdl(e.target.checked); renderModels(); });
+$('#settings-keys').addEventListener('click', () => openShortcuts());
 $('#settings-single-keys').addEventListener('change', (e) => {
   try { localStorage.setItem(SINGLE_KEYS_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ }
 });
@@ -2102,6 +2103,60 @@ function setColorStyle(name) {
   try { localStorage.setItem('onlineifc.colorStyle', colorStyle.name); } catch { /* ignore */ }
 }
 try { const v = localStorage.getItem('onlineifc.colorStyle'); if (v && v in COLOR_STYLES) colorStyle.name = v; } catch { /* ignore */ }
+// Render styles (#321): small cube icons, the surface and which lines
+const RS_ICONS = {
+  shaded: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z" fill="currentColor" opacity=".55" stroke="none"/>',
+  edges: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z" fill="currentColor" opacity=".3"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
+  triangles: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z" fill="currentColor" opacity=".3"/><path d="M4 7.5 12 12l8-4.5M12 12v9M4 7.5l8 13.5M12 3l8 13.5M4 16.5 20 7.5"/>',
+  wireframe: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9"/>',
+};
+function renderRenderStyles() {
+  $('#render-style-items').replaceChildren(...Object.keys(RENDER_STYLES).map((name) => {
+    const on = viewer.renderStyle === name;
+    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, 'data-render-style': name },
+      h('span', { class: 'mi-icon', html: `<svg viewBox="0 0 24 24" aria-hidden="true">${RS_ICONS[name]}</svg>` }),
+      h('span', { class: 'mi-text' }, h('b', { text: t(`rs.${name}`) }), h('small', { text: t(`rs.${name}Desc`) })),
+      on ? h('span', { class: 'mi-tick', html: ICONS.check }) : null);
+    b.addEventListener('click', (e) => { e.stopPropagation(); viewer.setRenderStyle(name); renderRenderStyles(); });
+    return b;
+  }));
+}
+
+// Background of the 3D view (#321): the theme's, one colour or a vertical gradient; remembered in the browser
+const BG_KEY = 'onlineifc.background';
+const isHex = (x) => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x);
+const bgChoice = { kind: 'theme', solid: '#ffffff', top: '#dfe6ee', bottom: '#ffffff' };
+try { const v = JSON.parse(localStorage.getItem(BG_KEY) || 'null'); if (v && ['theme', 'solid', 'gradient'].includes(v.kind)) for (const k of ['solid', 'top', 'bottom']) if (isHex(v[k])) bgChoice[k] = v[k]; if (v) bgChoice.kind = ['theme', 'solid', 'gradient'].includes(v.kind) ? v.kind : 'theme'; } catch { /* ignore */ }
+function applyBackground() {
+  const c = bgChoice;
+  viewer.setBackground(c.kind === 'solid' ? { top: c.solid, bottom: c.solid } : c.kind === 'gradient' ? { top: c.top, bottom: c.bottom } : null);
+  try { localStorage.setItem(BG_KEY, JSON.stringify(c)); } catch { /* ignore */ }
+}
+applyBackground();
+function renderBackgrounds() {
+  const pick = (key, label) => {
+    const inp = h('input', { type: 'color', value: bgChoice[key] });
+    inp.addEventListener('click', (e) => e.stopPropagation());
+    inp.addEventListener('input', () => { bgChoice[key] = inp.value; bgChoice.kind = key === 'solid' ? 'solid' : 'gradient'; applyBackground(); });
+    inp.addEventListener('change', () => renderBackgrounds());
+    return h('label', {}, inp, h('span', { text: t(label) }));
+  };
+  const swatch = { theme: 'var(--viewport)', solid: bgChoice.solid, gradient: `linear-gradient(180deg, ${bgChoice.top}, ${bgChoice.bottom})` };
+  const item = (kind) => {
+    const on = bgChoice.kind === kind;
+    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, 'data-background': kind },
+      h('span', { class: 'mi-icon', style: `background: ${swatch[kind]}` }),
+      h('span', { class: 'mi-text' }, h('b', { text: t(`bgc.${kind}`) }), h('small', { text: t(`bgc.${kind}Desc`) })),
+      on ? h('span', { class: 'mi-tick', html: ICONS.check }) : null);
+    b.addEventListener('click', (e) => { e.stopPropagation(); bgChoice.kind = kind; applyBackground(); renderBackgrounds(); });
+    return b;
+  };
+  $('#background-items').replaceChildren(...[item('theme'), item('solid'),
+    bgChoice.kind === 'solid' && h('div', { class: 'menu-sub' }, pick('solid', 'bgc.colour')),
+    item('gradient'),
+    bgChoice.kind === 'gradient' && h('div', { class: 'menu-sub' }, pick('top', 'bgc.top'), pick('bottom', 'bgc.bottom'))].filter(Boolean));
+}
+
 /** The colour-blind friendly style also changes the comparison and IDS colours (3D and panels). */
 function applyCvdColors() {
   const cvd = colorStyle.name === 'cvd';

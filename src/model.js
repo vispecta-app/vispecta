@@ -8,6 +8,7 @@ import { fmtValue, prettyTypeName, prettyRawName, decodeIfcString } from './ifc.
 import { t } from './i18n.js';
 import { layerSetUsage } from './inspect.js';
 import { ramp, percentiles } from './pointcloud.js';
+import { meshEdges } from './edges.js';
 
 // a natural ramp for terrain heights (#90): green lowland, ochre, brown, white tops
 const EARTH = [[70, 125, 70], [150, 170, 90], [200, 180, 110], [150, 110, 70], [235, 235, 230]];
@@ -38,6 +39,24 @@ function dropView(o) {
 }
 
 /** An InstancedMesh of a bucket's instances k (indexes into b.inst), with matrices of its own. */
+/** Render styles (#321): surfaces, lines, which edges. */
+export const RENDER_STYLES = {
+  shaded: { fill: true, lines: null },
+  edges: { fill: true, lines: 'edges' },
+  triangles: { fill: true, lines: 'all' },
+  wireframe: { fill: false, lines: 'edges' },
+};
+
+/** Takes a bucket's lines out: their position attribute is the bucket's, index and matrices are their own. */
+function dropLines(b) {
+  if (!b.lines) return;
+  b.lines.removeFromParent();
+  b.lines.geometry.deleteAttribute('position');
+  b.lines.geometry.dispose();
+  b.lines.material.dispose();
+  b.lines = null;
+}
+
 function instancesOf(b, ks, material) {
   const mesh = new THREE.InstancedMesh(b.geometry, material, ks.length);
   const M = b.inst.matrices, arr = mesh.instanceMatrix.array;
@@ -167,6 +186,7 @@ export class IfcModel {
     this.xrayKeep = null; // X-ray mode: Set of elements kept solid (everything else is faded)
     this.selected = new Set();
     this.highlightMaterial = null;
+    this.renderStyle = 'shaded'; // #321
 
     this.buckets = buckets.map((b) => this.#createBucket(b));
     this.elementIds = new Set();
@@ -249,6 +269,7 @@ export class IfcModel {
     this.buckets = this.buckets.map((b) => {
       if (!b.inst) return b;
       for (const o of [b.mesh, b.highlight, b.pickMesh, ...(b.fades || [])]) if (o) dropView(o);
+      dropLines(b);
       b.geometry.dispose(); b.material.dispose();
       return this.#createBucket({ color: b.color, opacity: b.opacity, ...expandInstanced(b.inst) });
     });
@@ -269,8 +290,100 @@ export class IfcModel {
     m.transparent = transparent;
     m.opacity = op;
     m.depthWrite = !transparent;
+    this.#styleFill(m);
+    if (b.lines) this.#styleLines(b);
     for (const f of b.fades || []) this.#styleFade(b, f);
     this.onChange?.();
+  }
+
+  /** Surfaces in the render style: hidden in wireframe (cut faces still come from them), pushed back behind their lines. */
+  #styleFill(m) {
+    const st = RENDER_STYLES[this.renderStyle];
+    m.visible = st.fill;
+    m.polygonOffset = !!st.lines;
+    m.polygonOffsetFactor = 1;
+    m.polygonOffsetUnits = 1;
+  }
+
+  #styleLines(b) {
+    const c = b.lines.material.color.copy(b.material.color);
+    if (RENDER_STYLES[this.renderStyle].fill) c.multiplyScalar(0.12); // dark edges on the surfaces (linear colour: about 40 % of the brightness)
+  }
+
+  /** Render style (#321): 'shaded', 'edges', 'triangles' or 'wireframe'. Display only. */
+  setRenderStyle(style) {
+    if (!RENDER_STYLES[style] || style === this.renderStyle) return;
+    const kind = RENDER_STYLES[style].lines;
+    if (kind !== RENDER_STYLES[this.renderStyle].lines) for (const b of this.buckets) { dropLines(b); b.edges = null; } // other edges, or none
+    this.renderStyle = style;
+    for (const b of this.buckets) { this.#updateLines(b); this.#applyMaterial(b); }
+  }
+
+  /**
+   * The lines of a bucket for its shown elements (X-ray: the kept ones). The edges are found once
+   * per bucket and style, on first use (#321): per element in a merged bucket, of the one shared
+   * geometry in an instanced one.
+   */
+  #updateLines(b) {
+    const kind = RENDER_STYLES[this.renderStyle].lines;
+    if (!kind) return dropLines(b);
+    const pos = b.geometry.getAttribute('position');
+    const all = kind === 'all';
+    if (!b.edges) {
+      // shortcut: found on the main thread, a few seconds for the largest models; a worker if that hurts
+      if (b.inst) b.edges = { index: Uint32Array.from(meshEdges(pos.array, b.geometry.index.array, 0, b.geometry.index.count, { all })) };
+      else {
+        const out = [], starts = new Int32Array(b.items.length + 1);
+        b.items.forEach((it, k) => { starts[k] = out.length; meshEdges(pos.array, b.index, it.start, it.count, { all, out }); });
+        starts[b.items.length] = out.length;
+        b.edges = { index: Uint32Array.from(out), starts };
+      }
+    }
+    const keep = this.xrayKeep;
+    const shown = (id) => !this.hidden.has(id) && (!keep || keep.has(id));
+    let g;
+    if (b.inst) {
+      const { ids, matrices } = b.inst, M = [];
+      ids.forEach((id, k) => { if (shown(id)) M.push(k); });
+      const arr = new Float32Array(M.length * 16);
+      M.forEach((k, j) => arr.set(matrices.subarray(k * 16, k * 16 + 16), j * 16));
+      g = new THREE.InstancedBufferGeometry();
+      g.setAttribute('instanceMatrix', new THREE.InstancedBufferAttribute(arr, 16));
+      g.instanceCount = M.length;
+      g.setIndex(new THREE.BufferAttribute(b.edges.index, 1));
+      g.boundingSphere = b.mesh.boundingSphere;
+    } else {
+      const { index, starts } = b.edges;
+      const every = b.items.every((it) => shown(it.id));
+      let sub = index;
+      if (!every) {
+        const parts = [];
+        b.items.forEach((it, k) => { if (shown(it.id)) parts.push(index.subarray(starts[k], starts[k + 1])); });
+        sub = new Uint32Array(parts.reduce((n, a) => n + a.length, 0));
+        let o = 0;
+        for (const a of parts) { sub.set(a, o); o += a.length; }
+      }
+      g = new THREE.BufferGeometry();
+      g.setIndex(new THREE.BufferAttribute(sub, 1));
+      g.boundingSphere = b.geometry.boundingSphere;
+    }
+    g.setAttribute('position', pos);
+    if (b.lines) {
+      // the same object with a new geometry: keep the material, free the old index and matrices
+      const old = b.lines.geometry;
+      old.deleteAttribute('position');
+      old.dispose();
+      b.lines.geometry = g;
+    } else {
+      const mat = new THREE.LineBasicMaterial();
+      // drawn per instance like the InstancedMesh: three.js reads instanceMatrix from the geometry
+      if (b.inst) mat.defines = { USE_INSTANCING: '' };
+      b.lines = new THREE.LineSegments(g, mat);
+      b.lines.raycast = () => {};
+      b.lines.userData = { model: this, bucket: b, lines: true };
+      this.group.add(b.lines);
+      this.#styleLines(b);
+    }
   }
 
   setColor(color) {
@@ -370,6 +483,7 @@ export class IfcModel {
       b.curIds = Int32Array.from(cur);
       b.mesh.visible = cur.length > 0;
       this.#rebuildFades(b);
+      if (RENDER_STYLES[this.renderStyle].lines) this.#updateLines(b);
       return;
     }
     const anyHidden = b.items.some((it) => excluded(it.id));
@@ -395,6 +509,7 @@ export class IfcModel {
     b.curIds = Int32Array.from(ids);
     b.mesh.visible = ids.length > 0;
     this.#rebuildFades(b);
+    if (RENDER_STYLES[this.renderStyle].lines) this.#updateLines(b);
   }
 
   /**
@@ -475,6 +590,7 @@ export class IfcModel {
     m.transparent = transparent;
     m.opacity = op;
     m.depthWrite = !transparent;
+    this.#styleFill(m);
   }
 
   /** X-ray mode: everything is see-through except the given elements (null turns it off). */
@@ -1764,6 +1880,7 @@ export class IfcModel {
       b.material.dispose();
       if (b.mesh.isInstancedMesh) b.mesh.dispose();
       if (b.highlight) dropView(b.highlight);
+      dropLines(b);
       for (const f of b.fades || []) { dropView(f); f.material.dispose(); }
       if (b.pickMesh) b.pickMesh.geometry.boundsTree = null;
     }

@@ -31,7 +31,9 @@ export class IssuesPanel {
     c.width = Math.round(src.width * scale);
     c.height = Math.round(src.height * scale);
     this.ctx.viewer.renderFrame({ still: true });
-    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    const g = c.getContext('2d');
+    this.ctx.viewer.paintBackground(g, c.width, c.height);
+    g.drawImage(src, 0, 0, c.width, c.height);
     return dataUrlBytes(c.toDataURL('image/png'));
   }
 

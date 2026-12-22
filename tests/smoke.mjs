@@ -22,9 +22,11 @@ import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } fr
 import { fingerprint } from '../src/store.js';
 import { profileSheets, seriesBounds, tileGrid, layout, toPdfPages } from '../src/drawing.js';
 import { envelope } from '../src/silhouette.js';
+import { meshEdges } from '../src/edges.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
 import { parseQuery, queryMatches, fuzzyScore } from '../src/scenequery.js';
+import { comboOf, actionFor, conflictOf, effectiveKeys, keysFromJSON } from '../src/shortcuts.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -1153,6 +1155,64 @@ async function main() {
     await page2.waitForFunction(() => window.onlineIfc.viewer.models.length === 9 && window.onlineIfc.viewer.clouds.length === 1, null, { timeout: 180000 });
     await idle(page2);
     const rail = await page2.evaluate(() => ({ cloud: window.onlineIfc.viewer.clouds[0].placement, terrain: window.onlineIfc.viewer.models.filter((m) => m.terrain).length }));
+    // render styles and background (#321): edges of a cube; the four styles on the railway sample from the View menu
+    {
+      const P = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1];
+      const I = [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 5, 1, 0, 4, 5, 3, 2, 6, 3, 6, 7, 0, 3, 7, 0, 7, 4, 1, 5, 6, 1, 6, 2];
+      const n = [meshEdges(P, I, 0, I.length).length / 2, meshEdges(P, I, 0, I.length, { all: true }).length / 2, meshEdges(P, [0, 1, 2, 0, 2, 3], 0, 6).length / 2];
+      check('render styles: a cube has 12 feature edges, 18 triangle edges; a quad 4 open edges (#321)', n.join() === '12,18,4', n.join());
+      const before = errors.length;
+      const styles = [];
+      for (const st of ['edges', 'triangles', 'wireframe', 'shaded']) {
+        await page2.click('.menu-btn[data-menu="view"]');
+        await page2.click(`[data-render-style="${st}"]`);
+        await page2.keyboard.press('Escape');
+        styles.push(await page2.evaluate(() => {
+          const { viewer } = window.onlineIfc;
+          viewer.renderFrame({ still: true });
+          let lines = 0, inst = 0, fill = 0;
+          for (const m of viewer.models) for (const b of m.buckets || []) {
+            if (b.lines) { lines++; if (b.inst && b.lines.geometry.instanceCount > 0) inst++; }
+            if (b.material.visible) fill++;
+          }
+          return `${viewer.renderStyle}:${lines > 0 ? 'lines' : 'none'}${inst ? '+inst' : ''}:${fill > 0 ? 'fill' : 'nofill'}`;
+        }));
+      }
+      check('render styles: edges, triangles, wireframe and shaded switch from the View menu without errors (#321)',
+        styles.join() === 'edges:lines+inst:fill,triangles:lines+inst:fill,wireframe:lines+inst:nofill,shaded:none:fill' && errors.length === before, `${styles.join()} ${errors.slice(before).join(' | ')}`);
+      // a saved view keeps the style
+      const kept = await page2.evaluate(() => {
+        const { viewer, views } = window.onlineIfc;
+        viewer.setRenderStyle('edges');
+        const v = views.capture('rs', { thumb: false });
+        viewer.setRenderStyle('shaded');
+        views.apply(v);
+        const out = viewer.renderStyle;
+        viewer.setRenderStyle('shaded');
+        return out;
+      });
+      check('render styles: the style is part of a saved view (#321)', kept === 'edges', kept);
+      // a solid background is painted under the screenshot and remembered
+      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('[data-background="solid"]');
+      await page2.keyboard.press('Escape');
+      const bg = await page2.evaluate(async () => {
+        const { viewer } = window.onlineIfc;
+        const img = new Image();
+        img.src = viewer.screenshot();
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.width; c.height = img.height;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const px = [...g.getImageData(1, 1, 1, 1).data].join();
+        return { px, stored: JSON.parse(localStorage.getItem('onlineifc.background')).kind, css: getComputedStyle(viewer.container).backgroundColor };
+      });
+      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('[data-background="theme"]');
+      await page2.keyboard.press('Escape');
+      check('background: a solid colour is used in screenshots and remembered (#321)', bg.px === '255,255,255,255' && bg.stored === 'solid' && bg.css === 'rgb(255, 255, 255)', JSON.stringify(bg));
+    }
     // IFC (#198): a file that fails in the geometry worker is not parsed again on the main thread; the error is
     // shown (a stand-in worker fails after it has started)
     const ifcFail = await page2.evaluate(async () => {
@@ -2362,6 +2422,46 @@ async function main() {
       check('palette: Ctrl+K opens, finds and runs a command, hide/isolate queries with live count, undo, zero matches does nothing, Esc closes (#319)',
         pal.open === true && /Quantity/.test(pal.first) && pal.combobox && /36 elements/.test(pal.status) && pal.hid === 36 && pal.closed && pal.undone === 0
         && pal.isolated === 4 && /No matches/.test(pal.none) && pal.stillOpen && pal.esc && pal.ranQto, JSON.stringify(pal));
+    }
+    // custom keyboard shortcuts (#320): logic in Node, then give Quantity takeoff the X key on the railway sample
+    {
+      const k = effectiveKeys({ qto: 'Ctrl+Alt+P', 'toggle-xray': '' });
+      const imp = keysFromJSON(JSON.stringify({ type: 'vispecta-shortcuts', version: 1, keys: { qto: 'F', 'toggle-xray': 'X', fit: 'F', walk: 'Ctrl+K', foo: 'J', 'clear-planes': 'Shift++' } }), new Set(['qto', 'toggle-xray', 'fit', 'walk']));
+      check('shortcuts: key names, Shift+letter fallback, conflicts and reserved keys, import keeps one action per key',
+        comboOf({ key: 'h', shiftKey: true }) === 'Shift+H' && comboOf({ key: 'p', metaKey: true, altKey: true }) === 'Ctrl+Alt+P' && comboOf({ key: 'Shift', shiftKey: true }) === null
+        && actionFor(k, 'Shift+F') === 'fit' && actionFor(k, 'Shift+H') === 'show-all' && actionFor(k, 'Ctrl+Alt+P') === 'qto' && actionFor(k, 'X') === null
+        && conflictOf(k, 'qto', 'H') === 'hide' && conflictOf(k, 'qto', 'Ctrl+K') === 'reserved' && conflictOf(k, 'qto', 'J') === null
+        && imp.qto === 'F' && imp.fit === '' && !('toggle-xray' in imp) && !('walk' in imp) && !('foo' in imp), JSON.stringify(imp));
+      const ks = {};
+      await page2.evaluate(() => { document.activeElement?.blur(); document.querySelector('#settings-keys').click(); });
+      ks.open = await page2.evaluate(() => document.querySelector('#keys-dialog').open && document.querySelectorAll('#keys-table tr').length);
+      await page2.click('#keys-table [data-key-id="qto"]');
+      await page2.keyboard.press('x');
+      ks.conflict = await page2.textContent('#keys-status');
+      ks.notYet = await page2.evaluate(() => document.querySelector('#keys-table [data-key-id="toggle-xray"]').textContent);
+      await page2.keyboard.press('x');
+      ks.moved = await page2.evaluate(() => [...['qto', 'toggle-xray'].map((id) => document.querySelector(`#keys-table [data-key-id="${id}"]`).textContent),
+        document.querySelector('.menu-item[data-action="qto"] kbd')?.textContent, document.querySelector('[data-key-of="qto"]').textContent, localStorage.getItem('vispecta.shortcuts')]);
+      await page2.click('#keys-table [data-key-id="walk"]');
+      await page2.keyboard.press('Control+k');
+      ks.reserved = await page2.textContent('#keys-status');
+      await page2.keyboard.press('Escape');
+      ks.stillOpen = await page2.evaluate(() => document.querySelector('#keys-dialog').open);
+      await page2.evaluate(() => document.querySelector('#keys-dialog').close());
+      const xray0 = await page2.evaluate(() => window.onlineIfc.state.xray);
+      await page2.keyboard.press('x'); await page2.waitForTimeout(300);
+      ks.ranQto = await page2.evaluate(() => document.querySelector('#qto-dialog').open);
+      ks.xrayUntouched = (await page2.evaluate(() => window.onlineIfc.state.xray)) === xray0;
+      await page2.evaluate(() => document.querySelector('#qto-dialog').close());
+      await page2.setInputFiles('#keys-file', { name: 'office.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ type: 'vispecta-shortcuts', version: 1, keys: { fit: 'J' } })) });
+      await page2.waitForTimeout(200);
+      ks.imported = await page2.evaluate(() => [localStorage.getItem('vispecta.shortcuts'), document.querySelector('[data-action="fit"]').title]);
+      await page2.evaluate(() => document.querySelector('#keys-reset').click());
+      ks.reset = await page2.evaluate(() => [localStorage.getItem('vispecta.shortcuts'), document.querySelector('.menu-item[data-action="qto"] kbd')?.textContent, document.querySelector('[data-action="fit"]').title]);
+      check('shortcuts: dialog lists the commands, X for Quantity takeoff is flagged then moved, reserved Ctrl+K refused, X runs it, import, reset (#320)',
+        ks.open > 50 && /X-ray/.test(ks.conflict) && ks.notYet === 'X' && ks.moved[0] === 'X' && ks.moved[1] === '–' && ks.moved[2] === 'X' && ks.moved[3] === 'X'
+        && /"qto":"X"/.test(ks.moved[4]) && /Ctrl\+K/.test(ks.reserved) && ks.stillOpen && ks.ranQto && ks.xrayUntouched
+        && ks.imported[0] === '{"fit":"J"}' && /\(J\)$/.test(ks.imported[1]) && ks.reset[0] === null && ks.reset[1] === 'Q' && /\(F\)$/.test(ks.reset[2]), JSON.stringify(ks));
     }
     // editing an issue: title, description, labels, due date and an extra view, all in the BCF file
     const edit = await page2.evaluate(() => {
