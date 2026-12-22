@@ -62,7 +62,7 @@ export function runTerrainWorker(msg, label) {
 // (PDF/SVG/DXF layer CONTOURS) and kept in the project. mode: false | 'auto' | interval in m.
 export const CONTOUR_INTERVALS = ['off', 'auto', 0.25, 0.5, 1, 2, 5];
 const CONTOUR_COLOR = '#7a5a32';
-function terrainTriangles(m) {
+export function terrainTriangles(m) {
   m.group.updateMatrixWorld(true);
   const mw = m.group.matrixWorld, v = new THREE.Vector3();
   let n = 0;
@@ -274,7 +274,7 @@ function workerCrs() {
 }
 
 /** The georeference written into the terrain file: the map conversion the models use. */
-function terrainGeoref() {
+export function terrainGeoref() {
   const mm = viewer.mapModel();
   return mm?.georef?.map && (mm.lengthScale || 1) === 1 ? { map: mm.georef.map } : null;
 }
@@ -467,8 +467,7 @@ export async function terrainFromGeoTiff(file) {
  * A terrain model as LandXML 1.2 (#92): its triangles as a TIN surface, in map coordinates (N E H)
  * when the models are georeferenced, else in IFC coordinates.
  */
-export function terrainLandXml(m) {
-  const tris = terrainTriangles(m);
+export function terrainLandXml(m, tris = terrainTriangles(m)) { // tris: another surface of m, e.g. a soil layer's offset surface (#375)
   const fromIfc = viewer.mapToIfcMatrix()?.invert() || null;
   const exp = viewer.exportConverter(); // in the chosen export system (#229)
   const v = new THREE.Vector3();

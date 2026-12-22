@@ -5,6 +5,7 @@ import { $, $$, download, ICONS, h, state, toast, viewer, withLoading } from './
 import { alignmentRow, drawnLineRow, drawnPaths } from './lines.js';
 import { afterModelsChanged, causeText, projects, refreshVisibilityUi, renderStatus } from '../main.js';
 import { CONTOUR_INTERVALS, openVolumeDialog, setContours, terrainLandXml } from './terrain.js';
+import { openSubLayer } from './sublayer.js';
 import { cloudCard } from './clouds.js';
 import { cadCard, drawings } from './cad.js';
 import { crsChanged, crsRow } from './crs.js';
@@ -282,6 +283,7 @@ function modelCard(m) {
           CONTOUR_INTERVALS.map((v) => h('option', { value: String(v), text: v === 'off' ? t('ter.c.off') : v === 'auto' ? (m.contours === 'auto' && m.contourData ? `${t('ter.c.auto')} (${fmtNum(m.contourData.interval)} m)` : t('ter.c.auto')) : `${fmtNum(v)} m`, selected: String(m.contours || 'off') === String(v) })))) : null,
       m.terrain ? h('div', { class: 'card-row' }, h('button', { class: 'btn sm', text: t('vol.open'), title: t('vol.intro'), onclick: () => openVolumeDialog(m) }),
         h('button', { class: 'btn sm', text: t('ter.lxExport'), title: t('ter.lxTitle'), onclick: () => terrainLandXml(m) })) : null,
+      m.layerDef ? h('div', { class: 'card-row' }, h('button', { class: 'btn sm', text: t('sl.edit'), title: t('sl.intro'), onclick: () => openSubLayer(m) })) : null,
       h('div', { class: 'card-row' }, h('label', { text: t('mg.group') }), groupSel),
       ...crsRow(m, (v) => { m.crs = v; crsChanged(); renderModels(); projects.touch?.(); }),
       m.alignments?.length ? h('div', { class: 'aln-list' }, h('div', { class: 'aln-head muted', text: t('aln.list', { n: m.alignments.length }) }), m.alignments.map(alignmentRow)) : null,

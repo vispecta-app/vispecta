@@ -4,8 +4,9 @@ import { pointAt } from './alignment.js';
 
 /** A spatial hash over triangles in IFC coordinates (9 numbers per triangle) to look up heights. */
 export class SurfaceIndex {
-  constructor(tris, cell = 4) {
+  constructor(tris, cell = 4, low = false) {
     this.tris = tris;
+    this.low = low; // the lowest surface instead of the highest (the bottom of a solid)
     this.cell = cell;
     this.map = new Map();
     for (let t = 0; t < tris.length; t += 9) {
@@ -24,7 +25,7 @@ export class SurfaceIndex {
     }
   }
 
-  /** The highest surface at (x, y), or NaN where there is none. */
+  /** The highest (or lowest) surface at (x, y), or NaN where there is none. */
   zAt(x, y) {
     const a = this.map.get(`${Math.floor(x / this.cell)},${Math.floor(y / this.cell)}`);
     if (!a) return NaN;
@@ -38,7 +39,7 @@ export class SurfaceIndex {
       const l3 = 1 - l1 - l2;
       if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) continue;
       const z = l1 * T[t + 2] + l2 * T[t + 5] + l3 * T[t + 8];
-      if (!(z <= best)) best = z;
+      if (this.low ? !(z >= best) : !(z <= best)) best = z;
     }
     return best;
   }
@@ -73,9 +74,9 @@ export function cutFill({ al, s0, s1, left, right, ds = 1, dOff = 0.5, bin = 20,
     if (!b) b = bins[bi] = { from: s0 + bi * bin, to: Math.min(s1, s0 + (bi + 1) * bin), cut: 0, fill: 0, area: 0 };
     for (const o of offs) {
       const x = p.x - p.dy * o, y = p.y + p.dx * o;
-      const zd = design.zAt(x, y);
+      const zd = design.zAt(x, y, s); // s for surfaces that follow the alignment (#375)
       if (Number.isNaN(zd)) continue;
-      const ze = existing.zAt(x, y);
+      const ze = existing.zAt(x, y, s);
       if (Number.isNaN(ze)) continue;
       const a = ds * dOff * Math.max(0, 1 - o * kappa);
       const d = zd - ze;
