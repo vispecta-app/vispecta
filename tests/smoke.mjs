@@ -159,7 +159,7 @@ async function main() {
     const bvh = await page.evaluate(() => {
       const v = window.onlineIfc.viewer, rect = v.renderer.domElement.getBoundingClientRect();
       let buckets = 0, fromWorker = 0;
-      for (const m of v.models) for (const b of m.buckets) { buckets++; if (b.bvh) fromWorker++; }
+      for (const m of v.models) for (const b of m.buckets) { if (b.inst) continue; buckets++; if (b.bvh) fromWorker++; } // (instanced: built on first pick, #60)
       let same = 0, hits = 0, n = 0;
       for (let i = 0; i < 20; i++) for (let j = 0; j < 15; j++) {
         const x = rect.left + (i + 0.5) * rect.width / 20, y = rect.top + (j + 0.5) * rect.height / 15;
@@ -1711,6 +1711,27 @@ async function main() {
       return { buckets: m.buckets.length, colours, ids: ids.size, elements: m.elementIds.size };
     });
     check('long model split into cells for view culling (#60)', cells.buckets > cells.colours && cells.ids === cells.elements, `${cells.buckets} buckets for ${cells.colours} colours, ${cells.ids} elements`);
+    // repeated geometry (sleepers, fastenings) is drawn instanced (#60): stored once, picked, hidden and measured per element
+    const inst = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer;
+      const m = v.models.find((x) => x.name === '02-Track.ifc');
+      const ib = m.buckets.filter((b) => b.inst);
+      // the largest repeated object (a sleeper), hit from above (the ballast is level with its top: only it is accepted)
+      const b = ib.reduce((a, x) => (x.geometry.boundingSphere.radius > a.geometry.boundingSphere.radius ? x : a));
+      const id = b.inst.ids[Math.floor(b.inst.ids.length / 2)];
+      const box = m.getBox([id]), c = box.getCenter(box.min.clone());
+      const from = c.clone().setY(box.max.y + 20), down = c.clone().set(0, -1, 0);
+      const only = (mm, i) => mm === m && i === id;
+      const hit = v.raycast(from, down, 100, only);
+      const n0 = b.mesh.count;
+      m.hide([id]);
+      const n1 = b.mesh.count;
+      const after = v.raycast(from, down, 100, only);
+      m.show([id]);
+      const q = m.computeQuantities(id);
+      return { buckets: ib.length, instances: ib.reduce((n, x) => n + x.inst.ids.length, 0), hit: hit?.id === id && hit.object.userData.instance >= 0, hidden: n0 - n1, after: !after, back: b.mesh.count === n0, vol: q?.volume > 0 };
+    });
+    check('repeated geometry drawn instanced: picked, hidden and measured per element (#60)', inst.buckets > 0 && inst.instances > 1000 && inst.hit && inst.hidden === 1 && inst.after && inst.back && inst.vol, JSON.stringify(inst));
     check('railway sample: 9 models and a LAZ survey placed in map coordinates', rail.cloud === 'map', `terrain models: ${rail.terrain}`);
     // model groups by drag and drop: a card dragged onto "new group", then onto another group; by finger (touch)
     await page2.click('.tab[data-tab="models"]');
@@ -3053,7 +3074,7 @@ ENDSEC;
       await pm.open(id);
       const r = v.clouds.find((q) => q.name === 'two-scans.e57');
       // the models come from the geometry cache, with their picking index (BVH)
-      const models = { n: v.models.length, cache: v.models.filter((m) => m.geometrySource === 'cache').length, bvh: v.models.filter((m) => m.buckets.every((b) => b.bvh)).length };
+      const models = { n: v.models.length, cache: v.models.filter((m) => m.geometrySource === 'cache').length, bvh: v.models.filter((m) => m.buckets.every((b) => b.bvh || b.inst)).length };
       return { empty, n: v.clouds.length, alias: r?.alias, mode: r?.mode, size: r?.pointSize, count: r?.count, models };
     });
     check('point clouds saved in the project and opened again with their settings', proj.empty === 0 && proj.n === 2 && proj.alias === 'Rooms' && proj.mode === 'intensity' && proj.size === 3 && proj.count === 50000, JSON.stringify({ ...proj, models: undefined }));

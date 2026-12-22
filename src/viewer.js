@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { sectionFill } from './model.js';
+import { bucketBox } from './ifc-geometry.js';
 import { CutOutline } from './cutlines.js';
 import { converter, fitSimilarity } from './crs.js';
 import { selectInVolume } from './boxselect.js';
@@ -383,7 +384,7 @@ export class Viewer extends EventTarget {
   #mapExtent(m) {
     const L = this.#localToIfc(m), M = this.ifcToMapOf(m);
     const box = new THREE.Box3();
-    for (const b of m.buckets) { if (!b.geometry.boundingBox) b.geometry.computeBoundingBox(); box.union(b.geometry.boundingBox); }
+    for (const b of m.buckets) box.union(bucketBox(b));
     const out = [Infinity, Infinity, -Infinity, -Infinity], v = new THREE.Vector3();
     const add = () => { out[0] = Math.min(out[0], v.x); out[1] = Math.min(out[1], v.y); out[2] = Math.max(out[2], v.x); out[3] = Math.max(out[3], v.y); };
     if (!box.isEmpty()) for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) { v.set(x, y, z).applyMatrix4(L).applyMatrix4(M); add(); }

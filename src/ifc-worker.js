@@ -30,10 +30,14 @@ self.onmessage = async ({ data }) => {
     const g = await buildGeometry(api, modelID, { progress: (done, total) => self.postMessage({ progress: [done, total] }) });
     api.CloseModel(modelID);
     self.postMessage({ stage: 'picking' });
-    for (const b of g.buckets) b.bvh = buildBvhData(b.positions, b.index);
-    const transfer = [];
-    for (const b of g.buckets) transfer.push(b.positions.buffer, b.normals.buffer, b.index.buffer, ...b.bvh.roots, b.bvh.indirect.buffer);
-    self.postMessage({ done: { schema, ...g } }, transfer);
+    for (const b of g.buckets) if (!b.inst) b.bvh = buildBvhData(b.positions, b.index);
+    const transfer = new Set(); // (instanced buckets of one geometry share its buffers: each listed once)
+    for (const b of g.buckets) {
+      const arrays = b.inst ? [b.inst.verts, b.inst.index, b.inst.ids, b.inst.matrices] : [b.positions, b.normals, b.index, b.bvh.indirect];
+      for (const a of arrays) transfer.add(a.buffer);
+      for (const r of b.bvh?.roots || []) transfer.add(r);
+    }
+    self.postMessage({ done: { schema, ...g } }, [...transfer]);
   } catch (e) {
     self.postMessage({ error: e?.message || String(e) });
   }

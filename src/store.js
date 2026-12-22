@@ -13,7 +13,7 @@ const DB_NAME = 'onlineifc';
 const DB_VERSION = 2; // 2: property indexes (#61)
 // Bump when the loader changes in a way that changes the geometry (invalidates the geometry cache).
 // g3: long models split into cells (#60); g4: with the picking index (BVH) of each bucket
-export const GEOMETRY_FORMAT = 'g4-webifc0.0.78-seg16-cells-bvh';
+export const GEOMETRY_FORMAT = 'g5-webifc0.0.78-seg16-cells-bvh-inst';
 
 let dbPromise = null;
 function db() {
@@ -128,6 +128,11 @@ export async function putGeometry(key, { buckets, spaceIds, coordMatrix, schema,
   };
   const header = { format: GEOMETRY_FORMAT, schema, coordMatrix: [...coordMatrix.elements], spaceIds: [...spaceIds], buckets: [], tree };
   for (const b of buckets) {
+    if (b.inst) { // instanced (#60): one geometry, a matrix per element
+      const { verts, index, ids, matrices } = b.inst;
+      header.buckets.push({ color: [b.color.r, b.color.g, b.color.b], opacity: b.opacity, inst: { verts: add(verts), index: add(index), ids: add(ids), matrices: add(matrices) } });
+      continue;
+    }
     const items = new Uint32Array(b.items.length * 3);
     b.items.forEach((it, i) => { items[i * 3] = it.id; items[i * 3 + 1] = it.start; items[i * 3 + 2] = it.count; });
     // the picking index (bvh.js): its node buffers and its own triangle index (16 or 32 bits)
@@ -151,6 +156,10 @@ export async function getGeometry(key) {
   const buf = await rec.blob.arrayBuffer();
   const view = (Type, [at, len]) => new Type(buf, at, len);
   const buckets = rec.header.buckets.map((b) => {
+    if (b.inst) {
+      const { verts, index, ids, matrices } = b.inst;
+      return { color: new THREE.Color(b.color[0], b.color[1], b.color[2]), opacity: b.opacity, inst: { verts: view(Float32Array, verts), index: view(Uint32Array, index), ids: view(Int32Array, ids), matrices: view(Float32Array, matrices) } };
+    }
     const items = view(Uint32Array, b.items);
     const list = new Array(items.length / 3);
     for (let i = 0; i < list.length; i++) list[i] = { id: items[i * 3], start: items[i * 3 + 1], count: items[i * 3 + 2] };
