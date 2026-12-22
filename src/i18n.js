@@ -224,7 +224,7 @@ const en = {
   'sel.opacityReset': 'Solid',
   'sel.opacityResetTitle': 'Make the selected elements solid again (all elements if nothing is selected)',
   'about.title': 'About Vispecta',
-  'about.repo': 'More information and the source code: <a href="https://github.com/vispecta-app/vispecta" target="_blank" rel="noopener">GitHub – vispecta-app/vispecta</a>',
+  'about.github': 'Source on GitHub',
   'about.privacy': 'Your IFC files are processed locally in your browser and are never uploaded.',
   'about.license': 'Open source under the GNU AGPL-3.0: free to use, also commercially; changed versions must stay open source. Ideas, bug reports and contributions are welcome on GitHub.',
   'beta.title': 'Vispecta is a beta – not every feature is fully tested yet. Click for more.',

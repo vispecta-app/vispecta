@@ -384,7 +384,7 @@ export default {
   'sel.opacityReset': 'Opaque',
   'sel.opacityResetTitle': 'Rendre les éléments sélectionnés à nouveau opaques (tous les éléments si rien n\'est sélectionné)',
   'about.title': 'À propos de Vispecta',
-  'about.repo': 'Plus d\'informations et le code source : <a href="https://github.com/vispecta-app/vispecta" target="_blank" rel="noopener">GitHub – vispecta-app/vispecta</a>',
+  'about.github': 'Le code source sur GitHub',
   'about.privacy': 'Vos fichiers IFC sont traités localement dans votre navigateur et ne sont jamais envoyés.',
   'about.license': 'Open source sous GNU AGPL-3.0 : utilisation libre, y compris commerciale ; les versions modifiées doivent rester open source. Idées, rapports de bogues et contributions sont les bienvenus sur GitHub.',
   'beta.title': 'Vispecta est une bêta – toutes les fonctions ne sont pas encore entièrement testées. Cliquez pour en savoir plus.',
