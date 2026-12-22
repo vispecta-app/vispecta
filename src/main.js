@@ -558,6 +558,7 @@ export function applySelection() {
   renderSelBars();
   renderProps();
   renderStatus();
+  viewer.dispatchEvent(new Event('selectionchanged'));
 }
 
 /** Selection from tree/class rows: Ctrl/Cmd+click toggles a row, Shift+click selects a range. */

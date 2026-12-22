@@ -288,11 +288,25 @@ async function main() {
       const elems = await page.evaluate(() => {
         const { viewer, state } = window.onlineIfc;
         const m = viewer.models.find((x) => /Track/.test(x.name) && x.buckets.some((b) => b.items.length)) || viewer.models.find((x) => x.buckets.some((b) => b.items.length));
-        state.selection.clear(); state.selection.set(m, new Set([...new Set(m.buckets.flatMap((b) => b.items.map((it) => it.id)))].slice(0, 3)));
+        window.__ssetPick = () => { state.selection.clear(); state.selection.set(m, new Set([...new Set(m.buckets.flatMap((b) => b.items.map((it) => it.id)))].slice(0, 3))); viewer.dispatchEvent(new Event('selectionchanged')); };
+        state.selection.clear();
         return 3;
       });
       await set('#sset-maxdist', '');
+      // pick mode (#316): the dialog steps aside; Enter with nothing selected stays, Esc goes back unchanged
+      const before = await page.evaluate(() => document.querySelector('#sset-text').value);
       await page.evaluate(() => document.querySelector('#sset-elements').click());
+      const barOf = () => page.evaluate(() => { const b = document.querySelector('#viewport .le-bar:not([hidden])'); return { bar: b?.textContent || '', dlg: document.querySelector('#sset-dialog').open }; });
+      await page.keyboard.press('Enter');
+      const empty = await barOf();
+      await page.keyboard.press('Escape');
+      const backed = await page.evaluate(() => ({ dlg: document.querySelector('#sset-dialog').open, text: document.querySelector('#sset-text').value }));
+      check('cross-section set: Add selected opens pick mode, Enter on nothing stays, Esc goes back unchanged', !!empty.bar && !empty.dlg && backed.dlg && backed.text === before, JSON.stringify(empty));
+      await page.evaluate(() => document.querySelector('#sset-elements').click());
+      await page.evaluate(() => window.__ssetPick());
+      const picked = await barOf();
+      await page.keyboard.press('Enter');
+      check('cross-section set: pick mode counts the selection and Enter reopens the dialog', /\b3\b/.test(picked.bar) && await page.evaluate(() => document.querySelector('#sset-dialog').open), picked.bar);
       await page.waitForFunction(() => /\t[0-9A-Za-z_$]{22}$/m.test(document.querySelector('#sset-text').value), null, { timeout: 20000 }).catch(() => {});
       const withGuid = await page.evaluate(() => document.querySelector('#sset-text').value.split('\n').filter((l) => /\t[0-9A-Za-z_$]{22}$/.test(l)).length);
       check('cross-section set: selected elements get their station and GlobalId', withGuid === elems, `${withGuid} of ${elems} · ${await page.evaluate(() => document.querySelector('#sset-info').textContent)}`);
