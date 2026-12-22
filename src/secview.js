@@ -7,6 +7,28 @@ import { ICONS } from './icons.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const niceSteps = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+// what render() draws of a section, kept with it: pan, zoom and the cursor redraw the window (#297)
+const drawn = new WeakMap(); // section -> {key, paths, sil}
+
+/** The cut as paths for these colours, and the silhouettes as one path per colour, all wound the same way. */
+function drawnOf(sec, colors) {
+  const key = JSON.stringify(colors);
+  let c = drawn.get(sec);
+  if (c?.key === key) return c;
+  const sil = new Map();
+  for (const m of sec.marks || []) {
+    if (!m.under) continue;
+    let area = 0;
+    for (let i = 0, n = m.line.length; i < n; i++) { const p = m.line[i], q = m.line[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+    const pts = area < 0 ? [...m.line].reverse() : m.line; // one winding, so overlaps stay filled (nonzero)
+    const k = `${m.fill}|${m.color}`;
+    if (!sil.has(k)) sil.set(k, { fill: m.fill, color: m.color, d: [] });
+    sil.get(k).d.push(`M${pts.map((q) => `${q[0]} ${-q[1]}`).join('L')}Z`);
+  }
+  c = { key, paths: sectionPaths(sec, colors), sil: [...sil.values()].map((g) => ({ ...g, d: g.d.join('') })) };
+  drawn.set(sec, c);
+  return c;
+}
 
 export class SectionViewer {
   /**
@@ -443,8 +465,9 @@ export class SectionViewer {
         svg.append(defs);
       }
       // silhouettes (#296): grey under the cut
-      for (const m of sec.marks || []) if (m.under) svg.append(mk('path', { d: `M${m.line.map((q) => `${q[0]} ${-q[1]}`).join('L')}Z`, fill: m.fill, stroke: m.color, 'stroke-width': 0.8, 'vector-effect': 'non-scaling-stroke', class: 'sv-sil' }));
-      for (const p of sectionPaths(sec, this.ctx.colors())) {
+      const { paths, sil } = drawnOf(sec, this.ctx.colors());
+      for (const g of sil) svg.append(mk('path', { d: g.d, fill: g.fill, stroke: g.color, 'stroke-width': 0.8, 'vector-effect': 'non-scaling-stroke', class: 'sv-sil' }));
+      for (const p of paths) {
         svg.append(mk('path', { d: p.d, fill: p.fill, stroke: p.stroke, 'stroke-width': 1.2, 'fill-rule': 'evenodd', 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
         if (hatch && p.fill && p.fill !== 'none') svg.append(mk('path', { d: p.d, fill: 'url(#sv-hatch)', stroke: 'none', 'fill-rule': 'evenodd' }));
       }
