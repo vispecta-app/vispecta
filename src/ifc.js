@@ -55,6 +55,10 @@ export function prettyRawName(raw) {
  */
 export async function loadIfcFile(file, opts = {}) {
   const { onProgress = () => {} } = opts;
+  // time per stage, for the model statistics (#342)
+  const times = {};
+  let tLast = performance.now();
+  const lap = (stage) => { const n = performance.now(); times[stage] = (times[stage] || 0) + n - tLast; tLast = n; };
   // web-ifc on the main thread (loaded with the first model) while the worker builds the geometry
   const apiReady = getApi();
   apiReady.catch(() => {}); // (an error is thrown where it is awaited)
@@ -72,6 +76,7 @@ export async function loadIfcFile(file, opts = {}) {
     name = name.replace(/\.ifczip$/i, '.ifc');
   }
   const fileSize = data.byteLength;
+  lap('read');
   await nextFrame();
 
   // Is it an IFC (STEP) file at all, and is it complete? web-ifc opens anything: text gives a
@@ -86,6 +91,7 @@ export async function loadIfcFile(file, opts = {}) {
   if (cache) {
     onProgress(t('load.cached', { name }), 0.15);
     try { cached = await cache.get(); } catch { cached = null; }
+    lap('cache');
   }
 
   // The geometry in a worker (#58), so the page stays responsive: the worker gets the bytes, and
@@ -98,6 +104,7 @@ export async function loadIfcFile(file, opts = {}) {
       data = null;
       geo = await geometryInWorker(bytes, (frac, msg) => onProgress(msg || t('load.geometry', { name }), frac), name);
       geoFromWorker = true;
+      lap('geometry');
     } catch (e) {
       // only a worker that never started falls back (#58): one that failed on this file would freeze the
       // page and could break the shared web-ifc instance of the other models (#198)
@@ -114,6 +121,7 @@ export async function loadIfcFile(file, opts = {}) {
   const api = await apiReady;
   const modelID = api.OpenModel(data, OPEN_SETTINGS);
   data = null; // web-ifc has its own copy now
+  lap('parse');
   if (modelID < 0) throw new Error(t('err.notIfc'));
 
   // Everything after OpenModel: on an error the model is closed again, or its memory in web-ifc
@@ -134,6 +142,7 @@ export async function loadIfcFile(file, opts = {}) {
           progress: (done, total) => onProgress(t('load.geometryN', { name, done: done.toLocaleString(), total: total.toLocaleString() }), 0.3 + 0.45 * (done / (total || 1))),
           pause: nextFrame,
         });
+        lap('geometry');
       }
       onProgress(t('load.building', { name }), 0.85);
       merged = geo.buckets.map((b) => ({ ...b, color: new THREE.Color(b.color[0], b.color[1], b.color[2]) }));
@@ -149,12 +158,14 @@ export async function loadIfcFile(file, opts = {}) {
     onProgress(t('load.structure', { name }), 0.9);
     await nextFrame();
     await model.loadStructure(cached?.tree || null);
+    lap('structure');
+    model.loadTimes = times;
     // save geometry and structure for next time (in the background). The positions as loaded: a
     // coordinate conversion may have moved them in place by then (warpPositions keeps the originals
     // in positions0), and it is applied again when the model is opened from the cache.
     if (cache && !cached) {
       const m = model;
-      setTimeout(() => cache.put({ buckets: m.buckets.map((b) => ({ ...b, positions: b.positions0 || b.positions })), spaceIds, coordMatrix, schema, tree: m.tree }), 1500);
+      setTimeout(() => cache.put({ buckets: m.buckets.map((b) => (b.inst ? { color: b.color, opacity: b.opacity, inst: b.inst } : { ...b, positions: b.positions0 || b.positions })), spaceIds, coordMatrix, schema, tree: m.tree }), 1500);
     }
   } catch (e) {
     try { if (model) model.dispose(); else api.CloseModel(modelID); } catch { /* already closed */ }

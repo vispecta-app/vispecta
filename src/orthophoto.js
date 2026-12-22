@@ -109,6 +109,7 @@ export class Orthophoto {
       for (const m of terrains) {
         m.group.updateMatrixWorld(true);
         for (const b of m.buckets) {
+          if (b.inst) continue; // (repeated objects on a terrain model are not draped)
           M.copy(toMap).multiply(b.mesh.matrixWorld);
           const P = b.geometry.getAttribute('position'), uv = new Float32Array(P.count * 2);
           let inside = false;

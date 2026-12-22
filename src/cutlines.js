@@ -334,7 +334,7 @@ export class CutOutline {
     // positions warped in place (Model.warpPositions) bump the attribute's version; the whole matrix covers rotation and height (#225)
     for (const m of meshes) {
       m.updateWorldMatrix(true, false);
-      parts.push(this.#id(m), this.#id(m.geometry.index || m.geometry), m.geometry.index?.count ?? 0, this.#id(m.material), m.geometry.getAttribute('position')?.version ?? 0, m.matrixWorld.elements.join(','));
+      parts.push(this.#id(m), this.#id(m.geometry.index || m.geometry), m.geometry.index?.count ?? 0, this.#id(m.material), m.geometry.getAttribute('position')?.version ?? 0, m.matrixWorld.elements.join(','), m.count ?? '', m.instanceMatrix?.version ?? '');
     }
     const sig = parts.join('|');
     if (sig === this.sig) return;
@@ -373,7 +373,7 @@ export class CutOutline {
       const O = p.plane.coplanarPoint(new THREE.Vector3());
       const others = [...planes.filter((x) => x !== p).map((x) => x.plane), ...this.viewer.areaPlanes]; // a work area crops the cut too (#324)
       const tris2 = [];
-      for (const mesh of meshes) {
+      for (const mesh of meshes.flatMap(instanceViews)) {
         const g = mesh.geometry;
         if (!g.boundingBox) g.computeBoundingBox();
         box.copy(g.boundingBox).applyMatrix4(mesh.matrixWorld);
@@ -493,4 +493,17 @@ export class CutOutline {
     this.material.dispose();
     for (const m of this.faceGroup.children) { m.geometry.dispose(); m.material.dispose(); }
   }
+}
+
+/**
+ * The drawn instances of an InstancedMesh (#60) as meshes of their own, {geometry, material,
+ * matrixWorld, userData}; any other mesh as it is.
+ */
+function instanceViews(mesh) {
+  if (!mesh.isInstancedMesh) return [mesh];
+  const out = [], M = mesh.instanceMatrix.array;
+  for (let k = 0; k < mesh.count; k++) {
+    out.push({ geometry: mesh.geometry, material: mesh.material, userData: {}, matrixWorld: new THREE.Matrix4().fromArray(M, k * 16).premultiply(mesh.matrixWorld) });
+  }
+  return out;
 }
