@@ -11,6 +11,8 @@ import { modelTitle, renderModels } from './browser.js';
 // ========================================================================== IDS
 let idsResults = null; // [{model, report}]
 let idsName = '';
+/** The latest IDS results, for the dashboard (#372). */
+export const idsState = () => idsResults;
 const idsOpen = new Set(); // "modelUid:specIndex" of expanded specifications
 
 export function openIdsDialog() {

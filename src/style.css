@@ -1358,3 +1358,44 @@ details.idse-spec > summary { cursor: pointer; font-weight: 600; }
 .idse-val > span { color: var(--muted); font-size: var(--fs-sm); }
 .idse-dt { width: 200px; }
 details.idse-spec > .idse-row:last-child { margin-top: 8px; }
+
+/* ============================================================ dashboard (#372) */
+dialog.dash {
+  position: fixed; inset: 56px 12px 12px auto; margin: 0; width: min(760px, calc(100vw - 24px)); height: auto;
+  max-height: none; overflow: auto; z-index: 40;
+}
+.dash h3 { font-size: var(--fs); font-weight: 600; margin: 16px 0 6px; }
+.dash-bar-top { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; }
+.dash-bar-top .spacer { flex: 1; }
+.dash-field { margin: 0; }
+.dash-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 0; }
+.dash-chip { border: 1px solid var(--accent); background: var(--accent-soft); color: var(--text); border-radius: 999px; padding: 2px 10px; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.dash-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 12px; }
+.dash-tile { border: 1px solid var(--border); border-radius: var(--r); padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.dash-tile-n { font-family: var(--display); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dash-tile-l { color: var(--muted); font-size: var(--fs-xs); }
+.dash-tile.bad .dash-tile-n { color: var(--bad); }
+.dash-tile.ok .dash-tile-n { color: var(--ok); }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.dash-chart { margin: 0; min-width: 0; }
+.dash-chart figcaption { font-size: var(--fs-sm); color: var(--muted); margin-bottom: 4px; }
+.dash-bars { width: 100%; border-collapse: collapse; table-layout: fixed; }
+dialog .dash-bars td, dialog .dash-bars th { padding: 1px 0; vertical-align: middle; color: var(--text); }
+.dash-bars th { width: 40%; text-align: left; font-weight: normal; }
+.dash-bars td.num { width: 22%; text-align: right; font-variant-numeric: tabular-nums; font-size: var(--fs-sm); padding-left: 6px; }
+.dash-val { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 2px 6px 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; font-size: var(--fs-sm); border-radius: var(--r-sm); }
+.dash-val:hover { text-decoration: underline; }
+.dash-val:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dash-barcell { padding-right: 4px; }
+.dash-bar { display: block; height: 12px; border-radius: 2px; background: var(--accent); }
+.dash-bar.ok { background: var(--ok); }
+.dash-bar.bad { background: var(--bad); }
+/* colour-vision setting: Okabe–Ito blue and vermilion instead of green and red */
+[data-cvd] .dash-bar.ok { background: #0072B2; }
+[data-cvd] .dash-bar.bad { background: #D55E00; }
+[data-cvd] .dash-tile.ok .dash-tile-n { color: #0072B2; }
+[data-cvd] .dash-tile.bad .dash-tile-n { color: #D55E00; }
+.dash-bars tr.dim .dash-bar { opacity: 0.3; }
+.dash-bars tr.on .dash-val { font-weight: 600; }
+.dash-topics { list-style: none; padding: 0; margin: 8px 0 0; font-size: var(--fs-sm); }
+.dash-topics li { padding: 2px 0; }
