@@ -2235,6 +2235,43 @@ ENDSEC;
     const sheets = Object.keys(xz).filter((n) => /worksheets\/sheet\d+\.xml$/.test(n)).length;
     const wb = strFromU8(xz['xl/workbook.xml']), sh1 = strFromU8(xz['xl/worksheets/sheet1.xml']);
     const trk = { labels: trkLabels, heads: trkHeads, sheets, wb: /Horizontal/.test(wb) && /Stations/.test(wb), radius: /<v>2000<\/v>/.test(sh1), csv: /Horizontal/.test(csvText) && csvText.includes(';'), pdf: pdfText.startsWith('%PDF') && /\/Count [1-9]/.test(pdfText) };
+    // ---------------------------------------------------------------- report logo (#339): in Settings, in the PDF reports, gone when removed
+    const logoPng = await page2.evaluate(() => { const c = document.createElement('canvas'); c.width = 60; c.height = 20; const g = c.getContext('2d'); g.fillStyle = '#0a7a73'; g.fillRect(0, 0, 60, 20); return c.toDataURL('image/png').split(',')[1]; });
+    await page2.setInputFiles('#report-logo-file', { name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(logoPng, 'base64') });
+    await page2.waitForFunction(() => !document.querySelector('#report-logo-preview').hidden);
+    const trkPdf = async () => {
+      await page2.evaluate(() => document.querySelector('[data-action="trackreport"]').click());
+      const [d] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="trk-pdf"]').click())]);
+      await page2.evaluate(() => document.querySelector('#trackreport-dialog').close());
+      return fs.readFileSync(await d.path(), 'latin1');
+    };
+    const withLogo = await trkPdf();
+    await page2.evaluate(() => document.querySelector('#report-logo-remove').click());
+    const noLogo = await trkPdf();
+    const logoChk = { pdf: /\/Im2 \d+ 0 R/.test(withLogo) && /\/Im2 Do/.test(withLogo) && /DCTDecode/.test(withLogo), gone: !/\/Im2/.test(noLogo) && noLogo.startsWith('%PDF') };
+    check('report logo: chosen in Settings, in the header of the PDF report; removed again, the report is as before', logoChk.pdf && logoChk.gone, JSON.stringify(logoChk));
+    // ---------------------------------------------------------------- data export for BI (#339): calculated volume and station columns, the same columns again
+    await page2.evaluate(() => document.querySelector('[data-action="data-export"]').click());
+    await page2.waitForSelector('#data-export-dialog[open] #dx-cols input', { timeout: 120000 });
+    await page2.evaluate(() => { const s = document.querySelector('#dx-scope'); s.value = 'visible'; const a = document.querySelector('#dx-aln'); a.value = '0'; });
+    const [dxX] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('#dx-xlsx').click())]);
+    const dxz = unzipSync(new Uint8Array(fs.readFileSync(await dxX.path())));
+    const dxSheet = strFromU8(dxz['xl/worksheets/sheet1.xml']);
+    const dxHead = [...dxSheet.match(/<row r="1">.*?<\/row>/)[0].matchAll(/<t xml:space="preserve">(.*?)<\/t>/g)].map((x) => x[1]);
+    const dxRows = (dxSheet.match(/<row /g) || []).length - 1;
+    // the volume column (calculated) and the station column (an alignment chosen) have numbers
+    const colOf = (name) => dxHead.findIndex((x) => x.startsWith(name));
+    const numIn = (ci) => (dxSheet.match(new RegExp(`<c r="${String.fromCharCode(65 + ci)}\\d+"><v>-?[\\d.]+</v>`, 'g')) || []).length;
+    await page2.evaluate(() => document.querySelector('#data-export-dialog').close());
+    await page2.evaluate(() => document.querySelector('[data-action="data-export"]').click());
+    await page2.waitForSelector('#data-export-dialog[open] #dx-cols input');
+    const dxAgain = await page2.evaluate(() => ({ aln: document.querySelector('#dx-aln').value, n: document.querySelectorAll('#dx-cols input:checked').length }));
+    const [dxC] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('#dx-csv').click())]);
+    const dxCsvHead = fs.readFileSync(await dxC.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n')[0].split(';');
+    await page2.evaluate(() => { document.querySelector('#data-export-dialog').close(); document.querySelectorAll('.toast').forEach((x) => x.remove()); }); // later checks read the last toast
+    const dx = { head: dxHead.join('|'), rows: dxRows, vol: numIn(colOf('Volume')), st: numIn(colOf('Station')), again: dxAgain, same: dxCsvHead.join('|') === dxHead.join('|') };
+    check('data export: one row per element with GlobalId, calculated volume and station; the same columns on re-export',
+      dxRows > 100 && /GlobalId/.test(dx.head) && dx.vol > 50 && dx.st > 50 && dx.again.aln === '0' && dx.again.n === 6 && dx.same, JSON.stringify(dx));
     // a 25 km alignment every metre (#152): the station list stops at 20,000 rows and says so, in the
     // report and in the exports (a straight stand-in alignment, removed again)
     await page2.evaluate(() => {

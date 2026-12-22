@@ -141,6 +141,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 #settings-dialog .set-section:first-of-type { border-top: 0; padding-top: 0; }
 #settings-dialog h3 { font-size: var(--fs); margin: 0 0 4px; }
 #settings-dialog .set-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#settings-dialog .report-logo-preview { max-height: 40px; max-width: 160px; border: 1px solid var(--border); background: #fff; }
 #settings-dialog .set-section > .chk { display: flex; align-items: center; gap: 8px; margin: 6px 0; min-height: 24px; } /* 24 px apart: WCAG 2.5.8 target size (#204) */
 #settings-dialog #station-custom { width: 80px; }
 .field > span { color: var(--muted); font-size: var(--fs-sm); }
@@ -1279,3 +1280,9 @@ input.shake { animation: shake 200ms var(--ease-out); }
 .sset-thumb:hover, .sset-thumb:focus-visible { border-color: var(--accent); }
 .sset-thumb svg { width: 100%; aspect-ratio: 4 / 3; background: #fff; border-radius: 3px; } /* white like the section window */
 .sset-thumb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* data export (#339): the column list */
+.dx-cols { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin: 6px 0 4px; }
+.dx-cols .chk, .dx-models .chk { min-height: 24px; color: var(--text); }
+.dx-cols .chk[hidden] { display: none; }
+.dx-models { display: flex; flex-wrap: wrap; gap: 4px 14px; }
