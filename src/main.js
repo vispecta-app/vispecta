@@ -2145,10 +2145,10 @@ function renderBackgrounds() {
     b.addEventListener('click', (e) => { e.stopPropagation(); bgChoice.kind = kind; applyBackground(); renderBackgrounds(); });
     return b;
   };
-  $('#background-items').replaceChildren(item('theme'), item('solid'),
-    bgChoice.kind === 'solid' ? h('div', { class: 'menu-sub' }, pick('solid', 'bgc.colour')) : null,
+  $('#background-items').replaceChildren(...[item('theme'), item('solid'),
+    bgChoice.kind === 'solid' && h('div', { class: 'menu-sub' }, pick('solid', 'bgc.colour')),
     item('gradient'),
-    bgChoice.kind === 'gradient' ? h('div', { class: 'menu-sub' }, pick('top', 'bgc.top'), pick('bottom', 'bgc.bottom')) : null);
+    bgChoice.kind === 'gradient' && h('div', { class: 'menu-sub' }, pick('top', 'bgc.top'), pick('bottom', 'bgc.bottom'))].filter(Boolean));
 }
 
 /** The colour-blind friendly style also changes the comparison and IDS colours (3D and panels). */

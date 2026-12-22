@@ -307,7 +307,7 @@ export class IfcModel {
 
   #styleLines(b) {
     const c = b.lines.material.color.copy(b.material.color);
-    if (RENDER_STYLES[this.renderStyle].fill) c.multiplyScalar(0.35); // dark edges on the surfaces
+    if (RENDER_STYLES[this.renderStyle].fill) c.multiplyScalar(0.12); // dark edges on the surfaces (linear colour: about 40 % of the brightness)
   }
 
   /** Render style (#321): 'shaded', 'edges', 'triangles' or 'wireframe'. Display only. */
