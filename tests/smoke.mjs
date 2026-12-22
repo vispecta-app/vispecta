@@ -1297,6 +1297,35 @@ async function main() {
       await page2.click('[data-background="theme"]');
       await page2.keyboard.press('Escape');
       check('background: a solid colour is used in screenshots and remembered (#321)', bg.px === '255,255,255,255' && bg.stored === 'solid' && bg.css === 'rgb(255, 255, 255)', JSON.stringify(bg));
+      // lighting (#344): head-light preset, ambient occlusion and ground shadow from the View menu, remembered;
+      // the effects are in still frames (screenshots) and left out while the camera moves
+      const lBefore = errors.length;
+      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('[data-light-preset="head"]');
+      await page2.click('[data-lighting="ao"]');
+      await page2.click('[data-lighting="shadow"]');
+      await page2.keyboard.press('Escape');
+      const lit = await page2.evaluate(() => {
+        const { viewer: v } = window.onlineIfc;
+        v._shadowAt = 0;
+        v.screenshot();
+        const dir = v.camera.position.clone().sub(v.controls.target).normalize();
+        const out = { stored: localStorage.getItem('onlineifc.lighting'), post: !!v._edl, ground: v.ground.visible, shadow: v.renderer.shadowMap.enabled, head: v.sun.position.distanceTo(dir) < 1e-6 };
+        // moving: a frame without the occlusion pass
+        v.movingUntil = performance.now() + 1000;
+        v._edl.mat.uniforms.aoOn.value = 7;
+        v.renderFrame();
+        out.movingSkipsAo = v._edl.mat.uniforms.aoOn.value === 7;
+        v.movingUntil = 0;
+        v.setLighting({ preset: 'two', ao: false, shadow: false });
+        localStorage.removeItem('onlineifc.lighting');
+        v.renderFrame({ still: true });
+        out.off = (!v._edl || !!v.edl) && !v.ground.visible;
+        return out;
+      });
+      const ls = JSON.parse(lit.stored || '{}');
+      check('lighting: head-light, ambient occlusion and ground shadow switch from the View menu, are remembered and dropped while moving (#344)',
+        ls.preset === 'head' && ls.ao && ls.shadow && lit.post && lit.ground && lit.shadow && lit.head && lit.movingSkipsAo && lit.off && errors.length === lBefore, `${JSON.stringify(lit)} ${errors.slice(lBefore).join(' | ')}`);
     }
     // IFC (#198): a file that fails in the geometry worker is not parsed again on the main thread; the error is
     // shown (a stand-in worker fails after it has started)
