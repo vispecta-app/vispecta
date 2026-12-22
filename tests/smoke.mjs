@@ -18,6 +18,7 @@ import { csvRow } from '../src/csv.js';
 import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { toggleFlags, flagsFromJSON } from '../src/flags.js';
 import { crossFilter, chartBars, toggleFilter, dueBucket } from '../src/dashboard.js';
+import { strataGroups } from '../src/geotech.js';
 import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
@@ -28,6 +29,7 @@ import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
 import { parseQuery, queryMatches, fuzzyScore } from '../src/scenequery.js';
 import { comboOf, actionFor, conflictOf, effectiveKeys, keysFromJSON } from '../src/shortcuts.js';
+import { TEMPLATE as IDS_TEMPLATE, tableToSpecs, specsToTable, parseCsv } from '../src/idstable.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -1164,6 +1166,36 @@ async function main() {
       return { n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc'].map((n) => by(n)?.elementIds.size || 0), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
     });
     check('railway sample: surroundings (power line, road bridge, strata, utilities) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
+    // geotechnical strata (#374): grouped per soil type in Node; on the railway sample the dialog colours
+    // the four strata, makes them see-through, and its volumes per type match the element volumes (0.1 %);
+    // "Volumes in a range" opens the quantity takeoff for the strata only
+    {
+      const fm = { _pindex: { data: new Map([[1, { 'attr:Class': 'IfcGeotechnicalStratum', 'attr:Name': 'Sand', 'calc:volume': 2 }], [2, { 'attr:Class': 'IfcGeotechnicalStratum', 'attr:Name': 'Sand', 'calc:volume': 3 }],
+        [3, { 'attr:Class': 'IfcGeotechnicalStratum', 'calc:volume': 1 }], [4, { 'attr:Class': 'IfcWall', 'attr:Name': 'Sand', 'calc:volume': 9 }]]) } };
+      const sg = strataGroups([fm], 'attr:Name').map((g) => `${g.label}:${g.count}:${g.volume}`).join();
+      check('geotechnical strata: grouped per value, volumes summed, other classes left out (#374)', sg === ':1:1,Sand:2:5', sg);
+      await page2.evaluate(() => document.querySelector('[data-action="geotech"]').click());
+      await page2.waitForSelector('#geotech[open] #geo-table tbody tr', { timeout: 120000 });
+      const geo = await page2.evaluate(async () => {
+        const { viewer } = window.onlineIfc;
+        const m = viewer.models.find((x) => x.name === '13-Geotechnics.ifc');
+        const num = (s) => +s.replace(/[^\d,.-]/g, '').replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.');
+        const rows = [...document.querySelectorAll('#geo-table tbody tr')].map((tr) => num(tr.cells[2].textContent));
+        const ids = [...m._pindex.data].filter(([, d]) => d['attr:Class'] === 'IfcGeotechnicalStratum').map(([id]) => id);
+        const ref = m.sumQuantities(ids).volume, sum = rows.reduce((a, b) => a + b, 0);
+        const out = { rows: rows.length, sum, ref, colored: ids.every((id) => m.elementColor.has(id)), see: ids.every((id) => m.elementOpacity.get(id) < 1) };
+        document.querySelector('#geo-range').click();
+        await new Promise((r) => setTimeout(r, 500));
+        const q = document.querySelector('#qto-dialog');
+        out.qto = q.open && !!q.querySelector('.qto-only') && q.querySelectorAll('.qto-table tbody tr').length;
+        q.close();
+        document.querySelector('#geotech .dialog-btns .btn').click(); // original colours, closes
+        out.reset = !document.querySelector('#geotech[open]') && ids.every((id) => !m.elementColor.has(id) && !m.elementOpacity.has(id));
+        return out;
+      });
+      check('geotechnical strata: four types coloured and see-through, volumes per type = element volumes within 0.1 %, takeoff for strata only, reset (#374)',
+        geo.rows === 4 && geo.colored && geo.see && Math.abs(geo.sum - geo.ref) <= geo.ref * 0.001 && geo.qto === 4 && geo.reset, JSON.stringify(geo));
+    }
     // render styles and background (#321): edges of a cube; the four styles on the railway sample from the View menu
     {
       const P = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1];
@@ -1835,6 +1867,51 @@ async function main() {
     check('IDS editor: "Check models" runs the IDS check on the ticked models and shows the results (#325)',
       idseRun.runs === idseRun.models && idseRun.runs > 0 && idseRun.title && idseRun.panel && idseRun.closed, JSON.stringify(idseRun));
     await page2.evaluate(() => document.querySelector('#ids-panel .cmp-head .icon-btn').click());
+    // IDS from a requirement table (#384): in Node, template -> specifications -> the same rows, bad rows
+    // listed by row number; in the editor, the downloaded template imports, exports as the same sheet,
+    // validates against the XSD and runs on the sample (Python stood in for as above)
+    {
+      const tt = tableToSpecs(IDS_TEMPLATE), back = specsToTable({ specs: tt.specs });
+      const bad = tableToSpecs(parseCsv(`${IDS_TEMPLATE[0].join(';')}\r\nA;;IFC9;IFCWALL\r\nB;;;wall\r\n;;;;;;;;;;;;;\r\nC;;;IFCWALL;;;;;;Name;;;maybe\r\n"D;1";;;IFCSLAB;;;;;;Name\r\n`));
+      check('IDS table: the template gives specifications and writes back as the same table; bad rows are named by row number (#384)',
+        tt.specs.length === 3 && !tt.errors.length && JSON.stringify(back.rows) === JSON.stringify(IDS_TEMPLATE) && !back.lost.length
+        && bad.errors.map((e) => `${e.row}:${e.key}`).join() === '2:idse.te.ifc,3:idse.te.class,5:idse.te.card' && bad.specs.length === 1 && bad.specs[0].attrs.name === 'D;1', JSON.stringify({ tt: tt.errors, back: back.lost, bad: bad.errors }));
+      await idseOpen('');
+      const [tplDl] = await Promise.all([page2.waitForEvent('download'), page2.click('#idse-tbl-template')]);
+      const tpl = fs.readFileSync(await tplDl.path());
+      await page2.setInputFiles('#idse-tbl-file', { name: 'reqs.xlsx', mimeType: 'application/octet-stream', buffer: tpl });
+      await page2.waitForSelector('#idse-tbl:not([hidden])');
+      const pre = await page2.evaluate(() => ({ specs: document.querySelectorAll('#idse-specs > details').length, sum: document.querySelector('#idse-tbl-sum').textContent, errs: document.querySelectorAll('#idse-tbl-errors li').length }));
+      await page2.click('#idse-tbl-replace');
+      const after = await page2.evaluate(() => [...document.querySelectorAll('#idse-specs > details > summary')].map((x) => x.textContent));
+      const [expDl] = await Promise.all([page2.waitForEvent('download'), page2.click('#idse-tbl-export')]);
+      const { unzipSync } = await import('fflate');
+      const sheet = (buf) => Buffer.from(unzipSync(new Uint8Array(buf))['xl/worksheets/sheet1.xml']).toString();
+      const sameSheet = sheet(fs.readFileSync(await expDl.path())) === sheet(tpl);
+      const tblIds = await idseSave();
+      const tblXsd = await xsdOk(tblIds);
+      await page2.setInputFiles('#idse-tbl-file', { name: 'bad.csv', mimeType: 'text/csv', buffer: Buffer.from(`${IDS_TEMPLATE[0].join(';')}\r\nA;;IFC9;IFCWALL\r\n`) });
+      await page2.waitForFunction(() => document.querySelector('#idse-tbl-errors li'));
+      const badUi = await page2.evaluate(() => ({ li: document.querySelector('#idse-tbl-errors li').textContent, off: document.querySelector('#idse-tbl-replace').disabled }));
+      await page2.click('#idse-tbl-cancel');
+      const tblRun = await page2.evaluate(async () => {
+        const { python } = window.onlineIfc, orig = python.runCodeResult;
+        const sent = [];
+        python.runCodeResult = async (code, { files }) => {
+          sent.push(files[0].text);
+          return { result: JSON.stringify({ title: 'IDS', status: true, specs: [{ name: 'Track elements', status: true, skipped: false, applicable: 0, pass: 0, fail: 0, cardinality: 'optional', requirements: [], failed: [], applicableIds: [] }] }) };
+        };
+        try {
+          document.querySelector('#idse-run').click();
+          await new Promise((r) => setTimeout(r, 300));
+        } finally { python.runCodeResult = orig; }
+        return { runs: sent.length, specs: (sent[0]?.match(/<ids:specification /g) || []).length, panel: !document.querySelector('#ids-panel').hidden };
+      });
+      await page2.evaluate(() => document.querySelector('#ids-panel .cmp-head .icon-btn').click());
+      check('IDS editor: the table template imports with a preview, exports as the same sheet, validates and runs on the sample; a bad CSV row is listed and nothing is taken (#384)',
+        pre.specs > 0 && pre.errs === 0 && /3/.test(pre.sum) && after.join('|') === 'Track elements|Track cross-section|Columns and footings' && sameSheet && tblXsd === true
+        && /2/.test(badUi.li) && badUi.off && tblRun.runs > 0 && tblRun.specs === 3 && tblRun.panel, JSON.stringify({ pre, after, sameSheet, tblXsd, badUi, tblRun }));
+    }
     await page2.click('.tab[data-tab="tree"]');
     check('accessibility with the rail sample: Views, Issues, Settings, IDS, IDS editor (axe-core, #204)', Object.values(axe2).every((v) => !v.length), JSON.stringify(axe2).slice(0, 600));
     // Python (#150): a model whose load failed in the worker is sent again with the next run, and the

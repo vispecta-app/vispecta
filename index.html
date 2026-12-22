@@ -200,6 +200,7 @@
           <button class="menu-item" data-action="cobie"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M4 14h16M9 9v11"/><path d="M14 17l1.5 1.5L19 15"/></svg></span><span class="mi-text"><b data-i18n="cobie.menu"></b><small data-i18n="cobie.menuDesc"></small></span></button>
           <button class="menu-item" data-action="qto"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/></svg></span><span class="mi-text"><b data-i18n="mi.qto"></b><small data-i18n="qto.buttonTitle"></small></span><kbd>Q</kbd></button>
           <button class="menu-item" data-action="dashboard"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="mi-text"><b data-i18n="dash.menu"></b><small data-i18n="dash.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="geotech"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 12c4-2 8 2 12 0s4-1 6 0M3 17h18M8 3v18"/></svg></span><span class="mi-text"><b data-i18n="geo.menu"></b><small data-i18n="geo.menuDesc"></small></span></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="toggle-python"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M8 7 3 12l5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></span><span class="mi-text"><b data-i18n="mi.python"></b><small data-i18n="tb.pythonTitle"></small></span></button>
         </div>
@@ -980,7 +981,19 @@
       <div class="idse-top">
         <button class="btn sm" id="idse-new" data-i18n="idse.new"></button>
         <button class="btn sm" id="idse-open" data-i18n="idse.open"></button><input id="idse-file" type="file" accept=".ids,.xml" hidden />
+        <button class="btn sm" id="idse-tbl-import" data-i18n="idse.tbl.import"></button><input id="idse-tbl-file" type="file" accept=".xlsx,.csv,.txt" hidden />
+        <button class="btn sm" id="idse-tbl-export" data-i18n="idse.tbl.export"></button>
+        <button class="btn sm" id="idse-tbl-template" data-i18n="idse.tbl.template"></button>
       </div>
+      <section id="idse-tbl" class="idse-tbl" hidden aria-live="polite">
+        <p id="idse-tbl-sum"></p>
+        <ul id="idse-tbl-errors" class="small"></ul>
+        <div class="idse-row">
+          <button class="btn sm primary" id="idse-tbl-replace" data-i18n="idse.tbl.replace"></button>
+          <button class="btn sm" id="idse-tbl-append" data-i18n="idse.tbl.append"></button>
+          <button class="btn sm" id="idse-tbl-cancel" data-i18n="common.cancel"></button>
+        </div>
+      </section>
       <fieldset class="idse-info">
         <legend data-i18n="idse.info"></legend>
         <div class="grid2">

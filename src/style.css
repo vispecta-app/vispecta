@@ -1355,6 +1355,8 @@ dialog.palette { width: min(560px, calc(100vw - 32px)); margin-top: 12vh; paddin
 #ids-editor { width: min(760px, calc(100vw - 32px)); }
 .idse-top, .idse-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .idse-row .field { flex: 1; min-width: 160px; }
+.idse-tbl { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; margin: 8px 0; }
+.idse-tbl ul { max-height: 160px; overflow: auto; margin: 4px 0; padding-left: 18px; }
 .idse-ifc { display: flex; gap: 10px; }
 .idse-ifc .chk { margin: 0; }
 details.idse-spec { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; margin: 8px 0; }
@@ -1366,6 +1368,10 @@ details.idse-spec > summary { cursor: pointer; font-weight: 600; }
 .idse-val > span { color: var(--muted); font-size: var(--fs-sm); }
 .idse-dt { width: 200px; }
 details.idse-spec > .idse-row:last-child { margin-top: 8px; }
+
+/* ============================================================ geotechnical strata (#374) */
+dialog.geo { position: fixed; inset: 56px 12px auto auto; margin: 0; width: min(520px, calc(100vw - 24px)); z-index: 40; }
+.geo .swatch-dot { display: inline-block; vertical-align: -1px; }
 
 /* ============================================================ dashboard (#372) */
 dialog.dash {
