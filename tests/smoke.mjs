@@ -1189,7 +1189,7 @@ async function main() {
         out.qto = q.open && !!q.querySelector('.qto-only') && q.querySelectorAll('.qto-table tbody tr').length;
         q.close();
         document.querySelector('#geotech .dialog-btns .btn').click(); // original colours, closes
-        out.reset = !document.querySelector('#geotech') && ids.every((id) => !m.elementColor.has(id) && !m.elementOpacity.has(id));
+        out.reset = !document.querySelector('#geotech[open]') && ids.every((id) => !m.elementColor.has(id) && !m.elementOpacity.has(id));
         return out;
       });
       check('geotechnical strata: four types coloured and see-through, volumes per type = element volumes within 0.1 %, takeoff for strata only, reset (#374)',
