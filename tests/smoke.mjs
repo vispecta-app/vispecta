@@ -1287,7 +1287,19 @@ async function main() {
       const all = layout(sec, { paper: { cols: 3, rows: 3 }, scale: 1000 }).grid.tiles.length;
       const strip = profileSheets(0, 5000, { paper: { cols: 5, rows: 1 }, scale: 1000 }), a4 = profileSheets(0, 5000, { paper: 'A4', scale: 1000 });
       check('tiled printing: empty sheets left out on request; profile sheets as long as the tile strip (#314)',
-        kept === '11,02,12,22' && all === 9 && Math.round(strip[0].len) === 1401 && strip.length === 4 && a4.length === 20, JSON.stringify({ kept, all, strip: strip.length, len: strip[0].len, a4: a4.length }));
+        kept === '11,12,22' && all === 9 && Math.round(strip[0].len) === 1401 && strip.length === 4 && a4.length === 20, JSON.stringify({ kept, all, strip: strip.length, len: strip[0].len, a4: a4.length }));
+    }
+    // tile marks (#312): every A4 page names itself and its number of the total, each neighbour is named on the joining edge,
+    // the marks are thin vectors and the title block lies on the bottom-right sheet, right of its trim line
+    {
+      const sec = { bounds: { minX: 0, minY: 0, maxX: 500, maxY: 300 }, layers: new Map([['IfcRail', { loops: [[[0, 0], [500, 0], [500, 300], [0, 300]]], open: [] }]]) };
+      const lay = layout(sec, { paper: { cols: 3, rows: 2 }, scale: 'fit' });
+      const pdf = new TextDecoder('latin1').decode(toPdfPages([{ section: sec, lay, info: { title: 'Track' }, opts: {} }]));
+      const labels = [...pdf.matchAll(/\(([A-C][12]) {2}\\267 {2}(\d) \/ 6 {2}\\267 {2}Track {2}\\267 {2}1:\d+\)/g)].map((x) => x[1] + x[2]).join();
+      const last = lay.grid.tiles.at(-1), r = { labels, b1: (pdf.match(/\(B1\) Tj/g) || []).length, a1: (pdf.match(/\(A1\) Tj/g) || []).length, thin: pdf.includes('0.510 w'),
+        title: lay.titleX + lay.margin / 2 >= last.x + lay.grid.overlap / 2 && lay.titleX > 0 };
+      check('tiled printing: sheet names, numbers, neighbour references and marks; title block on one sheet (#312)',
+        JSON.stringify(r) === '{"labels":"A11,B12,C13,A24,B25,C26","b1":3,"a1":2,"thin":true,"title":true}', JSON.stringify(r));
     }
     // geometry bands (#293) at the bottom of the window; turning one off in the dialog removes its row
     const bandLabels = () => page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-bands .sv-band-label')].map((x) => x.textContent));
