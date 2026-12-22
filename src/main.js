@@ -35,6 +35,7 @@ import { clearSight, openSightDialog, runSight } from './app/sight.js';
 import { openQcDialog, qcCsv, runQc } from './app/qc.js';
 import { clashActions, clashState, restoreClashes } from './app/clash.js';
 import { exportTrack, openTrackReport, renderTrackParams, toggleTrackParams, trackParamsShown } from './app/track.js';
+import { boxSelect, initBoxSelect, setBoxSelect } from './app/boxselect.js';
 import { closeNotes, initNotes, notes, notesActions, notesCancel, notesClick, toggleNotes } from './app/notes.js';
 import { ContextMenu } from './contextmenu.js';
 import { renderVersion } from './version.js';
@@ -762,6 +763,7 @@ document.addEventListener('click', (e) => {
     'plan-outline': () => exportPlanOutline(),
     'ids-run': () => runIds(),
     'compare-run': () => runCompare(),
+    'box-select': () => setBoxSelect(!boxSelect.active),
     'plane-face': () => {
       if (!viewer.models.length) return toast(t('msg.loadFirst'));
       setPickPlaneMode(!state.pickPlaneMode);
@@ -991,6 +993,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if ($$('.menu-pop').some((p) => !p.hidden)) closeMenus();
     else if (state.pickPlaneMode) setPickPlaneMode(false);
+    else if (boxSelect.active) setBoxSelect(false);
     else if (measure.cancel()) { /* handled by the measure tool */ }
     else if (notesCancel()) { /* handled by the annotations */ }
     else clearSelection();
@@ -998,6 +1001,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'H' && e.shiftKey) showAll();
   else if (e.key === 'R' && e.shiftKey && !e.ctrlKey && !e.metaKey) resetView(); // (#40)
   else if (e.key === 'h') hideSelected();
+  else if ((e.key === 'b' || e.key === 'B') && !e.ctrlKey && !e.metaKey) setBoxSelect(!boxSelect.active);
   else if (e.key === 'i' || e.key === 'I') isolateSelected();
   else if (e.key === 'e' || e.key === 'E') setEditMode(!state.editMode);
   else if (e.key === 'm' || e.key === 'M') setMeasureMode(measure.mode ? null : lastMeasureMode);
@@ -1574,6 +1578,7 @@ function renderMeasure() {
 }
 measure.addEventListener('change', renderMeasure);
 initNotes();
+initBoxSelect();
 for (const b of $$('#measure-modes [data-measure]')) b.addEventListener('click', () => setMeasureMode(measure.mode === b.dataset.measure ? null : b.dataset.measure));
 $('#measure-snap').addEventListener('change', (e) => { measure.snapOn = e.target.checked; });
 $('#measure-unit').addEventListener('change', (e) => { measure.unit = e.target.value; measure.refresh(); });
