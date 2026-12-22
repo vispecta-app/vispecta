@@ -18,7 +18,7 @@ import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
-import { profileSheets, seriesBounds } from '../src/drawing.js';
+import { profileSheets, seriesBounds, tileGrid, layout, toPdfPages } from '../src/drawing.js';
 import { envelope } from '../src/silhouette.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
@@ -987,6 +987,21 @@ async function main() {
     const pvMeas = await page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-svg > text')].map((x) => x.textContent).find((x) => x.includes('Δh')));
     check('profile window: gradients, VPIs with R and T and tangent points labelled; Shift+click measures (#292)',
       vgeo.some((x) => / ‰ · /.test(x)) && vgeo.some((x) => /^VPI \d+\+.* R \d+ .*T /.test(x)) && vgeo.some((x) => /^TP \d+\+/.test(x)) && /m · Δh -?\d+\.\d{3} m · -?\d+\.\d{2} ‰/.test(pvMeas || ''), JSON.stringify({ vgeo: vgeo.slice(0, 6), pvMeas }));
+    // tiled A4 printing (#311): grid sizes with overlap, a point on the sheet that prints it, one shared drawing in the PDF
+    {
+      const one = tileGrid(), big = tileGrid({ cols: 3, rows: 8, orient: 'portrait', overlap: 10, margin: 5 }), wide = tileGrid({ cols: 8, rows: 3 });
+      // the point 500 mm right, 300 mm down on the virtual paper: printed on the sheet whose print area holds it
+      const p = [500, 300], t = big.tiles.find((q) => p[0] >= q.x + big.margin && p[0] < q.x + big.tw - big.margin && p[1] >= q.y + big.margin && p[1] < q.y + big.th - big.margin);
+      const sec = { bounds: { minX: 0, minY: 0, maxX: 1000, maxY: 300 }, layers: new Map([['IfcRail', { loops: [[[0, 0], [1000, 0], [1000, 300], [0, 300]]], open: [] }]]) };
+      const lay = layout(sec, { paper: { cols: 8, rows: 3 }, scale: 'fit' });
+      const pdf = new TextDecoder('latin1').decode(toPdfPages([{ section: sec, lay, info: { title: 'T' }, opts: {} }]));
+      const r = { one: [one.W, one.H, one.tiles.length], big: [big.W, big.H, big.tiles.length], wide: [wide.W, wide.H], t: t && [t.col, t.row, p[0] - t.x, p[1] - t.y], scale: lay.scale,
+        pages: (pdf.match(/\/Type \/Page /g) || []).length, forms: (pdf.match(/\/Subtype \/Form/g) || []).length };
+      let tooMany = false;
+      try { tileGrid({ cols: 4, rows: 4 }); } catch { tooMany = true; }
+      check('tiled printing: A4 grid with overlap, a point on the right sheet, the drawing shared by all pages (#311)',
+        JSON.stringify(r) === '{"one":[297,210,1],"big":[610,2306,24],"wide":[2306,610],"t":[2,1,100,13],"scale":1000,"pages":24,"forms":1}' && tooMany, JSON.stringify(r));
+    }
     // geometry bands (#293) at the bottom of the window; turning one off in the dialog removes its row
     const bandLabels = () => page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-bands .sv-band-label')].map((x) => x.textContent));
     const bands1 = await bandLabels();
