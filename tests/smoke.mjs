@@ -537,6 +537,22 @@ async function main() {
         ...Array.from({ length: 400 }, (_, i) => `${i % 20} ${Math.floor(i / 20)} 0.5 0.8 0.4 0.2`)];
       await page.setInputFiles('#file-input', [{ name: 'smoke-dk.csv', mimeType: 'text/csv', buffer: Buffer.from(csv.join('\r\n')) }, { name: 'smoke.ply', mimeType: 'text/plain', buffer: Buffer.from(ply.join('\n')) }]);
       await page.waitForFunction(() => window.onlineIfc.viewer.clouds.length === 3);
+      // menus grouped: Tools has headers and the IDS editor, terrain and cut/fill; COBie sits under Export;
+      // Tools → Terrain from a point cloud opens the cloud card's dialog, with a picker for the three clouds
+      const menus = await page.evaluate(() => {
+        const pop = (n) => document.querySelector(`.menu-pop[data-pop="${n}"]`);
+        const acts = (n) => [...pop(n).querySelectorAll('.menu-item')].map((b) => b.dataset.action);
+        document.querySelector('.menu-pop[data-pop="tools"] [data-action="terrain"]').click();
+        const sel = document.querySelector('#ter-cloud select');
+        const r = { heads: pop('tools').querySelectorAll('.menu-head').length, tools: acts('tools').join(','), cobie: acts('export').includes('cobie') && !acts('tools').includes('cobie'),
+          open: document.querySelector('#terrain-dialog').open, options: sel?.options.length };
+        sel.value = '1'; sel.dispatchEvent(new Event('change'));
+        r.switched = document.querySelector('#ter-cloud select').value === '1' && document.querySelector('#terrain-dialog').open;
+        document.querySelector('#terrain-dialog').close();
+        return r;
+      });
+      check('menus: Tools grouped with the IDS editor, terrain and cut/fill; COBie under Export; terrain from the menu picks a cloud',
+        menus.heads === 3 && /ids,ids-edit/.test(menus.tools) && /terrain,volume/.test(menus.tools) && menus.cobie && menus.open && menus.options === 3 && menus.switched, JSON.stringify(menus));
       const pc = await page.evaluate(() => {
         const { clouds } = window.onlineIfc.viewer;
         const c = clouds.find((x) => x.name === 'smoke-dk.csv'), p = clouds.find((x) => x.name === 'smoke.ply');

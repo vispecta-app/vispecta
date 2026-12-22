@@ -316,16 +316,22 @@ export async function openMeshFiles(meshes, others = []) {
   }
 }
 
-export function openTerrainDialog(cloud) {
+/** From a cloud card, or from the Tools menu without a cloud: then the first one, with a picker when there are several. */
+export function openTerrainDialog(cloud = viewer.clouds[0]) {
+  if (!cloud) return toast(t('ter.noCloud'));
   terrainCloud = cloud;
   const ground = cloud.classCounts.get(2) || 0;
-  $('#ter-cloud').textContent = `${cloud.label} · ${t('pc.points', { n: fmtNum(cloud.count) })}`;
+  const label = (c) => `${c.label} · ${t('pc.points', { n: fmtNum(c.count) })}`;
+  $('#ter-cloud').replaceChildren(viewer.clouds.length > 1
+    ? h('select', { 'aria-label': t('ter.cloud'), onchange: (e) => openTerrainDialog(viewer.clouds[+e.target.value]) },
+      ...viewer.clouds.map((c, i) => h('option', { value: String(i), text: label(c), selected: c === cloud })))
+    : label(cloud));
   const srcSel = $('#ter-source');
   srcSel.options[0].disabled = !ground;
   srcSel.options[0].textContent = `${t('ter.srcGround')}${ground ? ` · ${fmtNum(ground)}` : ` – ${t('ter.noGround')}`}`;
   srcSel.value = ground ? 'ground' : 'filter';
   updateTerrainEstimate();
-  $('#terrain-dialog').showModal();
+  if (!$('#terrain-dialog').open) $('#terrain-dialog').showModal();
 }
 function updateTerrainEstimate() {
   const c = terrainCloud;

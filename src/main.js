@@ -64,7 +64,7 @@ import { openSetsDialog, setsFromJSON, setsToJSON, stationSets } from './app/sta
 import { flagSelected, flags, flagsMerge, flagsRestore, flagsToJSON, renderFlags } from './app/flags.js';
 import { groupOf, modelTitle, newModelGroup, renderModels } from './app/browser.js';
 import { crsChanged, openCrsOverview, projectCrsChosen, setProjectCrsChosen, updateCrsChip } from './app/crs.js';
-import { buildTerrain, openIfcFiles, openMeshFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
+import { buildTerrain, openIfcFiles, openTerrainDialog, openVolumeDialog, openMeshFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
 import { plyHasFaces } from './mesh.js';
 import { endMovePick, modelMoves, movePick, movePickClick, movesFromJSON, movesToJSON, setMove } from './app/move.js';
 import { CLOUD_FILE, cloudSettings, cloudsChanged, fileHandles, fileId, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
@@ -832,6 +832,8 @@ document.addEventListener('click', (e) => {
     'show-all': () => showAll(),
     'toggle-spaces': () => toggleSpaces(),
     'ter-build': () => buildTerrain(),
+    terrain: () => openTerrainDialog(),
+    volume: () => openVolumeDialog(),
     'vol-run': () => runVolumes(),
     'vol-csv': () => volumeCsv(),
     'vol-clear': () => { setVolResult(null); showVolumeMap(false); renderVolumes(); },
