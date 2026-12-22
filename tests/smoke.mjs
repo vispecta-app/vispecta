@@ -921,6 +921,74 @@ async function main() {
       await pv.context().close();
     }
 
+    // ---------------------------------------------------------------- entity inspector, model statistics, material layers (#342)
+    {
+      const pi = await newPage(browser, base, errors);
+      await pi.setInputFiles('#file-input', path.join(ROOT, 'tests/fixtures/layered-wall.ifc'));
+      await pi.waitForFunction(() => window.onlineIfc.viewer.models.length === 1 && document.querySelector('#tree .node[data-key]'), null, { timeout: 60000 });
+      await idle(pi);
+      // right click the wall in the Structure tree, "Inspect entity"
+      const opened = await pi.evaluate(async () => {
+        document.querySelector('#tree .node[data-key$=":cls:IfcWall"] > .caret')?.click(); // the wall is under its class, closed
+        await new Promise((r) => setTimeout(r, 100));
+        const row = [...document.querySelectorAll('#tree .node[data-key]')].find((r) => r.textContent.includes('Layered wall'));
+        if (!row) return 'no row';
+        const b = row.getBoundingClientRect();
+        row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.bottom }));
+        const item = [...document.querySelectorAll('.ctx-menu .ctx-item')].find((x) => x.textContent.trim() === 'Inspect entity');
+        if (!item) return 'no item';
+        item.click();
+        return 'ok';
+      });
+      const insp = await pi.evaluate(async () => {
+        const d = document.querySelector('#inspect-dialog[open]');
+        if (!d) return null;
+        const place = [...d.querySelectorAll('.insp-tree > li > details')].find((x) => x.querySelector('summary .k')?.textContent === 'ObjectPlacement');
+        place.querySelector('summary').focus();
+        place.querySelector('summary').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        await new Promise((r) => setTimeout(r, 50));
+        const out = {
+          head: d.querySelector('.insp-head b')?.textContent,
+          step: d.querySelector('.insp-step')?.textContent,
+          path: d.querySelector('.insp-path')?.textContent,
+          inverse: [...d.querySelectorAll('.insp-tree > li.inv .k')].map((x) => x.textContent),
+          expanded: place.open && place.querySelectorAll(':scope > ul > li').length,
+        };
+        [...d.querySelectorAll('.insp-head button')].find((x) => x.textContent === 'Find users').click();
+        out.users = [...d.querySelectorAll('.insp-list button')].map((x) => x.textContent);
+        const q = d.querySelector('#insp-query'), find = (s) => { q.value = s; q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); };
+        find('IfcProduct');
+        out.byClass = [...d.querySelectorAll('.insp-list button')].map((x) => x.textContent);
+        find('2ZJ6wJ8Pn9sBGSqVHo0d$1');
+        out.byGuid = d.querySelector('.insp-head b')?.textContent;
+        find('#52');
+        out.byId = d.querySelector('.insp-head b')?.textContent;
+        d.close();
+        return out;
+      });
+      check('entity inspector: STEP line, explicit and inverse attributes, path, users, search (#342)', opened === 'ok' && insp && insp.head === '#30 IfcWall'
+        && insp.step.startsWith("#30=IFCWALL('3vB2YO$MX4xv5uCqZZG05x',$,'Layered wall',$,$,#31,#35,$,.STANDARD.);") && /IfcProject #1 › IfcSite #20 › IfcWall #30/.test(insp.path)
+        && insp.inverse.includes('ContainedInStructure') && insp.inverse.includes('HasAssociations') && insp.expanded >= 2
+        && insp.users.join('|') === '#40 IfcRelContainedInSpatialStructure · RelatedElements|#56 IfcRelAssociatesMaterial · RelatedObjects'
+        && insp.byClass.length === 2 && insp.byGuid === '#20 IfcSite' && insp.byId === '#52 IfcMaterialLayer', JSON.stringify({ opened, insp }));
+      // the wall's material layers in the properties panel, and the model statistics on its card
+      const layers = await pi.evaluate(async () => {
+        const row = [...document.querySelectorAll('#tree .node[data-key]')].find((r) => r.textContent.includes('Layered wall'));
+        row.click();
+        for (let i = 0; i < 50 && !document.querySelector('#props .layers'); i++) await new Promise((r) => setTimeout(r, 50));
+        const rows = [...document.querySelectorAll('#props .layers tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent).join('/'));
+        const card = document.querySelector('.model-card');
+        if (!card.classList.contains('open')) card.querySelector('.mg-caret').click();
+        const st = document.querySelector('.model-card .model-stats');
+        st.open = true;
+        await new Promise((r) => setTimeout(r, 50));
+        return { rows, rects: document.querySelectorAll('#props .layers svg rect').length, stats: [...st.querySelectorAll(':scope > table td')].map((td) => td.textContent) };
+      });
+      check('material layers: drawing and table for an IfcMaterialLayerSetUsage; model statistics (#342)', layers.rows.join('|') === '1/Core/0.2/Concrete/-0.15|2/Insulation layer/0.1/Insulation/0.05'
+        && layers.rects === 2 && layers.stats[1] === '25' && layers.stats[3] === '1' && layers.stats[5] === '12' && layers.stats.some((s) => / ms$/.test(s)), JSON.stringify(layers));
+      await pi.context().close();
+    }
+
     // ---------------------------------------------------------------- compare versions without GlobalIds, Excel/HTML report (#327)
     {
       const pc = await newPage(browser, base, errors);

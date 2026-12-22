@@ -38,6 +38,7 @@ import { exportTrack, openTrackReport, renderTrackParams, toggleTrackParams, tra
 import { boxSelect, initBoxSelect, setBoxSelect } from './app/boxselect.js';
 import { closeNotes, initNotes, notes, notesActions, notesCancel, notesClick, toggleNotes } from './app/notes.js';
 import { ContextMenu } from './contextmenu.js';
+import { layersView, openInspector } from './app/inspect.js';
 import { renderVersion } from './version.js';
 import { ProjectManager } from './projects.js';
 import { History } from './history.js';
@@ -690,6 +691,7 @@ const contextMenu = new ContextMenu({
     if (!box.isEmpty()) viewer.fitBox(box);
   },
   setModelVisible: (m, on) => { m.setVisible(on); renderModels(); refreshVisibilityUi(); },
+  inspect: (m, id) => openInspector(m, id),
 });
 // The browser's own menu: the "contextmenu" event can reach our menu (it opens under the cursor when
 // the button is released, before the event on Windows) or a panel over the 3D view; never show it there.
@@ -707,7 +709,7 @@ for (const list of [$('#tab-tree'), $('#tab-classes')]) {
     if (!entry) return;
     e.preventDefault();
     const ids = entry.ids.length ? entry.ids : entry.selfId != null ? [entry.selfId] : [];
-    contextMenu.openForRow({ model: entry.model, ids }, row.querySelector('.lbl')?.textContent || '', e.clientX, e.clientY);
+    contextMenu.openForRow({ model: entry.model, ids, selfId: entry.selfId }, row.querySelector('.lbl')?.textContent || '', e.clientX, e.clientY);
   });
 }
 
@@ -1524,6 +1526,7 @@ function renderSection(model, elementId, sec) {
     warn ? h('div', { class: 'warn', text: warn }) : null,
     sec.note ? h('div', { class: 'sec-note', text: sec.note }) : null,
     h('table', { class: 'props' }, tbody),
+    sec.layers ? layersView(sec.layers) : null,
   );
 }
 
