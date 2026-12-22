@@ -1990,6 +1990,7 @@ export default {
   'pal.unknown': "No entendido: {text}",
   'pal.needColour': "Añada un color, p. ej. #ff0000",
   'help.ctrlK': "Paleta de comandos: ejecutar un comando o una consulta de escena",
+  'sig.head': "Firmas digitales ({n})", 'sig.valid': "Válida", 'sig.invalid': "No válida", 'sig.unknown': "Desconocida", 'sig.validTitle': "El archivo no ha cambiado desde que se firmó con la clave de este certificado", 'sig.invalidTitle': "El archivo se modificó después de firmarlo, o la firma está dañada", 'sig.unknownWhy': "Esta firma no se puede comprobar aquí ({reason})", 'sig.detail': "Emitido por {issuer} · certificado válido del {from} al {to}", 'sig.limits': "Comprobado sin conexión: el certificado no se comprueba frente a una raíz de confianza ni su revocación, por lo que no se demuestra quién firmó.",
   'insp.menu': "Inspeccionar entidad",
   'insp.title': "Inspector de entidades",
   'insp.query': "#id, GlobalId o clase IFC (con subtipos)",

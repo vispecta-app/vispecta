@@ -6,6 +6,7 @@ import { IfcModel } from './model.js';
 import { buildGeometry, OPEN_SETTINGS } from './ifc-geometry.js';
 import { t } from './i18n.js';
 import { unzipSync } from 'fflate';
+import { findSignatures, verifySignatures } from './signature.js';
 
 let apiPromise = null;
 
@@ -83,7 +84,10 @@ export async function loadIfcFile(file, opts = {}) {
   // cryptic error, and a file cut off halfway loads as a smaller model without a word.
   const ascii = (bytes) => String.fromCharCode(...bytes);
   if (!fileSize || !/ISO-10303-21\s*;/.test(ascii(data.subarray(0, 2048)))) throw new Error(t('err.notIfc'));
-  const truncated = !/END-ISO-10303-21\s*;/.test(ascii(data.subarray(Math.max(0, fileSize - 2048))));
+  // signature sections (#348) follow END-ISO-10303-21; checked now, as the bytes may go to the worker
+  const sigAt = findSignatures(data)[0]?.at ?? fileSize;
+  const truncated = !/END-ISO-10303-21\s*;/.test(ascii(data.subarray(Math.max(0, sigAt - 2048), sigAt)));
+  const signatures = sigAt < fileSize ? verifySignatures(data) : null;
 
   // Geometry prepared earlier for exactly this file (project cache): skip the slow geometry step.
   const cache = opts.geometryCache || null;
@@ -153,6 +157,7 @@ export async function loadIfcFile(file, opts = {}) {
     model = new IfcModel({ name, api, modelID, buckets: merged, schema, fileSize, coordMatrix, spaceIds, sourceBlob });
     model.fromCache = !!cached;
     model.geometrySource = cached ? 'cache' : geoFromWorker ? 'worker' : 'main'; // (#58)
+    model.signatures = signatures ? await signatures : null; // [{ status, signer, issuer, … }] (#348)
     model.truncated = truncated; // the file has no END-ISO-10303-21: it was cut off, the model is incomplete
 
     onProgress(t('load.structure', { name }), 0.9);

@@ -1548,6 +1548,7 @@ const en = {
   'pal.unknown': "Not understood: {text}",
   'pal.needColour': "Add a colour, e.g. #ff0000",
   'help.ctrlK': "Command palette: run a command or a scene query",
+  'sig.head': "Digital signatures ({n})", 'sig.valid': "Valid", 'sig.invalid': "Invalid", 'sig.unknown': "Unknown", 'sig.validTitle': "The file is unchanged since it was signed with the key of this certificate", 'sig.invalidTitle': "The file was changed after it was signed, or the signature is damaged", 'sig.unknownWhy': "This signature cannot be checked here ({reason})", 'sig.detail': "Issued by {issuer} · certificate valid {from} – {to}", 'sig.limits': "Checked offline: the certificate is not checked against a trusted root or for revocation, so who signed it is not proven.",
   'insp.menu': "Inspect entity",
   'insp.title': "Entity inspector",
   'insp.query': "#id, GlobalId or IFC class (with subtypes)",

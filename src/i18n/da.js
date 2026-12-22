@@ -1537,6 +1537,7 @@ export default {
   'pal.unknown': "Ikke forstået: {text}",
   'pal.needColour': "Tilføj en farve, f.eks. #ff0000",
   'help.ctrlK': "Kommandopalet: kør en kommando eller en scene-forespørgsel",
+  'sig.head': "Digitale signaturer ({n})", 'sig.valid': "Gyldig", 'sig.invalid': "Ugyldig", 'sig.unknown': "Ukendt", 'sig.validTitle': "Filen er uændret, siden den blev signeret med nøglen i dette certifikat", 'sig.invalidTitle': "Filen er ændret efter signeringen, eller signaturen er beskadiget", 'sig.unknownWhy': "Denne signatur kan ikke kontrolleres her ({reason})", 'sig.detail': "Udstedt af {issuer} · certifikat gyldigt {from} – {to}", 'sig.limits': "Kontrolleret offline: certifikatet kontrolleres ikke mod en betroet rod eller for tilbagekaldelse, så hvem der har signeret, er ikke bevist.",
   'insp.menu': "Inspicér entitet",
   'insp.title': "Entitetsinspektør",
   'insp.query': "#id, GlobalId eller IFC-klasse (med undertyper)",

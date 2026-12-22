@@ -3579,6 +3579,23 @@ ENDSEC;
     });
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; v.removeModel(v.models.find((x) => x.name === 'rule-km1.ifc')); });
     check('coordinate system rule by file name for a file that does not name its system (#228)', !rule.detected && rule.crs === 'EPSG:25833' && rule.saved === 'RULE-*.ifc=EPSG:25833', JSON.stringify(rule));
+    // digital signatures (#348): the signed fixture is valid (RSA + ECDSA), one changed byte makes both invalid
+    const signedIfc = fs.readFileSync(path.join(FIX, 'signed.ifc'));
+    const tampered = Buffer.from(signedIfc); tampered[5000] ^= 1;
+    await page2.setInputFiles('#file-input', [{ name: 'signed.ifc', mimeType: 'application/x-step', buffer: signedIfc }, { name: 'tampered.ifc', mimeType: 'application/x-step', buffer: tampered }]);
+    await page2.waitForFunction(() => ['signed.ifc', 'tampered.ifc'].every((n) => window.onlineIfc.viewer.models.some((m) => m.name === n)));
+    const sig = await page2.evaluate(async () => {
+      const v = window.onlineIfc.viewer, st = (n) => v.models.find((m) => m.name === n);
+      const card = [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-name')?.title === 'signed.ifc');
+      if (!card.querySelector('.card-body')) card.querySelector('.mg-caret').click();
+      await new Promise((r) => setTimeout(r, 50));
+      const c2 = [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-name')?.title === 'signed.ifc');
+      const out = { signed: st('signed.ifc').signatures?.map((s) => s.status).join(), tampered: st('tampered.ifc').signatures?.map((s) => s.status).join(),
+        unsigned: st('01-Alignment.ifc').signatures, truncated: st('signed.ifc').truncated, rows: [...c2.querySelectorAll('.sig-row')].map((r) => r.textContent).join('|') };
+      for (const n of ['signed.ifc', 'tampered.ifc']) v.removeModel(st(n));
+      return out;
+    });
+    check('digital signatures: valid, invalid after one changed byte, none when unsigned (#348)', sig.signed === 'valid,valid' && sig.tampered === 'invalid,invalid' && sig.unsigned === null && !sig.truncated && /Valid.*RSA test signer.*\|Valid.*EC test signer/.test(sig.rows), JSON.stringify(sig));
     // country filter: one country's systems plus Europe-wide, worldwide and added; the chosen one stays
     const cf = await page2.evaluate(async () => {
       document.querySelector('#crs-chip').click();

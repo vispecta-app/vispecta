@@ -1990,6 +1990,7 @@ export default {
   'pal.unknown': "Niet begrepen: {text}",
   'pal.needColour': "Voeg een kleur toe, bijv. #ff0000",
   'help.ctrlK': "Opdrachtenpalet: een opdracht of een scènezoekvraag uitvoeren",
+  'sig.head': "Digitale handtekeningen ({n})", 'sig.valid': "Geldig", 'sig.invalid': "Ongeldig", 'sig.unknown': "Onbekend", 'sig.validTitle': "Het bestand is ongewijzigd sinds het is ondertekend met de sleutel van dit certificaat", 'sig.invalidTitle': "Het bestand is na het ondertekenen gewijzigd, of de handtekening is beschadigd", 'sig.unknownWhy': "Deze handtekening kan hier niet worden gecontroleerd ({reason})", 'sig.detail': "Uitgegeven door {issuer} · certificaat geldig {from} – {to}", 'sig.limits': "Offline gecontroleerd: het certificaat wordt niet gecontroleerd tegen een vertrouwde root of op intrekking, dus wie heeft ondertekend is niet bewezen.",
   'insp.menu': "Entiteit inspecteren",
   'insp.title': "Entiteitinspector",
   'insp.query': "#id, GlobalId of IFC-klasse (met subtypes)",

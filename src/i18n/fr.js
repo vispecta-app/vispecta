@@ -1990,6 +1990,7 @@ export default {
   'pal.unknown': "Non compris : {text}",
   'pal.needColour': "Ajoutez une couleur, p. ex. #ff0000",
   'help.ctrlK': "Palette de commandes : exécuter une commande ou une requête de scène",
+  'sig.head': "Signatures numériques ({n})", 'sig.valid': "Valide", 'sig.invalid': "Non valide", 'sig.unknown': "Inconnue", 'sig.validTitle': "Le fichier est inchangé depuis sa signature avec la clé de ce certificat", 'sig.invalidTitle': "Le fichier a été modifié après la signature, ou la signature est endommagée", 'sig.unknownWhy': "Cette signature ne peut pas être vérifiée ici ({reason})", 'sig.detail': "Émis par {issuer} · certificat valide du {from} au {to}", 'sig.limits': "Vérifié hors ligne : le certificat n’est vérifié ni par rapport à une racine de confiance ni pour révocation, l’identité du signataire n’est donc pas prouvée.",
   'insp.menu': "Inspecter l’entité",
   'insp.title': "Inspecteur d’entités",
   'insp.query': "#id, GlobalId ou classe IFC (avec sous-types)",
