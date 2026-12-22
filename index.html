@@ -63,7 +63,7 @@
       <div class="brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle class="mark-dot" cx="32" cy="14" r="6"/><path class="mark-line" d="M6 30H19L28 48H36L45 30H58"/></svg><span class="brand-name">Vispecta</span><button class="beta-badge" data-action="about" data-i18n-title="beta.title">Beta</button></div>
 
       <label class="btn primary" data-i18n-title="tb.openTitle">
-        <input id="file-input" type="file" accept=".ifc,.IFC,.json,.bcf,.bcfzip,.ids,.xml,.las,.laz,.e57,.ply,.xyz,.pts,.csv,.txt,.tif,.tiff,.tfw,.wld,.dwg,.dxf" multiple hidden />
+        <input id="file-input" type="file" accept=".ifc,.IFC,.ifczip,.ifcxml,.json,.bcf,.bcfzip,.ids,.xml,.las,.laz,.e57,.ply,.xyz,.pts,.csv,.txt,.tif,.tiff,.tfw,.wld,.dwg,.dxf" multiple hidden />
         <svg viewBox="0 0 24 24"><path d="M4 20h16M12 4v12m0 0-5-5m5 5 5-5"/></svg>
         <span data-i18n="tb.open"></span>
       </label>
@@ -87,6 +87,7 @@
           <button class="menu-item" data-view="top"><span class="mi-icon"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/><path d="M12 2v3"/></svg></span><span class="mi-text"><b data-i18n="mi.top"></b><small data-i18n="mi.topDesc"></small></span></button>
           <button class="menu-item" data-view="front"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M5 20V9l7-5 7 5v11z"/></svg></span><span class="mi-text"><b data-i18n="mi.front"></b><small data-i18n="mi.frontDesc"></small></span></button>
           <button class="menu-item" data-view="right"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10l8-6v16zM12 4l8 6v10h-8"/></svg></span><span class="mi-text"><b data-i18n="mi.side"></b><small data-i18n="mi.sideDesc"></small></span></button>
+          <button class="menu-item" data-action="look-face"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M16 4v16M4 12h9M10 9l3 3-3 3"/></svg></span><span class="mi-text"><b data-i18n="mi.lookFace"></b><small data-i18n="mi.lookFaceDesc"></small></span></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="fit-all"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span><span class="mi-text"><b data-i18n="mi.fitAll"></b><small data-i18n="mi.fitAllDesc"></small></span></button>
           <button class="menu-item" data-action="fit"><span class="mi-icon"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></span><span class="mi-text"><b data-i18n="mi.fitSel"></b><small data-i18n="mi.fitSelDesc"></small></span><kbd>F</kbd></button>
@@ -332,7 +333,7 @@
               </section>
             </noscript>
             <label class="drop-zone" id="drop-zone">
-              <input id="file-input-2" type="file" accept=".ifc,.IFC,.json,.bcf,.bcfzip,.ids,.xml,.las,.laz,.e57,.ply,.xyz,.pts,.csv,.txt,.tif,.tiff,.tfw,.wld,.dwg,.dxf" multiple hidden />
+              <input id="file-input-2" type="file" accept=".ifc,.IFC,.ifczip,.ifcxml,.json,.bcf,.bcfzip,.ids,.xml,.las,.laz,.e57,.ply,.xyz,.pts,.csv,.txt,.tif,.tiff,.tfw,.wld,.dwg,.dxf" multiple hidden />
               <svg class="mark drop-icon" viewBox="0 0 64 64" aria-hidden="true"><circle class="mark-dot" cx="32" cy="14" r="6"/><path class="mark-line" d="M6 30H19L28 48H36L45 30H58"/></svg>
               <h1 data-i18n="welcome.drop">Drag and drop IFC files here</h1>
               <p class="muted" data-i18n="welcome.or">or</p>
@@ -409,6 +410,7 @@
               <button data-measure="spot" data-i18n="measure.spot" data-i18n-title="measure.spotTitle"></button>
               <button data-measure="objects" data-i18n="measure.objects" data-i18n-title="measure.objectsTitle"></button>
               <button data-measure="element" data-i18n="measure.element2" data-i18n-title="measure.elementTitle"></button>
+              <button data-measure="laser" data-i18n="measure.laser" data-i18n-title="measure.laserTitle"></button>
             </div>
             <div class="measure-opts">
               <label class="chk"><input type="checkbox" id="measure-snap" checked /> <span data-i18n="measure.snapLabel"></span></label>
@@ -929,6 +931,15 @@
       <p class="muted small" data-i18n="cmp.intro"></p>
       <label class="field"><span data-i18n="cmp.oldModel"></span><select id="cmp-old"></select></label>
       <label class="field"><span data-i18n="cmp.newModel"></span><select id="cmp-new"></select></label>
+      <fieldset class="cmp-by">
+        <legend data-i18n="cmp.matchCol"></legend>
+        <label class="chk"><input type="checkbox" id="cmp-by-guid" checked /> <span data-i18n="cmp.by.guid"></span></label>
+        <label class="chk"><input type="checkbox" id="cmp-by-tag" /> <span data-i18n="cmp.by.tag"></span></label>
+        <label class="chk"><input type="checkbox" id="cmp-by-prop" /> <span data-i18n="cmp.by.prop"></span></label>
+        <input type="text" id="cmp-prop" list="cmp-prop-list" data-i18n-aria-label="cmp.by.prop" placeholder="Pset_Name.Property" />
+        <datalist id="cmp-prop-list"></datalist>
+        <label class="chk"><input type="checkbox" id="cmp-by-geom" /> <span data-i18n="cmp.by.geom"></span></label>
+      </fieldset>
       <label class="chk"><input type="checkbox" id="cmp-unchanged" checked /> <span data-i18n="cmp.showUnchanged"></span></label>
       <div class="dialog-btns">
         <button class="btn primary" data-action="compare-run" data-i18n="cmp.run"></button>
@@ -985,7 +996,7 @@
       </section>
       <section class="set-section" data-settings-section="measure">
         <h3 data-i18n="set.measure"></h3>
-        <label class="field"><span data-i18n="set.unit"></span><select id="measure-unit"><option value="m">m</option><option value="mm">mm</option></select></label>
+        <label class="field"><span data-i18n="set.unit"></span><select id="measure-unit"><option value="m">m</option><option value="mm">mm</option><option value="ft">ft</option><option value="ftin">ft-in</option></select></label>
         <div class="field"><span data-i18n="measure.spotLabelShows"></span>
           <div class="set-row">
             <label class="chk"><input type="checkbox" data-spot-show="x" /> X</label>
@@ -1005,6 +1016,8 @@
         <label class="field"><span data-i18n="set.theme"></span>
           <select id="settings-theme"><option value="auto" data-i18n="set.themeAuto"></option><option value="light" data-i18n="set.themeLight"></option><option value="dark" data-i18n="set.themeDark"></option><option value="black" data-i18n="set.themeBlack"></option></select></label>
         <label class="chk"><input type="checkbox" id="settings-viewcube" checked /> <span data-i18n="mi.viewcube"></span></label>
+        <label class="field"><span data-i18n="set.orbit"></span>
+          <select id="settings-orbit"><option value="turntable" data-i18n="set.orbitTurntable"></option><option value="free" data-i18n="set.orbitFree"></option></select></label>
         <label class="chk"><input type="checkbox" id="settings-edl" /> <span data-i18n="set.edl"></span></label>
         <label class="chk" data-i18n-title="set.singleKeysHint"><input type="checkbox" id="settings-single-keys" checked /> <span data-i18n="set.singleKeys"></span></label>
         <label class="field"><span data-i18n="set.budget"></span>
@@ -1051,6 +1064,7 @@
         <tr><td>M</td><td data-i18n="help.m"></td></tr>
         <tr><td>Enter / Backspace</td><td data-i18n="help.measureKeys"></td></tr>
         <tr><td>Delete / Backspace</td><td data-i18n="help.measureDelete"></td></tr>
+        <tr><td>Space</td><td data-i18n="help.laserFlip"></td></tr>
         <tr><td>O</td><td data-i18n="help.o"></td></tr>
         <tr><td>X</td><td data-i18n="help.x"></td></tr>
         <tr><td>Page Up / Page Down</td><td data-i18n="help.pgUpDown"></td></tr>

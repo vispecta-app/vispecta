@@ -641,14 +641,14 @@ body.py-open .planes-panel { max-height: calc(100% - 60px); }
 .m-dot.angle, .m-label.angle, .m-item.angle { --m-color: #16a085; }
 .m-dot.area, .m-label.area, .m-item.area { --m-color: #c0392b; }
 .m-dot.element, .m-label.element, .m-item.element { --m-color: #6c5ce7; }
+.m-dot.laser, .m-label.laser, .m-item.laser { --m-color: #d81b60; }
 /* a measurement selected in the view (Delete removes it): dark text on the orange, as the stationing */
 .m-dot.sel, .m-label.sel { --m-color: var(--sel); }
 .m-label.sel { color: #1A1205; }
 .m-item.sel { background: var(--accent-soft); }
-/* seven tools in two even rows: four (lines and areas) over three (points and elements) */
-#measure-modes { display: grid; grid-template-columns: repeat(12, 1fr); gap: 1px; background: var(--border); }
-#measure-modes button { grid-column: span 3; border: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#measure-modes button:nth-child(n+5) { grid-column: span 4; }
+/* eight tools in two rows of four: lines and areas over points, elements and the laser */
+#measure-modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--border); }
+#measure-modes button { border: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-dot.centre { width: 6px; height: 6px; border-style: dashed; }
 .m-label.centre { opacity: 0.85; }
 .m-label {
@@ -856,6 +856,7 @@ dialog td:first-child { color: var(--muted); }
 dialog > .chk, .merge-models .chk { color: var(--text); font-size: var(--fs); display: flex; margin: 5px 0; }
 dialog fieldset { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; margin: 8px 0; }
 dialog fieldset > .chk { color: var(--text); font-size: var(--fs); display: flex; margin: 3px 0; }
+#cmp-prop { width: calc(100% - 24px); margin: 0 0 3px 24px; }
 dialog { position: relative; }
 .dlg-x { position: absolute; top: 10px; right: 10px; margin: 0; z-index: 1; }
 dialog > h2 { padding-right: 36px; }

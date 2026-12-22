@@ -5,6 +5,7 @@ import { sectionFill } from './model.js';
 import { CutOutline } from './cutlines.js';
 import { converter, fitSimilarity } from './crs.js';
 import { selectInVolume } from './boxselect.js';
+import { moveMatrix } from './move.js';
 
 /** Is a matrix the identity (to a micrometre in metres)? */
 const nearIdentity = (m) => m.elements.every((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) < 1e-6);
@@ -426,6 +427,8 @@ export class Viewer extends EventTarget {
         const q = new THREE.Vector3();
         m.warpPositions((x, y, z) => { q.set(x, y, z).applyMatrix4(L); const e = exact(q.x, q.y, q.z); e.applyMatrix4(back); return [e.x, e.y, e.z]; });
       } else if (m.warped) m.warpPositions(null);
+      // a move by hand (#326), in project IFC coordinates after any conversion
+      const U = m.move ? moveMatrix(m.move) : null;
       // alignments: their points in project IFC coordinates (the stationing stays as designed)
       for (const al of m.alignments || []) {
         al.poly0 ||= al.poly.map((p) => p.slice());
@@ -433,10 +436,12 @@ export class Viewer extends EventTarget {
         al.poly = exact ? al.poly0.map(([x, y]) => { const e = exact(x, y, 0); return [e.x, e.y]; })
           : T ? al.poly0.map(([x, y]) => { v.set(x, y, 0).applyMatrix4(T); return [v.x, v.y]; })
             : al.poly0.map((p) => p.slice());
+        if (U) al.poly = al.poly.map(([x, y]) => { v.set(x, y, 0).applyMatrix4(U); return [v.x, v.y]; });
         // heights: the vertical profile moves with the model (a map conversion's height)
-        const dz = exact ? exact(0, 0, 0).z : T ? T.elements[14] : 0;
+        const dz = (exact ? exact(0, 0, 0).z : T ? T.elements[14] : 0) + (U ? U.elements[14] : 0);
         for (const vs of al.vertical || []) { vs.h00 ??= vs.h0; vs.h0 = vs.h00 + dz; }
       }
+      if (U) m.crsT = U.multiply(m.crsT || new THREE.Matrix4());
       this.#place(m);
     }
     for (const c of this.clouds) this.placeCloud(c);
@@ -492,6 +497,7 @@ export class Viewer extends EventTarget {
     if (oldModel.overrideColor) newModel.setColor(oldModel.overrideColor);
     if (oldModel.opacity !== 1) newModel.setOpacity(oldModel.opacity);
     newModel.alias = oldModel.alias;
+    newModel.move = oldModel.move || null; // a move by hand stays (#326)
     newModel.groupId = oldModel.groupId;
     newModel.setGroupHidden(!!oldModel.groupHidden);
     newModel.setVisible(oldModel.ownVisible !== false);
@@ -558,6 +564,39 @@ export class Viewer extends EventTarget {
   /** Animates the camera to a position looking at a target. */
   flyTo(pos, target) { this.#animateTo(pos, target); }
 
+  /**
+   * Turns the camera to look square-on at a face (#322): along the face normal, from the side the
+   * camera is on, at the same distance; the point becomes the orbit pivot. point, normal: viewer
+   * coordinates (as pick() gives them).
+   */
+  lookAtFace(point, normal) {
+    const n = normal.clone().normalize();
+    const cam = this.camera.position;
+    if (n.dot(cam.clone().sub(point)) < 0) n.negate();
+    if (this.orbitMode === 'free') {
+      // keep the screen's up as far as it goes, so lookAt has an up that is not along the view
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).projectOnPlane(n);
+      if (up.lengthSq() > 1e-6) this.camera.up.copy(up.normalize());
+    }
+    this.#animateTo(point.clone().addScaledVector(n, Math.max(cam.distanceTo(point), 0.05)), point.clone());
+  }
+
+  /**
+   * 'turntable' (OrbitControls, up stays up) or 'free' (trackball-like: rotates about the screen's
+   * axes, so the model can be seen from any side; #322).
+   */
+  orbitMode = 'turntable';
+
+  setOrbitMode(mode) {
+    this.orbitMode = mode === 'free' ? 'free' : 'turntable';
+    this.controls.enableRotate = this.orbitMode === 'turntable';
+    if (this.orbitMode === 'turntable') {
+      this.perspCamera.up.set(0, 1, 0);
+      this.orthoCamera.up.set(0, 1, 0);
+      this.controls.update(); // levels the horizon again
+    }
+  }
+
   /** True while a camera flight is running. */
   flying = false;
 
@@ -575,7 +614,7 @@ export class Viewer extends EventTarget {
       this.camera.position.lerpVectors(p0, pos, e);
       this.controls.target.lerpVectors(t0, target, e);
       if (k < 1) requestAnimationFrame(step);
-      else this.flying = false;
+      else { this.controls.update(); this.flying = false; } // turned to the target before flying ends
     };
     requestAnimationFrame(step);
   }
@@ -787,6 +826,7 @@ export class Viewer extends EventTarget {
     // Capture-phase listeners on the container run before OrbitControls' own listeners.
     this.container.addEventListener('wheel', (e) => this.#onWheel(e), { capture: true, passive: false });
     this.controls.addEventListener('start', () => this.#cancelFlight());
+    this.#bindFreeOrbit();
     this.container.addEventListener('pointerdown', (e) => {
       if (e.target !== el || e.pointerType === 'touch') return;
       const hit = this.pick(e.clientX, e.clientY);
@@ -819,19 +859,71 @@ export class Viewer extends EventTarget {
     });
   }
 
+  // Free orbit: OrbitControls' own rotation is off, a drag with a rotate button (or one finger)
+  // turns the camera about the pivot around the screen's axes and carries camera.up along, which
+  // OrbitControls' lookAt then keeps.
+  #bindFreeOrbit() {
+    const el = this.renderer.domElement;
+    const touches = new Set();
+    let last = null;
+    const isRotate = (e) => {
+      if (e.pointerType === 'touch') return touches.size === 1;
+      const mb = this.controls.mouseButtons;
+      const act = [mb.LEFT, mb.MIDDLE, mb.RIGHT][e.button];
+      return act === THREE.MOUSE.ROTATE || (act === THREE.MOUSE.PAN && (e.ctrlKey || e.metaKey || e.shiftKey));
+    };
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') touches.add(e.pointerId);
+      last = null;
+      if (this.orbitMode !== 'free' || !this.controls.enabled || !isRotate(e)) return;
+      last = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      this.#cancelFlight();
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!last || e.pointerId !== last.id) return;
+      if (e.pointerType === 'touch' && touches.size !== 1) { last = null; return; }
+      const k = (2 * Math.PI) / Math.max(1, el.clientHeight) * this.controls.rotateSpeed;
+      const dx = (e.clientX - last.x) * k, dy = (e.clientY - last.y) * k;
+      last.x = e.clientX; last.y = e.clientY;
+      const c = this.camera, target = this.controls.target;
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(c.quaternion);
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(c.quaternion);
+      const q = new THREE.Quaternion().setFromAxisAngle(up, -dx)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(right, -dy));
+      c.position.sub(target).applyQuaternion(q).add(target);
+      c.quaternion.premultiply(q);
+      c.up.copy(up.applyQuaternion(q));
+    });
+    const end = (e) => { touches.delete(e.pointerId); if (last?.id === e.pointerId) last = null; };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
+
   pick(clientX, clientY) {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
+    return this.#firstHit(this.raycaster);
+  }
+
+  /**
+   * The first visible element along a ray (viewer coordinates), as pick(): sections and hidden
+   * elements count; accept(model, id): only those elements.
+   */
+  raycast(origin, dir, far = Infinity, accept = null) {
+    return this.#firstHit(new THREE.Raycaster(origin, dir, 0, far), accept);
+  }
+
+  #firstHit(raycaster, accept = null) {
     const targets = [];
     for (const m of this.models) if (m.visible) targets.push(...m.pickTargets());
-    const hits = this.raycaster.intersectObjects(targets, false);
+    const hits = raycaster.intersectObjects(targets, false);
     const active = this.cuttingPlanes().map((p) => p.plane);
     for (const h of hits) {
       if (active.some((pl) => pl.distanceToPoint(h.point) < -1e-6)) continue; // cut away by a section
       const { model } = h.object.userData;
       const id = model.idFromHit(h.object, h.faceIndex);
-      if (model.hidden.has(id)) continue;
+      if (model.hidden.has(id) || (accept && !accept(model, id))) continue;
       const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
       return { model, id, point: h.point.clone(), normal, object: h.object, face: h.face };
     }

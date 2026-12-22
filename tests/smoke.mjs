@@ -18,7 +18,7 @@ import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
-import { profileSheets, seriesBounds } from '../src/drawing.js';
+import { profileSheets, seriesBounds, tileGrid, layout, toPdfPages } from '../src/drawing.js';
 import { envelope } from '../src/silhouette.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
@@ -288,11 +288,25 @@ async function main() {
       const elems = await page.evaluate(() => {
         const { viewer, state } = window.onlineIfc;
         const m = viewer.models.find((x) => /Track/.test(x.name) && x.buckets.some((b) => b.items.length)) || viewer.models.find((x) => x.buckets.some((b) => b.items.length));
-        state.selection.clear(); state.selection.set(m, new Set([...new Set(m.buckets.flatMap((b) => b.items.map((it) => it.id)))].slice(0, 3)));
+        window.__ssetPick = () => { state.selection.clear(); state.selection.set(m, new Set([...new Set(m.buckets.flatMap((b) => b.items.map((it) => it.id)))].slice(0, 3))); viewer.dispatchEvent(new Event('selectionchanged')); };
+        state.selection.clear();
         return 3;
       });
       await set('#sset-maxdist', '');
+      // pick mode (#316): the dialog steps aside; Enter with nothing selected stays, Esc goes back unchanged
+      const before = await page.evaluate(() => document.querySelector('#sset-text').value);
       await page.evaluate(() => document.querySelector('#sset-elements').click());
+      const barOf = () => page.evaluate(() => { const b = document.querySelector('#viewport .le-bar:not([hidden])'); return { bar: b?.textContent || '', dlg: document.querySelector('#sset-dialog').open }; });
+      await page.keyboard.press('Enter');
+      const empty = await barOf();
+      await page.keyboard.press('Escape');
+      const backed = await page.evaluate(() => ({ dlg: document.querySelector('#sset-dialog').open, text: document.querySelector('#sset-text').value }));
+      check('cross-section set: Add selected opens pick mode, Enter on nothing stays, Esc goes back unchanged', !!empty.bar && !empty.dlg && backed.dlg && backed.text === before, JSON.stringify(empty));
+      await page.evaluate(() => document.querySelector('#sset-elements').click());
+      await page.evaluate(() => window.__ssetPick());
+      const picked = await barOf();
+      await page.keyboard.press('Enter');
+      check('cross-section set: pick mode counts the selection and Enter reopens the dialog', /\b3\b/.test(picked.bar) && await page.evaluate(() => document.querySelector('#sset-dialog').open), picked.bar);
       await page.waitForFunction(() => /\t[0-9A-Za-z_$]{22}$/m.test(document.querySelector('#sset-text').value), null, { timeout: 20000 }).catch(() => {});
       const withGuid = await page.evaluate(() => document.querySelector('#sset-text').value.split('\n').filter((l) => /\t[0-9A-Za-z_$]{22}$/.test(l)).length);
       check('cross-section set: selected elements get their station and GlobalId', withGuid === elems, `${withGuid} of ${elems} · ${await page.evaluate(() => document.querySelector('#sset-info').textContent)}`);
@@ -837,6 +851,62 @@ async function main() {
       await pv.context().close();
     }
 
+    // ---------------------------------------------------------------- compare versions without GlobalIds, Excel/HTML report (#327)
+    {
+      const pc = await newPage(browser, base, errors);
+      const src = fs.readFileSync(path.join(DIST, 'samples/double-track-railway/05-Bridge.ifc'), 'latin1');
+      const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
+      let n = 0;
+      const fresh = src.replace(/(=\s*IFC[A-Z0-9]+\(')[0-9A-Za-z_$]{22}'/g, (_, pre) => { let g = '', x = ++n; for (let i = 0; i < 22; i++) { g = B64[x % 64] + g; x = Math.floor(x / 64); } return `${pre}${g}'`; });
+      await pc.setInputFiles('#file-input', [
+        { name: '05-Bridge.ifc', mimeType: 'application/x-step', buffer: Buffer.from(src, 'latin1') },
+        { name: '05-Bridge-new-ids.ifc', mimeType: 'application/x-step', buffer: Buffer.from(fresh, 'latin1') }]);
+      await pc.waitForFunction(() => window.onlineIfc.viewer.models.length === 2, null, { timeout: 60000 });
+      await idle(pc);
+      const runCmp = (by, prop = '') => pc.evaluate(async ({ by, prop }) => {
+        const ms = window.onlineIfc.viewer.models;
+        document.querySelector('[data-action="compare"]').click();
+        document.querySelector('#cmp-old').value = String(ms.find((m) => m.name === '05-Bridge.ifc').uid);
+        document.querySelector('#cmp-new').value = String(ms.find((m) => m.name !== '05-Bridge.ifc').uid);
+        for (const k of ['guid', 'tag', 'prop', 'geom']) document.querySelector(`#cmp-by-${k}`).checked = by.includes(k);
+        document.querySelector('#cmp-prop').value = prop;
+        document.querySelector('.cmp-match')?.remove();
+        document.querySelector('[data-action="compare-run"]').click();
+        for (let i = 0; i < 600 && !document.querySelector('.cmp-match'); i++) await new Promise((r) => setTimeout(r, 100));
+        const num = document.querySelector('.cmp-summary').textContent.replace(/[,.\s](?=\d{3})/g, '').match(/\d+/g).map(Number);
+        return { added: num[0], removed: num[1], changed: num[2], unchanged: num[3], match: document.querySelector('.cmp-match').textContent };
+      }, { by, prop });
+      const byGuid = await runCmp(['guid']);
+      const byGeom = await runCmp(['guid', 'geom']);
+      const tagged = await pc.evaluate(() => {
+        let k = 0;
+        for (const m of window.onlineIfc.viewer.models) {
+          k = 0;
+          for (const id of m.elementIds) { try { m.setAttribute(id, 'Tag', `T${id}`); k++; } catch { /* no Tag attribute */ } }
+        }
+        return k;
+      });
+      const byTag = await runCmp(['tag']);
+      const byProp = await runCmp(['prop'], 'Tag');
+      check('compare: a copy with new GlobalIds is all added/removed by GlobalId, unchanged by geometry, Tag or a chosen attribute (#327)',
+        byGuid.unchanged === 0 && byGuid.added > 0 && byGeom.added === 0 && byGeom.removed === 0 && byGeom.changed === 0 && byGeom.unchanged === byGuid.added
+        && /Same geometry/.test(byGeom.match) && tagged > 0 && byTag.changed === 0 && byTag.unchanged === tagged && /Tag \(/.test(byTag.match)
+        && byProp.unchanged === tagged && byProp.changed === 0,
+        JSON.stringify({ byGuid, byGeom, tagged, byTag, byProp }));
+      const exp = async (i) => {
+        const [dl] = await Promise.all([pc.waitForEvent('download'), pc.evaluate((i) => document.querySelectorAll('.cmp-foot .link')[i].click(), i)]);
+        return fs.readFileSync(await dl.path());
+      };
+      const xl = (await import('fflate')).unzipSync(new Uint8Array(await exp(1)));
+      const dec = (f) => new TextDecoder().decode(xl[f] || new Uint8Array());
+      const report = (await exp(2)).toString('utf8');
+      check('compare: Excel (summary + changes) and HTML report (with snapshot) show the matching key (#327)',
+        /Summary/.test(dec('xl/workbook.xml')) && /Matched by/.test(dec('xl/worksheets/sheet1.xml')) && /Tag/.test(dec('xl/worksheets/sheet1.xml')) && /Matched by/.test(dec('xl/worksheets/sheet2.xml'))
+        && /<img src="data:image\/png;base64,/.test(report) && /Matched by/.test(report) && /<h1>Compare versions<\/h1>/.test(report),
+        `${Object.keys(xl).join(',')} · html ${report.length} B`);
+      await pc.context().close();
+    }
+
     // ---------------------------------------------------------------- railway sample: 9 discipline models and a LAZ survey
     const page2 = await newPage(browser, base, errors);
     await page2.click('[data-sample="rail"]');
@@ -987,6 +1057,21 @@ async function main() {
     const pvMeas = await page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-svg > text')].map((x) => x.textContent).find((x) => x.includes('Δh')));
     check('profile window: gradients, VPIs with R and T and tangent points labelled; Shift+click measures (#292)',
       vgeo.some((x) => / ‰ · /.test(x)) && vgeo.some((x) => /^VPI \d+\+.* R \d+ .*T /.test(x)) && vgeo.some((x) => /^TP \d+\+/.test(x)) && /m · Δh -?\d+\.\d{3} m · -?\d+\.\d{2} ‰/.test(pvMeas || ''), JSON.stringify({ vgeo: vgeo.slice(0, 6), pvMeas }));
+    // tiled A4 printing (#311): grid sizes with overlap, a point on the sheet that prints it, one shared drawing in the PDF
+    {
+      const one = tileGrid(), big = tileGrid({ cols: 3, rows: 8, orient: 'portrait', overlap: 10, margin: 5 }), wide = tileGrid({ cols: 8, rows: 3 });
+      // the point 500 mm right, 300 mm down on the virtual paper: printed on the sheet whose print area holds it
+      const p = [500, 300], t = big.tiles.find((q) => p[0] >= q.x + big.margin && p[0] < q.x + big.tw - big.margin && p[1] >= q.y + big.margin && p[1] < q.y + big.th - big.margin);
+      const sec = { bounds: { minX: 0, minY: 0, maxX: 1000, maxY: 300 }, layers: new Map([['IfcRail', { loops: [[[0, 0], [1000, 0], [1000, 300], [0, 300]]], open: [] }]]) };
+      const lay = layout(sec, { paper: { cols: 8, rows: 3 }, scale: 'fit' });
+      const pdf = new TextDecoder('latin1').decode(toPdfPages([{ section: sec, lay, info: { title: 'T' }, opts: {} }]));
+      const r = { one: [one.W, one.H, one.tiles.length], big: [big.W, big.H, big.tiles.length], wide: [wide.W, wide.H], t: t && [t.col, t.row, p[0] - t.x, p[1] - t.y], scale: lay.scale,
+        pages: (pdf.match(/\/Type \/Page /g) || []).length, forms: (pdf.match(/\/Subtype \/Form/g) || []).length };
+      let tooMany = false;
+      try { tileGrid({ cols: 4, rows: 4 }); } catch { tooMany = true; }
+      check('tiled printing: A4 grid with overlap, a point on the right sheet, the drawing shared by all pages (#311)',
+        JSON.stringify(r) === '{"one":[297,210,1],"big":[610,2306,24],"wide":[2306,610],"t":[2,1,100,13],"scale":1000,"pages":24,"forms":1}' && tooMany, JSON.stringify(r));
+    }
     // geometry bands (#293) at the bottom of the window; turning one off in the dialog removes its row
     const bandLabels = () => page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-bands .sv-band-label')].map((x) => x.textContent));
     const bands1 = await bandLabels();
@@ -2082,6 +2167,28 @@ ENDSEC;
       return heads;
     });
     check('quick quality check: the same elements in two files are found, the sample is clean otherwise', qc['The same GlobalId in two models'] === '62' && qc['GlobalId twice in a model'] === 'none' && qc['Elements without a GlobalId'] === 'none', JSON.stringify(qc));
+    // ---------------------------------------------------------------- IFCZIP (#340): the zipped bridge is the same model; a zip with two .ifc is refused
+    const bridgeBytes = fs.readFileSync(path.join(DIST, 'samples/double-track-railway/05-Bridge.ifc'));
+    await page2.setInputFiles('#file-input', { name: 'bridge.ifczip', mimeType: 'application/zip', buffer: Buffer.from(zipSync({ 'export/05-Bridge.ifc': bridgeBytes, '__MACOSX/export/._05-Bridge.ifc': new Uint8Array(4) })) });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'bridge.ifc'), null, { timeout: 60000 });
+    await idle(page2);
+    const ifczip = await page2.evaluate(async () => {
+      const v = window.onlineIfc.viewer, z = v.models.find((m) => m.name === 'bridge.ifc'), o = v.models.find((m) => m.name === '05-Bridge.ifc');
+      // every row but the model name: same ids, GlobalIds, classes and property values
+      const rows = async (m) => JSON.stringify((await m.exportRows()).rows.map(({ Model: _m, ...r }) => r));
+      const a = await rows(z), b = await rows(o);
+      const bytes = await z.getBytes();
+      v.removeModel(z);
+      return { same: !!o && a.length > 100 && a === b, step: new TextDecoder().decode(bytes.subarray(0, 20)) };
+    });
+    await page2.setInputFiles('#file-input', [
+      { name: 'two.ifczip', mimeType: 'application/zip', buffer: Buffer.from(zipSync({ 'a.ifc': bridgeBytes, 'b.ifc': bridgeBytes })) },
+      { name: 'model.ifcxml', mimeType: 'application/xml', buffer: Buffer.from('<ifcXML/>') },
+    ]);
+    await page2.waitForTimeout(1500);
+    const zipToasts = await page2.evaluate(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' | '));
+    check('IFCZIP: the zipped bridge opens with the same elements and properties, two .ifc and ifcXML get a message',
+      ifczip.same && ifczip.step.startsWith('ISO-10303-21') && /2 \.ifc files/.test(zipToasts) && /ifcXML cannot be opened yet: model\.ifcxml/.test(zipToasts), JSON.stringify({ ...ifczip, zipToasts }));
     // ---------------------------------------------------------------- track parameters and report (#137)
     await page2.evaluate(() => { window.onlineIfc.viewer.fitAll?.(); document.querySelector('[data-action="toggle-trackparams"]').click(); });
     await page2.waitForTimeout(1500);
@@ -2257,6 +2364,70 @@ ENDSEC;
     }, meas.pts);
     check('measure: click a measurement in the view to select it, Delete removes it', measDel.picked && measDel.lineSel && measDel.afterInput && measDel.removed && measDel.selected === null, JSON.stringify(measDel));
     check('measure: the list is collapsed; a caret opens one measurement with its own copy button', meas.collapsed.items === 3 && meas.collapsed.tables === 0 && meas.opened.tables === 1 && meas.opened.copy && meas.opened.single, JSON.stringify({ c: meas.collapsed, o: meas.opened }));
+    // laser (#333): in-face lines end on the face plane inside the element, flipped ones are not shorter;
+    // a click keeps the reading; imperial units re-label it and are remembered
+    const laser = await page2.evaluate((pts) => {
+      const { measure, viewer } = window.onlineIfc;
+      measure.clear();
+      measure.setMode('laser');
+      const out = [];
+      for (const p of pts) {
+        const hit = viewer.pick(...p);
+        if (!hit?.normal) continue;
+        const near = measure.laser(hit);
+        measure.laserFar = true;
+        const far = measure.laser(hit);
+        measure.laserFar = false;
+        const n = hit.normal.clone().normalize(), box = hit.model.getBox([hit.id]).expandByScalar(0.002);
+        const P = near.points[0], len = (m, k) => (m.kinds.includes(k) ? P.distanceTo(m.points[m.kinds.indexOf(k) + 1]) : 0);
+        const inFace = near.kinds.map((k, i) => (k === 'square' ? 0 : Math.abs(near.points[i + 1].clone().sub(P).dot(n)))).every((d) => d < 1e-3);
+        const inBox = near.kinds.every((k, i) => k === 'square' || box.containsPoint(near.points[i + 1]));
+        out.push({ kinds: near.kinds.join(','), inFace, inBox, farOk: ['vert', 'side'].every((k) => len(far, k) >= len(near, k) - 1e-9) });
+      }
+      measure.handleClick(...pts[0]);
+      const m = measure.items.at(-1);
+      const metric = measure.rows().at(-1).value;
+      measure.setUnit('ftin');
+      const ftin = measure.rows().at(-1).value, label = m.objects?.labels[0]?.el.textContent;
+      const saved = localStorage.getItem('vispecta.measureUnit');
+      measure.setUnit('m');
+      measure.setMode(null); measure.clear();
+      return { out, type: m?.type, metric, ftin, label, saved };
+    }, meas.pts);
+    check('measure: laser lines along a face and square off it; kept; ft-in re-labels and is remembered (#333)', laser.out.length && laser.out.every((r) => r.kinds && r.inFace && r.inBox && r.farOk) && laser.type === 'laser' && /[↕↔⊥] [\d.,]+ m/.test(laser.metric) && /\d' \d+/.test(laser.ftin) && /'/.test(laser.label) && laser.saved === 'ftin', JSON.stringify(laser));
+    // look at face (#322): the View menu mode, then a click on a face: the view direction is along the
+    // face normal and the clicked point is the pivot; free orbit turns the up vector, turntable levels it
+    const lookCam0 = await page2.evaluate(() => { const v = window.onlineIfc.viewer; return [v.camera.position.toArray(), v.controls.target.toArray()]; });
+    const face = await page2.evaluate((p) => { const h = window.onlineIfc.viewer.pick(...p); return [h.point.toArray(), h.normal.toArray()]; }, meas.pts[0]);
+    await page2.evaluate(() => document.querySelector('[data-action="look-face"]').click());
+    const lookHint = await page2.evaluate(() => !document.querySelector('#mode-hint').hidden);
+    await page2.mouse.click(...meas.pts[0]);
+    await page2.waitForFunction(() => !window.onlineIfc.viewer.flying);
+    const look = await page2.evaluate(([pt, nrm]) => {
+      const { viewer: v, state } = window.onlineIfc;
+      const P = v.controls.target.clone().fromArray(pt), n = P.clone().fromArray(nrm).normalize();
+      const dir = v.camera.getWorldDirection(P.clone());
+      return { deg: Math.acos(Math.min(1, Math.abs(dir.dot(n)))) * 180 / Math.PI, pivot: v.controls.target.distanceTo(P), mode: state.pickPlaneMode };
+    }, face);
+    check('look at face: view direction along the face normal (±1°), clicked point is the pivot (#322)', lookHint && look.deg < 1 && look.pivot < 0.05 && look.mode === false, JSON.stringify(look));
+    const orbit = await page2.evaluate(() => {
+      const sel = document.querySelector('#settings-orbit');
+      sel.value = 'free'; sel.dispatchEvent(new Event('change'));
+      return localStorage.getItem('vispecta.orbitMode');
+    });
+    const vb = await page2.evaluate(() => { const r = window.onlineIfc.viewer.renderer.domElement.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await page2.mouse.move(vb[0], vb[1]); await page2.mouse.down({ button: 'right' });
+    await page2.mouse.move(vb[0] + 80, vb[1] + 120, { steps: 6 }); await page2.mouse.up({ button: 'right' });
+    const orbited = await page2.evaluate(([pos, tgt]) => {
+      const v = window.onlineIfc.viewer;
+      const freeUp = v.camera.up.y;
+      const sel = document.querySelector('#settings-orbit');
+      sel.value = 'turntable'; sel.dispatchEvent(new Event('change'));
+      const out = { freeUp, up: v.camera.up.toArray(), saved: localStorage.getItem('vispecta.orbitMode'), rotate: v.controls.enableRotate };
+      v.camera.position.fromArray(pos); v.controls.target.fromArray(tgt); v.controls.update();
+      return out;
+    }, lookCam0);
+    check('orbit mode: free turns the up vector, turntable levels it again; remembered (#322)', orbit === 'free' && orbited.freeUp < 0.999 && orbited.up[1] === 1 && orbited.saved === 'turntable' && orbited.rotate, JSON.stringify({ orbit, ...orbited }));
     // ---------------------------------------------------------------- clash detection (#144)
     const clashRun = async (a, b, mode, val) => {
       await page2.evaluate(([a, b, mode, val]) => {
@@ -2874,6 +3045,34 @@ ENDSEC;
     check('merge "replace": a merged model that fails to open keeps the source models and is downloaded; one that opens replaces them (#149)',
       afterFail.simulated && afterFail.sources && afterFail.keys && !afterFail.merged && afterFail.n === mFail.n && mergeDl.suggestedFilename() === 'merge-fail.ifc' && afterOk.sources === 0 && afterOk.n === mOk.n - 1,
       JSON.stringify({ afterFail, afterOk, download: mergeDl.suggestedFilename() }));
+    // #326: Move model … on a model card moves the model, its box and its alignments; undo puts it back
+    const mvName = await page2.evaluate(() => {
+      const ms = window.onlineIfc.viewer.models.filter((x) => !x.terrain && !x.getBox().isEmpty()), m = ms.find((x) => x.alignments?.length) || ms[0];
+      const card = [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-name')?.title === m.name);
+      if (!card.classList.contains('open')) card.querySelector('.mg-caret').click();
+      return m.name;
+    });
+    const mvState = () => page2.evaluate((name) => {
+      const { viewer } = window.onlineIfc, m = viewer.models.find((x) => x.name === name);
+      const c = viewer.toIfc(m.getBox().getCenter(new viewer.camera.position.constructor()));
+      return { x: c.x, y: c.y, z: c.z, al: m.alignments?.[0]?.poly[0] || null, badge: !!document.querySelector('.move-badge'), move: m.move };
+    }, mvName);
+    const mv0 = await mvState();
+    await page2.evaluate((name) => [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-name')?.title === name).querySelector('.move-btn').click(), mvName);
+    await page2.fill('#mv-dx', '10');
+    await page2.fill('#mv-dz', '-2');
+    await page2.click('#mv-apply');
+    await idle(page2);
+    const mv1 = await mvState();
+    await page2.evaluate(() => window.onlineIfc.history.commit());
+    await page2.click('#undo-btn');
+    await idle(page2);
+    const mv2 = await mvState();
+    const mvNear = (a, b) => Math.abs(a - b) < 1e-3;
+    check('Move model: the model, its box and its alignment move by ΔX/ΔZ, the card says so, and undo puts it back (#326)',
+      mvNear(mv1.x - mv0.x, 10) && mvNear(mv1.y, mv0.y) && mvNear(mv1.z - mv0.z, -2) && mv1.badge && (!mv0.al || mvNear(mv1.al[0] - mv0.al[0], 10))
+        && mvNear(mv2.x, mv0.x) && mvNear(mv2.z, mv0.z) && !mv2.move && !mv2.badge,
+      JSON.stringify({ mv0, mv1, mv2 }));
     // #162: the menus open on top of the 3D view, also when the toolbar scrolls sideways (its fade
     // was a mask, which hid the menus below the bar); at a laptop width (no scrolling now) and a phone width
     const menusOnTop = [];
@@ -2960,7 +3159,7 @@ ENDSEC;
     server.close();
   }
   // errors that are expected: the bad files (IFC, the BCF "zip bomb") are logged by the loaders on purpose
-  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large|simulated: out of memory|stand-in crash|Broken COPC hierarchy/i.test(e));
+  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large|simulated: out of memory|stand-in crash|Broken COPC hierarchy|\.ifc files: put one model/i.test(e));
   check('no page errors and no console errors', unexpected.length === 0, unexpected.slice(0, 5).join(' | '));
   console.log(`\n${failed ? 'FAILED' : 'OK'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   process.exit(failed ? 1 : 0);
