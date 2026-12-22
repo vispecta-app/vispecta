@@ -5,6 +5,7 @@ import { acceleratedRaycast } from 'three-mesh-bvh';
 import { bvhFor } from './bvh.js';
 import { fmtValue, prettyTypeName, prettyRawName, decodeIfcString } from './ifc.js';
 import { t } from './i18n.js';
+import { layerSetUsage } from './inspect.js';
 import { ramp, percentiles } from './pointcloud.js';
 
 // a natural ramp for terrain heights (#90): green lowland, ochre, brown, white tops
@@ -1143,10 +1144,11 @@ export class IfcModel {
 
     // Materials
     try {
-      const mats = await api.properties.getMaterialsProperties(mid, id, true, true);
+      // the element's own materials and its type's: the second argument alone (true) gives only the type's
+      const mats = [...await api.properties.getMaterialsProperties(mid, id, true, false), ...await api.properties.getMaterialsProperties(mid, id, true, true)];
       const rows = [];
       for (const m of mats) collectMaterials(m, rows, api, 0);
-      if (rows.length) sections.push({ title: t('sec.materials'), rows, open: true });
+      if (rows.length) sections.push({ title: t('sec.materials'), rows, open: true, layers: layerSetUsage(api, mats) });
     } catch (e) { console.warn(e); }
 
     // Classifications (e.g. CCS, Uniclass, OmniClass) via IfcRelAssociatesClassification
