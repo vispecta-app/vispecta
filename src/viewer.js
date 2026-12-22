@@ -524,7 +524,8 @@ export class Viewer extends EventTarget {
   }
 
   // ------------------------------------------------------------ camera
-  fitBox(box, { keepDirection = true } = {}) {
+  /** `instant`: no flight, the camera is there now (for a snapshot right after, #334). */
+  fitBox(box, { keepDirection = true, instant = false } = {}) {
     if (box.isEmpty()) return;
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3()).length();
@@ -536,7 +537,13 @@ export class Viewer extends EventTarget {
       if (dir.lengthSq() < 1e-8) dir.set(1, 0.8, 1);
       dir.normalize();
     }
-    this.#animateTo(center.clone().add(dir.multiplyScalar(dist)), center);
+    const pos = center.clone().add(dir.multiplyScalar(dist));
+    if (!instant) return this.#animateTo(pos, center);
+    this.#cancelFlight();
+    this.camera.position.copy(pos);
+    this.controls.target.copy(center);
+    this.camera.lookAt(center);
+    this.camera.updateMatrixWorld();
   }
 
   fitAll() { this.fitBox(this.sceneBox()); }

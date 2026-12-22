@@ -15,6 +15,7 @@ import { stationAt, sAtStation, stationMarks, stationJumps, heightAt, verticalEl
 import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 import { csvRow } from '../src/csv.js';
 import { parseStationList, stationSetCsv } from '../src/stationsets.js';
+import { toggleFlags, flagsFromJSON } from '../src/flags.js';
 import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
@@ -1748,6 +1749,50 @@ async function main() {
     const rmd = strFromU8(rz['report.md']), rhtml = strFromU8(rz['report.html']);
     const rep = { files: Object.keys(rz).sort().join(','), station: /station \d/.test(rmd), notes: /Cloud: Ret her/.test(rmd), escaped: !/<img src=x/.test(rhtml) && /&lt;img src=x/.test(rhtml), md: /\\\| 12/.test(rmd), img: /data:image\/png;base64,/.test(rhtml) };
     check('issue report: Markdown and HTML with snapshot, station and the annotations (HTML escaped)', rep.files === 'images/01-1.png,report.html,report.md' && rep.station && rep.notes && rep.escaped && rep.md && rep.img, JSON.stringify(rep));
+    // review flags (#334): G flags two elements, G again removes them, undo brings them back; kept in
+    // the project and the workspace file; a report with a snapshot each, and one BCF issue per flag
+    {
+      const a = toggleFlags([], [{ guid: 'A' }, { guid: 'B' }], 'blue'), b = toggleFlags(a.flags, [{ guid: 'A' }, { guid: 'C' }]), c = toggleFlags(b.flags, [{ guid: 'A' }, { guid: 'C' }]);
+      const bad = flagsFromJSON([{ guid: 'A', color: '__proto__', note: 5 }, { guid: 'A' }, { name: 'no guid' }, null]);
+      check('review flags: toggle adds the missing ones, removes when all are flagged; bad input dropped',
+        a.added === 2 && b.added === 1 && b.flags.length === 3 && c.removed === 2 && c.flags.map((f) => f.guid).join() === 'B' && bad.length === 1 && bad[0].color === 'red' && bad[0].note === '',
+        JSON.stringify({ a: a.added, b: b.added, c: c.flags.map((f) => f.guid), bad }));
+      await page2.evaluate(() => {
+        const { viewer, state, flags } = window.onlineIfc;
+        flags.length = 0;
+        const m = viewer.models.find((x) => x.name === '06-Overhead-line.ifc');
+        state.selection.clear(); state.selection.set(m, new Set([...m.elementIds].slice(1, 3)));
+        document.activeElement?.blur();
+      });
+      const count = () => page2.evaluate(() => window.onlineIfc.flags.length);
+      await page2.keyboard.press('g'); await page2.waitForTimeout(400);
+      const fl = { flagged: await count() };
+      await page2.keyboard.press('g'); await page2.waitForTimeout(400);
+      fl.again = await count();
+      await page2.keyboard.press('Control+z'); await page2.waitForTimeout(400);
+      fl.undone = await count();
+      Object.assign(fl, await page2.evaluate(() => {
+        const { flags, projects, views } = window.onlineIfc;
+        flags[0].note = 'Check the bolt';
+        return { rows: document.querySelectorAll('#flags .flag-row').length, project: projects.ctx.getExtra().flags?.length, workspace: JSON.parse(views.workspaceJson()).flags.length };
+      }));
+      const [flDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => [...document.querySelectorAll('#flags button')].find((x) => x.textContent === 'Report').click())]);
+      const fz = unzipSync(new Uint8Array(fs.readFileSync(await flDl.path())));
+      fl.report = { name: flDl.suggestedFilename().startsWith('flags-report-'), images: Object.keys(fz).filter((n) => n.startsWith('images/')).length, note: /Check the bolt/.test(strFromU8(fz['report.md'])) };
+      Object.assign(fl, await page2.evaluate(() => {
+        const { issues, flags } = window.onlineIfc, before = issues.topics.length;
+        [...document.querySelectorAll('#flags button')].find((x) => x.textContent === 'Issue per flag').click();
+        const made = issues.topics.slice(0, issues.topics.length - before);
+        const out = { issues: made.length, selection: made.map((tp) => tp.viewpoints[0].selection.length).join(), snap: made.every((tp) => tp.viewpoints[0].snapshot?.length > 0) };
+        issues.topics.splice(0, made.length); // in place: the setter revokes the thumbnails the list is still loading
+        issues.render();
+        flags.length = 0;
+        return out;
+      }));
+      check('review flags: G flags two elements, G removes, undo restores; in project, workspace, report and one BCF issue each (#334)',
+        fl.flagged === 2 && fl.again === 0 && fl.undone === 2 && fl.rows === 2 && fl.project === 2 && fl.workspace === 2
+        && fl.report.name && fl.report.images === 2 && fl.report.note && fl.issues === 2 && fl.selection === '1,1' && fl.snap, JSON.stringify(fl));
+    }
     // editing an issue: title, description, labels, due date and an extra view, all in the BCF file
     const edit = await page2.evaluate(() => {
       const { issues } = window.onlineIfc, tp = issues.topics[0], root = issues.ctx.root;
