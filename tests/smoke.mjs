@@ -837,6 +837,62 @@ async function main() {
       await pv.context().close();
     }
 
+    // ---------------------------------------------------------------- compare versions without GlobalIds, Excel/HTML report (#327)
+    {
+      const pc = await newPage(browser, base, errors);
+      const src = fs.readFileSync(path.join(DIST, 'samples/double-track-railway/05-Bridge.ifc'), 'latin1');
+      const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
+      let n = 0;
+      const fresh = src.replace(/(=\s*IFC[A-Z0-9]+\(')[0-9A-Za-z_$]{22}'/g, (_, pre) => { let g = '', x = ++n; for (let i = 0; i < 22; i++) { g = B64[x % 64] + g; x = Math.floor(x / 64); } return `${pre}${g}'`; });
+      await pc.setInputFiles('#file-input', [
+        { name: '05-Bridge.ifc', mimeType: 'application/x-step', buffer: Buffer.from(src, 'latin1') },
+        { name: '05-Bridge-new-ids.ifc', mimeType: 'application/x-step', buffer: Buffer.from(fresh, 'latin1') }]);
+      await pc.waitForFunction(() => window.onlineIfc.viewer.models.length === 2, null, { timeout: 60000 });
+      await idle(pc);
+      const runCmp = (by, prop = '') => pc.evaluate(async ({ by, prop }) => {
+        const ms = window.onlineIfc.viewer.models;
+        document.querySelector('[data-action="compare"]').click();
+        document.querySelector('#cmp-old').value = String(ms.find((m) => m.name === '05-Bridge.ifc').uid);
+        document.querySelector('#cmp-new').value = String(ms.find((m) => m.name !== '05-Bridge.ifc').uid);
+        for (const k of ['guid', 'tag', 'prop', 'geom']) document.querySelector(`#cmp-by-${k}`).checked = by.includes(k);
+        document.querySelector('#cmp-prop').value = prop;
+        document.querySelector('.cmp-match')?.remove();
+        document.querySelector('[data-action="compare-run"]').click();
+        for (let i = 0; i < 600 && !document.querySelector('.cmp-match'); i++) await new Promise((r) => setTimeout(r, 100));
+        const num = document.querySelector('.cmp-summary').textContent.replace(/[,.\s](?=\d{3})/g, '').match(/\d+/g).map(Number);
+        return { added: num[0], removed: num[1], changed: num[2], unchanged: num[3], match: document.querySelector('.cmp-match').textContent };
+      }, { by, prop });
+      const byGuid = await runCmp(['guid']);
+      const byGeom = await runCmp(['guid', 'geom']);
+      const tagged = await pc.evaluate(() => {
+        let k = 0;
+        for (const m of window.onlineIfc.viewer.models) {
+          k = 0;
+          for (const id of m.elementIds) { try { m.setAttribute(id, 'Tag', `T${id}`); k++; } catch { /* no Tag attribute */ } }
+        }
+        return k;
+      });
+      const byTag = await runCmp(['tag']);
+      const byProp = await runCmp(['prop'], 'Tag');
+      check('compare: a copy with new GlobalIds is all added/removed by GlobalId, unchanged by geometry, Tag or a chosen attribute (#327)',
+        byGuid.unchanged === 0 && byGuid.added > 0 && byGeom.added === 0 && byGeom.removed === 0 && byGeom.changed === 0 && byGeom.unchanged === byGuid.added
+        && /Same geometry/.test(byGeom.match) && tagged > 0 && byTag.changed === 0 && byTag.unchanged === tagged && /Tag \(/.test(byTag.match)
+        && byProp.unchanged === tagged && byProp.changed === 0,
+        JSON.stringify({ byGuid, byGeom, tagged, byTag, byProp }));
+      const exp = async (i) => {
+        const [dl] = await Promise.all([pc.waitForEvent('download'), pc.evaluate((i) => document.querySelectorAll('.cmp-foot .link')[i].click(), i)]);
+        return fs.readFileSync(await dl.path());
+      };
+      const xl = (await import('fflate')).unzipSync(new Uint8Array(await exp(1)));
+      const dec = (f) => new TextDecoder().decode(xl[f] || new Uint8Array());
+      const report = (await exp(2)).toString('utf8');
+      check('compare: Excel (summary + changes) and HTML report (with snapshot) show the matching key (#327)',
+        /Summary/.test(dec('xl/workbook.xml')) && /Matched by/.test(dec('xl/worksheets/sheet1.xml')) && /Tag/.test(dec('xl/worksheets/sheet1.xml')) && /Matched by/.test(dec('xl/worksheets/sheet2.xml'))
+        && /<img src="data:image\/png;base64,/.test(report) && /Matched by/.test(report) && /<h1>Compare versions<\/h1>/.test(report),
+        `${Object.keys(xl).join(',')} · html ${report.length} B`);
+      await pc.context().close();
+    }
+
     // ---------------------------------------------------------------- railway sample: 9 discipline models and a LAZ survey
     const page2 = await newPage(browser, base, errors);
     await page2.click('[data-sample="rail"]');
