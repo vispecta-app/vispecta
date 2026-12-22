@@ -22,6 +22,7 @@ import '@fontsource/jetbrains-mono/latin-ext-500.css';
 // Vispecta – user interface.
 import { loadIfcFile } from './ifc.js';
 import { isSpatialType, KIND_TYPES, COLOR_STYLES, colorStyle, OKABE_ITO, RENDER_STYLES } from './model.js';
+import { LIGHT_PRESETS } from './viewer.js';
 import { t, getLang, setLang, applyStaticTranslations, fmtNum, decimalSign } from './i18n.js';
 import { PythonPanel } from './scripting.js';
 import { MeasureTool } from './measure.js';
@@ -905,7 +906,7 @@ function toggleMenu(btn) {
   const open = pop.hidden;
   closeMenus();
   if (!open) return;
-  if (pop.dataset.pop === 'view') { renderColorStyles(); renderRenderStyles(); renderBackgrounds(); }
+  if (pop.dataset.pop === 'view') { renderColorStyles(); renderRenderStyles(); renderBackgrounds(); renderLighting(); }
   if (pop.dataset.pop === 'storeys') renderStoreyItems();
   const r = btn.getBoundingClientRect();
   pop.hidden = false;
@@ -2175,6 +2176,48 @@ function renderBackgrounds() {
     bgChoice.kind === 'solid' && h('div', { class: 'menu-sub' }, pick('solid', 'bgc.colour')),
     item('gradient'),
     bgChoice.kind === 'gradient' && h('div', { class: 'menu-sub' }, pick('top', 'bgc.top'), pick('bottom', 'bgc.bottom'))].filter(Boolean));
+}
+
+// Lighting (#344): presets, light and ambient level, ambient occlusion, ground shadow, anti-aliasing; remembered in the browser
+const LIGHT_KEY = 'onlineifc.lighting';
+try {
+  const v = JSON.parse(localStorage.getItem(LIGHT_KEY) || 'null');
+  if (v) viewer.setLighting({ preset: v.preset, intensity: clampNum(v.intensity, 0.2, 2, 1), ambient: clampNum(v.ambient, 0, 2, 1), ao: !!v.ao, shadow: !!v.shadow });
+} catch { /* ignore */ }
+function clampNum(x, lo, hi, def) { return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : def; }
+function setLighting(patch) {
+  viewer.setLighting(patch);
+  try { localStorage.setItem(LIGHT_KEY, JSON.stringify(viewer.lighting)); } catch { /* ignore */ }
+}
+function renderLighting() {
+  const L = viewer.lighting;
+  const item = (key, on, onclick, data) => {
+    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, ...data },
+      h('span', { class: 'mi-icon mi-check', html: on ? ICONS.boxOn : ICONS.boxOff }),
+      h('span', { class: 'mi-text' }, h('b', { text: t(key) }), h('small', { text: t(`${key}Desc`) })));
+    b.addEventListener('click', (e) => { e.stopPropagation(); onclick(); renderLighting(); });
+    return b;
+  };
+  const slider = (key, label, min, max) => {
+    const inp = h('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(L[key]), 'data-lighting': key, 'aria-label': t(label) });
+    inp.addEventListener('click', (e) => e.stopPropagation());
+    inp.addEventListener('input', () => setLighting({ [key]: Number(inp.value) }));
+    return h('label', {}, h('span', { text: t(label) }), inp);
+  };
+  const preset = (name) => {
+    const on = L.preset === name;
+    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, 'data-light-preset': name },
+      h('span', { class: 'mi-icon', html: ICONS.sun }),
+      h('span', { class: 'mi-text' }, h('b', { text: t(`lt.${name}`) }), h('small', { text: t(`lt.${name}Desc`) })),
+      on ? h('span', { class: 'mi-tick', html: ICONS.check }) : null);
+    b.addEventListener('click', (e) => { e.stopPropagation(); setLighting({ preset: name }); renderLighting(); });
+    return b;
+  };
+  $('#lighting-items').replaceChildren(...Object.keys(LIGHT_PRESETS).map(preset),
+    h('div', { class: 'menu-sub' }, slider('intensity', 'lt.intensity', 0.2, 2), slider('ambient', 'lt.ambient', 0, 2)),
+    item('lt.ao', L.ao, () => setLighting({ ao: !L.ao }), { 'data-lighting': 'ao' }),
+    item('lt.shadow', L.shadow, () => setLighting({ shadow: !L.shadow }), { 'data-lighting': 'shadow' }),
+    item('lt.aa', L.antialias, () => { setLighting({ antialias: !L.antialias }); toast(t('lt.aaReload')); }, { 'data-lighting': 'antialias' }));
 }
 
 /** The colour-blind friendly style also changes the comparison and IDS colours (3D and panels). */
