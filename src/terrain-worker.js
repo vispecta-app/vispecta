@@ -47,6 +47,7 @@ self.onmessage = async ({ data }) => {
       return;
     }
     if (data.mesh) { self.postMessage({ done: await fromMesh(data) }); return; }
+    if (data.layer) { self.postMessage({ done: write({ ...data.layer, layer: true }) }); return; } // soil layer from an offset (#375), meshed by the caller
     const res = data.landxml ? fromLandXml(data) : data.geotiff ? await fromGeoTiff(data) : fromCloud(data);
     self.postMessage({ done: res });
   } catch (e) {
@@ -317,7 +318,8 @@ const num = (x) => {
 
 const real = (x) => { const s = String(+x).replace(/^(-?\d+)(?=e)/, '$1.').replace('e', 'E'); return /[.E]/.test(s) ? s : `${s}.`; };
 
-function write({ xy, zs, tris, ox, oy, name, georef, source, grid, maxEdge, total }) {
+// layer: a closed soil layer (#375) written as an IfcGeotechnicalStratum instead of a terrain
+function write({ xy, zs, tris, ox, oy, name, georef, source, grid, maxEdge, total, layer = false }) {
   // only the points that triangles use
   const used = new Int32Array(zs.length).fill(-1);
   let nv = 0;
@@ -346,7 +348,7 @@ function write({ xy, zs, tris, ox, oy, name, georef, source, grid, maxEdge, tota
   const wcs = e(`IFCAXIS2PLACEMENT3D(${origin},$,$)`);
   const ctx = e(`IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,${wcs},$)`);
   const body = e(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,${ctx},$,.MODEL_VIEW.,$)`);
-  const project = e(`IFCPROJECT(${str(guid())},$,${str(name)},${str('Terrain made with Vispecta')},$,$,$,(${ctx}),${units})`);
+  const project = e(`IFCPROJECT(${str(guid())},$,${str(name)},${str(layer ? 'Soil layer made with Vispecta' : 'Terrain made with Vispecta')},$,$,$,(${ctx}),${units})`);
   const m = georef?.map;
   if (m) {
     const crs = e(`IFCPROJECTEDCRS(${str(m.crs || 'Map')},$,$,$,$,$,$)`);
@@ -358,24 +360,25 @@ function write({ xy, zs, tris, ox, oy, name, georef, source, grid, maxEdge, tota
   // the terrain at the origin of its coordinates, so the numbers in the file stay small
   const elPl = e(`IFCLOCALPLACEMENT(${sitePl},${e(`IFCAXIS2PLACEMENT3D(${e(`IFCCARTESIANPOINT((${num(ox)},${num(oy)},0.))`)},$,$)`)})`);
   const pl = e(`IFCCARTESIANPOINTLIST3D((${coords.join(',')}),$)`);
-  const fs = e(`IFCTRIANGULATEDFACESET(${pl},$,.F.,(${idx.join(',')}),$)`);
-  const colour = e('IFCCOLOURRGB($,0.50,0.64,0.42)');
-  const style = e(`IFCSURFACESTYLE('Terrain',.BOTH.,(${e(`IFCSURFACESTYLESHADING(${colour},0.)`)}))`);
+  const fs = e(`IFCTRIANGULATEDFACESET(${pl},$,${layer ? '.T.' : '.F.'},(${idx.join(',')}),$)`);
+  const colour = e(layer ? 'IFCCOLOURRGB($,0.66,0.49,0.31)' : 'IFCCOLOURRGB($,0.50,0.64,0.42)');
+  const style = e(`IFCSURFACESTYLE(${layer ? "'Soil layer'" : "'Terrain'"},.BOTH.,(${e(`IFCSURFACESTYLESHADING(${colour},0.)`)}))`);
   e(`IFCSTYLEDITEM(${fs},(${style}),$)`);
   const shape = e(`IFCPRODUCTDEFINITIONSHAPE($,$,(${e(`IFCSHAPEREPRESENTATION(${body},'Body','Tessellation',(${fs}))`)}))`);
-  const el = e(`IFCGEOGRAPHICELEMENT(${str(guid())},$,${str(name)},${str('TIN')},$,${elPl},${shape},$,.TERRAIN.)`);
+  const el = layer ? e(`IFCGEOTECHNICALSTRATUM(${str(guid())},$,${str(name)},${str(source)},$,${elPl},${shape},$,.SOLID.)`)
+    : e(`IFCGEOGRAPHICELEMENT(${str(guid())},$,${str(name)},${str('TIN')},$,${elPl},${shape},$,.TERRAIN.)`);
   e(`IFCRELCONTAINEDINSPATIALSTRUCTURE(${str(guid())},$,$,$,(${el}),${site})`);
   const props = [
     ['Source', `IFCLABEL(${str(source)})`],
     ['Points', `IFCINTEGER(${nv})`],
     ['Triangles', `IFCINTEGER(${tris.length / 3})`],
-    ['InputPoints', `IFCINTEGER(${total})`],
   ];
+  if (total) props.push(['InputPoints', `IFCINTEGER(${total})`]);
   if (grid) props.push(['GridSize', `IFCLENGTHMEASURE(${num(grid)})`]);
   if (maxEdge) props.push(['MaxEdgeLength', `IFCLENGTHMEASURE(${num(maxEdge)})`]);
   props.push(['MinElevation', `IFCLENGTHMEASURE(${num(zmin)})`], ['MaxElevation', `IFCLENGTHMEASURE(${num(zmax)})`]);
   const pv = props.map(([k, v]) => e(`IFCPROPERTYSINGLEVALUE(${str(k)},$,${v},$)`));
-  const pset = e(`IFCPROPERTYSET(${str(guid())},$,'Vispecta_Terrain',$,(${pv.join(',')}))`);
+  const pset = e(`IFCPROPERTYSET(${str(guid())},$,${layer ? "'Vispecta_SoilLayer'" : "'Vispecta_Terrain'"},$,(${pv.join(',')}))`);
   e(`IFCRELDEFINESBYPROPERTIES(${str(guid())},$,$,$,(${el}),${pset})`);
   const now = new Date().toISOString().slice(0, 19);
   const ifc = `ISO-10303-21;
