@@ -1136,6 +1136,23 @@ export function stitch(segs) {
 // --------------------------------------------------------------- layout
 export const PAPERS = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], A0: [1189, 841] };
 export const SCALES = [10, 20, 50, 100, 200, 500, 1000, 2000];
+
+/**
+ * A virtual paper made of a grid of A4 sheets (#311): spec {cols, rows, orient: 'landscape'|'portrait', overlap, margin} in mm,
+ * up to 3 x 8 either way round. Neighbouring sheets share `overlap` mm (glue strip); each prints only inside `margin` mm
+ * from its edges (the printer's margin), which overlap / 2 at most, so every point is printed on some sheet.
+ * -> {W, H, tw, th, margin, tiles: [{col, row, x, y}]} with x, y the top-left of each A4 sheet on the virtual paper (y down).
+ */
+export function tileGrid({ cols = 1, rows = 1, orient = 'landscape', overlap = 10, margin = 5 } = {}) {
+  cols = Math.round(cols); rows = Math.round(rows);
+  if (!(cols >= 1 && rows >= 1 && Math.max(cols, rows) <= 8 && Math.min(cols, rows) <= 3)) throw new RangeError(`tiles ${cols}x${rows}: at most 3 x 8`);
+  const [tw, th] = orient === 'portrait' ? [PAPERS.A4[1], PAPERS.A4[0]] : PAPERS.A4;
+  overlap = Math.max(0, Math.min(overlap, tw / 2, th / 2));
+  margin = Math.max(0, Math.min(margin, overlap / 2));
+  const tiles = [];
+  for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) tiles.push({ col, row, x: col * (tw - overlap), y: row * (th - overlap) });
+  return { W: cols * (tw - overlap) + overlap, H: rows * (th - overlap) + overlap, tw, th, margin, tiles };
+}
 const FIELDS_H = 8; // mm: the row of title block fields
 
 /**
@@ -1185,7 +1202,7 @@ export function seriesBounds(list) {
   });
 }
 
-/** Chooses scale/paper: opts {paper: 'A3'|'auto', scale: number|'fit'} -> {W, H, scale, ...} in mm. */
+/** Chooses scale/paper: opts {paper: 'A3'|'auto'|tile spec (see tileGrid), scale: number|'fit'} -> {W, H, scale, ...} in mm. */
 export function layout(section, opts) {
   const b = section.bounds;
   const wM = Math.max(b.maxX - b.minX, 0.01), hM = Math.max(b.maxY - b.minY, 0.01);
@@ -1193,7 +1210,8 @@ export function layout(section, opts) {
   const margin = 15, fieldsH = opts.fields?.length ? FIELDS_H : 0, title = 22 + fieldsH;
   // room for annotations above / below the drawing (e.g. the band of offsets and heights)
   const padT = section.padTopMm || 0, padB = section.padBottomMm || 0;
-  let [W, H] = opts.paper === 'auto' ? [0, 0] : PAPERS[opts.paper] || PAPERS.A3;
+  const grid = opts.paper && typeof opts.paper === 'object' ? tileGrid(opts.paper) : null;
+  let [W, H] = grid ? [grid.W, grid.H] : opts.paper === 'auto' ? [0, 0] : PAPERS[opts.paper] || PAPERS.A3;
   let scale = opts.scale;
   if (scale === 'fit') {
     if (!W) [W, H] = PAPERS.A3;
@@ -1204,7 +1222,7 @@ export function layout(section, opts) {
   if (!W) { W = Math.ceil(dw + 2 * margin); H = Math.ceil(dh + 2 * margin + title + padT + padB); }
   const ox = (W - dw) / 2, oy = margin + padT + (H - 2 * margin - title - padT - padB - dh) / 2;
   return {
-    W, H, scale, margin, title, fieldsH,
+    W, H, scale, margin, title, fieldsH, ...(grid && { grid }),
     // metres -> paper mm (y down)
     map: (p) => [ox + ((p[0] - b.minX) * 1000) / scale, oy + ((b.maxY - p[1]) * 1000) / scale],
     fits: dw <= W - 2 * margin + 0.01 && dh <= H - 2 * margin - title - padT - padB + 0.01,
@@ -1427,6 +1445,7 @@ export function toPdfPages(pages) {
   const kids = [];
   for (const pg of pages) {
     const { content, W, Hpt, img } = pdfPage(pg.section, pg.lay, pg.info, pg.opts);
+    if (pg.lay.grid) { tilePages(objs, kids, pg.lay.grid, content, Hpt, img); continue; }
     const pageNo = objs.length + 1;
     kids.push(`${pageNo} 0 R`);
     const imgNo = pageNo + 2;
@@ -1436,6 +1455,24 @@ export function toPdfPages(pages) {
   }
   objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
   return pdfBytes(objs, pages[0]?.info?.title);
+}
+
+// A tiled page (#311): the big page drawn once as a Form XObject, placed on every A4 sheet shifted and clipped to its print area,
+// so the file does not grow with the number of sheets.
+function tilePages(objs, kids, grid, content, Hpt, img) {
+  const k = 72 / 25.4;
+  const formNo = objs.length + 1;
+  const W = grid.W * k;
+  objs.push({ dict: `<< /Type /XObject /Subtype /Form /BBox [0 0 ${W.toFixed(2)} ${Hpt.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${img ? ` /XObject << /Im1 ${formNo + 1} 0 R >> /ExtGState << /GS1 << /ca 0.55 >> >>` : ''} >> /Length ${latin1Length(content)} >>`, stream: content });
+  if (img) objs.push({ dict: `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>`, bin: img.bytes });
+  const m = grid.margin * k, tw = grid.tw * k, th = grid.th * k;
+  for (const t of grid.tiles) {
+    const pageNo = objs.length + 1;
+    kids.push(`${pageNo} 0 R`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${tw.toFixed(2)} ${th.toFixed(2)}] /Resources << /XObject << /Fm1 ${formNo} 0 R >> >> /Contents ${pageNo + 1} 0 R >>`);
+    const tile = `q ${m.toFixed(2)} ${m.toFixed(2)} ${(tw - 2 * m).toFixed(2)} ${(th - 2 * m).toFixed(2)} re W n 1 0 0 1 ${(-t.x * k).toFixed(2)} ${(-(Hpt - (t.y + grid.th) * k)).toFixed(2)} cm /Fm1 Do Q`;
+    objs.push({ dict: `<< /Length ${tile.length} >>`, stream: tile });
+  }
 }
 
 function pdfPage(section, lay, info, opts) {
