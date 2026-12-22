@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { sectionFill } from './model.js';
 import { CutOutline } from './cutlines.js';
 import { converter, fitSimilarity } from './crs.js';
+import { moveMatrix } from './move.js';
 
 /** Is a matrix the identity (to a micrometre in metres)? */
 const nearIdentity = (m) => m.elements.every((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) < 1e-6);
@@ -425,6 +426,8 @@ export class Viewer extends EventTarget {
         const q = new THREE.Vector3();
         m.warpPositions((x, y, z) => { q.set(x, y, z).applyMatrix4(L); const e = exact(q.x, q.y, q.z); e.applyMatrix4(back); return [e.x, e.y, e.z]; });
       } else if (m.warped) m.warpPositions(null);
+      // a move by hand (#326), in project IFC coordinates after any conversion
+      const U = m.move ? moveMatrix(m.move) : null;
       // alignments: their points in project IFC coordinates (the stationing stays as designed)
       for (const al of m.alignments || []) {
         al.poly0 ||= al.poly.map((p) => p.slice());
@@ -432,10 +435,12 @@ export class Viewer extends EventTarget {
         al.poly = exact ? al.poly0.map(([x, y]) => { const e = exact(x, y, 0); return [e.x, e.y]; })
           : T ? al.poly0.map(([x, y]) => { v.set(x, y, 0).applyMatrix4(T); return [v.x, v.y]; })
             : al.poly0.map((p) => p.slice());
+        if (U) al.poly = al.poly.map(([x, y]) => { v.set(x, y, 0).applyMatrix4(U); return [v.x, v.y]; });
         // heights: the vertical profile moves with the model (a map conversion's height)
-        const dz = exact ? exact(0, 0, 0).z : T ? T.elements[14] : 0;
+        const dz = (exact ? exact(0, 0, 0).z : T ? T.elements[14] : 0) + (U ? U.elements[14] : 0);
         for (const vs of al.vertical || []) { vs.h00 ??= vs.h0; vs.h0 = vs.h00 + dz; }
       }
+      if (U) m.crsT = U.multiply(m.crsT || new THREE.Matrix4());
       this.#place(m);
     }
     for (const c of this.clouds) this.placeCloud(c);
@@ -491,6 +496,7 @@ export class Viewer extends EventTarget {
     if (oldModel.overrideColor) newModel.setColor(oldModel.overrideColor);
     if (oldModel.opacity !== 1) newModel.setOpacity(oldModel.opacity);
     newModel.alias = oldModel.alias;
+    newModel.move = oldModel.move || null; // a move by hand stays (#326)
     newModel.groupId = oldModel.groupId;
     newModel.setGroupHidden(!!oldModel.groupHidden);
     newModel.setVisible(oldModel.ownVisible !== false);

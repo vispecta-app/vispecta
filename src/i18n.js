@@ -1284,6 +1284,20 @@ const en = {
   'notes.hint.arrow': "Click where the arrow starts (its text sits there).",
   'notes.hint.arrow2': "Click where the arrow points.",
   'notes.hint.off': "Choose Note or Arrow.",
+  'move.open': "Move model …",
+  'move.title': "Move model",
+  'move.intro': "Put a model that was exported in the wrong place right: by numbers, or by a point on the model and where it belongs. Display only: the IFC file is not changed. Kept in the project for this file name and applied again when it is loaded again.",
+  'move.dx': "ΔX (m)",
+  'move.dy': "ΔY (m)",
+  'move.dz': "ΔZ (m)",
+  'move.rot': "Rotation about Z (°)",
+  'move.apply': "Apply",
+  'move.twoPoints': "Pick two points",
+  'move.reset': "Reset",
+  'move.by': "Moved by {dx}, {dy}, {dz} m · {rot}°",
+  'move.pickFrom': "Click a point on the model (Esc: stop)",
+  'move.pickTo': "Now click where that point belongs (Esc: stop)",
+  'move.done': "{name}: {by}",
 };
 
 // The other languages: loaded when chosen. A key missing in one of them is shown in English.

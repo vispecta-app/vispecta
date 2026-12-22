@@ -2780,6 +2780,34 @@ ENDSEC;
     check('merge "replace": a merged model that fails to open keeps the source models and is downloaded; one that opens replaces them (#149)',
       afterFail.simulated && afterFail.sources && afterFail.keys && !afterFail.merged && afterFail.n === mFail.n && mergeDl.suggestedFilename() === 'merge-fail.ifc' && afterOk.sources === 0 && afterOk.n === mOk.n - 1,
       JSON.stringify({ afterFail, afterOk, download: mergeDl.suggestedFilename() }));
+    // #326: Move model … on a model card moves the model, its box and its alignments; undo puts it back
+    const mvName = await page2.evaluate(() => {
+      const ms = window.onlineIfc.viewer.models.filter((x) => !x.terrain && !x.getBox().isEmpty()), m = ms.find((x) => x.alignments?.length) || ms[0];
+      const card = [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-name')?.title === m.name);
+      if (!card.classList.contains('open')) card.querySelector('.mg-caret').click();
+      return m.name;
+    });
+    const mvState = () => page2.evaluate((name) => {
+      const { viewer } = window.onlineIfc, m = viewer.models.find((x) => x.name === name);
+      const c = viewer.toIfc(m.getBox().getCenter(new viewer.camera.position.constructor()));
+      return { x: c.x, y: c.y, z: c.z, al: m.alignments?.[0]?.poly[0] || null, badge: !!document.querySelector('.move-badge'), move: m.move };
+    }, mvName);
+    const mv0 = await mvState();
+    await page2.evaluate((name) => [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-name')?.title === name).querySelector('.move-btn').click(), mvName);
+    await page2.fill('#mv-dx', '10');
+    await page2.fill('#mv-dz', '-2');
+    await page2.click('#mv-apply');
+    await idle(page2);
+    const mv1 = await mvState();
+    await page2.evaluate(() => window.onlineIfc.history.commit());
+    await page2.click('#undo-btn');
+    await idle(page2);
+    const mv2 = await mvState();
+    const mvNear = (a, b) => Math.abs(a - b) < 1e-3;
+    check('Move model: the model, its box and its alignment move by ΔX/ΔZ, the card says so, and undo puts it back (#326)',
+      mvNear(mv1.x - mv0.x, 10) && mvNear(mv1.y, mv0.y) && mvNear(mv1.z - mv0.z, -2) && mv1.badge && (!mv0.al || mvNear(mv1.al[0] - mv0.al[0], 10))
+        && mvNear(mv2.x, mv0.x) && mvNear(mv2.z, mv0.z) && !mv2.move && !mv2.badge,
+      JSON.stringify({ mv0, mv1, mv2 }));
     // #162: the menus open on top of the 3D view, also when the toolbar scrolls sideways (its fade
     // was a mask, which hid the menus below the bar); at a laptop width (no scrolling now) and a phone width
     const menusOnTop = [];
