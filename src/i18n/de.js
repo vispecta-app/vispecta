@@ -1432,4 +1432,12 @@ export default {
   'set.orbit': "Orbit",
   'set.orbitTurntable': "Drehteller (oben bleibt oben)",
   'set.orbitFree': "Frei (jede Richtung)",
+  'pal.title': "Befehlspalette",
+  'pal.placeholder': "Befehl eingeben oder eine Abfrage wie hide class:IfcRail",
+  'pal.hint': "Abfragen: hide, show, isolate, select oder colour (mit #rrggbb), dann class:, model: (Teil des Dateinamens) oder name:\"…\". ↑↓ zum Wählen, Enter zum Ausführen, Esc zum Schließen.",
+  'pal.matches': "{n} Elemente passen – Enter führt sie aus",
+  'pal.none': "Keine Treffer",
+  'pal.unknown': "Nicht verstanden: {text}",
+  'pal.needColour': "Farbe angeben, z. B. #ff0000",
+  'help.ctrlK': "Befehlspalette: einen Befehl oder eine Szenenabfrage ausführen",
 };

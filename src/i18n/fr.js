@@ -1885,4 +1885,12 @@ export default {
   'set.orbit': "Orbite",
   'set.orbitTurntable': "Plateau tournant (le haut reste en haut)",
   'set.orbitFree': "Libre (toutes directions)",
+  'pal.title': "Palette de commandes",
+  'pal.placeholder': "Tapez une commande ou une requête comme hide class:IfcRail",
+  'pal.hint': "Requêtes : hide, show, isolate, select ou colour (avec #rrggbb), puis class:, model: (partie du nom de fichier) ou name:\"…\". ↑↓ pour choisir, Entrée pour exécuter, Échap pour fermer.",
+  'pal.matches': "{n} éléments correspondent – Entrée l’exécute",
+  'pal.none': "Aucun résultat",
+  'pal.unknown': "Non compris : {text}",
+  'pal.needColour': "Ajoutez une couleur, p. ex. #ff0000",
+  'help.ctrlK': "Palette de commandes : exécuter une commande ou une requête de scène",
 };

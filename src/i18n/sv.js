@@ -1885,4 +1885,12 @@ export default {
   'set.orbit': "Rotation",
   'set.orbitTurntable': "Skivtallrik (upp förblir upp)",
   'set.orbitFree': "Fri (alla riktningar)",
+  'pal.title': "Kommandopalett",
+  'pal.placeholder': "Skriv ett kommando eller en fråga som hide class:IfcRail",
+  'pal.hint': "Frågor: hide, show, isolate, select eller colour (med #rrggbb), sedan class:, model: (en del av filnamnet) eller name:\"…\". ↑↓ för att välja, Enter för att köra, Esc för att stänga.",
+  'pal.matches': "{n} element matchar – Enter kör den",
+  'pal.none': "Inga träffar",
+  'pal.unknown': "Förstods inte: {text}",
+  'pal.needColour': "Lägg till en färg, t.ex. #ff0000",
+  'help.ctrlK': "Kommandopalett: kör ett kommando eller en scenfråga",
 };

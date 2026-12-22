@@ -1443,6 +1443,14 @@ const en = {
   'move.pickFrom': "Click a point on the model (Esc: stop)",
   'move.pickTo': "Now click where that point belongs (Esc: stop)",
   'move.done': "{name}: {by}",
+  'pal.title': "Command palette",
+  'pal.placeholder': "Type a command, or a query such as hide class:IfcRail",
+  'pal.hint': "Queries: hide, show, isolate, select or colour (with #rrggbb), then class:, model: (part of the file name) or name:\"…\". ↑↓ to choose, Enter to run, Esc to close.",
+  'pal.matches': "{n} elements match – Enter runs it",
+  'pal.none': "No matches",
+  'pal.unknown': "Not understood: {text}",
+  'pal.needColour': "Add a colour, e.g. #ff0000",
+  'help.ctrlK': "Command palette: run a command or a scene query",
 };
 
 // The other languages: loaded when chosen. A key missing in one of them is shown in English.

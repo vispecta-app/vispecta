@@ -1885,4 +1885,12 @@ export default {
   'set.orbit': "Rotasjon",
   'set.orbitTurntable': "Dreieskive (opp forblir opp)",
   'set.orbitFree': "Fri (alle retninger)",
+  'pal.title': "Kommandopalett",
+  'pal.placeholder': "Skriv en kommando eller en spørring som hide class:IfcRail",
+  'pal.hint': "Spørringer: hide, show, isolate, select eller colour (med #rrggbb), deretter class:, model: (en del av filnavnet) eller name:\"…\". ↑↓ for å velge, Enter for å kjøre, Esc for å lukke.",
+  'pal.matches': "{n} elementer passer – Enter kjører den",
+  'pal.none': "Ingen treff",
+  'pal.unknown': "Ikke forstått: {text}",
+  'pal.needColour': "Legg til en farge, f.eks. #ff0000",
+  'help.ctrlK': "Kommandopalett: kjør en kommando eller en scenespørring",
 };

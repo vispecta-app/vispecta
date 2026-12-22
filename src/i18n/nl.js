@@ -1885,4 +1885,12 @@ export default {
   'set.orbit': "Orbit",
   'set.orbitTurntable': "Draaitafel (boven blijft boven)",
   'set.orbitFree': "Vrij (elke richting)",
+  'pal.title': "Opdrachtenpalet",
+  'pal.placeholder': "Typ een opdracht of een zoekvraag zoals hide class:IfcRail",
+  'pal.hint': "Zoekvragen: hide, show, isolate, select of colour (met #rrggbb), dan class:, model: (deel van de bestandsnaam) of name:\"…\". ↑↓ om te kiezen, Enter om uit te voeren, Esc om te sluiten.",
+  'pal.matches': "{n} elementen komen overeen – Enter voert het uit",
+  'pal.none': "Geen resultaten",
+  'pal.unknown': "Niet begrepen: {text}",
+  'pal.needColour': "Voeg een kleur toe, bijv. #ff0000",
+  'help.ctrlK': "Opdrachtenpalet: een opdracht of een scènezoekvraag uitvoeren",
 };

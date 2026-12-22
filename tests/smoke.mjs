@@ -23,6 +23,7 @@ import { profileSheets, seriesBounds, tileGrid, layout, toPdfPages } from '../sr
 import { envelope } from '../src/silhouette.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
+import { parseQuery, queryMatches, fuzzyScore } from '../src/scenequery.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -1968,6 +1969,56 @@ async function main() {
       check('review flags: G flags two elements, G removes, undo restores; in project, workspace, report and one BCF issue each (#334)',
         fl.flagged === 2 && fl.again === 0 && fl.undone === 2 && fl.rows === 2 && fl.project === 2 && fl.workspace === 2
         && fl.report.name && fl.report.images === 2 && fl.report.note && fl.issues === 2 && fl.selection === '1,1' && fl.snap, JSON.stringify(fl));
+    }
+    // command palette (#319): parser and matcher in Node, then Ctrl+K on the railway sample
+    {
+      const fake = [{ name: '02-Track.ifc', classes: new Map([['IfcRail', [1, 2]], ['IfcCourse', [3]]]), nameOf: (id) => `Rail ${id}` }, { name: 'x.ifc', classes: new Map([['IfcRail', [9]]]), nameOf: () => '' }, { name: 'cloud' }];
+      const q = parseQuery('isolate model:track class:rail name:"rail 2"'), c = parseQuery('color class:IfcRail #FF0000');
+      const n = (crit) => [...queryMatches(fake, crit).values()].flat().join();
+      check('palette: query parser and matcher (Ifc prefix optional, AND, quoted values, colour); fuzzy search',
+        q.verb === 'isolate' && n(q.crit) === '2' && n(parseQuery('hide class:IfcRail').crit) === '1,2,9' && c.verb === 'colour' && c.color === 0xff0000
+        && parseQuery('hide foo').error === 'foo' && parseQuery('zap class:x').error === 'zap' && parseQuery('hide').error === 'hide'
+        && fuzzyScore('Show all', 'show') > fuzzyScore('Section box', 'show') && fuzzyScore('Quantity takeoff', 'qto') > 0 && fuzzyScore('Fit', 'zzz') === -1,
+        JSON.stringify({ q, c }));
+      const pal = {};
+      const hidden = () => page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + m.hidden.size - m.spaceIds.size, 0));
+      await page2.evaluate(() => document.activeElement?.blur());
+      const h0 = await hidden();
+      await page2.keyboard.press('Control+k');
+      pal.open = await page2.evaluate(() => document.querySelector('#palette-dialog').open && document.activeElement.id === 'palette-input');
+      await page2.keyboard.type('quantity');
+      pal.first = await page2.evaluate(() => document.querySelector('#palette-list [aria-selected="true"]')?.textContent);
+      pal.combobox = await page2.evaluate(() => { const i = document.querySelector('#palette-input'); return i.getAttribute('aria-activedescendant') === 'palette-opt-0' && i.getAttribute('aria-expanded') === 'true'; });
+      await page2.fill('#palette-input', 'hide class:column');
+      await page2.waitForTimeout(300);
+      pal.status = await page2.textContent('#palette-status');
+      await page2.keyboard.press('Enter');
+      await page2.waitForTimeout(400);
+      pal.hid = (await hidden()) - h0;
+      pal.closed = await page2.evaluate(() => !document.querySelector('#palette-dialog').open);
+      await page2.keyboard.press('Control+z'); await page2.waitForTimeout(400);
+      pal.undone = (await hidden()) - h0;
+      await page2.keyboard.press('Control+k');
+      await page2.fill('#palette-input', 'isolate model:track class:IfcRail');
+      await page2.keyboard.press('Enter'); await page2.waitForTimeout(400);
+      pal.isolated = await page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + (m.elementIds ? [...m.elementIds].filter((id) => !m.hidden.has(id)).length : 0), 0));
+      await page2.keyboard.press('Control+z'); await page2.waitForTimeout(400);
+      await page2.keyboard.press('Control+k');
+      await page2.fill('#palette-input', 'hide class:door');
+      await page2.waitForTimeout(300);
+      pal.none = await page2.textContent('#palette-status');
+      await page2.keyboard.press('Enter');
+      pal.stillOpen = await page2.evaluate(() => document.querySelector('#palette-dialog').open);
+      await page2.keyboard.press('Escape');
+      pal.esc = await page2.evaluate(() => !document.querySelector('#palette-dialog').open);
+      await page2.keyboard.press('Control+k');
+      await page2.fill('#palette-input', 'quantity takeoff');
+      await page2.keyboard.press('Enter'); await page2.waitForTimeout(300);
+      pal.ranQto = await page2.evaluate(() => document.querySelector('#qto-dialog').open);
+      await page2.evaluate(() => document.querySelector('#qto-dialog').close());
+      check('palette: Ctrl+K opens, finds and runs a command, hide/isolate queries with live count, undo, zero matches does nothing, Esc closes (#319)',
+        pal.open && /Quantity/.test(pal.first) && pal.combobox && /36 elements/.test(pal.status) && pal.hid === 36 && pal.closed && pal.undone === 0
+        && pal.isolated === 4 && /No matches/.test(pal.none) && pal.stillOpen && pal.esc && pal.ranQto, JSON.stringify(pal));
     }
     // editing an issue: title, description, labels, due date and an extra view, all in the BCF file
     const edit = await page2.evaluate(() => {

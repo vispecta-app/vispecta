@@ -1885,4 +1885,12 @@ export default {
   'set.orbit': "Órbita",
   'set.orbitTurntable': "Plato giratorio (arriba sigue arriba)",
   'set.orbitFree': "Libre (cualquier dirección)",
+  'pal.title': "Paleta de comandos",
+  'pal.placeholder': "Escriba un comando o una consulta como hide class:IfcRail",
+  'pal.hint': "Consultas: hide, show, isolate, select o colour (con #rrggbb), luego class:, model: (parte del nombre del archivo) o name:\"…\". ↑↓ para elegir, Intro para ejecutar, Esc para cerrar.",
+  'pal.matches': "{n} elementos coinciden – Intro la ejecuta",
+  'pal.none': "Sin resultados",
+  'pal.unknown': "No entendido: {text}",
+  'pal.needColour': "Añada un color, p. ej. #ff0000",
+  'help.ctrlK': "Paleta de comandos: ejecutar un comando o una consulta de escena",
 };
