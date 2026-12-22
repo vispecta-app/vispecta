@@ -1885,4 +1885,5 @@ export default {
   'set.orbit': "Órbita",
   'set.orbitTurntable': "Plato giratorio (arriba sigue arriba)",
   'set.orbitFree': "Libre (cualquier dirección)",
+  'sig.head': "Firmas digitales ({n})", 'sig.valid': "Válida", 'sig.invalid': "No válida", 'sig.unknown': "Desconocida", 'sig.validTitle': "El archivo no ha cambiado desde que se firmó con la clave de este certificado", 'sig.invalidTitle': "El archivo se modificó después de firmarlo, o la firma está dañada", 'sig.unknownWhy': "Esta firma no se puede comprobar aquí ({reason})", 'sig.detail': "Emitido por {issuer} · certificado válido del {from} al {to}", 'sig.limits': "Comprobado sin conexión: el certificado no se comprueba frente a una raíz de confianza ni su revocación, por lo que no se demuestra quién firmó.",
 };

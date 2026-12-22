@@ -264,6 +264,7 @@ function modelCard(m) {
       h('button', { class: 'icon-btn', title: t('models.aliasTitle'), html: ICONS.edit, onclick: editAlias })),
     open ? h('div', { class: 'card-body' },
       h('div', { class: 'card-meta', text: `${fmtBytes(m.fileSize)}` }),
+      m.signatures?.length ? signatureList(m.signatures) : null,
       m.move ? h('div', { class: 'card-row' }, h('span', { class: 'badge-mod move-badge', text: moveText(m.move) }),
         h('button', { class: 'btn xs', text: t('move.reset'), onclick: () => setMove(m, null) })) : null,
       changes,
@@ -310,6 +311,19 @@ function modelCard(m) {
   card.addEventListener('dragend', endModelDrag);
   touchDrag(grip, m, card);
   return card;
+}
+
+/** The digital signatures of a model file (#348): status, signer, issuer and validity period of each. */
+function signatureList(sigs) {
+  const day = (d) => d?.toLocaleDateString(document.documentElement.lang || undefined, { year: 'numeric', month: 'short', day: 'numeric' }) ?? '?';
+  return h('div', { class: 'sig-list' },
+    h('div', { class: 'aln-head muted', text: t('sig.head', { n: sigs.length }) }),
+    sigs.map((s) => h('div', { class: `sig-row sig-${s.status}` },
+      h('span', { class: 'sig-badge', text: t(`sig.${s.status}`), title: s.reason ? t('sig.unknownWhy', { reason: s.reason }) : t(`sig.${s.status}Title`) }),
+      h('span', { class: 'sig-text' },
+        h('span', { text: s.signer || '?' }),
+        s.issuer != null ? h('span', { class: 'muted', text: t('sig.detail', { issuer: s.issuer, from: day(s.notBefore), to: day(s.notAfter) }) }) : null))),
+    h('div', { class: 'muted card-note', text: t('sig.limits') }));
 }
 
 async function saveIfc(model, zip = false) {

@@ -1885,4 +1885,5 @@ export default {
   'set.orbit': "Rotasjon",
   'set.orbitTurntable': "Dreieskive (opp forblir opp)",
   'set.orbitFree': "Fri (alle retninger)",
+  'sig.head': "Digitale signaturer ({n})", 'sig.valid': "Gyldig", 'sig.invalid': "Ugyldig", 'sig.unknown': "Ukjent", 'sig.validTitle': "Filen er uendret siden den ble signert med nøkkelen i dette sertifikatet", 'sig.invalidTitle': "Filen er endret etter signeringen, eller signaturen er skadet", 'sig.unknownWhy': "Denne signaturen kan ikke kontrolleres her ({reason})", 'sig.detail': "Utstedt av {issuer} · sertifikat gyldig {from} – {to}", 'sig.limits': "Kontrollert offline: sertifikatet kontrolleres ikke mot en klarert rot eller for tilbakekalling, så hvem som signerte, er ikke bevist.",
 };

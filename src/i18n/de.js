@@ -1432,4 +1432,5 @@ export default {
   'set.orbit': "Orbit",
   'set.orbitTurntable': "Drehteller (oben bleibt oben)",
   'set.orbitFree': "Frei (jede Richtung)",
+  'sig.head': "Digitale Signaturen ({n})", 'sig.valid': "Gültig", 'sig.invalid': "Ungültig", 'sig.unknown': "Unbekannt", 'sig.validTitle': "Die Datei ist unverändert, seit sie mit dem Schlüssel dieses Zertifikats signiert wurde", 'sig.invalidTitle': "Die Datei wurde nach dem Signieren geändert, oder die Signatur ist beschädigt", 'sig.unknownWhy': "Diese Signatur kann hier nicht geprüft werden ({reason})", 'sig.detail': "Ausgestellt von {issuer} · Zertifikat gültig {from} – {to}", 'sig.limits': "Offline geprüft: Das Zertifikat wird weder gegen eine vertrauenswürdige Stammzertifizierungsstelle noch auf Widerruf geprüft, wer signiert hat, ist also nicht bewiesen.",
 };
