@@ -40,25 +40,34 @@ function updateIdsExample() {
 $('#ids-example').addEventListener('change', () => { if ($('#ids-example').value) $('#ids-file').value = ''; updateIdsExample(); });
 $('#ids-file').addEventListener('change', () => { if ($('#ids-file').files.length) { $('#ids-example').value = ''; updateIdsExample(); } });
 
-export async function runIds() {
+/** The IDS file or example chosen in the IDS dialog: {text, name}; null if none, false if it can't be read. */
+export async function chosenIds() {
   const file = $('#ids-file').files[0];
   const example = $('#ids-example').value;
-  if (!file && !example) return toast(t('ids.chooseFile'));
+  if (file) return { text: await file.text(), name: file.name };
+  if (!example) return null;
+  try {
+    const r = await fetch(`examples/ids/${example}`);
+    if (!r.ok) throw new Error(String(r.status));
+    return { text: await r.text(), name: example };
+  } catch { toast(t('ids.failed')); return false; }
+}
+
+export async function runIds() {
+  const ids = await chosenIds();
+  if (ids === null) return toast(t('ids.chooseFile'));
+  if (ids) await runIdsText(ids.text, ids.name);
+}
+
+/** Checks the models ticked in the IDS dialog against this IDS text (also used by the IDS editor, #325). */
+export async function runIdsText(text, name) {
   const uids = $$('#ids-models input:checked').map((i) => +i.value);
   const models = viewer.models.filter((m) => uids.includes(m.uid));
   if (!models.length) return toast(t('msg.loadFirst'));
-  let text;
-  if (file) { text = await file.text(); idsName = file.name; } else {
-    try {
-      const r = await fetch(`examples/ids/${example}`);
-      if (!r.ok) throw new Error(String(r.status));
-      text = await r.text();
-    } catch { return toast(t('ids.failed')); }
-    idsName = example;
-  }
   $('#ids-dialog').close();
-  const res = await runIdsCheck(python, models, text, idsName);
+  const res = await runIdsCheck(python, models, text, name);
   if (!res) { toast(t('ids.failed')); return; }
+  idsName = name;
   idsResults = res;
   idsOpen.clear();
   renderIds();

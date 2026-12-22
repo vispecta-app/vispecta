@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { t, fmtNum } from '../i18n.js';
 import { SectionViewer } from '../secview.js';
 import { SectionMarks, pointAt, heightAt, project, formatStation, parseStation, stationAt, sAtStation, stationMarks } from '../alignment.js';
-import { computeSection, planeAxes, layout, toSvg, AXIS_COLOR } from '../drawing.js';
+import { computeSection, planeAxes, layout, toSvg, withTileLines, AXIS_COLOR } from '../drawing.js';
 import { $, ICONS, h, markInvalid, toast, viewer } from './core.js';
 import { annotOptions, drawingOpts, editAnnotPoint, openDrawingDialog, planeLabel, renderAnnotClasses, resetAnnotPoints } from './drawing.js';
 import { planeStep } from './profile.js';
@@ -290,7 +290,7 @@ function openSecView(p, { popOut = false } = {}) {
       const lay = layout(section, opts);
       const name = viewer.models[0]?.name.replace(/\.ifc$/i, '') || 'Model';
       const info = { title: `${name} – ${planeLabel(pl, viewer.planes.indexOf(pl))}`, subtitle: viewer.models.filter((m) => m.visible).map((m) => m.name).join(', '), date: today() };
-      return toSvg(section, lay, info, opts);
+      return withTileLines(toSvg(section, lay, info, opts), lay);
     },
     resetPoints: (pl) => resetAnnotPoints(pl),
     toggleCut: (pl) => togglePlaneCut(pl),
