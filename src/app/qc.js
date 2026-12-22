@@ -9,6 +9,8 @@ import { csvRow } from '../csv.js';
 import { today } from '../format.js';
 
 let res = null;
+/** The latest quick check, for the dashboard (#372). */
+export const qcState = () => res;
 const open = new Set();
 const ICON = { error: ICONS.error, warning: ICONS.warn, info: ICONS.info };
 

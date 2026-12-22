@@ -17,6 +17,7 @@ import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 import { csvRow } from '../src/csv.js';
 import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { toggleFlags, flagsFromJSON } from '../src/flags.js';
+import { crossFilter, chartBars, toggleFilter, dueBucket } from '../src/dashboard.js';
 import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
@@ -2956,6 +2957,39 @@ ENDSEC;
     const dx = { head: dxHead.join('|'), rows: dxRows, vol: numIn(colOf('Volume')), st: numIn(colOf('Station')), again: dxAgain, same: dxCsvHead.join('|') === dxHead.join('|') };
     check('data export: one row per element with GlobalId, calculated volume and station; the same columns on re-export',
       dxRows > 100 && /GlobalId/.test(dx.head) && dx.vol > 50 && dx.st > 50 && dx.again.aln === '0' && dx.again.n === 6 && dx.same, JSON.stringify(dx));
+    // dashboard (#372): cross-filtering in Node (elements <-> BCF topics), then the panel on the railway
+    // sample: a click on a class bar selects those elements in 3D, a chip shows the filter, clearing it deselects
+    {
+      const dd = {
+        els: [{ dims: { cls: 'W', ids: 'fail' }, q: { volume: 2 }, tps: [0] }, { dims: { cls: 'W', ids: 'pass' }, q: { volume: 3 }, tps: [] }, { dims: { cls: 'S', ids: 'fail' }, q: { volume: 5 }, tps: [1] }],
+        tps: [{ dims: { status: 'Open' }, els: [0] }, { dims: { status: 'Closed' }, els: [2] }, { dims: { status: 'Open' }, els: [] }],
+      };
+      const f1 = crossFilter(dd, { 'el:cls': 'W' }), f2 = crossFilter(dd, { 'tp:status': 'Open' });
+      const bars = chartBars(dd, { 'el:cls': 'W' }, 'el:cls'), vol = chartBars(dd, { 'el:ids': 'fail' }, 'el:cls', 'volume');
+      const df = { f1: [[...f1.els], [...f1.tps]], f2: [[...f2.els], [...f2.tps]], bars, vol, tg: toggleFilter(toggleFilter({}, 'el:cls', 'W'), 'el:cls', 'W'),
+        due: [dueBucket({ dueDate: '2026-01-01T00:00:00Z', status: 'Open' }, new Date('2026-02-01')), dueBucket({ dueDate: '2026-01-01T00:00:00Z', status: 'Closed' }, new Date('2026-02-01')), dueBucket({}, new Date())] };
+      check('dashboard: elements and BCF topics filter each other; a chart keeps its own bars; quantities summed; due buckets',
+        df.f1[0].join() === '0,1' && df.f1[1].join() === '0' && df.f2[0].join() === '0' && df.f2[1].join() === '0,2' && bars.map((b) => `${b.value}${b.n}`).join() === 'W2,S1'
+        && vol.map((b) => `${b.value}${b.n}`).join() === 'S5,W2' && !Object.keys(df.tg).length && df.due.join() === 'overdue,done,none', JSON.stringify(df));
+      await page2.evaluate(() => document.querySelector('[data-action="dashboard"]').click());
+      await page2.waitForSelector('#dashboard[open] .dash-chart[data-key="el:cls"] .dash-val', { timeout: 120000 });
+      const dash = await page2.evaluate(async () => {
+        const { state } = window.onlineIfc;
+        const count = () => [...state.selection.values()].reduce((s, x) => s + x.size, 0);
+        const row = document.querySelector('.dash-chart[data-key="el:cls"] tbody tr');
+        const n = +row.querySelector('.num').textContent.replace(/\D/g, '');
+        row.querySelector('.dash-val').click();
+        const out = { n, sel: count(), chip: !!document.querySelector('#dashboard .dash-chip'), tiles: document.querySelectorAll('#dash-tiles .dash-tile').length,
+          tableA11y: !!document.querySelector('.dash-chart table caption') && document.querySelector('.dash-chart[data-key="el:cls"] tr.on .dash-val')?.getAttribute('aria-pressed') === 'true' };
+        document.querySelector('#dash-reset').click();
+        out.after = count();
+        document.querySelector('#dashboard').close();
+        out.closed = !document.querySelector('#dashboard[open]');
+        return out;
+      });
+      check('dashboard: a class bar selects its elements in 3D, a chip shows the filter, clearing deselects; charts are tables',
+        dash.n > 0 && dash.sel === dash.n && dash.chip && dash.tiles >= 2 && dash.tableA11y && dash.after === 0 && dash.closed, JSON.stringify(dash));
+    }
     // a 25 km alignment every metre (#152): the station list stops at 20,000 rows and says so, in the
     // report and in the exports (a straight stand-in alignment, removed again)
     await page2.evaluate(() => {

@@ -21,6 +21,8 @@ const KEY = 'vispecta.clash';
 const COL_A = 0xd62728, COL_B = 0x1f77b4; // A red, B blue (Navisworks' colours)
 const MAX_PDF = 150;
 let results = []; // [{key, a, b, dist, overlap, point, box, status, note, found, gone, names}]
+/** The clash results, for the dashboard (#372). */
+export const clashResults = () => results;
 let lastRun = null; // {candidates, elements, capped, at}
 let filter = 'open';
 let grouped = true; // one row per group, its clashes folded in (as Navisworks' and BIMcollab's groups)

@@ -71,6 +71,7 @@ import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCo
 import { openCopyPset } from './app/copypset.js';
 import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
 import { openDataExport } from './app/dataexport.js';
+import { openDashboard } from './app/dashboard.js';
 import { initShortcuts, openShortcuts, applyKeys, shortcutFor } from './app/shortcuts.js';
 import { initPalette } from './app/palette.js';
 import { queryMatches } from './scenequery.js';
@@ -830,6 +831,7 @@ document.addEventListener('click', (e) => {
     walk: () => walk.toggle(),
     qto: () => qto.open(),
     cobie: () => openCobieDialog(),
+    dashboard: () => openDashboard({ ensureIndex: () => filters.ensureIndex() }),
     'data-export': () => openDataExport({ ensureIndex: () => filters.ensureIndex(), filterMatches: () => filters.matches() }),
     'toggle-xray': () => setXray(!state.xray),
     'storey-cut': () => { state.storeyCut = !state.storeyCut; renderStoreyItems(); if (state.storey) showStorey(state.storey); },
