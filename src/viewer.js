@@ -607,7 +607,7 @@ export class Viewer extends EventTarget {
       this.camera.position.lerpVectors(p0, pos, e);
       this.controls.target.lerpVectors(t0, target, e);
       if (k < 1) requestAnimationFrame(step);
-      else this.flying = false;
+      else { this.controls.update(); this.flying = false; } // turned to the target before flying ends
     };
     requestAnimationFrame(step);
   }
