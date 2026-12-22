@@ -25,6 +25,7 @@ import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } fr
 import { fingerprint } from '../src/store.js';
 import { profileSheets, seriesBounds, tileGrid, layout, toPdfPages } from '../src/drawing.js';
 import { envelope } from '../src/silhouette.js';
+import { planSheets, sheetSection, sectionInPlan } from '../src/plansheets.js';
 import { meshEdges } from '../src/edges.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
@@ -2969,6 +2970,19 @@ ENDSEC;
       check('profile sheets: split along with overlap, the last one shorter (#294)',
         sh.map((x) => `${x.a}-${x.b}`).join(' ') === '0-376 356-732 712-1000' && profileSheets(0, 50, { scale: 1000 }).length === 1, JSON.stringify(sh));
     }
+    // plan sheets along an alignment (#373): A3 at 1:1000 is 390 × 237 m; 20 m overlap leaves 370 m a sheet, turned along the chord;
+    // a sheet's rail footprint in sheet coordinates, a match line only towards a neighbour, and back in plan coordinates for DXF
+    {
+      const al = { poly: [[0, 0], [1000, 0], [1500, 500]], cum: [0, 1000, 1000 + Math.hypot(500, 500)], length: 1000 + Math.hypot(500, 500), station0: 0 };
+      const sh = planSheets(al, 0, al.length, { paper: 'A3', scale: 1000, overlap: 20 });
+      const sec = sheetSection(sh[0], 0, sh.length, { al, scale: 1000, groups: new Map([['IfcRail', [100, -1, 300, -1, 300, 1, 100, -1, 300, 1, 100, 1]]]) });
+      const r = { n: sh.length, ab: sh.map((x) => `${Math.round(x.a)}-${Math.round(x.b)}`).join(' '), ang: sh.map((x) => Math.round((x.ang * 180) / Math.PI)).join(), wh: `${sh[0].w}x${sh[0].h}`,
+        rail: JSON.stringify(sec.layers.get('IfcRail').loops), match: sec.marks.filter((m) => m.layer === 'MATCH_LINES' && m.text).map((m) => m.text).join(), north: sec.marks.some((m) => m.layer === 'NORTH_ARROW' && m.arrow),
+        plan: JSON.stringify(sectionInPlan(sec).bounds) };
+      check('plan sheets: laid out along the alignment with overlap and turned with it; plan clipped to the frame, match line to the next sheet, north arrow (#373)',
+        r.n === 5 && r.ab === '0-370 370-740 740-1110 1110-1480 1480-1707' && r.ang === '0,0,13,45,45' && r.wh === '390x237' && r.rail === '[[[115,1],[-85,1],[-85,-1],[115,-1]]]'
+        && r.match === '2' && r.north && r.plan === '{"minX":-10,"maxX":380,"minY":-118.5,"maxY":118.5}', JSON.stringify(r));
+    }
     // geometry bands (#293): terrain from the top of the cut, gradients and vertical radii, curvature, cant, cut to the range
     {
       const al = { length: 300,
@@ -3132,6 +3146,37 @@ ENDSEC;
     const noLogo = await trkPdf();
     const logoChk = { pdf: /\/Im2 \d+ 0 R/.test(withLogo) && /\/Im2 Do/.test(withLogo) && /DCTDecode/.test(withLogo), gone: !/\/Im2/.test(noLogo) && noLogo.startsWith('%PDF') };
     check('report logo: chosen in Settings, in the header of the PDF report; removed again, the report is as before', logoChk.pdf && logoChk.gone, JSON.stringify(logoChk));
+    // ---------------------------------------------------------------- plan sheets (#373): two A3 sheets at 1:1000 of the railway sample,
+    // frames in 3D, one sheet turned by hand; one PDF with a page per sheet, a zip of one DXF per sheet in plan coordinates
+    {
+      await page2.evaluate(() => document.querySelector('[data-action="plansheets"]').click());
+      await page2.waitForSelector('#plansheet-dialog[open]');
+      const psh = await page2.evaluate(() => {
+        const set = (id, v) => { const el = document.querySelector(id); el.value = v; el.dispatchEvent(new Event('change')); };
+        // the start in any stationing format (km+m, or metres with a unit); the end 500 m further on, in metres
+        const v = document.querySelector('#psh-from').value, m = v.match(/^(-?\d+)\+(\d+(?:[.,]\d+)?)$/), from = m ? +m[1] * 1000 + +m[2].replace(',', '.') : parseFloat(v.replace(',', '.'));
+        set('#psh-paper', 'A3'); set('#psh-scale', '1000'); set('#psh-overlap', '20'); set('#psh-to', `${from + 500} m`);
+        const rows = document.querySelectorAll('#psh-list tr').length - 1;
+        document.querySelector('[data-action="psh-show"]').click();
+        const count = () => { let n = 0; window.onlineIfc.viewer.scene.traverse((o) => { if (o.name === 'plan-sheets') n += o.geometry.attributes.position.count; }); return n; };
+        const shown = count(), pos = () => [...(window.onlineIfc.viewer.scene.getObjectByName('plan-sheets')?.geometry.attributes.position.array.slice(24, 27) || [])].join();
+        const before = pos();
+        const turn = document.querySelectorAll('#psh-list tr')[2].querySelectorAll('input')[2];
+        turn.value = '10'; turn.dispatchEvent(new Event('change'));
+        return { from: v, rows, shown, pressed: document.querySelector('#psh-show').getAttribute('aria-pressed'), turned: pos() !== before };
+      });
+      const [pp] = await Promise.all([page2.waitForEvent('download', { timeout: 120000 }), page2.evaluate(() => document.querySelector('[data-action="psh-export"][data-fmt="pdf"]').click())]);
+      const pshPdf = fs.readFileSync(await pp.path(), 'latin1');
+      const [pz] = await Promise.all([page2.waitForEvent('download', { timeout: 120000 }), page2.evaluate(() => document.querySelector('[data-action="psh-export"][data-fmt="dxf"]').click())]);
+      const dz = unzipSync(new Uint8Array(fs.readFileSync(await pz.path())));
+      await page2.evaluate(() => { document.querySelector('[data-action="psh-show"]').click(); document.querySelector('#plansheet-dialog').close(); });
+      const dxfs = Object.keys(dz).filter((n) => n.endsWith('.dxf')).map((n) => strFromU8(dz[n]));
+      Object.assign(psh, { pages: (pshPdf.match(/\/Type \/Page\b/g) || []).length, match: (pshPdf.match(/Match line/g) || []).length, sheetNo: pshPdf.includes('(2 / 2)'),
+        dxf: dxfs.length, layers: dxfs.every((d) => ['MATCH_LINES', 'SHEET_FRAME', 'STATIONING', 'NORTH_ARROW', 'ALIGNMENT_AXIS'].every((l) => d.includes(`\r\n${l}\r\n`)) && /\r\nIFC[A-Z]+\r\n/.test(d)),
+        gone: await page2.evaluate(() => !window.onlineIfc.viewer.scene.getObjectByName('plan-sheets')) });
+      check('plan sheets: two A3 sheets at 1:1000 along the railway, frames in 3D that follow a sheet turned by hand; PDF with a page per sheet, match lines and "2 / 2", one DXF per sheet (#373)',
+        psh.rows === 2 && psh.shown === 16 && psh.pressed === 'true' && psh.turned && psh.pages === 2 && psh.match >= 2 && psh.sheetNo && psh.dxf === 2 && psh.layers && psh.gone, JSON.stringify(psh));
+    }
     // ---------------------------------------------------------------- data export for BI (#339): calculated volume and station columns, the same columns again
     await page2.evaluate(() => document.querySelector('[data-action="data-export"]').click());
     await page2.waitForSelector('#data-export-dialog[open] #dx-cols input', { timeout: 120000 });
