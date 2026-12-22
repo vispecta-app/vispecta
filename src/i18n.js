@@ -1580,6 +1580,23 @@ const en = {
   'insp.thickness': "Thickness",
   'insp.offset': "Offset",
   'insp.layersNote': "Layers in the direction {dir}, offsets from the reference line (dashed), in model units.",
+  'keys.open': "Keyboard shortcuts …",
+  'keys.title': "Keyboard shortcuts",
+  'keys.filter': "Find a command",
+  'keys.hint': "Click a key to change it. The keys are kept in this browser; export them to share them with colleagues.",
+  'keys.pressHint': "Press the new key or combination. Backspace removes the key, Esc cancels.",
+  'keys.press': "Press a key …",
+  'keys.none': "no key",
+  'keys.conflict': "{key} is used by “{action}”. Press {key} again to move it here, or Esc to cancel.",
+  'keys.reserved': "{key} is kept by Vispecta and cannot be given to a command.",
+  'keys.saved': "{action}: {key}",
+  'keys.removed': "{action}: no key",
+  'keys.reset': "Reset to defaults",
+  'keys.resetDone': "The default keys are back.",
+  'keys.export': "Export",
+  'keys.import': "Import …",
+  'keys.imported': "Shortcuts imported.",
+  'keys.badFile': "This is not a Vispecta shortcut file.",
 };
 
 // The other languages: loaded when chosen. A key missing in one of them is shown in English.
