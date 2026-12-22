@@ -8,6 +8,7 @@ import { bucketBox } from './ifc-geometry.js';
 import { logoSize, reportLogo } from './logo.js';
 import { topAlong } from './profilebands.js';
 import { envelope } from './silhouette.js';
+import { ruleIndex, simplifyLine } from './dxflayers.js';
 
 /** Drawing axes for a section plane: we look from the cut-away side towards the kept side. */
 export function planeAxes(entry) {
@@ -1803,30 +1804,71 @@ export function pdfStr(s) {
 function latin1(s) { const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255; return b; }
 const latin1Length = (s) => s.length;
 
-/** DXF (R12, ASCII) with one layer per IFC class. Coordinates in metres. */
+/**
+ * DXF (R12, ASCII) with one layer per IFC class. Coordinates in metres.
+ * opts (#337): layerMap (parseLayerMap) with dataOf(ref) -> the element's property row, puts elements and
+ * annotation on the office's layers; blocks: one block per element, inserted on its layer; simplify: tolerance (m).
+ */
 export function toDxf(section, info, opts = {}) {
   const L = [];
   const g = (code, val) => { L.push(String(code), String(val)); };
   const layerName = (cls) => cls.replace(/[^A-Za-z0-9_-]/g, '_').toUpperCase();
   const aci = [1, 5, 3, 6, 30, 4, 140, 40, 160, 210];
+  const map = opts.layerMap || null, tol = opts.simplify > 0 ? opts.simplify : 0;
   // annotation sized for the chosen scale (as on paper), else about 1:100 (#50)
   const dxfMarks = allMarks(section, opts.scale ? { scale: opts.scale, map: (p) => p } : null);
   const hatchSp = opts.hatch ? (HATCH_MM * (opts.scale || 100)) / 1000 : 0;
-  const hatches = hatchSp ? [...section.layers].map(([cls, L]) => [cls, hatchSegments(L.loops, hatchSp)]).filter(([, h]) => h.length) : [];
   // layer colours (AutoCAD colour index): band 7, points 4, slopes 3, dimensions 5, axis/marks 1, hatch 8
   const MARK_ACI = { PROFILE_SILHOUETTE: 8, ANNOTATION_BAND: 7, ANNOTATION_POINTS: 4, ANNOTATION_SLOPES: 3, DIMENSIONS: 5, LABELS: 7, ALIGNMENT_AXIS: 1, OFFSET_LINES: 6, SECTION_MARKS: 1, CONTOURS: 32 };
+  const layerDefs = new Map(); // name -> [aci, linetype], in the order of the LAYER table
+  const def = (name, c, lt = 'CONTINUOUS') => { if (!layerDefs.has(name)) layerDefs.set(name, [c, lt]); return name; };
+  const markStyle = (ml) => map?.annotations[ml] || map?.annotations['*'];
+  const ML = (ml) => markStyle(ml)?.layer || ml;
+  // the elements' lines: one group per class, or with a mapping or blocks one per element (its rule decides the layers)
+  const groups = [];
+  const byKey = new Map();
+  [...section.layers].forEach(([cls, Lr], ci) => {
+    const cut = { layer: layerName(cls), aci: aci[ci % aci.length], ltype: 'CONTINUOUS' }, fill = { layer: `${layerName(cls)}_HATCH`, aci: 8, ltype: 'CONTINUOUS' };
+    const add = (list, refs, kind) => (list || []).forEach((l, k) => {
+      const ref = (map || opts.blocks) ? refs?.[k] : null;
+      const key = ref ? `${ref.m.modelID}|${ref.id}` : cls;
+      if (!byKey.has(key)) {
+        const r = map ? ruleIndex(map, cls, ref && opts.dataOf ? opts.dataOf(ref) : null) : -1;
+        const gr = { cls, ref, loops: [], open: [], cut: r >= 0 ? map.rules[r].cut : cut, fill: r >= 0 ? map.rules[r].fill : fill };
+        byKey.set(key, gr); groups.push(gr);
+      }
+      byKey.get(key)[kind].push(tol ? simplifyLine(l, tol, kind === 'loops') : l);
+    });
+    add(Lr.loops, Lr.loopRefs, 'loops');
+    add(Lr.open, Lr.openRefs, 'open');
+  });
+  for (const gr of groups) gr.hatch = hatchSp ? hatchSegments(gr.loops, hatchSp) : [];
   const markLayers = [...new Set(dxfMarks.map((mk) => mk.layer || 'ANNOTATION'))];
+  if (section.cloud) def('POINTCLOUD', 8);
+  def('0', 7);
+  for (const ml of markLayers) { const s = markStyle(ml); def(ML(ml), s ? s.aci : MARK_ACI[ml] ?? 1, s?.ltype); }
+  for (const gr of groups) if (gr.hatch.length) def(gr.fill.layer, gr.fill.aci, gr.fill.ltype);
+  for (const gr of groups) def(gr.cut.layer, gr.cut.aci, gr.cut.ltype);
   g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009');
   g(9, '$EXTMIN'); g(10, section.bounds.minX); g(20, section.bounds.minY);
   g(9, '$EXTMAX'); g(10, section.bounds.maxX); g(20, section.bounds.maxY);
   g(0, 'ENDSEC');
-  g(0, 'SECTION'); g(2, 'TABLES'); g(0, 'TABLE'); g(2, 'LAYER'); g(70, section.layers.size + 1 + markLayers.length + hatches.length + (section.cloud ? 1 : 0));
-  if (section.cloud) { g(0, 'LAYER'); g(2, 'POINTCLOUD'); g(70, 0); g(62, 8); g(6, 'CONTINUOUS'); }
-  g(0, 'LAYER'); g(2, '0'); g(70, 0); g(62, 7); g(6, 'CONTINUOUS');
-  for (const ml of markLayers) { g(0, 'LAYER'); g(2, ml); g(70, 0); g(62, MARK_ACI[ml] ?? 1); g(6, 'CONTINUOUS'); }
-  for (const [cls] of hatches) { g(0, 'LAYER'); g(2, `${layerName(cls)}_HATCH`); g(70, 0); g(62, 8); g(6, 'CONTINUOUS'); }
-  let i = 0;
-  for (const [cls] of section.layers) { g(0, 'LAYER'); g(2, layerName(cls)); g(70, 0); g(62, aci[i++ % aci.length]); g(6, 'CONTINUOUS'); }
+  g(0, 'SECTION'); g(2, 'TABLES');
+  if (map) {
+    // the linetypes the layers use, their dashes scaled from mm on paper to metres
+    const used = [...new Set(['CONTINUOUS', ...[...layerDefs.values()].map(([, lt]) => lt)])];
+    const k = (opts.scale || 100) / 1000;
+    g(0, 'TABLE'); g(2, 'LTYPE'); g(70, used.length);
+    for (const lt of used) {
+      const d = map.linetypes[lt] || [];
+      g(0, 'LTYPE'); g(2, lt); g(70, 0); g(3, lt === 'CONTINUOUS' ? 'Solid line' : lt); g(72, 65); g(73, d.length);
+      g(40, (d.reduce((s, x) => s + Math.abs(x), 0) * k).toFixed(5));
+      for (const x of d) g(49, (x * k).toFixed(5));
+    }
+    g(0, 'ENDTAB');
+  }
+  g(0, 'TABLE'); g(2, 'LAYER'); g(70, layerDefs.size);
+  for (const [name, [c, lt]] of layerDefs) { g(0, 'LAYER'); g(2, name); g(70, 0); g(62, c); g(6, lt); }
   g(0, 'ENDTAB'); g(0, 'ENDSEC');
   const poly = (layer, pts, closed) => {
     g(0, 'POLYLINE'); g(8, layer); g(66, 1); g(70, closed ? 1 : 0);
@@ -1836,7 +1878,7 @@ export function toDxf(section, info, opts = {}) {
   // DXF text is ASCII; other characters (‰, æøå, ·) are written as \U+XXXX, which CAD programs read
   const ascii = (x) => String(x).replace(/[–—]/g, '-').replace(/[^\x20-\x7E]/gu, (c) => `\\U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
   const writeMark = (mk) => {
-    const ln = mk.layer || 'ANNOTATION';
+    const ln = ML(mk.layer || 'ANNOTATION');
     if (mk.line) poly(ln, mk.line, !!mk.closed);
     else if (mk.arrow) {
       // the arrow in drawing units: about 1 % of the drawing width
@@ -1854,6 +1896,10 @@ export function toDxf(section, info, opts = {}) {
       g(1, ascii(mk.text));
     }
   };
+  // an element's lines; in a block on layer 0, so they take the layer of the INSERT
+  const hatchLines = (ln, segs) => { for (const [a, b] of segs) { g(0, 'LINE'); g(8, ln); g(10, a[0].toFixed(5)); g(20, a[1].toFixed(5)); g(30, 0); g(11, b[0].toFixed(5)); g(21, b[1].toFixed(5)); g(31, 0); } };
+  const elementLines = (gr, ln) => { for (const l of gr.loops) poly(ln, l, true); for (const l of gr.open) poly(ln, l, false); };
+  const blocks = opts.blocks ? groups.filter((gr) => gr.ref) : [];
   // dimensions added by hand (#336): DIMENSION entities, each drawn by an anonymous block of its lines and text
   const dimGroups = new Map(); // dimId -> {dxf, marks}
   for (const mk of dxfMarks) {
@@ -1862,25 +1908,29 @@ export function toDxf(section, info, opts = {}) {
     if (mk.dxf) dimGroups.get(mk.dimId).dxf = mk.dxf; else dimGroups.get(mk.dimId).marks.push(mk);
   }
   const dims = [...dimGroups.values()].filter((d) => d.dxf);
+  const DL = ML('DIMENSIONS');
   g(0, 'SECTION'); g(2, 'BLOCKS');
   dims.forEach((d, i) => {
     d.name = `*D${i + 1}`;
-    g(0, 'BLOCK'); g(8, 'DIMENSIONS'); g(2, d.name); g(70, 1); g(10, 0); g(20, 0); g(30, 0); g(3, d.name);
+    g(0, 'BLOCK'); g(8, DL); g(2, d.name); g(70, 1); g(10, 0); g(20, 0); g(30, 0); g(3, d.name);
     for (const mk of d.marks) writeMark(mk);
-    g(0, 'ENDBLK'); g(8, 'DIMENSIONS');
+    g(0, 'ENDBLK'); g(8, DL);
+  });
+  // one block per element (#337), named by its class and a number
+  blocks.forEach((gr, i) => {
+    gr.block = `${layerName(gr.cls).slice(0, 22)}_${i + 1}`;
+    g(0, 'BLOCK'); g(8, '0'); g(2, gr.block); g(70, 0); g(10, 0); g(20, 0); g(30, 0); g(3, gr.block);
+    elementLines(gr, '0');
+    hatchLines(gr.fill.layer, gr.hatch);
+    g(0, 'ENDBLK'); g(8, '0');
   });
   g(0, 'ENDSEC');
   g(0, 'SECTION'); g(2, 'ENTITIES');
-  for (const [cls, layer] of section.layers) {
-    const ln = layerName(cls);
-    for (const l of layer.loops) poly(ln, l, true);
-    for (const l of layer.open) poly(ln, l, false);
+  for (const gr of groups) {
+    if (gr.block) { g(0, 'INSERT'); g(8, gr.cut.layer); g(2, gr.block); g(10, 0); g(20, 0); g(30, 0); } else elementLines(gr, gr.cut.layer);
   }
   // hatching (#50): lines on a layer of its own per class, so it can be switched off
-  for (const [cls, segs] of hatches) {
-    const ln = `${layerName(cls)}_HATCH`;
-    for (const [a, b] of segs) { g(0, 'LINE'); g(8, ln); g(10, a[0].toFixed(5)); g(20, a[1].toFixed(5)); g(30, 0); g(11, b[0].toFixed(5)); g(21, b[1].toFixed(5)); g(31, 0); }
-  }
+  for (const gr of groups) if (!gr.block) hatchLines(gr.fill.layer, gr.hatch);
   // point cloud dots (#27)
   for (const pg of section.cloud || []) for (let q = 0; q < pg.xy.length; q += 2) { g(0, 'POINT'); g(8, 'POINTCLOUD'); g(10, pg.xy[q].toFixed(4)); g(20, pg.xy[q + 1].toFixed(4)); g(30, 0); }
   for (const mk of dxfMarks) if (!dimGroups.get(mk.dimId)?.dxf) writeMark(mk);
@@ -1889,7 +1939,7 @@ export function toDxf(section, info, opts = {}) {
     const x = d.dxf, txt = d.marks.find((mk) => mk.text !== undefined)?.text;
     // types: 0 rotated (horizontal / vertical), 1 aligned, 4 radius, 5 angular 3-point, 6 ordinate (y)
     const type = { aligned: 1, horizontal: 0, vertical: 0, radius: 4, angle: 5, level: 6 }[x.type];
-    g(0, 'DIMENSION'); g(8, 'DIMENSIONS'); g(2, d.name);
+    g(0, 'DIMENSION'); g(8, DL); g(2, d.name);
     xy(10, x.def); xy(11, x.mid); g(70, type);
     if (txt) g(1, ascii(txt));
     if (type <= 1 || type >= 5) { xy(13, x.p1); xy(14, x.p2); }

@@ -7,6 +7,7 @@ import { planTriangles } from '../outline.js';
 import { adjustSheet, planSheets, sectionInPlan, sheetCorners, sheetSection } from '../plansheets.js';
 import { $, download, h, markInvalid, toast, viewer, withLoading } from './core.js';
 import { allAlignments, alnLabel } from './sections.js';
+import { dxfOptions } from './drawing.js';
 import { OVERLAY_ORDER } from '../cutlines.js';
 import { today } from '../format.js';
 import { zipSync, strToU8 } from 'fflate';
@@ -147,8 +148,8 @@ export async function exportPlanSheets(fmt) {
   if (fmt === 'pdf') download(`${file}.pdf`, toPdfPages(list), 'application/pdf');
   else {
     // one DXF per sheet, in plan coordinates, so the sheets lie on the map where they belong
-    const files = {}, w = String(list.length).length;
-    list.forEach((pg, i) => { files[`${String(i + 1).padStart(w, '0')}_${clean(pg.info.title)}.dxf`] = strToU8(toDxf(sectionInPlan(pg.section, r.scale), pg.info, { scale: r.scale, fields: pg.opts.fields })); });
+    const files = {}, w = String(list.length).length, dx = await dxfOptions();
+    list.forEach((pg, i) => { files[`${String(i + 1).padStart(w, '0')}_${clean(pg.info.title)}.dxf`] = strToU8(toDxf(sectionInPlan(pg.section, r.scale), pg.info, { scale: r.scale, fields: pg.opts.fields, ...dx })); });
     download(`${file}.zip`, zipSync(files, { level: 6 }), 'application/zip');
   }
   toast(t('psh.done', { n: list.length }), true);

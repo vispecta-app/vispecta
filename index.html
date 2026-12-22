@@ -629,6 +629,19 @@
           <option value="original" data-i18n="drw.colOriginal"></option>
           <option value="mono" data-i18n="drw.mono"></option>
         </select></label>
+      <fieldset class="dxf-layers" id="drw-dxf" hidden>
+        <legend data-i18n="dxl.legend"></legend>
+        <div class="preset-row">
+          <button type="button" class="btn sm" id="dxl-load" data-i18n="dxl.load" data-i18n-title="dxl.loadTitle"></button>
+          <button type="button" class="btn sm" id="dxl-check" data-i18n="dxl.check" data-i18n-title="dxl.checkTitle"></button>
+          <button type="button" class="btn sm" id="dxl-clear" data-i18n="dxl.clear"></button>
+          <input type="file" id="dxl-file" accept=".json,application/json" hidden />
+        </div>
+        <p class="muted small" id="dxl-info"></p>
+        <ul class="small" id="dxl-result" hidden></ul>
+        <label class="chk"><input type="checkbox" id="drw-dxf-blocks" /> <span data-i18n="dxl.blocks"></span></label>
+        <label class="field drw-inline"><span data-i18n="dxl.simplify"></span><input id="drw-dxf-simplify" type="number" min="0" step="1" value="0" data-i18n-title="dxl.simplifyTitle" /></label>
+      </fieldset>
       <fieldset class="series" id="drw-series" hidden>
         <label class="chk"><input type="checkbox" id="ser-on" /> <b data-i18n="ser.on"></b></label>
         <div class="ser-src">

@@ -4,7 +4,7 @@ import { t, fmtNum } from '../i18n.js';
 import { heightAt, formatStation, parseStation, stationAt, sAtStation, stationMarks, verticalElements } from '../alignment.js';
 import { computeSection, computeProfile, setProfileBands, layout, seriesBounds, toSvg, toPdfPages, toDxf, renderBackground, profileSheets, withTileLines } from '../drawing.js';
 import { $, $$, download, h, markInvalid, toast, viewer, withLoading } from './core.js';
-import { annotOptions, dimOptions } from './drawing.js';
+import { annotOptions, dimOptions, dxfOptions } from './drawing.js';
 import { paperOf, tileIds, wireTiles } from './tiles.js';
 import { allAlignments, alnLabel, renderPlanes, secViewer, sectionLetter, setStationPlane } from './sections.js';
 import { hasScene, streamAlong } from './clouds.js';
@@ -318,7 +318,8 @@ async function exportRange(al, s0, s1, exag, fmt, cut = {}) {
   checkFits(pages);
   const clean = (x) => x.replace(/[^\w\-æøåÆØÅäöüÄÖÜß+ ]+/g, '').trim().replace(/\s+/g, '_');
   const file = clean((cut.info || profileInfo(al, stationAt(al, s0), stationAt(al, s1), exag, 0)).title) || 'profile';
-  const one = (pg) => (fmt === 'dxf' ? toDxf(pg.section, pg.info, { ...(pg.opts.scale !== 'fit' ? { scale: pg.opts.scale } : {}), ...(pg.opts.fields ? { fields: pg.opts.fields } : {}) }) : toSvg(pg.section, pg.lay, pg.info, pg.opts));
+  const dx = fmt === 'dxf' ? await dxfOptions() : null;
+  const one = (pg) => (fmt === 'dxf' ? toDxf(pg.section, pg.info, { ...(pg.opts.scale !== 'fit' ? { scale: pg.opts.scale } : {}), ...(pg.opts.fields ? { fields: pg.opts.fields } : {}), ...dx }) : toSvg(pg.section, pg.lay, pg.info, pg.opts));
   if (fmt === 'pdf') download(`${file}.pdf`, toPdfPages(pages), 'application/pdf');
   else if (pages.length === 1) download(`${file}.${fmt}`, one(pages[0]), fmt === 'dxf' ? 'application/dxf' : 'image/svg+xml');
   else {
@@ -617,11 +618,12 @@ export async function exportSeries(entry, opts, baseName, file, withBackground, 
       }
       if (format === 'pdf') download(`${file}.pdf`, toPdfPages(pages), 'application/pdf');
       else {
+        const dx = format === 'dxf' ? await dxfOptions() : null;
         // one file per station, named by its number, station and label, so they sort along the line
         const files = {}, w = String(pages.length).length;
         pages.forEach((pg, i) => {
           const it = items[i], name = `${String(i + 1).padStart(w, '0')}_${fmtSt(it.st)}${it.label ? `_${it.label}` : ''}`.replace(/[^\w\-+.æøåÆØÅäöüÄÖÜß]+/g, '_');
-          files[`${name}.${format}`] = strToU8(format === 'dxf' ? toDxf(pg.section, pg.info, { scale: first.scale, hatch: opts.hatch }) : toSvg(pg.section, pg.lay, pg.info, pg.opts));
+          files[`${name}.${format}`] = strToU8(format === 'dxf' ? toDxf(pg.section, pg.info, { scale: first.scale, hatch: opts.hatch, ...dx }) : toSvg(pg.section, pg.lay, pg.info, pg.opts));
         });
         download(`${file}.zip`, zipSync(files, { level: 6 }), 'application/zip');
       }
