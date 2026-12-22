@@ -928,6 +928,15 @@
       <p class="muted small" data-i18n="cmp.intro"></p>
       <label class="field"><span data-i18n="cmp.oldModel"></span><select id="cmp-old"></select></label>
       <label class="field"><span data-i18n="cmp.newModel"></span><select id="cmp-new"></select></label>
+      <fieldset class="cmp-by">
+        <legend data-i18n="cmp.matchCol"></legend>
+        <label class="chk"><input type="checkbox" id="cmp-by-guid" checked /> <span data-i18n="cmp.by.guid"></span></label>
+        <label class="chk"><input type="checkbox" id="cmp-by-tag" /> <span data-i18n="cmp.by.tag"></span></label>
+        <label class="chk"><input type="checkbox" id="cmp-by-prop" /> <span data-i18n="cmp.by.prop"></span></label>
+        <input type="text" id="cmp-prop" list="cmp-prop-list" data-i18n-aria-label="cmp.by.prop" placeholder="Pset_Name.Property" />
+        <datalist id="cmp-prop-list"></datalist>
+        <label class="chk"><input type="checkbox" id="cmp-by-geom" /> <span data-i18n="cmp.by.geom"></span></label>
+      </fieldset>
       <label class="chk"><input type="checkbox" id="cmp-unchanged" checked /> <span data-i18n="cmp.showUnchanged"></span></label>
       <div class="dialog-btns">
         <button class="btn primary" data-action="compare-run" data-i18n="cmp.run"></button>
