@@ -546,7 +546,7 @@ export class IfcModel {
     // three.js (x, y up, z) -> IFC (x, -z, y)
     const load = (v, P, i) => v.set(P[i * 3], -P[i * 3 + 2], P[i * 3 + 1]);
     let found = false;
-    for (const [b, it] of this.#itemsOf(id)) {
+    for (const [b, it] of this.itemsOf(id)) {
       const P = b.positions, I = b.index;
       {
         found = true;
@@ -575,7 +575,7 @@ export class IfcModel {
   }
 
   /** [bucket, item] pairs holding an element's triangles (index built once). */
-  #itemsOf(id) {
+  itemsOf(id) {
     if (!this._itemsById) {
       this._itemsById = new Map();
       for (const b of this.buckets) for (const it of b.items) {

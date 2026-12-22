@@ -1436,6 +1436,100 @@ async function main() {
     await page2.keyboard.press('Shift+H'); // show all again
     await page2.evaluate(() => window.onlineIfc.state.selection.clear());
     check('shortcuts: Ctrl+H and Ctrl+F leave the selection and the camera alone, H hides (#155)', !k1.hidden && Math.hypot(...k1.cam.map((x, i) => x - k0.cam[i])) < 0.5 && k2.hidden, JSON.stringify({ k0, k1, k2 }));
+    // box selection (#323): window (drag right) / crossing (drag left), hidden and cut-away elements left out
+    const boxRest = () => page2.evaluate(async () => {
+      const { viewer } = window.onlineIfc;
+      for (let i = 0, last = ''; i < 50; i++) {
+        viewer.invalidate();
+        await new Promise((r) => setTimeout(r, 100));
+        const now = viewer.camera.position.toArray().map((x) => x.toFixed(3)).join();
+        if (!viewer.flying && now === last) break;
+        last = now;
+      }
+    });
+    const boxEl = await page2.evaluate(() => {
+      const { viewer } = window.onlineIfc, m = viewer.models.find((x) => x.name === '05-Bridge.ifc');
+      const id = [...m.elementIds].find((i) => !m.hidden.has(i) && m.itemsOf(i).length);
+      viewer.fitBox(m.getBox([id]));
+      return id;
+    });
+    await boxRest();
+    const boxAt = await page2.evaluate((id) => {
+      const { viewer } = window.onlineIfc, m = viewer.models.find((x) => x.name === '05-Bridge.ifc');
+      const r = viewer.renderer.domElement.getBoundingClientRect(), b = m.getBox([id]);
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+        const p = new viewer.camera.position.constructor(x, y, z).project(viewer.camera);
+        const cx = r.left + ((p.x + 1) / 2) * r.width, cy = r.top + ((1 - p.y) / 2) * r.height;
+        x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
+      }
+      // a point on screen where the element itself is hit
+      let hit = null;
+      for (let k = 0; k < 400 && !hit; k++) {
+        const x = x0 + ((k % 20) + 0.5) * (x1 - x0) / 20, y = y0 + (Math.floor(k / 20) + 0.5) * (y1 - y0) / 20;
+        const h = viewer.pick(x, y);
+        if (h?.model === m && h.id === id) hit = { x, y, point: h.point.toArray() };
+      }
+      return { x0: Math.max(r.left + 2, x0 - 15), y0: Math.max(r.top + 2, y0 - 15), x1: Math.min(r.right - 2, x1 + 15), y1: Math.min(r.bottom - 2, y1 + 15), hit, w: x1 - x0, h: y1 - y0 };
+    }, boxEl);
+    const boxDrag = async (ax, ay, bx, by) => {
+      await page2.mouse.move(ax, ay); await page2.mouse.down();
+      await page2.mouse.move((ax + bx) / 2, (ay + by) / 2, { steps: 3 }); await page2.mouse.move(bx, by, { steps: 3 });
+      const frame = await page2.evaluate(() => { const f = document.querySelector('.box-rect'); return f ? (f.classList.contains('crossing') ? 'crossing' : 'window') : null; });
+      await page2.mouse.up();
+      return frame;
+    };
+    const boxSel = () => page2.evaluate((id) => {
+      const { viewer, state } = window.onlineIfc, m = viewer.models.find((x) => x.name === '05-Bridge.ifc');
+      return { has: !!state.selection.get(m)?.has(id), n: [...state.selection.values()].reduce((a, q) => a + q.size, 0) };
+    }, boxEl);
+    const box = { size: [boxAt.w, boxAt.h], hit: !!boxAt.hit };
+    await page2.evaluate(() => { window.onlineIfc.state.selection.clear(); document.activeElement?.blur?.(); });
+    await page2.keyboard.press('b');
+    box.mode = await page2.evaluate(() => !document.querySelector('#mode-hint').hidden);
+    box.winFrame = await boxDrag(boxAt.x0, boxAt.y0, boxAt.x1, boxAt.y1);
+    box.win = await boxSel();
+    const { x: px, y: py } = boxAt.hit || { x: 0, y: 0 };
+    box.crossFrame = await boxDrag(px + 3, py - 3, px - 3, py + 3);
+    box.cross = await boxSel();
+    box.smallWin = (await boxDrag(px - 3, py - 3, px + 3, py + 3), await boxSel());
+    // Ctrl adds: an element of another model stays selected
+    const boxOther = await page2.evaluate(() => {
+      const { state, viewer } = window.onlineIfc, m = viewer.models.find((x) => x.name !== '05-Bridge.ifc' && x.elementIds.size);
+      state.selection.clear(); state.selection.set(m, new Set([[...m.elementIds][0]]));
+      return m.name;
+    });
+    await page2.keyboard.down('Control');
+    await boxDrag(px + 3, py - 3, px - 3, py + 3);
+    await page2.keyboard.up('Control');
+    box.ctrl = { ...(await boxSel()), kept: await page2.evaluate((n) => [...window.onlineIfc.state.selection.keys()].some((m) => m.name === n), boxOther) };
+    await page2.evaluate((id) => window.onlineIfc.viewer.models.find((x) => x.name === '05-Bridge.ifc').hide([id]), boxEl);
+    await boxDrag(px + 3, py - 3, px - 3, py + 3);
+    box.hidden = await boxSel();
+    await page2.evaluate((id) => window.onlineIfc.viewer.models.find((x) => x.name === '05-Bridge.ifc').show([id]), boxEl);
+    // a section in front of the far end of the element: all of it is cut away
+    await page2.evaluate((id) => {
+      const { viewer } = window.onlineIfc, m = viewer.models.find((x) => x.name === '05-Bridge.ifc'), b = m.getBox([id]);
+      const dir = viewer.camera.getWorldDirection(b.min.clone());
+      const far = b.getCenter(b.min.clone()).addScaledVector(dir, b.getSize(b.min.clone()).length());
+      window._boxPlane = viewer.addPlane('custom', { normal: dir.clone().negate(), point: far });
+    }, boxEl);
+    await boxDrag(px + 3, py - 3, px - 3, py + 3);
+    box.cut = await boxSel();
+    await page2.evaluate(() => { window.onlineIfc.viewer.removePlane(window._boxPlane); window.onlineIfc.state.selection.clear(); });
+    box.ms = await page2.evaluate(() => {
+      const { viewer } = window.onlineIfc, r = viewer.renderer.domElement.getBoundingClientRect();
+      viewer.fitBox(viewer.sceneBox());
+      const t0 = performance.now();
+      const n = [...viewer.pickRect(r.right - 1, r.top + 1, r.left + 1, r.bottom - 1, false).values()].reduce((a, q) => a + q.length, 0);
+      return { n, ms: Math.round(performance.now() - t0) };
+    });
+    await page2.keyboard.press('Escape');
+    box.off = await page2.evaluate(() => document.querySelector('#mode-hint').hidden);
+    await page2.evaluate(() => window.onlineIfc.state.selection.clear());
+    check('box select (#323): B on, drag right = window (solid), left = crossing (dashed), Ctrl adds, hidden and cut away left out, Esc off',
+      box.hit && box.mode && box.winFrame === 'window' && box.win.has && box.crossFrame === 'crossing' && box.cross.has && !box.smallWin.has
+      && box.ctrl.has && box.ctrl.kept && !box.hidden.has && !box.cut.has && box.ms.n > 0 && box.off, JSON.stringify(box));
     // IDS result icons: the symbol on its status fill, from the computed colours, in the light, dark and
     // colour-blind themes (≥ 3:1 is required for non-text UI; the tokens aim at 4.5:1)
     const idsContrast = await page2.evaluate(() => {
