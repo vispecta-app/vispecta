@@ -1355,6 +1355,8 @@ dialog.palette { width: min(560px, calc(100vw - 32px)); margin-top: 12vh; paddin
 #ids-editor { width: min(760px, calc(100vw - 32px)); }
 .idse-top, .idse-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .idse-row .field { flex: 1; min-width: 160px; }
+.idse-tbl { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; margin: 8px 0; }
+.idse-tbl ul { max-height: 160px; overflow: auto; margin: 4px 0; padding-left: 18px; }
 .idse-ifc { display: flex; gap: 10px; }
 .idse-ifc .chk { margin: 0; }
 details.idse-spec { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; margin: 8px 0; }

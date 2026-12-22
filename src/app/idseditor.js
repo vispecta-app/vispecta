@@ -5,6 +5,8 @@ import { t } from '../i18n.js';
 import { readIds, writeIds, emptyIds, newSpec, newFacet, valueText, valueFrom, idsProblems, FACET_PARTS, FACET_TYPES, IFC_VERSIONS, RELATIONS } from '../idsdoc.js';
 import { $, $$, download, ICONS, h, toast, viewer, withLoading } from './core.js';
 import { runIdsText } from './checks.js';
+import { TEMPLATE, tableToSpecs, specsToTable, parseCsv } from '../idstable.js';
+import { readXlsx, writeXlsx } from '../xlsx.js';
 
 let doc = null;
 const dlg = $('#ids-editor');
@@ -107,6 +109,7 @@ function facetEl(f, inReq, remove) {
       options([['', t('idse.relAny')], ...RELATIONS.map((r) => [r, r])], f.attrs.relation || '')));
   }
   if (f.type === 'property') head.push(textIn(f.attrs, 'dataType', { placeholder: t('idse.dataType'), 'aria-label': t('idse.dataType'), list: 'idse-types', class: 'idse-dt' }));
+  if (inReq) head.push(textIn(f.attrs, 'instructions', { placeholder: t('idse.s.instructions'), 'aria-label': t('idse.s.instructions') }));
   head.push(h('button', { class: 'icon-btn', type: 'button', html: ICONS.close, title: t('idse.remove'), 'aria-label': t('idse.remove'), onclick: remove }));
   return h('div', { class: 'idse-facet' }, h('div', { class: 'idse-row' }, head), FACET_PARTS[f.type].map((p) => valueEl(f, p)));
 }
@@ -165,3 +168,44 @@ $('#idse-run').addEventListener('click', () => {
   runIdsText(text, fileName());
 });
 
+
+// ------------------------------------------------------------------ requirement table (#384)
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const xlsxOf = (rows) => writeXlsx([{ name: 'Requirements', rows }], { title: doc.info.title || 'IDS' });
+let pending = null;
+const tbl = $('#idse-tbl');
+
+$('#idse-tbl-template').addEventListener('click', () => download('ids-requirements-template.xlsx', xlsxOf(TEMPLATE), XLSX));
+$('#idse-tbl-export').addEventListener('click', () => {
+  const { rows, lost } = specsToTable(doc);
+  if (lost.length) toast(t('idse.tbl.lost', { n: lost.length, names: lost.slice(0, 3).join(', ') }));
+  download(fileName().replace(/\.ids$/, '.xlsx'), xlsxOf(rows), XLSX);
+});
+$('#idse-tbl-import').addEventListener('click', () => $('#idse-tbl-file').click());
+$('#idse-tbl-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const rows = /\.xlsx$/i.test(file.name) ? readXlsx(new Uint8Array(await file.arrayBuffer())) : parseCsv(await file.text());
+    pending = tableToSpecs(rows);
+  } catch (err) {
+    toast(t(err.message === 'no-class' ? 'idse.tbl.noClass' : 'idse.tbl.readFailed'));
+    return;
+  }
+  // nothing is taken over before Replace/Append: bad rows are listed with their row number and left out
+  $('#idse-tbl-sum').textContent = t('idse.tbl.sum', { rows: pending.rows, specs: pending.specs.length, errors: pending.errors.length });
+  $('#idse-tbl-errors').replaceChildren(...pending.errors.map((x) => h('li', { text: t('idse.tbl.row', { row: x.row, reason: t(x.key) }) })));
+  $('#idse-tbl-replace').disabled = $('#idse-tbl-append').disabled = !pending.specs.length;
+  tbl.hidden = false;
+});
+const takeTable = (replace) => {
+  if (replace) doc.specs = [];
+  doc.specs.push(...pending.specs);
+  pending = null;
+  tbl.hidden = true;
+  render();
+};
+$('#idse-tbl-replace').addEventListener('click', () => takeTable(true));
+$('#idse-tbl-append').addEventListener('click', () => takeTable(false));
+$('#idse-tbl-cancel').addEventListener('click', () => { pending = null; tbl.hidden = true; });

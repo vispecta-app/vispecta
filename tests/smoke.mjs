@@ -28,6 +28,7 @@ import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
 import { parseQuery, queryMatches, fuzzyScore } from '../src/scenequery.js';
 import { comboOf, actionFor, conflictOf, effectiveKeys, keysFromJSON } from '../src/shortcuts.js';
+import { TEMPLATE as IDS_TEMPLATE, tableToSpecs, specsToTable, parseCsv } from '../src/idstable.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -1835,6 +1836,51 @@ async function main() {
     check('IDS editor: "Check models" runs the IDS check on the ticked models and shows the results (#325)',
       idseRun.runs === idseRun.models && idseRun.runs > 0 && idseRun.title && idseRun.panel && idseRun.closed, JSON.stringify(idseRun));
     await page2.evaluate(() => document.querySelector('#ids-panel .cmp-head .icon-btn').click());
+    // IDS from a requirement table (#384): in Node, template -> specifications -> the same rows, bad rows
+    // listed by row number; in the editor, the downloaded template imports, exports as the same sheet,
+    // validates against the XSD and runs on the sample (Python stood in for as above)
+    {
+      const tt = tableToSpecs(IDS_TEMPLATE), back = specsToTable({ specs: tt.specs });
+      const bad = tableToSpecs(parseCsv(`${IDS_TEMPLATE[0].join(';')}\r\nA;;IFC9;IFCWALL\r\nB;;;wall\r\n;;;;;;;;;;;;;\r\nC;;;IFCWALL;;;;;;Name;;;maybe\r\n"D;1";;;IFCSLAB;;;;;;Name\r\n`));
+      check('IDS table: the template gives specifications and writes back as the same table; bad rows are named by row number (#384)',
+        tt.specs.length === 3 && !tt.errors.length && JSON.stringify(back.rows) === JSON.stringify(IDS_TEMPLATE) && !back.lost.length
+        && bad.errors.map((e) => `${e.row}:${e.key}`).join() === '2:idse.te.ifc,3:idse.te.class,5:idse.te.card' && bad.specs.length === 1 && bad.specs[0].attrs.name === 'D;1', JSON.stringify({ tt: tt.errors, back: back.lost, bad: bad.errors }));
+      await idseOpen('');
+      const [tplDl] = await Promise.all([page2.waitForEvent('download'), page2.click('#idse-tbl-template')]);
+      const tpl = fs.readFileSync(await tplDl.path());
+      await page2.setInputFiles('#idse-tbl-file', { name: 'reqs.xlsx', mimeType: 'application/octet-stream', buffer: tpl });
+      await page2.waitForSelector('#idse-tbl:not([hidden])');
+      const pre = await page2.evaluate(() => ({ specs: document.querySelectorAll('#idse-specs > details').length, sum: document.querySelector('#idse-tbl-sum').textContent, errs: document.querySelectorAll('#idse-tbl-errors li').length }));
+      await page2.click('#idse-tbl-replace');
+      const after = await page2.evaluate(() => [...document.querySelectorAll('#idse-specs > details > summary')].map((x) => x.textContent));
+      const [expDl] = await Promise.all([page2.waitForEvent('download'), page2.click('#idse-tbl-export')]);
+      const { unzipSync } = await import('fflate');
+      const sheet = (buf) => Buffer.from(unzipSync(new Uint8Array(buf))['xl/worksheets/sheet1.xml']).toString();
+      const sameSheet = sheet(fs.readFileSync(await expDl.path())) === sheet(tpl);
+      const tblIds = await idseSave();
+      const tblXsd = await xsdOk(tblIds);
+      await page2.setInputFiles('#idse-tbl-file', { name: 'bad.csv', mimeType: 'text/csv', buffer: Buffer.from(`${IDS_TEMPLATE[0].join(';')}\r\nA;;IFC9;IFCWALL\r\n`) });
+      await page2.waitForFunction(() => document.querySelector('#idse-tbl-errors li'));
+      const badUi = await page2.evaluate(() => ({ li: document.querySelector('#idse-tbl-errors li').textContent, off: document.querySelector('#idse-tbl-replace').disabled }));
+      await page2.click('#idse-tbl-cancel');
+      const tblRun = await page2.evaluate(async () => {
+        const { python } = window.onlineIfc, orig = python.runCodeResult;
+        const sent = [];
+        python.runCodeResult = async (code, { files }) => {
+          sent.push(files[0].text);
+          return { result: JSON.stringify({ title: 'IDS', status: true, specs: [{ name: 'Track elements', status: true, skipped: false, applicable: 0, pass: 0, fail: 0, cardinality: 'optional', requirements: [], failed: [], applicableIds: [] }] }) };
+        };
+        try {
+          document.querySelector('#idse-run').click();
+          await new Promise((r) => setTimeout(r, 300));
+        } finally { python.runCodeResult = orig; }
+        return { runs: sent.length, specs: (sent[0]?.match(/<ids:specification /g) || []).length, panel: !document.querySelector('#ids-panel').hidden };
+      });
+      await page2.evaluate(() => document.querySelector('#ids-panel .cmp-head .icon-btn').click());
+      check('IDS editor: the table template imports with a preview, exports as the same sheet, validates and runs on the sample; a bad CSV row is listed and nothing is taken (#384)',
+        pre.specs > 0 && pre.errs === 0 && /3/.test(pre.sum) && after.join('|') === 'Track elements|Track cross-section|Columns and footings' && sameSheet && tblXsd === true
+        && /2/.test(badUi.li) && badUi.off && tblRun.runs > 0 && tblRun.specs === 3 && tblRun.panel, JSON.stringify({ pre, after, sameSheet, tblXsd, badUi, tblRun }));
+    }
     await page2.click('.tab[data-tab="tree"]');
     check('accessibility with the rail sample: Views, Issues, Settings, IDS, IDS editor (axe-core, #204)', Object.values(axe2).every((v) => !v.length), JSON.stringify(axe2).slice(0, 600));
     // Python (#150): a model whose load failed in the worker is sent again with the next run, and the
