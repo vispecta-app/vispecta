@@ -74,6 +74,7 @@ import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
 import { openDataExport } from './app/dataexport.js';
 import { openMeshExport } from './app/meshexport.js';
 import { openDashboard } from './app/dashboard.js';
+import { applyScheduleState, openSchedule, scheduleState } from './app/schedule.js';
 import { openGeotech } from './app/geotech.js';
 import { openSubLayer } from './app/sublayer.js';
 import { initShortcuts, openShortcuts, applyKeys, shortcutFor } from './app/shortcuts.js';
@@ -840,6 +841,7 @@ document.addEventListener('click', (e) => {
     qto: () => qto.open(),
     cobie: () => openCobieDialog(),
     dashboard: () => openDashboard({ ensureIndex: () => filters.ensureIndex() }),
+    schedule: () => openSchedule(scheduleCtx()),
     sublayer: () => openSubLayer(),
     'mesh-export': () => openMeshExport(),
     geotech: () => openGeotech({ ensureIndex: () => filters.ensureIndex(), setSelection: (map) => qto.ctx.setSelection(map), qto: (opts) => qto.open(opts) }),
@@ -1857,7 +1859,12 @@ export const issues = new IssuesPanel({
   formatStation,
 });
 
+// 4D schedule (#346): selection from a task row, the visibility panel after a date change
+const scheduleCtx = () => ({ setSelection: (map) => qto.ctx.setSelection(map), afterVisibility: () => refreshVisibilityUi() });
+
 export const views = new ViewsPanel({
+  // the 4D schedule date of a view (#346)
+  schedule: () => scheduleState(), applySchedule: (s) => applyScheduleState(s, scheduleCtx()),
   viewer, h, toast, download, state, issues,
   // review flags in the workspace file (#334)
   flags: () => flagsToJSON() || [], mergeFlags: (list) => flagsMerge(list),
