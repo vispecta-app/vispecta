@@ -1161,9 +1161,9 @@ async function main() {
       const by = (n) => window.onlineIfc.viewer.models.find((m) => m.name === n);
       const bl = by('15-Breaklines.ifc'), seg = bl?.group.children.find((o) => o.userData.annotation);
       const box = seg && (seg.geometry.computeBoundingBox(), seg.updateWorldMatrix(true, false), seg.geometry.boundingBox.clone().applyMatrix4(seg.matrixWorld)), all = window.onlineIfc.viewer.models.find((m) => m.name === '08-Terrain.ifc')?.getBox();
-      return { n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc'].map((n) => by(n)?.elementIds.size || 0), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
+      return { road: by('12-Road-bridge.ifc')?.alignments?.map((x) => `${x.name}:${Math.round(x.length)}`).join(), n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc'].map((n) => by(n)?.elementIds.size || 0), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
     });
-    check('railway sample: surroundings (power line, road bridge, strata, utilities) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
+    check('railway sample: surroundings (power line, road bridge with its alignment, strata, utilities) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && /^Kommunevej \(overført\):110$/.test(surround.road) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
     // render styles and background (#321): edges of a cube; the four styles on the railway sample from the View menu
     {
       const P = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1];
@@ -2147,22 +2147,28 @@ async function main() {
       const v = window.onlineIfc.viewer, V3 = v.camera.position.constructor, R = v.cutlines.snapData().runs;
       const a = window.onlineIfc.measure.current?.points[0], rect = v.renderer.domElement.getBoundingClientRect(), out = [];
       if (!a) return out;
+      // a corner of the cut near the foot wins the snap (as it should): only feet away from corners
+      const C = v.cutlines.snapData().corners, cs = [];
+      for (let i = 0; i < C.length; i += 3) { const q = v.toScreen(new V3(C[i], C[i + 1], C[i + 2])); if (q) cs.push(q); }
+      const nearCorner = (sc) => cs.some((q) => Math.hypot(q.x - sc.x, q.y - sc.y) < 16);
       for (let i = 0; i < R.length; i += 6) {
         const p = new V3(R[i], R[i + 1], R[i + 2]), q = new V3(R[i + 3], R[i + 4], R[i + 5]), d = q.clone().sub(p), L2 = d.lengthSq();
         const tt = a.clone().sub(p).dot(d) / L2;
         if (!(tt > 0.15 && tt < 0.85) || Math.sqrt(L2) < 0.3) continue;
         const f = p.clone().addScaledVector(d, tt), sc = v.toScreen(f);
-        if (f.distanceTo(a) > 0.2 && sc && sc.x > 40 && sc.y > 40 && sc.x < rect.width - 40 && sc.y < rect.height - 40) out.push({ x: rect.left + sc.x, y: rect.top + sc.y, f: f.toArray() });
+        if (f.distanceTo(a) > 0.2 && sc && sc.x > 40 && sc.y > 40 && sc.x < rect.width - 40 && sc.y < rect.height - 40 && !nearCorner(sc)) out.push({ x: rect.left + sc.x, y: rect.top + sc.y, f: f.toArray() });
       }
       return out.slice(0, 4);
     });
     let perp = 0;
+    const perpMiss = [];
     for (const f of feet) {
       await page2.mouse.move(f.x + 3, f.y + 2);
       const h = await page2.evaluate(() => { const s = window.onlineIfc.measure.hover; return s && { kind: s.kind, p: s.point.toArray() }; });
       if (h?.kind === 'perp' && Math.hypot(h.p[0] - f.f[0], h.p[1] - f.f[1], h.p[2] - f.f[2]) < 0.002) perp++;
+      else perpMiss.push(h?.kind);
     }
-    check('measuring snaps perpendicular from the last point onto an edge', feet.length > 0 && perp === feet.length, `${perp} of ${feet.length} feet`);
+    check('measuring snaps perpendicular from the last point onto an edge', feet.length > 0 && perp === feet.length, `${perp} of ${feet.length} feet ${perpMiss.join()}`);
     // the cut follows positions warped in place and a model raised by its matrix (#225)
     const cutFollows = await page2.evaluate(async () => {
       const v = window.onlineIfc.viewer, cl = v.cutlines;
@@ -2433,9 +2439,9 @@ async function main() {
       await page2.keyboard.press('Enter'); await page2.waitForTimeout(300);
       pal.ranQto = await page2.evaluate(() => document.querySelector('#qto-dialog').open);
       await page2.evaluate(() => document.querySelector('#qto-dialog').close());
-      // 36 OCS masts + the 2 wall piers of the road bridge
+      // 36 OCS masts + the 4 pier columns of the road bridge
       check('palette: Ctrl+K opens, finds and runs a command, hide/isolate queries with live count, undo, zero matches does nothing, Esc closes (#319)',
-        pal.open === true && /Quantity/.test(pal.first) && pal.combobox && /38 elements/.test(pal.status) && pal.hid === 38 && pal.closed && pal.undone === 0
+        pal.open === true && /Quantity/.test(pal.first) && pal.combobox && /40 elements/.test(pal.status) && pal.hid === 40 && pal.closed && pal.undone === 0
         && pal.isolated === 4 && /No matches/.test(pal.none) && pal.stillOpen && pal.esc && pal.ranQto, JSON.stringify(pal));
     }
     // custom keyboard shortcuts (#320): logic in Node, then give Quantity takeoff the X key on the railway sample

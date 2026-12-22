@@ -75,6 +75,7 @@ def wedge_depth(s):
     x = BR_S0 - s if s <= BR_S0 else (s - BR_S1 if s >= BR_S1 else 0.0)
     return UT1 + WEDGE_D * max(0.0, 1.0 - x / LOZ)                      # stream under the bridge: centre, bottom width, depth (slopes 1:2)
 SL_SPACING, SL_W = 0.625, 0.30  # sleeper spacing (centre to centre) and width at the base
+BAL_CUT = 0.07                  # the ballast is split by a plane parallel to SO this far below the underside of the sleepers
 CRIB = 0.03                     # the ballast surface lies 3 cm below the sleeper top, so the sleepers show
 # Drainage per BN1-11-1 (01.10.2006), section 12.1 and Bilag 1.1 (ditch at new construction in fill):
 # ditch beyond the embankment toe and a grøftebanket, depth >= 0.50 m, bottom width >= 0.35 m, side
@@ -302,6 +303,27 @@ def section(s, z_terrain):
         vv = (pt[1] + side * pt[0] / A_BAL - a - XP * sg * VR) / (side / A_BAL - XP * sg)
         return (vv, zp(vv))
     ballast = [o_l, i_1, vee, i_2, o_r, toe(o_r, -1), (VR, zp(VR)), toe(o_l, 1)]
+    # the ballast split by a plane parallel to SO, BAL_CUT below the underside of the sleepers, per track: an upper
+    # (sleeper) layer and a lower layer. Upper k: outer slope, shoulders, inner slope (through the vee if the vee lies above the plane)
+    dc = top + SL_H + BAL_CUT
+    def meet(A, B, Pk):   # where the line A-B meets the plane of track k (as v, z)
+        q0, q1 = Pk(-5.0, dc), Pk(5.0, dc)
+        d1 = (B[0] - A[0], B[1] - A[1]); d2 = (q1[0] - q0[0], q1[1] - q0[1])
+        den = d1[0] * d2[1] - d1[1] * d2[0]
+        t_ = ((q0[0] - A[0]) * d2[1] - (q0[1] - A[1]) * d2[0]) / den
+        return (A[0] + d1[0] * t_, A[1] + d1[1] * t_), t_
+    def plane_at(v, Pk):
+        q0, q1 = Pk(-5.0, dc), Pk(5.0, dc)
+        return (v, q0[1] + (q1[1] - q0[1]) * (v - q0[0]) / (q1[0] - q0[0]))
+    out1, _ = meet(o_l, toe(o_l, 1), P[0]); out2, _ = meet(o_r, toe(o_r, -1), P[1])
+    cut = []
+    for Pk, ish in ((P[0], i_1), (P[1], i_2)):
+        y, t_ = meet(ish, vee, Pk)
+        if t_ <= 1.0: cut.append((((ish[0] + y[0]) / 2, (ish[1] + y[1]) / 2), y))   # meets the inner slope: a point on it keeps the count
+        else: cut.append((vee, plane_at(vee[0], Pk)))                            # the vee lies above the plane
+    (x1, y1), (x2, y2) = cut
+    bal_up1 = [out1, o_l, i_1, x1, y1]; bal_up2 = [y2, x2, i_2, o_r, out2]
+    bal_lo = [out1, y1, vee, y2, out2, toe(o_r, -1), (VR, zp(VR)), toe(o_l, 1)]
     edge_lo, edge_ro = edge_l + KB, edge_r - KB   # the layers go on to the kabelbanket edge, still falling 40 permille
     def band(d0, d1):   # sub-ballast layer between d0 and d1 below the planum, out to the embankment slopes
         sl = lambda edge, side, d: (edge + side * EMB * d, zp(edge) - d)
@@ -347,7 +369,7 @@ def section(s, z_terrain):
         sg = 1 if u < 0 else -1          # towards the track centre (u = 0)
         a = math.atan(RAIL_INCL); ca, sa = math.cos(a), math.sin(a)
         return [Pk(u + px * ca + sg * py * sa, RAIL_H - (-sg * px * sa + py * ca)) for px, py in prof][::-1]
-    out = {'ballast': ballast, 'sub1': sub1, 'sub2': sub2, 'emb': emb, 'wedge': wedge, 'ctl_body': ctl_body, 'ctl_lid': ctl_lid, 'ctr_body': ctr_body, 'ctr_lid': ctr_lid,
+    out = {'ballast': ballast, 'bal_up1': bal_up1, 'bal_up2': bal_up2, 'bal_lo': bal_lo, 'bal_cut': (out1, y1, y2, out2), 'sub1': sub1, 'sub2': sub2, 'emb': emb, 'wedge': wedge, 'ctl_body': ctl_body, 'ctl_lid': ctl_lid, 'ctr_body': ctr_body, 'ctr_lid': ctr_lid,
            'muld_l': muld_l, 'muld_r': muld_r, 'toe_l': toe2_l, 'toe_r': toe2_r, 'toe_fill': (emb[4], emb[3]), 'zp': zp, 'edges': (edge_lo, edge_ro), 'ct_check': (tl_in, tl_out, tr_in, tr_out, zl + CT_H - zp(tl_out), zr + CT_H - zp(tr_out), edge_l, edge_r)}
     for k, Pk in enumerate(P):
         out[f'rail{k + 1}l'] = rail_poly(Pk, -RHD / 2)
@@ -393,7 +415,7 @@ def ear_clip(poly):
     tris += [(idx[0], idx[k], idx[k + 1]) for k in range(1, len(idx) - 1)]   # what is left (degenerate): a fan
     return tris
 
-SPLIT = {'ballast', 'emb', 'muld_l', 'muld_r'}                                                                   # interrupted by the bridge
+SPLIT = {'ballast', 'bal_up1', 'bal_up2', 'bal_lo', 'emb', 'muld_l', 'muld_r'}                                                                   # interrupted by the bridge
 SPLIT_F = {'sub1', 'sub2', 'ctl_body', 'ctl_lid', 'ctr_body', 'ctr_lid'}                      # stop at the filter behind the abutments
 def sweep(key):
     pts, tris = [], []
@@ -503,8 +525,11 @@ def element(cls, name, mesh, container, st, predefined=None, object_type=None, c
 
 bn = {'Norm': 'Banedanmark BN1-6-7 (01.04.2023), afsnit 15.1, figur 15.1-2 og 15.1-3', 'Hastighed': f'{V} km/h (160 < V <= 200)', 'Sporafstand_fs': FS}
 CUR[0] = '02-Spor'
-element('IfcCourse', 'Ballast (skærver)', 'ballast', part_sub, style('Ballast', (0.55, 0.55, 0.53)), 'BALLASTBED',
-        psets={'Vispecta_BN1-6-7': {**bn, 'Bsk': BSK, 'Anlaeg_a': A_BAL, 'Bt': BT}})
+st_bal = style('Ballast', (0.55, 0.55, 0.53)); st_bal_lo = style('Ballast, nedre lag', (0.48, 0.48, 0.46))
+bal_ps = {**bn, 'Bsk': BSK, 'Anlaeg_a': A_BAL, 'Bt': BT, 'Delingsplan': f'Parallel med SO, {BAL_CUT * 100:.0f} cm under svelleunderside'}
+for k_, key in ((1, 'bal_up1'), (2, 'bal_up2')):
+    element('IfcCourse', f'Ballast spor {k_}, øvre lag (svellelag, til {BAL_CUT * 100:.0f} cm under svellerne)', key, part_sub, st_bal, 'BALLASTBED', psets={'Vispecta_BN1-6-7': bal_ps})
+element('IfcCourse', 'Ballast, nedre lag (under delingsplanet)', 'bal_lo', part_sub, st_bal_lo, 'BALLASTBED', psets={'Vispecta_BN1-6-7': bal_ps})
 CUR[0] = '03-Jord'
 element('IfcCourse', 'Underballast – stabilt grus (0,20 m)', 'sub1', part_sub, style('Stabilt grus', (0.80, 0.70, 0.50)), 'USERDEFINED', 'SUBBALLAST',
         psets={'Vispecta_BN1-6-7': {**bn, 'Lag': 'Øverste lag, stabilt grus', 'Tykkelse': UT1, 'Pb': PB, 'Kabelbanket': KB, 'Xp': '40 o/oo til begge sider'}})
@@ -1271,48 +1296,166 @@ hv_wire(0.0, TW_PEAK, TW_PEAK, SAG_EW, 0.010, 'Jordline (OPGW)', {**hv_ps, 'Nedh
 print(f'132 kV line at {START_STATION + S_HV:.0f}: span {u1 - u2:.0f} m, lowest wire {min(hv_clear):.2f} m above SO')
 
 # ------------------------------------------------------------------ road bridge over the railway (3 spans, between two masts)
+# A post-tensioned concrete slab bridge with cantilevers and haunches over the piers, a two-lane road with
+# a footway on the north side. Across the road (a, along the track): edge beam S | safety zone | carriageway
+# 2 x 3.50 m | kerb | footway 2.60 m | edge beam N. All values assumed.
 CUR[0] = '12-Vejbro'
 S_RB = min(((a + b) / 2 for a, b in zip(mast_s, mast_s[1:])), key=lambda m: abs(m - 760.0))
 fr_rb = frame(basis1, S_RB); k_rb = k_at(S_RB); sec_rb = secs[k_rb]
-RB_W, RB_KB, RB_T, RB_PAVE, RB_CLEAR, RB_RV = 5.0, 0.50, 1.20, 0.10, 7.80, 1500.0   # half width, edge beam, deck, asphalt, SO -> soffit, crest radius
-so_max = max(track_pt(S_RB + da, c, u, 0.0)[1] for c in TRACKS for u in (-RHD / 2, RHD / 2) for da in (-RB_W, RB_W))
-RB_Z0 = so_max + RB_CLEAR + RB_T + RB_PAVE + (FS / 2) ** 2 / (2 * RB_RV) + 0.02
-zr = lambda v: RB_Z0 - (v - VR) ** 2 / (2 * RB_RV)   # top of the asphalt, crest over the middle of the tracks
-v_al = ditch['left']['prof'][k_rb][3][0] + 2.5; v_ar = ditch['right']['prof'][k_rb][3][0] - 2.5   # abutments beyond the ditches
-v_pl = sec_rb['toe_l'][0] - 0.5; v_pr = sec_rb['toe_r'][0] + 0.5                                      # wall piers at the embankment toes
+P_rb = lambda v, a, z: w3(fr_rb, v, a, z)
+RB_W, RB_KB = 6.25, 0.50                         # half width, edge beam width
+CW0, CW1, FW1 = -4.00, 3.00, 3.15                # carriageway from - to, kerb to (the footway is from FW1 to RB_W - RB_KB)
+RB_PAVE, RB_MEM, RB_FW = 0.10, 0.01, 0.12        # asphalt, waterproofing, footway above the asphalt
+RB_XF, RB_RV, RB_CLEAR = 0.025, 1500.0, 7.80     # cross fall (to the south), crest radius, SO -> soffit
+RB_H0, RB_HP, RB_HL = 0.95, 1.50, 7.0            # slab depth in the span, over the piers, length of the haunch
+RB_CORE, RB_CANT = 3.50, (0.45, 0.25)            # half width of the full depth, cantilever depth at its root and tip
+v_al = ditch['left']['prof'][k_rb][3][0] + 8.0; v_ar = ditch['right']['prof'][k_rb][3][0] - 8.0   # abutments beyond the ditches
+v_pl = sec_rb['toe_l'][0] - 0.5; v_pr = sec_rb['toe_r'][0] + 0.5                                      # piers at the embankment toes
+def rb_h(v):   # slab depth: haunched over the piers
+    d = min(abs(v - v_pl), abs(v - v_pr))
+    return RB_H0 + (RB_HP - RB_H0) * max(0.0, 1 - d / RB_HL) ** 2
+crest = lambda v: (v - VR) ** 2 / (2 * RB_RV)
+so_max = max(track_pt(S_RB + da, c, u, 0.0)[1] for c in TRACKS for u in (-RHD / 2, RHD / 2) for da in (-RB_CORE, RB_CORE))
+RB_Z0 = so_max + RB_CLEAR + max(rb_h(c + u) + crest(c + u) for c in TRACKS for u in (-1.0, 1.0)) + RB_PAVE + RB_MEM + RB_XF * RB_CORE + 0.02
+zr = lambda v, a=0.0: RB_Z0 - crest(v) + RB_XF * a       # top of the asphalt (also outside the carriageway, as a reference plane)
+zs = lambda v, a=0.0: zr(v, a) - RB_PAVE - RB_MEM        # top of the concrete
 road = run('root.create_entity', ifc_class='IfcRoad', name='Kommunevej (overført)')
 rb = run('root.create_entity', ifc_class='IfcBridge', name=f'Vejbro over banen, st. {START_STATION + S_RB:.0f}', predefined_type='GIRDER')
+rb_sup = run('root.create_entity', ifc_class='IfcBridgePart', name='Overbygning (brodæk og udstyr)', predefined_type='SUPERSTRUCTURE')
+rb_sub = run('root.create_entity', ifc_class='IfcBridgePart', name='Underbygning (landfæster og mellemunderstøtninger)', predefined_type='SUBSTRUCTURE')
 run('aggregate.assign_object', relating_object=site, products=[road, rb])
-for p_ in (road, rb): run('geometry.edit_object_placement', product=p_)
-st_rbc = style('Beton (vejbro)', (0.76, 0.76, 0.74)); st_asf = style('Asfalt', (0.22, 0.22, 0.24))
+run('aggregate.assign_object', relating_object=rb, products=[rb_sup, rb_sub])
+for p_ in (road, rb, rb_sup, rb_sub): run('geometry.edit_object_placement', product=p_)
+for p_ in (rb_sup, rb_sub): p_.UsageType = 'LONGITUDINAL'
+st_rbc = style('Beton (vejbro)', (0.76, 0.76, 0.74)); st_asf = style('Asfalt', (0.22, 0.22, 0.24)); st_mem = style('Fugtisolering', (0.10, 0.10, 0.12))
 st_fill = style('Vejdæmning (sandfyld)', (0.78, 0.70, 0.52)); st_rail = style('Autoværn (stål)', (0.62, 0.64, 0.66))
-rb_ps = {'Frihoejde_SO_underside_min_m': RB_CLEAR, 'Fag_m': f'{v_al - v_pl:.1f} + {v_pl - v_pr:.1f} + {v_pr - v_ar:.1f}', 'Vejbredde_m': 2 * (RB_W - RB_KB), **antaget}
-vs_deck = [v_ar - 0.6] + [v for v in range(math.ceil(v_ar), math.floor(v_al) + 1, 2)] + [v_al + 0.6]
-element('IfcSlab', 'Brodæk (efterspændt beton, 3 fag)', xloft(fr_rb, [(v, [(-RB_W, zr(v) - RB_PAVE - RB_T), (RB_W, zr(v) - RB_PAVE - RB_T), (RB_W, zr(v) - RB_PAVE), (-RB_W, zr(v) - RB_PAVE)]) for v in vs_deck]),
-        rb, st_rbc, 'USERDEFINED', 'BRIDGEDECK', psets={'Vispecta_Vejbro': rb_ps})
-for nm, a0, a1 in (('venstre', RB_W - RB_KB, RB_W), ('højre', -RB_W, -RB_W + RB_KB)):
-    element('IfcBeam', f'Kantbjælke {nm}', xloft(fr_rb, [(v, [(a0, zr(v) - RB_PAVE), (a1, zr(v) - RB_PAVE), (a1, zr(v) + 0.15), (a0, zr(v) + 0.15)]) for v in vs_deck]), rb, st_rbc, 'EDGEBEAM')
-    am = (a0 + a1) / 2; posts = [cyl(w3(fr_rb, v, am, zr(v) + 0.15), w3(fr_rb, v, am, zr(v) + 1.20), 0.05, 6) for v in vs_deck[1:-1]]
-    rails_ = [tube([w3(fr_rb, v, am, zr(v) + h) for v in vs_deck], 0.04, 6) for h in (0.75, 1.20)]
-    element('IfcRailing', f'Autoværn med rækværk {nm} (h = 1,20 m)', merge(*posts, *rails_), rb, st_rail, 'GUARDRAIL')
-for nm, vc, th in (('Landfæste vest', v_al + 0.6, 1.2), ('Landfæste øst', v_ar - 0.6, 1.2), ('Mellemunderstøtning vest', v_pl, 1.0), ('Mellemunderstøtning øst', v_pr, 1.0)):
-    zg = terrain_at(S_RB, vc); zs = zr(vc) - RB_PAVE - RB_T; hw = RB_W + 0.5 if nm.startswith('Land') else RB_W - 1.0
-    wall = xloft(fr_rb, [(vc - th / 2, [(-hw, zg - 1.5), (hw, zg - 1.5), (hw, zs), (-hw, zs)]), (vc + th / 2, [(-hw, zg - 1.5), (hw, zg - 1.5), (hw, zs), (-hw, zs)])])
-    if nm.startswith('Land'): element('IfcWall', nm, wall, rb, st_rbc, 'RETAININGWALL', psets={'Vispecta_Vejbro': rb_ps})
-    else: element('IfcColumn', f'{nm} (skivevæg)', wall, rb, st_rbc, 'PIERSTEM', psets={'Vispecta_Vejbro': {**rb_ps, 'Afstand_spormidte_m': round(min(abs(vc - c) for c in TRACKS), 2)}})
-    element('IfcFooting', f'Fundament {nm.lower()}', xloft(fr_rb, [(vc - th / 2 - 1.0, [(-hw - 0.5, zg - 2.5), (hw + 0.5, zg - 2.5), (hw + 0.5, zg - 1.5), (-hw - 0.5, zg - 1.5)]),
-                                                         (vc + th / 2 + 1.0, [(-hw - 0.5, zg - 2.5), (hw + 0.5, zg - 2.5), (hw + 0.5, zg - 1.5), (-hw - 0.5, zg - 1.5)])]), rb, st_rbc, 'STRIP_FOOTING')
-# approach embankments (sand fill, slopes 1:1.5) from the abutments to the edge of the model, and the asphalt
-for nm, vs_ in (('vest', [v_al + 1.2 + i * (V_L - v_al - 1.2) / 10 for i in range(11)]), ('øst', [v_ar - 1.2 - i * (v_ar - 1.2 - V_R) / 10 for i in range(11)])):
+st_mark = style('Afstribning (hvid)', (0.97, 0.97, 0.95)); st_kerb = style('Kantsten (granit)', (0.55, 0.55, 0.58)); st_fw = style('Fortov (asfalt, lys)', (0.42, 0.42, 0.44))
+st_scr = style('Berøringsskærm (stål, grøn)', (0.25, 0.42, 0.32)); st_brg = style('Leje (elastomer)', (0.15, 0.15, 0.15)); st_jnt = style('Fugekonstruktion (stål)', (0.35, 0.36, 0.38))
+st_lamp = style('Belysningsmast (galvaniseret)', (0.66, 0.68, 0.70)); st_gully = style('Afløb (støbejern)', (0.12, 0.12, 0.12))
+rb_ps = {'Frihoejde_SO_underside_min_m': RB_CLEAR, 'Fag_m': f'{v_al - v_pl:.1f} + {v_pl - v_pr:.1f} + {v_pr - v_ar:.1f}', 'Kørebane_m': CW1 - CW0,
+         'Fortov_m': round(RB_W - RB_KB - FW1, 2), 'Tvaerfald': '25 o/oo', 'Pladetykkelse_fag_m': RB_H0, 'Pladetykkelse_over_understoetning_m': RB_HP, **antaget}
+v_d0, v_d1 = v_ar - 0.25, v_al + 0.25            # deck ends (on the abutment seats), 0.05 m gap to the back walls
+vs_deck = sorted(set([v_d0, v_d1] + [v / 2 for v in range(math.ceil(2 * v_d0), math.floor(2 * v_d1) + 1)]))
+def deck_sec(v):   # slab with cantilevers, between the edge beams; top at zs(v, a)
+    h, (hr, ht) = rb_h(v), RB_CANT; e = RB_W - RB_KB
+    return [(-e, zs(v, -e) - ht), (-RB_CORE - 0.75, zs(v, -RB_CORE - 0.75) - hr), (-RB_CORE, zs(v, -RB_CORE) - h), (RB_CORE, zs(v, RB_CORE) - h),
+            (RB_CORE + 0.75, zs(v, RB_CORE + 0.75) - hr), (e, zs(v, e) - ht), (e, zs(v, e)), (-e, zs(v, -e))]
+element('IfcSlab', 'Brodæk (efterspændt beton, 3 fag, voutet over mellemunderstøtninger)', xloft(fr_rb, [(v, deck_sec(v)) for v in vs_deck]),
+        rb_sup, st_rbc, 'USERDEFINED', 'BRIDGEDECK', psets={'Vispecta_Vejbro': rb_ps})
+e_ = RB_W - RB_KB
+element('IfcCovering', 'Fugtisolering (10 mm, svejset bitumenmembran)', xloft(fr_rb, [(v, [(-e_, zs(v, -e_)), (e_, zs(v, e_)), (e_, zs(v, e_) + RB_MEM), (-e_, zs(v, -e_) + RB_MEM)]) for v in vs_deck]),
+        rb_sup, st_mem, 'MEMBRANE')
+for nm, sg in (('syd', -1), ('nord', 1)):   # edge beams with a drip nose, 0.25 m above the asphalt
+    a_in, a_out = sg * e_, sg * RB_W
+    sec_kb = lambda v: [(a_in, zs(v, a_in) - RB_CANT[1]), (a_out - sg * 0.05, zs(v, a_in) - RB_CANT[1] - 0.10), (a_out, zs(v, a_in) - RB_CANT[1] - 0.10),
+                        (a_out, zr(v, a_in) + 0.25), (a_in, zr(v, a_in) + 0.25)]
+    element('IfcBeam', f'Kantbjælke {nm} (med drypnæse)', xloft(fr_rb, [(v, sec_kb(v)[::sg]) for v in vs_deck]), rb_sup, st_rbc, 'EDGEBEAM')
+# carriageway, kerb, footway and markings (on the bridge and on the approaches)
+vs_road = sorted(set([V_R + i * (V_L - V_R) / 60 for i in range(61)] + vs_deck))
+flat = lambda a0, a1, z0, z1, vs_: xloft(fr_rb, [(v, [(a0, z0(v, a0)), (a1, z0(v, a1)), (a1, z1(v, a1)), (a0, z1(v, a0))]) for v in vs_])
+rb_pave = element('IfcPavement', 'Slidlag og bærelag asfalt, kørebane 2 × 3,50 m', flat(-e_, CW1, lambda v, a: zr(v, a) - RB_PAVE, zr, vs_road), road, st_asf, 'FLEXIBLE')
+element('IfcKerb', 'Kantsten granit 15 × 30 cm (vis 12 cm)', flat(CW1, FW1, lambda v, a: zr(v, a) - 0.18, lambda v, a: zr(v, CW1) + RB_FW, vs_road), road, st_kerb, None,
+        psets={'Vispecta_Vejbro': {'Materiale': 'Granit', 'Vis_m': RB_FW, **antaget}})
+element('IfcCourse', 'Fortov (asfalt på opbygning)', flat(FW1, e_, lambda v, a: zr(v, a) - RB_PAVE, lambda v, a: zr(v, CW1) + RB_FW, vs_road), road, st_fw, 'PAVEMENT')
+def mark(a, v0, v1, w=0.12):   # a road marking: 3 mm thick on the asphalt
+    vs_ = [v0 + (v1 - v0) * i / max(1, math.ceil(abs(v1 - v0) / 4)) for i in range(max(1, math.ceil(abs(v1 - v0) / 4)) + 1)]
+    return flat(a - w / 2, a + w / 2, lambda v, a_: zr(v, a_), lambda v, a_: zr(v, a_) + 0.003, vs_)
+dash = [v for v in [V_R + 12.0 * i for i in range(int((V_L - V_R) / 12) + 1)] if v + 3.0 <= V_L]
+rb_marks = [element('IfcSurfaceFeature', 'Kantlinjer (hvid, 12 cm)', merge(mark(CW0 + 0.15, V_R, V_L), mark(CW1 - 0.15, V_R, V_L)), road, st_mark, 'LINEMARKING'),
+           element('IfcSurfaceFeature', 'Midterlinje (hvid, 3 m streg / 9 m mellemrum)', merge(*[mark((CW0 + CW1) / 2, v, v + 3.0, 0.10) for v in dash]), road, st_mark, 'LINEMARKING')]
+f.createIfcRelAdheresToElement(ifcopenshell.guid.new(), None, None, None, rb_pave, rb_marks)   # the markings are painted on the asphalt
+# safety barrier (south, W-beam on posts) and pedestrian railing (north, balusters), both on the edge beams
+v_rail = [v for v in vs_deck if abs(v - round(v)) < 1e-9 and v_d0 + 0.5 < v < v_d1 - 0.5]
+a_s = -RB_W + RB_KB / 2; a_n = RB_W - RB_KB / 2
+posts = [pbox(P_rb, v - 0.05, v + 0.05, a_s - 0.05, a_s + 0.05, zr(v, -e_) + 0.25, zr(v, -e_) + 1.00) for v in v_rail[::2]]
+wbeam = [xloft(fr_rb, [(v, [(a_s + 0.05, zr(v, -e_) + 0.60), (a_s + 0.20, zr(v, -e_) + 0.60), (a_s + 0.20, zr(v, -e_) + 0.91), (a_s + 0.05, zr(v, -e_) + 0.91)]) for v in v_rail])]
+top_s = tube([P_rb(v, a_s, zr(v, -e_) + 1.20) for v in v_rail], 0.045, 8)
+element('IfcRailing', 'Autoværn syd (N2 W2, stålskinne på stolper) med håndliste h = 1,20 m', merge(*posts, *wbeam, top_s, *[cyl(P_rb(v, a_s, zr(v, -e_) + 1.0), P_rb(v, a_s, zr(v, -e_) + 1.20), 0.03, 6) for v in v_rail[::2]]),
+        rb_sup, st_rail, 'GUARDRAIL', psets={'Vispecta_Vejbro': {'Kapacitetsklasse': 'N2 W2', 'Hoejde_m': 1.20, **antaget}})
+bal = [cyl(P_rb(v, a_n, zr(v, e_) + 0.25), P_rb(v, a_n, zr(v, e_) + 1.15), 0.012, 5) for v in [v_d0 + 0.6 + 0.15 * i for i in range(int((v_d1 - v_d0 - 1.2) / 0.15) + 1)]]
+rails_n = [tube([P_rb(v, a_n, zr(v, e_) + h) for v in v_rail], r, 8) for h, r in ((1.20, 0.04), (0.30, 0.025))]
+element('IfcRailing', 'Rækværk nord (lodrette tremmer, h = 1,20 m)', merge(*bal, *rails_n, *[pbox(P_rb, v - 0.04, v + 0.04, a_n - 0.04, a_n + 0.04, zr(v, e_) + 0.25, zr(v, e_) + 1.20) for v in v_rail[::2]]),
+        rb_sup, st_rail, 'BALUSTRADE')
+# protection screens over the electrified tracks (2.0 m high on the inside of the railing and the barrier, 2 m beyond the masts' reach)
+scr_v = (TRACKS[1] - 6.0, TRACKS[0] + 6.0)
+for nm, a_, sg in (('syd', a_s + 0.12, -1), ('nord', a_n - 0.10, 1)):
+    vs_ = [scr_v[0] + (scr_v[1] - scr_v[0]) * i / 8 for i in range(9)]
+    zb_ = lambda v: zr(v, sg * e_) + 0.25
+    element('IfcPlate', f'Berøringsskærm {nm} over sporene (h = 2,0 m, stålplade)', xloft(fr_rb, [(v, [(a_ - 0.005, zb_(v)), (a_ + 0.005, zb_(v)), (a_ + 0.005, zb_(v) + 2.0), (a_ - 0.005, zb_(v) + 2.0)]) for v in vs_]),
+            rb_sup, st_scr, 'USERDEFINED', 'BERØRINGSSKÆRM', psets={'Vispecta_Vejbro': {'Formaal': 'Beskyttelse mod berøring af køreledningsanlæg (25 kV)', 'Hoejde_m': 2.0, **antaget}})
+# screen roofs (skærmtage): steel plates 1.50 m out from both bridge faces over the tracks, rising 1:20, on brackets every 2 m
+ST_OUT = 1.50
+for nm, sg in (('syd', -1), ('nord', 1)):
+    vs_ = [scr_v[0] + (scr_v[1] - scr_v[0]) * i / 8 for i in range(9)]
+    z_ = lambda v, a: zr(v, sg * e_) + 0.20 + (abs(a) - RB_W) / 20
+    a0_, a1_ = sg * RB_W, sg * (RB_W + ST_OUT)
+    plate = xloft(fr_rb, [(v, [(a0_, z_(v, a0_)), (a1_, z_(v, a1_)), (a1_, z_(v, a1_) + 0.008), (a0_, z_(v, a0_) + 0.008)][::sg]) for v in vs_])
+    brk = []
+    for v in [scr_v[0] + 2.0 * i for i in range(int((scr_v[1] - scr_v[0]) / 2) + 1)]:
+        brk.append(cyl(P_rb(v, a0_, z_(v, a0_) - 0.01), P_rb(v, a1_, z_(v, a1_) - 0.01), 0.03, 6))                     # arm under the plate
+        brk.append(cyl(P_rb(v, a0_, z_(v, a0_) - 0.55), P_rb(v, sg * (RB_W + 0.9), z_(v, sg * (RB_W + 0.9)) - 0.01), 0.025, 6))   # strut from the edge beam face
+    element('IfcPlate', f'Skærmtag {nm} over sporene ({ST_OUT:.2f} m ud fra brokanten, stålplade)', merge(plate, *brk), rb_sup, st_scr, 'USERDEFINED', 'SKÆRMTAG',
+            psets={'Vispecta_Vejbro': {'Formaal': 'Beskyttelse mod at genstande og personer kommer nær køreledningen (25 kV)', 'Udkragning_m': ST_OUT, 'Haeldning': '1:20 opad udad', **antaget}})
+# gullies on the low (south) side every 10 m on the deck
+for j, v in enumerate([v for v in range(math.ceil(v_d0 + 2), math.floor(v_d1 - 2) + 1) if v % 10 == 0]):
+    element('IfcWasteTerminal', f'Brøndafløb {j + 1} (støbejern 300 × 500)', pbox(P_rb, v - 0.25, v + 0.25, CW0 + 0.02, CW0 + 0.32, zs(v, CW0) - 0.30, zr(v, CW0) + 0.002), rb_sup, st_gully, 'GULLYTRAP')
+# lighting columns on the footway near the abutments (not over the tracks), 8 m, with a short arm
+for j, v in enumerate((v_ar + 3.0, v_al - 3.0)):
+    a_l = e_ - 0.35; z0_ = zr(v, CW1) + RB_FW; z1_ = z0_ + 8.0
+    el_m = element('IfcMember', f'Belysningsmast {j + 1} (8 m)', merge(cyl(P_rb(v, a_l, z0_), P_rb(v, a_l, z1_), 0.07, 10), cyl(P_rb(v, a_l, z1_), P_rb(v, a_l - 1.5, z1_ + 0.3), 0.04, 8)), rb_sup, st_lamp, 'POST')
+    element('IfcLightFixture', f'Vejarmatur {j + 1} (LED)', pbox(P_rb, v - 0.25, v + 0.25, a_l - 1.9, a_l - 1.3, z1_ + 0.22, z1_ + 0.34), rb_sup, st_lamp, 'POINTSOURCE')
+# substructure: abutments (front wall, seat, back wall, wing walls, approach slab) and piers (two columns and a cap)
+def bearing(nm, v, a):
+    z_ = zs(v, a) - rb_h(v) if abs(a) <= RB_CORE else None
+    element('IfcBearing', f'Leje {nm} (elastomer 500 × 400 × 80)', pbox(P_rb, v - 0.20, v + 0.20, a - 0.25, a + 0.25, z_ - 0.08, z_), rb_sub, st_brg, 'ELASTOMERIC')
+    return z_ - 0.08
+for nm, v_seat, sg in (('vest', v_al, 1), ('øst', v_ar, -1)):
+    zg = terrain_at(S_RB, v_seat); zb_ = min(bearing(f'landfæste {nm} {k_ + 1}', v_seat - sg * 0.05, a_) for k_, a_ in enumerate((-2.5, 2.5)))
+    hw = RB_W + 0.3
+    sec_ = lambda z0, z1: [(-hw, z0), (hw, z0), (hw, z1), (-hw, z1)]
+    v_f0, v_f1 = sorted((v_seat - sg * 0.60, v_seat + sg * 0.60))
+    element('IfcWall', f'Landfæste {nm}: frontmur med lejeplint', xloft(fr_rb, [(v_f0, sec_(zg - 1.5, zb_)), (v_f1, sec_(zg - 1.5, zb_))]), rb_sub, st_rbc, 'RETAININGWALL', psets={'Vispecta_Vejbro': rb_ps})
+    v_b0, v_b1 = sorted((v_seat + sg * 0.35, v_seat + sg * 0.75))
+    element('IfcWall', f'Landfæste {nm}: endeskørt (bagmur)', xloft(fr_rb, [(v, [(-hw, zb_), (hw, zb_), (hw, zs(v, hw) - 0.30), (-hw, zs(v, -hw) - 0.30)]) for v in (v_b0, v_b1)]), rb_sub, st_rbc, 'PARAPET')
+    for side, sn in ((-1, 'syd'), (1, 'nord')):
+        a0_, a1_ = sorted((side * hw, side * (hw - 0.5)))
+        w_end = v_seat + sg * 6.0
+        element('IfcWall', f'Landfæste {nm}: fløjvæg {sn}', xloft(fr_rb, [(v, [(a0_, zg - 1.5), (a1_, zg - 1.5), (a1_, zr(v, side * e_) + 0.25), (a0_, zr(v, side * e_) + 0.25)]) for v in sorted((v_seat + sg * 0.6, w_end))]),
+                rb_sub, st_rbc, 'RETAININGWALL')
+    v_t0, v_t1 = sorted((v_seat + sg * 0.75, v_seat + sg * 5.75))
+    element('IfcSlab', f'Landfæste {nm}: overgangsplade (5 m)', xloft(fr_rb, [(v, [(-e_, zs(v, -e_) - 0.30), (e_, zs(v, e_) - 0.30), (e_, zs(v, e_)), (-e_, zs(v, -e_))]) for v in (v_t0, v_t1)]),
+            road, st_rbc, 'APPROACH_SLAB')
+    element('IfcFooting', f'Landfæste {nm}: fundament', xloft(fr_rb, [(v, sec_(zg - 2.5, zg - 1.5)) for v in sorted((v_seat - sg * 1.6, v_seat + sg * 1.6))]), rb_sub, st_rbc, 'STRIP_FOOTING')
+    v_j = v_seat + sg * 0.30
+    element('IfcDiscreteAccessory', f'Fugekonstruktion {nm} (lamelfuge)', pbox(P_rb, v_j - 0.06, v_j + 0.06, -e_, e_, zr(v_j, -e_) - 0.25, zr(v_j, e_) + 0.003), rb_sup, st_jnt, 'EXPANSION_JOINT_DEVICE')
+for nm, vc in (('vest', v_pl), ('øst', v_pr)):
+    zg = terrain_at(S_RB, vc); cap_top = min(bearing(f'understøtning {nm} {k_ + 1}', vc, a_) for k_, a_ in enumerate((-2.5, 2.5)))
+    cap = pbox(P_rb, vc - 0.60, vc + 0.60, -3.3, 3.3, cap_top - 1.0, cap_top)
+    a_pier = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Mellemunderstøtning {nm}', predefined_type='PIER')
+    run('geometry.edit_object_placement', product=a_pier); run('spatial.assign_container', products=[a_pier], relating_structure=rb_sub); fagtag(a_pier)
+    parts_ = [element('IfcBeam', f'Mellemunderstøtning {nm}: tværbjælke', cap, rb_sub, st_rbc, 'PIERCAP')]
+    for k_, a_ in enumerate((-2.5, 2.5)):
+        parts_.append(element('IfcColumn', f'Mellemunderstøtning {nm}: søjle {k_ + 1} (ø1,0 m)', cyl(P_rb(vc, a_, zg - 1.5), P_rb(vc, a_, cap_top - 1.0), 0.5, 20), rb_sub, st_rbc, 'PIERSTEM',
+                                  psets={'Vispecta_Vejbro': {**rb_ps, 'Afstand_spormidte_m': round(min(abs(vc - c) for c in TRACKS), 2)}}))
+    parts_.append(element('IfcFooting', f'Mellemunderstøtning {nm}: fundament', pbox(P_rb, vc - 1.6, vc + 1.6, -4.3, 4.3, zg - 2.5, zg - 1.5), rb_sub, st_rbc, 'PAD_FOOTING'))
+    place(a_pier, parts_)
+# approach embankments (sand fill, slopes 1:1.5) from behind the abutments to the edge of the model
+for nm, vs_ in (('vest', [v_al + 0.75 + i * (V_L - v_al - 0.75) / 10 for i in range(11)]), ('øst', [v_ar - 0.75 - i * (v_ar - 0.75 - V_R) / 10 for i in range(11)])):
     secs_f = []
     for v in vs_:
-        zt = zr(v) - RB_PAVE; zg = terrain_at(S_RB, v) - 0.3; wb = RB_W + 1.0 + 1.5 * (zt - zg)
+        zt = zr(v, 0.0) - RB_PAVE - 0.30; zg = terrain_at(S_RB, v) - 0.3; wb = RB_W + 1.0 + 1.5 * (zt - zg)
         secs_f.append((v, [(-wb, zg), (wb, zg), (RB_W + 1.0, zt), (-RB_W - 1.0, zt)]))
     element('IfcEarthworksFill', f'Vejdæmning {nm} (anlæg 1:1,5)', xloft(fr_rb, secs_f), road, st_fill, 'EMBANKMENT')
-vs_road = [V_R + i * (V_L - V_R) / 40 for i in range(41)]
-element('IfcPavement', 'Slidlag og bærelag asfalt (vej og bro)', xloft(fr_rb, [(v, [(-RB_W + RB_KB, zr(v) - RB_PAVE), (RB_W - RB_KB, zr(v) - RB_PAVE), (RB_W - RB_KB, zr(v)), (-RB_W + RB_KB, zr(v))]) for v in vs_road]),
-        road, st_asf, 'FLEXIBLE')
-rb_soffit = min(zr(c) - RB_PAVE - RB_T - track_pt(S_RB, c, 0.0, 0.0)[1] for c in TRACKS)
+# the road's own alignment: a straight line across the railway, a crest R = 1500 m over the middle of the tracks
+p0_, p1_ = P_rb(V_R, 0.0, 0.0), P_rb(V_L, 0.0, 0.0); L_rd = math.hypot(p1_[0] - p0_[0], p1_[1] - p0_[1])
+align_rd = al.create(f, 'Kommunevej (overført)', include_vertical=True)
+al.create_layout_segment(f, al.get_horizontal_layout(align_rd), f.createIfcAlignmentHorizontalSegment('LG1', None, f.createIfcCartesianPoint(p0_[:2]),
+                         math.atan2(p1_[1] - p0_[1], p1_[0] - p0_[0]), 0.0, 0.0, L_rd, None, 'LINE'))
+al.create_layout_segment(f, al.get_vertical_layout(align_rd), f.createIfcAlignmentVerticalSegment('V1', None, 0.0, L_rd, zr(V_R), (VR - V_R) / RB_RV, (VR - V_L) / RB_RV, -RB_RV, 'PARABOLICARC'))
+al.add_stationing_referent(f, '0+000', align_rd, 0.0, 0.0)
+run('spatial.reference_structure', products=[align_rd], relating_structure=road)
+fagtag(align_rd)
+rb_soffit = min(zs(c, a_) - rb_h(c) - track_pt(S_RB + a_, c, 0.0, 0.0)[1] for c in TRACKS for a_ in (-RB_CORE, RB_CORE))
 print(f'road bridge at {START_STATION + S_RB:.0f}: spans {rb_ps["Fag_m"]} m, soffit {rb_soffit:.2f} m above SO, piers {min(abs(v_pl), abs(v_pr - TRACKS[1])):.1f} m from the track centres')
 
 # ------------------------------------------------------------------ ground model: four strata below the terrain
@@ -1392,6 +1535,8 @@ BREAK = [   # name, code, (v, z) from the section k
     ('Ballast midt (lavpunkt)', 'BAL-M', lambda k: secs[k]['ballast'][2]), ('Ballastskulder spor 2 indvendig', 'BSK-2I', lambda k: secs[k]['ballast'][3]),
     ('Ballastskulder højre', 'BSK-H', lambda k: secs[k]['ballast'][4]), ('Ballastfod højre', 'BF-H', lambda k: secs[k]['ballast'][5]),
     ('Planumskrone', 'PL-M', lambda k: secs[k]['ballast'][6]), ('Ballastfod venstre', 'BF-V', lambda k: secs[k]['ballast'][7]),
+    ('Ballast delingsplan spor 1, yderkant', 'BD-1Y', lambda k: secs[k]['bal_cut'][0]), ('Ballast delingsplan spor 1, inderkant', 'BD-1I', lambda k: secs[k]['bal_cut'][1]),
+    ('Ballast delingsplan spor 2, inderkant', 'BD-2I', lambda k: secs[k]['bal_cut'][2]), ('Ballast delingsplan spor 2, yderkant', 'BD-2Y', lambda k: secs[k]['bal_cut'][3]),
     ('Kabelbanket kant venstre', 'KB-V', lambda k: (secs[k]['edges'][0], secs[k]['zp'](secs[k]['edges'][0]))),
     ('Kabelbanket kant højre', 'KB-H', lambda k: (secs[k]['edges'][1], secs[k]['zp'](secs[k]['edges'][1]))),
     ('Skråningsfod venstre', 'SF-V', lambda k: secs[k]['toe_l']), ('Skråningsfod højre', 'SF-H', lambda k: secs[k]['toe_r']),
@@ -1573,6 +1718,19 @@ for fag, els in sorted(FAG.items()):
     pt.add_element(f.by_type('IfcProject')[0])
     for el in els: pt.add_element(el)
     pt.create_spatial_tree()
+    def copy_nests(obj, new_obj):   # an alignment's layouts, segments and referents (with their property sets): ExtractElements skips nesting
+        for rel in obj.IsNestedBy:
+            kids = [pt.new.add(x) for x in rel.RelatedObjects]
+            pt.new.createIfcRelNests(rel.GlobalId, None, rel.Name, None, new_obj, kids)
+            for x, nx in zip(rel.RelatedObjects, kids):
+                for d in getattr(x, 'IsDefinedBy', ()):
+                    if d.is_a('IfcRelDefinesByProperties'): pt.new.createIfcRelDefinesByProperties(d.GlobalId, None, None, None, [nx], pt.new.add(d.RelatingPropertyDefinition))
+                copy_nests(x, nx)
+    for a_ in f.by_type('IfcAlignment'):
+        if a_ in els: copy_nests(a_, pt.new.by_guid(a_.GlobalId))
+    for rel in f.by_type('IfcRelAdheresToElement'):   # not carried over by ExtractElements (road markings on the asphalt)
+        try: pt.new.createIfcRelAdheresToElement(rel.GlobalId, None, None, None, pt.new.by_guid(rel.RelatingElement.GlobalId), [pt.new.by_guid(x.GlobalId) for x in rel.RelatedSurfaceFeatures])
+        except RuntimeError: pass   # not in this file
     fn, title = TITLES[fag]
     pt.new.by_type('IfcProject')[0].Name = f'{title} – double-track railway 180 km/h (BN1-6-7)'
     pt.new.write(os.path.join(OUT_DIR, f'{fn}.ifc'))
