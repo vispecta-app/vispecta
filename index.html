@@ -431,7 +431,10 @@
             </div>
             <div class="muted small" id="clash-summary"></div>
             <div class="clash-tools"><label class="field"><span data-i18n="clash.filter"></span><select id="clash-filter"></select></label>
-              <label class="chk"><input type="checkbox" id="clash-group" checked /> <span data-i18n="clash.grouped"></span></label></div>
+              <label class="chk"><input type="checkbox" id="clash-group" checked /> <span data-i18n="clash.grouped"></span></label>
+              <select id="clash-group-by" data-i18n-aria-label="clash.groupBy" data-i18n-title="clash.groupBy"><option value="a" data-i18n="clash.by.a"></option><option value="b" data-i18n="clash.by.b"></option><option value="classes" data-i18n="clash.by.classes"></option><option value="models" data-i18n="clash.by.models"></option><option value="station" data-i18n="clash.by.station"></option><option value="distance" data-i18n="clash.by.distance"></option><option value="property" data-i18n="clash.by.property"></option></select>
+              <input id="clash-group-param" type="text" size="8" hidden />
+              <select id="clash-group-al" data-i18n-aria-label="clash.groupAl" data-i18n-title="clash.groupAl" hidden></select></div>
             <div id="clash-list"></div>
             <div class="clash-foot">
               <button class="btn xs" data-action="clash-clouds" data-i18n="clash.clouds" data-i18n-title="clash.cloudsTitle"></button>
@@ -781,8 +784,8 @@
       <h2 data-i18n="clash.title"></h2>
       <p class="muted small" data-i18n="clash.intro"></p>
       <div class="clash-sets">
-        <div><h3 data-i18n="clash.setA"></h3><div id="clash-set-a"></div></div>
-        <div><h3 data-i18n="clash.setB"></h3><div id="clash-set-b"></div></div>
+        <div><h3 data-i18n="clash.setA"></h3><div id="clash-set-a"></div><label class="chk"><input type="checkbox" id="clash-asm-a" /> <span data-i18n="clash.assembly"></span></label></div>
+        <div><h3 data-i18n="clash.setB"></h3><div id="clash-set-b"></div><label class="chk"><input type="checkbox" id="clash-asm-b" /> <span data-i18n="clash.assembly"></span></label></div>
       </div>
       <div class="grid3">
         <label class="field"><span data-i18n="clash.type"></span><select id="clash-mode"><option value="hard" data-i18n="clash.mode.hard"></option><option value="clearance" data-i18n="clash.mode.clearance"></option></select></label>
@@ -790,6 +793,11 @@
         <label class="field" id="clash-buffer-row" hidden><span data-i18n="clash.buffer"></span><input id="clash-buffer" type="number" min="0" step="50" value="500" data-i18n-title="clash.bufferTitle" /></label>
       </div>
       <label class="chk"><input type="checkbox" id="clash-same" /> <span data-i18n="clash.sameModel"></span></label>
+      <details id="clash-exc"><summary data-i18n="clash.exceptions"></summary>
+        <p class="muted small" data-i18n="clash.excHint"></p>
+        <div id="clash-exc-list"></div>
+        <div class="clash-exc-add"><input id="clash-exc-a" type="text" placeholder="IfcPipeSegment" data-i18n-aria-label="clash.excA" /><span class="muted">×</span><input id="clash-exc-b" type="text" placeholder="IfcSleeve*" data-i18n-aria-label="clash.excB" /><button class="btn xs" type="button" data-action="clash-exc-add" data-i18n="clash.excAdd"></button></div>
+      </details>
       <div class="dialog-btns">
         <button class="btn" data-action="clash-results" data-i18n="clash.results"></button>
         <button class="btn primary" data-action="clash-run" data-i18n="clash.run"></button>

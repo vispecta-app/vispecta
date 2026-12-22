@@ -63,10 +63,10 @@ export class IssuesPanel {
     try { localStorage.setItem(AUTHOR_KEY, v); } catch { /* ignore */ }
   }
 
-  create({ title, description, type, priority, assignedTo }) {
+  create({ title, description, type, priority, assignedTo, labels = [] }) {
     const vp = this.#viewpoint();
     const topic = {
-      guid: uuid(), title, description, type, status: 'Open', priority, assignedTo, labels: [],
+      guid: uuid(), title, description, type, status: 'Open', priority, assignedTo, labels: [...labels],
       created: this.#now(), author: this.author || 'Vispecta', comments: [], viewpoints: [vp],
     };
     this.topics.unshift(topic);
