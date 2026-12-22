@@ -361,6 +361,12 @@ label.swatch-dot input { position: absolute; inset: 0; width: 100%; height: 100%
 .changes ol { margin: 4px 0 0; padding-left: 18px; max-height: 140px; overflow: auto; color: var(--muted); }
 .badge-mod { display: inline-block; background: #fff1d6; color: #8a5300; border: 1px solid #f3c56b; border-radius: 10px; padding: 0 8px; font-size: var(--fs-xs); font-weight: 600; }
 :root[data-theme="dark"] .badge-mod { background: #3b2c10; color: #f7c66b; border-color: #6b4c14; }
+.sig-list { display: grid; gap: 4px; margin: 4px 0; }
+.sig-row { display: flex; gap: 8px; align-items: baseline; }
+.sig-text { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.sig-badge { flex: none; border: 1px solid currentColor; border-radius: 10px; padding: 0 8px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.sig-valid .sig-badge { color: var(--ok); }
+.sig-invalid .sig-badge { color: var(--danger); }
 
 .project-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin-bottom: 8px; }
 .project-bar .proj-ico { color: var(--accent); }
@@ -908,6 +914,8 @@ dialog > h2 { padding-right: 36px; }
 
 .about-version { border: 1px solid var(--border); border-radius: var(--r); background: var(--panel-2); padding: 8px 10px; margin: 12px 0 8px; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
 .about-update { margin-top: 4px; color: var(--warn); font-weight: 600; }
+.about-links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.about-links .btn { text-decoration: none; }
 .about-sign { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; }
 .about-sign b { font-size: var(--fs-lg); }
 #help-dialog table { width: 100%; border-collapse: collapse; }
@@ -1328,6 +1336,13 @@ input.shake { animation: shake 200ms var(--ease-out); }
 .dx-cols .chk[hidden] { display: none; }
 .dx-models { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 
+/* command palette (#319): Ctrl+K, near the top like the menus */
+dialog.palette { width: min(560px, calc(100vw - 32px)); margin-top: 12vh; padding: 12px; }
+#palette-input { width: calc(100% - 36px); box-sizing: border-box; font-size: var(--fs-lg); padding: 8px 10px; } /* room for the ✕ */
+#palette-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 50vh; overflow: auto; }
+#palette-list li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 7px; cursor: pointer; }
+#palette-list li[aria-selected='true'] { background: var(--accent-soft); }
+#palette-status:empty { display: none; }
 /* IDS editor (#325) */
 #ids-editor { width: min(760px, calc(100vw - 32px)); }
 .idse-top, .idse-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }

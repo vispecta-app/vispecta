@@ -99,6 +99,12 @@
           <div class="menu-sep"></div>
           <div class="menu-head" data-i18n="cs.title"></div>
           <div id="color-style-items"></div>
+          <div class="menu-sep"></div>
+          <div class="menu-head" data-i18n="rs.title"></div>
+          <div id="render-style-items"></div>
+          <div class="menu-sep"></div>
+          <div class="menu-head" data-i18n="bgc.title"></div>
+          <div id="background-items"></div>
         </div>
       </div>
 
@@ -1120,12 +1126,17 @@
       <p data-i18n="about.hobby"></p>
       <p class="about-sign"><span data-i18n="about.thanks"></span><b data-i18n="about.author"></b></p>
       <div class="about-version" id="about-version"></div>
-      <p class="small"><a href="./about/" data-i18n="about.page">More about Vispecta: features, privacy and questions →</a></p>
+      <p class="about-links"><a class="btn" id="about-github" href="https://github.com/vispecta-app/vispecta" target="_blank" rel="noopener" data-i18n="about.github">Source on GitHub</a><a class="small" href="./about/" data-i18n="about.page">More about Vispecta: features, privacy and questions →</a></p>
       <p class="muted small" data-i18n="about.license"></p>
-      <p class="muted small" data-i18n-html="about.repo"></p>
       <p class="muted small" data-i18n="about.privacy"></p>
     </dialog>
 
+    <dialog id="palette-dialog" class="palette" data-i18n-aria-label="pal.title">
+      <input id="palette-input" type="text" role="combobox" aria-expanded="false" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" autofocus data-i18n-placeholder="pal.placeholder" data-i18n-aria-label="pal.title" />
+      <ul id="palette-list" role="listbox" data-i18n-aria-label="pal.title"></ul>
+      <p id="palette-status" class="muted small" role="status"></p>
+      <p class="muted small" data-i18n="pal.hint"></p>
+    </dialog>
     <dialog id="help-dialog">
       <h2 data-i18n="help.title"></h2>
       <table>
@@ -1154,6 +1165,7 @@
         <tr><td>W</td><td data-i18n="help.w"></td></tr>
         <tr><td>Q</td><td data-i18n="help.q"></td></tr>
         <tr><td>Ctrl+Enter</td><td data-i18n="help.ctrlEnter"></td></tr>
+        <tr><td>Ctrl+K</td><td data-i18n="help.ctrlK"></td></tr>
       </table>
       <p class="muted" data-i18n="help.note"></p>
     </dialog>

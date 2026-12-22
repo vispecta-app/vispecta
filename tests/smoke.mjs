@@ -22,8 +22,10 @@ import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } fr
 import { fingerprint } from '../src/store.js';
 import { profileSheets, seriesBounds, tileGrid, layout, toPdfPages } from '../src/drawing.js';
 import { envelope } from '../src/silhouette.js';
+import { meshEdges } from '../src/edges.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
+import { parseQuery, queryMatches, fuzzyScore } from '../src/scenequery.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -801,6 +803,8 @@ async function main() {
     const pyOk = await about();
     await page.evaluate(() => localStorage.removeItem('onlineifc.python'));
     const pyNone = await about();
+    const gh = await page.evaluate(() => { const a = document.querySelector('#about-github'); return a && a.href === 'https://github.com/vispecta-app/vispecta' && a.target === '_blank' && /noopener/.test(a.rel) && a.textContent.trim().length > 0; });
+    check('About dialog has a GitHub button to the repository', gh);
     check('Python override: http: and odd package names ignored, an override shown', /ignored \(pyodideBase, packages\)/.test(pyBad) && /another source.*mirror\.example\.com/.test(pyOk) && !/override/i.test(pyNone), `${pyBad.slice(-120)} | ${pyOk.slice(-80)}`);
 
     // ---------------------------------------------------------------- BCF and workspace files from others (code review)
@@ -1123,11 +1127,69 @@ async function main() {
     // the sample's surroundings: strata, a road bridge and a power line as elements; breaklines (IfcAnnotation curves) drawn as lines
     const surround = await page2.evaluate(() => {
       const by = (n) => window.onlineIfc.viewer.models.find((m) => m.name === n);
-      const bl = by('15-Breaklines.ifc'), seg = bl?.group.children.find((o) => o.isLineSegments);
+      const bl = by('15-Breaklines.ifc'), seg = bl?.group.children.find((o) => o.userData.annotation);
       const box = seg && (seg.geometry.computeBoundingBox(), seg.updateWorldMatrix(true, false), seg.geometry.boundingBox.clone().applyMatrix4(seg.matrixWorld)), all = window.onlineIfc.viewer.models.find((m) => m.name === '08-Terrain.ifc')?.getBox();
       return { n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc'].map((n) => by(n)?.elementIds.size || 0), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
     });
     check('railway sample: surroundings (power line, road bridge, strata, utilities) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
+    // render styles and background (#321): edges of a cube; the four styles on the railway sample from the View menu
+    {
+      const P = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1];
+      const I = [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 5, 1, 0, 4, 5, 3, 2, 6, 3, 6, 7, 0, 3, 7, 0, 7, 4, 1, 5, 6, 1, 6, 2];
+      const n = [meshEdges(P, I, 0, I.length).length / 2, meshEdges(P, I, 0, I.length, { all: true }).length / 2, meshEdges(P, [0, 1, 2, 0, 2, 3], 0, 6).length / 2];
+      check('render styles: a cube has 12 feature edges, 18 triangle edges; a quad 4 open edges (#321)', n.join() === '12,18,4', n.join());
+      const before = errors.length;
+      const styles = [];
+      for (const st of ['edges', 'triangles', 'wireframe', 'shaded']) {
+        await page2.click('.menu-btn[data-menu="view"]');
+        await page2.click(`[data-render-style="${st}"]`);
+        await page2.keyboard.press('Escape');
+        styles.push(await page2.evaluate(() => {
+          const { viewer } = window.onlineIfc;
+          viewer.renderFrame({ still: true });
+          let lines = 0, inst = 0, fill = 0;
+          for (const m of viewer.models) for (const b of m.buckets || []) {
+            if (b.lines) { lines++; if (b.inst && b.lines.geometry.instanceCount > 0) inst++; }
+            if (b.material.visible) fill++;
+          }
+          return `${viewer.renderStyle}:${lines > 0 ? 'lines' : 'none'}${inst ? '+inst' : ''}:${fill > 0 ? 'fill' : 'nofill'}`;
+        }));
+      }
+      check('render styles: edges, triangles, wireframe and shaded switch from the View menu without errors (#321)',
+        styles.join() === 'edges:lines+inst:fill,triangles:lines+inst:fill,wireframe:lines+inst:nofill,shaded:none:fill' && errors.length === before, `${styles.join()} ${errors.slice(before).join(' | ')}`);
+      // a saved view keeps the style
+      const kept = await page2.evaluate(() => {
+        const { viewer, views } = window.onlineIfc;
+        viewer.setRenderStyle('edges');
+        const v = views.capture('rs', { thumb: false });
+        viewer.setRenderStyle('shaded');
+        views.apply(v);
+        const out = viewer.renderStyle;
+        viewer.setRenderStyle('shaded');
+        return out;
+      });
+      check('render styles: the style is part of a saved view (#321)', kept === 'edges', kept);
+      // a solid background is painted under the screenshot and remembered
+      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('[data-background="solid"]');
+      await page2.keyboard.press('Escape');
+      const bg = await page2.evaluate(async () => {
+        const { viewer } = window.onlineIfc;
+        const img = new Image();
+        img.src = viewer.screenshot();
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.width; c.height = img.height;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const px = [...g.getImageData(1, 1, 1, 1).data].join();
+        return { px, stored: JSON.parse(localStorage.getItem('onlineifc.background')).kind, css: getComputedStyle(viewer.container).backgroundColor };
+      });
+      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('[data-background="theme"]');
+      await page2.keyboard.press('Escape');
+      check('background: a solid colour is used in screenshots and remembered (#321)', bg.px === '255,255,255,255' && bg.stored === 'solid' && bg.css === 'rgb(255, 255, 255)', JSON.stringify(bg));
+    }
     // IFC (#198): a file that fails in the geometry worker is not parsed again on the main thread; the error is
     // shown (a stand-in worker fails after it has started)
     const ifcFail = await page2.evaluate(async () => {
@@ -1298,7 +1360,19 @@ async function main() {
       const all = layout(sec, { paper: { cols: 3, rows: 3 }, scale: 1000 }).grid.tiles.length;
       const strip = profileSheets(0, 5000, { paper: { cols: 5, rows: 1 }, scale: 1000 }), a4 = profileSheets(0, 5000, { paper: 'A4', scale: 1000 });
       check('tiled printing: empty sheets left out on request; profile sheets as long as the tile strip (#314)',
-        kept === '11,02,12,22' && all === 9 && Math.round(strip[0].len) === 1401 && strip.length === 4 && a4.length === 20, JSON.stringify({ kept, all, strip: strip.length, len: strip[0].len, a4: a4.length }));
+        kept === '11,12,22' && all === 9 && Math.round(strip[0].len) === 1401 && strip.length === 4 && a4.length === 20, JSON.stringify({ kept, all, strip: strip.length, len: strip[0].len, a4: a4.length }));
+    }
+    // tile marks (#312): every A4 page names itself and its number of the total, each neighbour is named on the joining edge,
+    // the marks are thin vectors and the title block lies on the bottom-right sheet, right of its trim line
+    {
+      const sec = { bounds: { minX: 0, minY: 0, maxX: 500, maxY: 300 }, layers: new Map([['IfcRail', { loops: [[[0, 0], [500, 0], [500, 300], [0, 300]]], open: [] }]]) };
+      const lay = layout(sec, { paper: { cols: 3, rows: 2 }, scale: 'fit' });
+      const pdf = new TextDecoder('latin1').decode(toPdfPages([{ section: sec, lay, info: { title: 'Track' }, opts: {} }]));
+      const labels = [...pdf.matchAll(/\(([A-C][12]) {2}\\267 {2}(\d) \/ 6 {2}\\267 {2}Track {2}\\267 {2}1:\d+\)/g)].map((x) => x[1] + x[2]).join();
+      const last = lay.grid.tiles.at(-1), r = { labels, b1: (pdf.match(/\(B1\) Tj/g) || []).length, a1: (pdf.match(/\(A1\) Tj/g) || []).length, thin: pdf.includes('0.510 w'),
+        title: lay.titleX + lay.margin / 2 >= last.x + lay.grid.overlap / 2 && lay.titleX > 0 };
+      check('tiled printing: sheet names, numbers, neighbour references and marks; title block on one sheet (#312)',
+        JSON.stringify(r) === '{"labels":"A11,B12,C13,A24,B25,C26","b1":3,"a1":2,"thin":true,"title":true}', JSON.stringify(r));
     }
     // geometry bands (#293) at the bottom of the window; turning one off in the dialog removes its row
     const bandLabels = () => page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-bands .sv-band-label')].map((x) => x.textContent));
@@ -2275,6 +2349,62 @@ async function main() {
       check('review flags: G flags two elements, G removes, undo restores; in project, workspace, report and one BCF issue each (#334)',
         fl.flagged === 2 && fl.again === 0 && fl.undone === 2 && fl.rows === 2 && fl.project === 2 && fl.workspace === 2
         && fl.report.name && fl.report.images === 2 && fl.report.note && fl.issues === 2 && fl.selection === '1,1' && fl.snap, JSON.stringify(fl));
+    }
+    // command palette (#319): parser and matcher in Node, then Ctrl+K on the railway sample
+    {
+      const fake = [{ name: '02-Track.ifc', classes: new Map([['IfcRail', [1, 2]], ['IfcCourse', [3]]]), nameOf: (id) => `Rail ${id}` }, { name: 'x.ifc', classes: new Map([['IfcRail', [9]]]), nameOf: () => '' }, { name: 'cloud' }];
+      const q = parseQuery('isolate model:track class:rail name:"rail 2"'), c = parseQuery('color class:IfcRail #FF0000');
+      const n = (crit) => [...queryMatches(fake, crit).values()].flat().join();
+      check('palette: query parser and matcher (Ifc prefix optional, AND, quoted values, colour); fuzzy search',
+        q.verb === 'isolate' && n(q.crit) === '2' && n(parseQuery('hide class:IfcRail').crit) === '1,2,9' && c.verb === 'colour' && c.color === 0xff0000
+        && parseQuery('hide foo').error === 'foo' && parseQuery('zap class:x').error === 'zap' && parseQuery('hide').error === 'hide'
+        && fuzzyScore('Show all', 'show') > fuzzyScore('Section box', 'show') && fuzzyScore('Quantity takeoff', 'qto') > 0 && fuzzyScore('Fit', 'zzz') === -1,
+        JSON.stringify({ q, c }));
+      const pal = {};
+      const hidden = () => page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + m.hidden.size - m.spaceIds.size, 0));
+      // Ctrl+K from the page (not a field); if it does not open, say what had the focus instead of timing out
+      const openPal = async () => {
+        await page2.evaluate(() => document.activeElement?.blur());
+        await page2.keyboard.press('Control+k');
+        const ok = await page2.waitForFunction(() => document.activeElement?.id === 'palette-input', null, { timeout: 5000 }).then(() => true, () => false);
+        if (!ok) throw new Error(`palette did not open; focus on ${await page2.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))}, open dialogs ${await page2.evaluate(() => [...document.querySelectorAll('dialog[open]')].map((d) => d.id).join())}`);
+      };
+      const h0 = await hidden();
+      pal.open = await openPal().then(() => true, (e) => e.message);
+      await page2.keyboard.type('quantity');
+      pal.first = await page2.evaluate(() => document.querySelector('#palette-list [aria-selected="true"]')?.textContent);
+      pal.combobox = await page2.evaluate(() => { const i = document.querySelector('#palette-input'); return i.getAttribute('aria-activedescendant') === 'palette-opt-0' && i.getAttribute('aria-expanded') === 'true'; });
+      await page2.fill('#palette-input', 'hide class:column');
+      await page2.waitForTimeout(300);
+      pal.status = await page2.textContent('#palette-status');
+      await page2.keyboard.press('Enter');
+      await page2.waitForTimeout(400);
+      pal.hid = (await hidden()) - h0;
+      pal.closed = await page2.evaluate(() => !document.querySelector('#palette-dialog').open);
+      await page2.keyboard.press('Control+z'); await page2.waitForTimeout(400);
+      pal.undone = (await hidden()) - h0;
+      await openPal();
+      await page2.fill('#palette-input', 'isolate model:track class:IfcRail');
+      await page2.keyboard.press('Enter'); await page2.waitForTimeout(400);
+      pal.isolated = await page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + (m.elementIds ? [...m.elementIds].filter((id) => !m.hidden.has(id)).length : 0), 0));
+      await page2.keyboard.press('Control+z'); await page2.waitForTimeout(400);
+      await openPal();
+      await page2.fill('#palette-input', 'hide class:door');
+      await page2.waitForTimeout(300);
+      pal.none = await page2.textContent('#palette-status');
+      await page2.keyboard.press('Enter');
+      pal.stillOpen = await page2.evaluate(() => document.querySelector('#palette-dialog').open);
+      await page2.keyboard.press('Escape');
+      pal.esc = await page2.evaluate(() => !document.querySelector('#palette-dialog').open);
+      await openPal();
+      await page2.fill('#palette-input', 'quantity takeoff');
+      await page2.keyboard.press('Enter'); await page2.waitForTimeout(300);
+      pal.ranQto = await page2.evaluate(() => document.querySelector('#qto-dialog').open);
+      await page2.evaluate(() => document.querySelector('#qto-dialog').close());
+      // 36 OCS masts + the 2 wall piers of the road bridge
+      check('palette: Ctrl+K opens, finds and runs a command, hide/isolate queries with live count, undo, zero matches does nothing, Esc closes (#319)',
+        pal.open === true && /Quantity/.test(pal.first) && pal.combobox && /38 elements/.test(pal.status) && pal.hid === 38 && pal.closed && pal.undone === 0
+        && pal.isolated === 4 && /No matches/.test(pal.none) && pal.stillOpen && pal.esc && pal.ranQto, JSON.stringify(pal));
     }
     // editing an issue: title, description, labels, due date and an extra view, all in the BCF file
     const edit = await page2.evaluate(() => {
@@ -3536,6 +3666,23 @@ ENDSEC;
     });
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; v.removeModel(v.models.find((x) => x.name === 'rule-km1.ifc')); });
     check('coordinate system rule by file name for a file that does not name its system (#228)', !rule.detected && rule.crs === 'EPSG:25833' && rule.saved === 'RULE-*.ifc=EPSG:25833', JSON.stringify(rule));
+    // digital signatures (#348): the signed fixture is valid (RSA + ECDSA), one changed byte makes both invalid
+    const signedIfc = fs.readFileSync(path.join(FIX, 'signed.ifc'));
+    const tampered = Buffer.from(signedIfc); tampered[5000] ^= 1;
+    await page2.setInputFiles('#file-input', [{ name: 'signed.ifc', mimeType: 'application/x-step', buffer: signedIfc }, { name: 'tampered.ifc', mimeType: 'application/x-step', buffer: tampered }]);
+    await page2.waitForFunction(() => ['signed.ifc', 'tampered.ifc'].every((n) => window.onlineIfc.viewer.models.some((m) => m.name === n)));
+    const sig = await page2.evaluate(async () => {
+      const v = window.onlineIfc.viewer, st = (n) => v.models.find((m) => m.name === n);
+      const card = [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-name')?.title === 'signed.ifc');
+      if (!card.querySelector('.card-body')) card.querySelector('.mg-caret').click();
+      await new Promise((r) => setTimeout(r, 50));
+      const c2 = [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-name')?.title === 'signed.ifc');
+      const out = { signed: st('signed.ifc').signatures?.map((s) => s.status).join(), tampered: st('tampered.ifc').signatures?.map((s) => s.status).join(),
+        unsigned: st('01-Alignment.ifc').signatures, truncated: st('signed.ifc').truncated, rows: [...c2.querySelectorAll('.sig-row')].map((r) => r.textContent).join('|') };
+      for (const n of ['signed.ifc', 'tampered.ifc']) v.removeModel(st(n));
+      return out;
+    });
+    check('digital signatures: valid, invalid after one changed byte, none when unsigned (#348)', sig.signed === 'valid,valid' && sig.tampered === 'invalid,invalid' && sig.unsigned === null && !sig.truncated && /Valid.*RSA test signer.*\|Valid.*EC test signer/.test(sig.rows), JSON.stringify(sig));
     // country filter: one country's systems plus Europe-wide, worldwide and added; the chosen one stays
     const cf = await page2.evaluate(async () => {
       document.querySelector('#crs-chip').click();

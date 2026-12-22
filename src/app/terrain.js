@@ -537,7 +537,10 @@ export async function openIfcFiles(list, keys = null, { fit = true } = {}) {
         try { model.annotationLines = readAnnotationLines(model); } catch (e) { console.warn('annotation lines', e); }
         if (model.annotationLines) { // e.g. breaklines: drawn with the model, not pickable
           const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(model.annotationLines, 3));
-          model.group.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc2185b })));
+          const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc2185b }));
+          lines.raycast = () => {};
+          lines.userData.annotation = true;
+          model.group.add(lines);
         }
         // a jump in the chainage: say so, the stations are not unique (#151, #160)
         for (const a of model.alignments) { const jump = stationJumpText(a); if (jump) toast(jump); }
