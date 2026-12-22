@@ -56,6 +56,7 @@ import { chosenIds, comparison, dropStaleChecks, endComparison, idsProjectState,
 import { openIdsEditor } from './app/idseditor.js';
 import { annotEdits, drawDims, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
 import { closeTracker, flipDriveDir, openTracker, sectionAtTracker, setDrivePlaying, tracker, trackerAlignmentsChanged } from './app/station.js';
+import { exportPlanSheets, openPlanSheets, togglePlanFrames } from './app/plansheets.js';
 import { exportProfile, openProfileDialog, openProfileViewer, profilePath, profNotes, profNotesFromJSON, profNotesToJSON, showProfile } from './app/profile.js';
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
 import { addStationPlane, allAlignments, alnLabel, autoSecView, renderPlanes, secViewer } from './app/sections.js';
@@ -744,6 +745,9 @@ document.addEventListener('click', (e) => {
     'plane-station': () => addStationPlane(),
     profile: () => openProfileDialog(),
     'prof-show': () => showProfile(),
+    plansheets: () => openPlanSheets(),
+    'psh-show': () => togglePlanFrames(),
+    'psh-export': () => exportPlanSheets(btn.dataset.fmt),
     'prof-window': () => openProfileViewer(),
     'prof-export': () => exportProfile(btn.dataset.fmt),
     'prof-draw': () => { $('#profile-dialog').close(); startLineTool((path) => openProfileDialog(path)); },
