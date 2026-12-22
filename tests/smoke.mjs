@@ -2505,6 +2505,9 @@ async function main() {
       issues.topics.length = 0;
       issues.create({ title: 'Mast <img src=x onerror=alert(1)> | 12', description: 'Linje 1\nLinje 2', type: 'Issue', priority: 'High', assignedTo: 'RM' });
     });
+    // a new issue carries its station in the text, so other BCF programs see it too
+    const issueText = await page2.evaluate(() => window.onlineIfc.issues.topics[0].description);
+    check('BCF: a new issue has the station and offset of its selection in the description', /^Linje 1\nLinje 2\n.* station \S+, offset -?[\d.,]+ m$/.test(issueText), issueText);
     const [bcfDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => window.onlineIfc.issues.export())]);
     const bcfBytes = fs.readFileSync(await bcfDl.path());
     const { unzipSync, zipSync: zip2 } = await import('fflate');
