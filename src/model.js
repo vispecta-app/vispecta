@@ -1759,6 +1759,7 @@ export class IfcModel {
   }
 
   dispose() {
+    for (const o of this.group.children) if (o.isLineSegments) { o.geometry.dispose(); o.material.dispose(); }
     for (const b of this.buckets) {
       b.geometry.dispose();
       b.material.dispose();

@@ -3,7 +3,7 @@
 A 1 km double-track ballasted railway (12+000 – 13+000) with a 20 m bridge over a stream, drawn up by
 Vispecta to show what an infrastructure model can hold. **Everything is fictitious**: the alignment,
 the terrain, the survey and the stream are generated, and values that the norms leave open are
-assumed and marked as such in the property sets. The model follows the Banedanmark norms below as
+assumed and marked as such in the property sets. The surroundings (files 11–15) follow no norm: every value there is assumed. The model follows the Banedanmark norms below as
 far as a simple model can; it is not a design and not checked by Banedanmark. Element names and
 property sets are in Danish, as in Danish rail projects.
 
@@ -25,6 +25,11 @@ heights DVR90.
 | `08-Terrain.ifc` | The terrain surface with the ditches cut in (IfcGeographicElement TERRAIN) |
 | `09-Landscape.ifc` | Trees and the stream |
 | `10-Survey.laz` | A survey of the existing terrain before construction: 182 000 points in UTM coordinates, classes ground, vegetation, water and noise, RGB and intensity |
+| `11-Power-line.ifc` | An existing 132 kV overhead line crossing at 12+480 (15° skew): two lattice towers on pad footings, insulator strings, three phases and an earth wire with sag; the lowest wire is about 14 m above SO |
+| `12-Road-bridge.ifc` | A three-span road bridge over the railway at 12+735, between two OCS masts: deck, edge beams, guardrails, abutments, wall piers at the embankment toes, footings, approach embankments and asphalt; soffit 7.8 m above SO |
+| `13-Geotechnics.ifc` | A ground model (IfcGeomodel) of four IfcGeotechnicalStratum solids from 0.30 m (below the topsoil) to 20 m below the terrain: postglacial sand, clay till, meltwater sand, limestone |
+| `14-Utilities.ifc` | Existing utilities: a water main ø315 at 12+380 and a sewer ø400 with two manholes at 12+640, both in steel sleeves under the railway, 10 kV cable ducts at 12+560 and a gas main ø160 along the line |
+| `15-Breaklines.ifc` | The breaklines of the railway corridor as IfcAnnotation 3D curves (ballast shoulders and toes, planum crest, cable banket edges, embankment toes, ditch edges), broken at the bridge |
 
 ## Norms
 

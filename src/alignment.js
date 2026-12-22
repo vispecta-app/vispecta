@@ -101,6 +101,43 @@ function placementMatrix(api, mid, id, scale) {
   return any ? m : null;
 }
 
+/**
+ * The 3D curves of a model's IfcAnnotation (e.g. breaklines) as line segment pairs [x, y, z, ...] in the
+ * model's geometry coordinates (as web-ifc gives the meshes), or null when there are none. web-ifc
+ * makes no meshes of curves, so they are read here: IfcPolyline and IfcIndexedPolyCurve.
+ * shortcut: an IfcIndexedPolyCurve is taken point by point (Segments and arcs ignored), enough for line-only curves.
+ */
+export function readAnnotationLines(model) {
+  const api = model.api, mid = model.modelID;
+  if (!WebIFC.IFCANNOTATION) return null;
+  const ids = api.GetLineIDsWithType(mid, WebIFC.IFCANNOTATION);
+  const get = (r) => (r?.value ? api.GetLine(mid, r.value, false) : null);
+  const scale = model.lengthScale || 1;
+  const out = [], v3 = new THREE.Vector3();
+  for (let i = 0; i < ids.size(); i++) {
+    const an = api.GetLine(mid, ids.get(i), false);
+    let place = null;
+    try { place = placementMatrix(api, mid, an.ObjectPlacement?.value, scale); } catch { place = null; }
+    for (const rr of get(an.Representation)?.Representations || []) {
+      const rep = get(rr);
+      if (!/^Curve(2D|3D)?$/i.test(fmtValue(rep?.RepresentationType) || '')) continue;
+      for (const ir of rep.Items || []) {
+        const it = get(ir);
+        const pts = Array.isArray(it?.Points) ? it.Points.map((p) => get(p)?.Coordinates || []) : get(it?.Points)?.CoordList || [];
+        if (pts.length < 2) continue;
+        for (let k = 0; k < pts.length; k++) {
+          v3.set((num(pts[k][0]) ?? 0) * scale, (num(pts[k][1]) ?? 0) * scale, (num(pts[k][2]) ?? 0) * scale);
+          if (place) v3.applyMatrix4(place);
+          v3.set(v3.x, v3.z, -v3.y).applyMatrix4(model.rawCoordMatrix); // IFC (Z up) -> geometry (Y up, moved to the origin)
+          if (k > 1) out.push(out[out.length - 3], out[out.length - 2], out[out.length - 1]);
+          out.push(v3.x, v3.y, v3.z);
+        }
+      }
+    }
+  }
+  return out.length ? out : null;
+}
+
 /** Reads all alignments of a model. Returns [] for models without IfcAlignment. */
 export async function readAlignments(model) {
   const api = model.api, mid = model.modelID;
