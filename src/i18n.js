@@ -1579,7 +1579,26 @@ const en = {
   'insp.layers': "Material layers",
   'insp.thickness': "Thickness",
   'insp.offset': "Offset",
-  'insp.layersNote': "Layers in the direction {dir}, offsets from the reference line (dashed), in model units.",
+  'insp.layersNote': "Layers in the direction {dir}, offsets from the reference line (dashed), in model units.",  // render styles and background (#321)
+  'rs.title': "Render style",
+  'rs.shaded': "Shaded",
+  'rs.shadedDesc': "Surfaces only",
+  'rs.edges': "Shaded with edges",
+  'rs.edgesDesc': "Surfaces with their outlines and folds",
+  'rs.triangles': "Triangles",
+  'rs.trianglesDesc': "Surfaces with every triangle edge (the tessellation)",
+  'rs.wireframe': "Wireframe",
+  'rs.wireframeDesc': "Edges only, see through the model",
+  'bgc.title': "Background",
+  'bgc.theme': "Theme",
+  'bgc.themeDesc': "The background of the colour theme",
+  'bgc.solid': "Solid colour",
+  'bgc.solidDesc': "One colour, e.g. white for screenshots",
+  'bgc.gradient': "Gradient",
+  'bgc.gradientDesc': "From one colour at the top to another at the bottom",
+  'bgc.colour': "Colour",
+  'bgc.top': "Top",
+  'bgc.bottom': "Bottom",
 };
 
 // The other languages: loaded when chosen. A key missing in one of them is shown in English.
