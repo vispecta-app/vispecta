@@ -3077,6 +3077,27 @@ ENDSEC;
     const dx = { head: dxHead.join('|'), rows: dxRows, vol: numIn(colOf('Volume')), st: numIn(colOf('Station')), again: dxAgain, same: dxCsvHead.join('|') === dxHead.join('|') };
     check('data export: one row per element with GlobalId, calculated volume and station; the same columns on re-export',
       dxRows > 100 && /GlobalId/.test(dx.head) && dx.vol > 50 && dx.st > 50 && dx.again.aln === '0' && dx.again.n === 6 && dx.same, JSON.stringify(dx));
+    // 3D mesh export (#377): GLB of the visible sample, parsed back (nodes named, GlobalId, colours, offset); STL size fits its triangles
+    {
+      const mxRun = async (fmt) => {
+        await page2.evaluate((f) => { document.querySelector('[data-action="mesh-export"]').click(); const s = document.querySelector('#mx-fmt'); s.value = f; s.dispatchEvent(new Event('change')); }, fmt);
+        const sizeText = await page2.$eval('#mx-size', (e) => e.textContent);
+        const [d] = await Promise.all([page2.waitForEvent('download', { timeout: 120000 }), page2.evaluate(() => document.querySelector('#mx-run').click())]);
+        return { buf: fs.readFileSync(await d.path()), sizeText, name: d.suggestedFilename() };
+      };
+      const glb = await mxRun('glb');
+      const jsonLen = glb.buf.readUInt32LE(12);
+      const gj = JSON.parse(glb.buf.subarray(20, 20 + jsonLen).toString('utf8'));
+      const named = gj.nodes.filter((n) => n.extras?.GlobalId?.length === 22).length;
+      const colours = new Set(gj.materials.map((m) => (m.pbrMetallicRoughness?.baseColorFactor || []).map((x) => x.toFixed(2)).join(','))).size;
+      const offset = gj.scenes[gj.scene ?? 0].extras?.vispectaOffset || gj.nodes.find((n) => n.extras?.vispectaOffset)?.extras.vispectaOffset;
+      const stl = await mxRun('stl');
+      const stlTris = stl.buf.readUInt32LE(80);
+      const mx = { magic: glb.buf.subarray(0, 4).toString(), name: glb.name, nodes: gj.nodes.length, named, meshes: gj.meshes.length, colours, offset, sizeText: glb.sizeText, bytes: glb.buf.length, stlTris, stlOk: stl.buf.length === 84 + 50 * stlTris, stlHead: stl.buf.subarray(0, 8).toString() };
+      await page2.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
+      check('3D mesh export: GLB parses back with one named node per element (GlobalId), several colours and the local offset; STL with its triangles',
+        mx.magic === 'glTF' && /\.glb$/.test(mx.name) && mx.named > 100 && mx.meshes >= mx.named && mx.colours > 2 && mx.offset?.length === 3 && mx.offset.some((x) => x !== 0) && mx.stlTris > 1000 && mx.stlOk && mx.stlHead !== 'solid ex', JSON.stringify(mx));
+    }
     // dashboard (#372): cross-filtering in Node (elements <-> BCF topics), then the panel on the railway
     // sample: a click on a class bar selects those elements in 3D, a chip shows the filter, clearing it deselects
     {
