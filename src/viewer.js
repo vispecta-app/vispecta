@@ -1,7 +1,7 @@
 // three.js scene: camera, navigation, lights, picking and section planes.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { sectionFill } from './model.js';
+import { sectionFill, RENDER_STYLES } from './model.js';
 import { bucketBox } from './ifc-geometry.js';
 import { CutOutline } from './cutlines.js';
 import { converter, fitSimilarity } from './crs.js';
@@ -44,6 +44,8 @@ export class Viewer extends EventTarget {
     super();
     this.container = container;
     this.models = [];
+    this.renderStyle = 'shaded'; // #321
+    this.background = null; // #321: null = the theme's
     this.clouds = []; // point clouds (#27)
     this.projectCrs = null; // the project's map coordinate system, e.g. 'EPSG:25832' (#107)
     this.displayCrs = []; // up to two more systems coordinates are also shown and exported in (#229)
@@ -241,6 +243,7 @@ export class Viewer extends EventTarget {
     this.modelRoot.add(model.group);
     model.onChange = () => this.invalidate(100); // a change of its look is drawn, whatever caused it
     model.setSelection([], this.highlightMaterial);
+    model.setRenderStyle?.(this.renderStyle);
     for (const c of this.clouds) this.placeCloud(c); // the model may bring the map conversion (#27)
     this.#updateSceneRadius();
     this.invalidate(1000);
@@ -1307,8 +1310,45 @@ export class Viewer extends EventTarget {
     r.clippingPlanes = clip;
   }
 
+  /** Render style of all models (#321): 'shaded', 'edges', 'triangles' or 'wireframe'. */
+  setRenderStyle(style) {
+    if (!RENDER_STYLES[style]) return;
+    this.renderStyle = style;
+    for (const m of this.models) m.setRenderStyle?.(style);
+    this.invalidate();
+  }
+
+  /**
+   * Background of the 3D view (#321): null for the theme's, or {top, bottom} colours (the same for
+   * a solid one). The canvas stays transparent: the colour is the viewport's, and painted under
+   * the picture where the canvas is read (screenshot, issue snapshots, view thumbnails).
+   */
+  setBackground(bg) {
+    this.background = bg;
+    this.container.style.background = bg ? (bg.top === bg.bottom ? bg.top : `linear-gradient(180deg, ${bg.top} 0%, ${bg.bottom} 100%)`) : '';
+  }
+
+  /** Paints the chosen background into a 2D context of size w × h; false with the theme's. */
+  paintBackground(g, w, h) {
+    const bg = this.background;
+    if (!bg) return false;
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, bg.top);
+    grad.addColorStop(1, bg.bottom);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+    return true;
+  }
+
   screenshot() {
     this.renderFrame({ still: true });
-    return this.renderer.domElement.toDataURL('image/png');
+    const src = this.renderer.domElement;
+    if (!this.background) return src.toDataURL('image/png');
+    const c = document.createElement('canvas');
+    c.width = src.width; c.height = src.height;
+    const g = c.getContext('2d');
+    this.paintBackground(g, c.width, c.height);
+    g.drawImage(src, 0, 0);
+    return c.toDataURL('image/png');
   }
 }

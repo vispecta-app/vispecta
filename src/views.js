@@ -61,9 +61,11 @@ export class ViewsPanel {
     v.renderFrame({ still: true });
     const g = c.getContext('2d');
     // the canvas is transparent (the page background shows through), JPEG needs a solid one
-    const bg = getComputedStyle(v.container).backgroundColor;
-    g.fillStyle = bg && !bg.startsWith('rgba(0, 0, 0, 0') && bg !== 'transparent' ? bg : (document.documentElement.dataset.theme === 'dark' ? '#1d2127' : '#e9edf2');
-    g.fillRect(0, 0, c.width, c.height);
+    if (!v.paintBackground(g, c.width, c.height)) {
+      const bg = getComputedStyle(v.container).backgroundColor;
+      g.fillStyle = bg && !bg.startsWith('rgba(0, 0, 0, 0') && bg !== 'transparent' ? bg : (document.documentElement.dataset.theme === 'dark' ? '#1d2127' : '#e9edf2');
+      g.fillRect(0, 0, c.width, c.height);
+    }
     g.drawImage(src, 0, 0, c.width, c.height);
     return c.toDataURL('image/jpeg', 0.75);
   }
@@ -87,7 +89,7 @@ export class ViewsPanel {
     }
     return {
       id: uuid(), name, created: new Date().toISOString(), thumb: thumb ? this.#thumb() : null,
-      viewpoint: vp, models, opacity, xray: !!state.xray,
+      viewpoint: vp, models, opacity, xray: !!state.xray, renderStyle: viewer.renderStyle,
     };
   }
 
@@ -112,6 +114,7 @@ export class ViewsPanel {
       for (const [m, ids] of per) m.setElementOpacity(ids, Number(op));
     }
     this.ctx.setXray?.(!!view.xray);
+    if (view.renderStyle) viewer.setRenderStyle(view.renderStyle); // views saved before #321 keep the current style
     this.ctx.afterVisibility?.();
     if (missing) this.ctx.toast(t('bcf.missing', { n: fmtNum(missing) }));
   }
