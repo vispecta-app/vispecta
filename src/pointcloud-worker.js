@@ -1,4 +1,4 @@
-// Point cloud reader (#27): LAS, LAZ, E57 (#52), XYZ/CSV/TXT/PTS and PLY, read locally in a worker and thinned
+// Point cloud reader (#27): LAS, LAZ, E57 (#52), XYZ/CSV/TXT/PTS, PTX (#330) and PLY, read locally in a worker and thinned
 // to a point budget while reading.
 //
 // Thinning: a voxel grid (one point per cell) whose cell size is chosen from the extent and the
@@ -31,6 +31,7 @@ async function read(file, budget) {
   const name = file.name.toLowerCase();
   if (name.endsWith('.las') || name.endsWith('.laz')) return readLas(file, budget);
   if (name.endsWith('.ply')) return readPly(file, budget);
+  if (name.endsWith('.ptx')) return readPtx(file, budget);
   if (name.endsWith('.e57')) return readE57(file, (total, bounds, opts) => new Sink(budget, total, bounds, opts), progress);
   return readText(file, budget);
 }
@@ -212,6 +213,63 @@ function boundsOf(rows) {
   const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (const r of rows) for (let k = 0; k < 3; k++) { if (r[k] < b[k]) b[k] = r[k]; if (r[k] > b[k + 3]) b[k + 3] = r[k]; }
   return b;
+}
+
+// ------------------------------------------------------------------ PTX (Leica / Faro, #330)
+// One or more scans, each: columns, rows, the scanner's position and axes (4 lines), a 4×4 transform
+// (rows; the last one is the translation) and columns × rows lines "x y z intensity [r g b]" in the
+// scanner's frame. 0 0 0 marks a missing point.
+function ptxReader(onPoint) {
+  let head = [], left = 0, M = null;
+  const st = { scans: 0 };
+  st.line = (line) => {
+    const s = line.trim();
+    if (!s) return;
+    if (left > 0) {
+      left--;
+      const p = s.split(SPLIT);
+      const x = +p[0], y = +p[1], z = +p[2];
+      if ((x === 0 && y === 0 && z === 0) || !Number.isFinite(x + y + z)) return;
+      onPoint(x * M[0] + y * M[4] + z * M[8] + M[12], x * M[1] + y * M[5] + z * M[9] + M[13], x * M[2] + y * M[6] + z * M[10] + M[14], p);
+      return;
+    }
+    head.push(s);
+    if (head.length < 10) return;
+    M = head.slice(6, 10).flatMap((l) => l.split(SPLIT).slice(0, 4).map(Number));
+    left = (+head[0]) * (+head[1]);
+    head = [];
+    st.scans++;
+  };
+  return st;
+}
+
+async function readPtx(file, budget) {
+  // the extent from the first megabytes, like a text file
+  const firstBytes = await file.slice(0, 4 << 20).text();
+  const rows = [];
+  let n = 0;
+  const probe = ptxReader((x, y, z, p) => { rows.push([x, y, z]); n = Math.max(n, p.length); });
+  for (const l of firstBytes.split(/\r?\n/).slice(0, -1)) probe.line(l);
+  if (!rows.length) throw new Error('No point coordinates found in the file');
+  const b = boundsOf(rows), pad = [(b[3] - b[0]) * 0.5 + 1, (b[4] - b[1]) * 0.5 + 1, (b[5] - b[2]) * 0.5 + 1];
+  const estTotal = Math.round(rows.length * (file.size / Math.max(1, firstBytes.length)));
+  const sink = new Sink(budget, estTotal, [b[0] - pad[0], b[1] - pad[1], b[2] - pad[2], b[3] + pad[0], b[4] + pad[1], b[5] + pad[2]], { rgb: n >= 7, intensity: n >= 4 });
+  const rd = ptxReader((x, y, z, p) => {
+    const s = sink.add(x, y, z);
+    if (s < 0) return;
+    if (sink.int) { const v = +p[3] || 0; sink.int[s] = Math.max(0, Math.min(65535, v <= 1 ? v * 65535 : v)); } // 0–1 in most files
+    if (sink.rgb) for (let k = 0; k < 3; k++) { const c = Math.max(0, Math.min(255, +p[4 + k] || 0)); sink.rgb[s * 3 + k] = c; if (c > sink.rgbMax) sink.rgbMax = c; }
+  });
+  const CHUNK = 16 << 20;
+  let rest = '';
+  for (let off = 0; off < file.size; off += CHUNK) {
+    const lines = (rest + (await file.slice(off, off + CHUNK).text())).split(/\r?\n/);
+    rest = off + CHUNK < file.size ? lines.pop() : '';
+    for (const line of lines) rd.line(line);
+    progress(Math.min(1, (off + CHUNK) / file.size));
+  }
+  if (rest) rd.line(rest);
+  return { ...sink.result('PTX'), scans: rd.scans };
 }
 
 // ------------------------------------------------------------------ PLY

@@ -8,6 +8,8 @@
 //      – a height model such as the Danish DHM/Terræn (#92): the raster, resampled to at most maxCells
 //      cells, as a regular TIN (two triangles per cell, none where there is no data)
 //   or {ortho: File, world: text or null, maxSize} – an orthophoto: {rgba, w, h, corners, crs …}, see raster.js
+//   or {mesh: File (.obj/.ply), mtl: File or null, images: [File], toIfc: [16] (map -> IFC) or null, near: [x, y] (IFC) or null, name, georef}
+//      – an OBJ or PLY mesh (#330), see mesh.js
 // Output: {done: {ifc: string, points, triangles, source, origin, min, max}} or {error}.
 //
 // Steps for a cloud: the ground points (class 2 when the file has it, else the shown points) are
@@ -22,6 +24,7 @@ import Delaunator from 'delaunator';
 import { fromArrayBuffer, fromBlob } from 'geotiff';
 import { addDefs, converter, normalizeCrs } from './crs.js';
 import { geoAffine, readOrthophoto } from './raster.js';
+import { faceColours, meshIfc, parseMtl, parseObj, parsePly } from './mesh.js';
 
 /**
  * The conversion into the project's coordinate system (#107): crs = {to, defs, from?} from the app,
@@ -43,6 +46,7 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ done: res }, [res.rgba.buffer]);
       return;
     }
+    if (data.mesh) { self.postMessage({ done: await fromMesh(data) }); return; }
     const res = data.landxml ? fromLandXml(data) : data.geotiff ? await fromGeoTiff(data) : fromCloud(data);
     self.postMessage({ done: res });
   } catch (e) {
@@ -51,6 +55,34 @@ self.onmessage = async ({ data }) => {
 };
 
 const progress = (f) => self.postMessage({ progress: f });
+
+// ------------------------------------------------------------------ OBJ / PLY mesh (#330)
+async function fromMesh({ mesh: file, mtl, images = [], toIfc, near, name, georef }) {
+  const isObj = /\.obj$/i.test(file.name);
+  const mesh = isObj ? parseObj(await file.text()) : parsePly(await file.arrayBuffer());
+  progress(0.4);
+  const mats = isObj && mtl ? parseMtl(await mtl.text()) : null;
+  const textures = new Map();
+  for (const f of images) {
+    if (![...(mats?.values() || [])].some((m) => m.map?.toLowerCase() === f.name.toLowerCase())) continue;
+    const bmp = await createImageBitmap(f);
+    const cv = new OffscreenCanvas(bmp.width, bmp.height), g = cv.getContext('2d');
+    g.drawImage(bmp, 0, 0);
+    textures.set(f.name.toLowerCase(), g.getImageData(0, 0, bmp.width, bmp.height));
+  }
+  progress(0.6);
+  // placed like a point cloud: in map coordinates through the models' map conversion when it lands nearer them that way
+  const P = mesh.pos;
+  let place = toIfc;
+  if (toIfc && near && P.length) {
+    const m = toIfc, x = P[0], y = P[1], z = P[2];
+    const mx = m[0] * x + m[4] * y + m[8] * z + m[12], my = m[1] * x + m[5] * y + m[9] * z + m[13];
+    if (Math.hypot(x - near[0], y - near[1]) < Math.hypot(mx - near[0], my - near[1])) place = null;
+  }
+  const res = meshIfc(mesh, faceColours(mesh, mats, textures), { name, toIfc: place, georef: place ? georef : null, format: isObj ? 'OBJ' : 'PLY' });
+  progress(1);
+  return { ...res, placement: place ? 'map' : 'raw', textures: textures.size };
+}
 
 function fromCloud({ cloud, grid, maxEdge, source, name, georef }) {
   const P = cloud.positions, C = cloud.classes, n = P.length / 3;

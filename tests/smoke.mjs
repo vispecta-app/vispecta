@@ -477,6 +477,75 @@ async function main() {
       for (let i = 0; i < r.count; i++) perKm[Math.min(9, Math.floor((r.positions[i * 3] + r.origin[0]) / 1000))]++;
       check('point cloud thinning: a 10 km scan keeps points along all of it, not only the sampled start', r.count === 1e5 && Math.min(...perKm) > 5000 && r.max[0] > 9900, perKm.join(' '));
     }
+    {
+      // meshes (#330): an OBJ with vertex colours, an OBJ with MTL and a texture, a PLY with faces – opened as models
+      const zlib = await import('node:zlib');
+      const chunk = (type, data) => { const b = Buffer.alloc(12 + data.length); b.writeUInt32BE(data.length); b.write(type, 4); data.copy(b, 8); b.writeUInt32BE(zlib.crc32(b.subarray(4, 8 + data.length)), 8 + data.length); return b; };
+      const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(2); ihdr.writeUInt32BE(1, 4); ihdr[8] = 8; ihdr[9] = 2; // 2×1 RGB: red | blue
+      const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.from([0, 255, 0, 0, 0, 0, 255]))), chunk('IEND', Buffer.alloc(0))]);
+      const objV = 'v 0 0 0 1 0 0\nv 1 0 0 1 0 0\nv 1 1 0 1 0 0\nv 0 1 0 0 0 1\nv 0 2 0 0 0 1\nv 1 2 0 0 0 1\nf 1 2 3\nf 4 5 6\n';
+      const objT = 'mtllib tex.mtl\nv 0 0 1\nv 1 0 1\nv 0 1 1\nv 2 0 1\nv 2 1 1\nvt 0.1 0.5\nvt 0.2 0.5\nvt 0.1 0.6\nvt 0.9 0.5\nvt 0.8 0.6\nusemtl skin\nf 1/1 2/2 3/3\nf 2/4 4/4 5/5\n';
+      const plyM = ['ply', 'format ascii 1.0', 'element vertex 4', 'property float x', 'property float y', 'property float z', 'element face 1', 'property list uchar int vertex_indices', 'end_header', '0 0 3', '1 0 3', '1 1 3', '0 1 3', '4 0 1 2 3'].join('\n');
+      const before = await page.evaluate(() => window.onlineIfc.viewer.models.length);
+      await page.setInputFiles('#file-input', [
+        { name: 'vcol.obj', mimeType: 'text/plain', buffer: Buffer.from(objV) },
+        { name: 'tex.obj', mimeType: 'text/plain', buffer: Buffer.from(objT) },
+        { name: 'tex.mtl', mimeType: 'text/plain', buffer: Buffer.from('newmtl skin\nKd 0.5 0.5 0.5\nmap_Kd skin.png\n') },
+        { name: 'skin.png', mimeType: 'image/png', buffer: png },
+        { name: 'quad.ply', mimeType: 'text/plain', buffer: Buffer.from(plyM) },
+      ]);
+      await page.waitForFunction((n) => window.onlineIfc.viewer.models.length === n + 3, before, { timeout: 30000 }).catch(() => {});
+      const ms = await page.evaluate(() => {
+        const { viewer } = window.onlineIfc, out = {};
+        for (const name of ['vcol.ifc', 'tex.ifc', 'quad.ifc']) {
+          const m = viewer.models.find((x) => x.name === name);
+          out[name] = m && { colours: m.buckets.map((b) => b.color.getHexString()).sort(), tris: m.buckets.reduce((n, b) => n + b.index.length / 3, 0), els: m.elementIds.size };
+          if (m) viewer.removeModel(m);
+        }
+        out.clouds = viewer.clouds.map((c) => c.name);
+        return out;
+      });
+      check('mesh: an OBJ with vertex colours opens as a model in its colours (#330)', ms['vcol.ifc']?.tris === 2 && ms['vcol.ifc'].els === 1 && JSON.stringify(ms['vcol.ifc'].colours) === '["0000ff","ff0000"]', JSON.stringify(ms['vcol.ifc']));
+      check('mesh: an OBJ with MTL and texture takes its colours from the texture (#330)', ms['tex.ifc']?.tris === 2 && JSON.stringify(ms['tex.ifc'].colours) === '["0000ff","ff0000"]', JSON.stringify(ms['tex.ifc']));
+      check('mesh: a PLY with faces opens as a mesh, not a point cloud (#330)', ms['quad.ifc']?.tris === 2 && !ms.clouds.includes('quad.ply'), JSON.stringify(ms));
+      // PTX (#330): two scans, the second moved by its transform (10 m in x, turned 90° about z); 0 0 0 is no point
+      const scan = (M) => ['2', '2', '0 0 0', '1 0 0', '0 1 0', '0 0 1', ...M, '1 0 0 0.5 10 20 30', '2 0 0 0.5 10 20 30', '0 0 0 0 0 0 0', '1 1 0 0.5 10 20 30'];
+      const ptx = [...scan(['1 0 0 0', '0 1 0 0', '0 0 1 0', '0 0 0 1']), ...scan(['0 1 0 0', '-1 0 0 0', '0 0 1 0', '10 0 0 1'])].join('\r\n');
+      await page.setInputFiles('#file-input', { name: 'two.ptx', mimeType: 'text/plain', buffer: Buffer.from(ptx) });
+      await page.waitForFunction(() => window.onlineIfc.viewer.clouds.some((c) => c.name === 'two.ptx'), null, { timeout: 20000 }).catch(() => {});
+      const ptc = await page.evaluate(() => {
+        const { viewer } = window.onlineIfc, c = viewer.clouds.find((x) => x.name === 'two.ptx');
+        if (c) viewer.removeCloud(c);
+        return c && { count: c.count, scans: c.scans, min: c.min, max: c.max, rgb: !!c.rgb };
+      });
+      check('PTX: two scans land with their transforms, empty points skipped (#330)', ptc?.count === 6 && ptc.scans === 2 && ptc.rgb && JSON.stringify(ptc.min) === '[1,0,0]' && JSON.stringify(ptc.max) === '[10,2,0]', JSON.stringify(ptc));
+      // Keep % (#330): a cloud over the point budget asks how much to keep; the estimate says when the budget caps it
+      const N = 150000, big = Buffer.alloc(N * 12);
+      for (let i = 0; i < N; i++) { big.writeFloatLE(i % 400, i * 12); big.writeFloatLE(Math.floor(i / 400), i * 12 + 4); big.writeFloatLE(0, i * 12 + 8); }
+      const bigPly = Buffer.concat([Buffer.from(`ply\nformat binary_little_endian 1.0\nelement vertex ${N}\nproperty float x\nproperty float y\nproperty float z\nend_header\n`), big]);
+      await page.evaluate(() => localStorage.setItem('vispecta.pointBudget', '100000'));
+      await page.setInputFiles('#file-input', { name: 'big.ply', mimeType: 'application/octet-stream', buffer: bigPly });
+      await page.waitForSelector('#pc-keep', { timeout: 10000 }).catch(() => {});
+      const keep = await page.evaluate(() => {
+        const input = document.querySelector('#pc-keep'), note = () => document.querySelector('.pc-keep-dialog .muted').textContent;
+        if (!input) return null;
+        const first = input.value;
+        input.value = '100'; input.dispatchEvent(new Event('input'));
+        const capped = note();
+        input.value = '20'; input.dispatchEvent(new Event('input'));
+        const est = note();
+        document.querySelector('#pc-keep-ok').click();
+        return { first, capped, est };
+      });
+      await page.waitForFunction(() => window.onlineIfc.viewer.clouds.some((c) => c.name === 'big.ply'), null, { timeout: 20000 }).catch(() => {});
+      const kept = await page.evaluate(() => {
+        localStorage.removeItem('vispecta.pointBudget');
+        const { viewer } = window.onlineIfc, c = viewer.clouds.find((x) => x.name === 'big.ply');
+        if (c) viewer.removeCloud(c);
+        return c && { count: c.count, total: c.total };
+      });
+      check('point cloud: Keep % asks for a cloud over the budget and keeps that share (#330)', keep?.first === '66' && /100[.,\s]?000/.test(keep.capped) && /30[.,\s]?000/.test(keep.est) && kept?.total === N && kept.count <= 30000 && kept.count > 25000, JSON.stringify({ keep, kept }));
+    }
 
     // ---------------------------------------------------------------- tabs
     for (const tab of ['tree', 'classes', 'filters', 'issues', 'views', 'models']) {
