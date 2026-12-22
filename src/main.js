@@ -63,6 +63,8 @@ import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, set
 import { CLOUD_FILE, cloudSettings, cloudsChanged, fileHandles, fileId, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
 import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCorridorHits, showCorridor } from './app/corridor.js';
 import { openCopyPset } from './app/copypset.js';
+import { openDataExport } from './app/dataexport.js';
+import { clearReportLogo, reportLogo, setReportLogo } from './logo.js';
 
 
 
@@ -784,6 +786,7 @@ document.addEventListener('click', (e) => {
     'toggle-ortho': () => { if (walk.active) walk.stop(); setOrtho(!viewer.isOrtho); },
     walk: () => walk.toggle(),
     qto: () => qto.open(),
+    'data-export': () => openDataExport({ ensureIndex: () => filters.ensureIndex(), filterMatches: () => filters.matches() }),
     'toggle-xray': () => setXray(!state.xray),
     'storey-cut': () => { state.storeyCut = !state.storeyCut; renderStoreyItems(); if (state.storey) showStorey(state.storey); },
     'toggle-alignments': () => {
@@ -1683,6 +1686,23 @@ $('#settings-edl').addEventListener('change', (e) => { setEdl(e.target.checked);
 $('#settings-single-keys').addEventListener('change', (e) => {
   try { localStorage.setItem(SINGLE_KEYS_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ }
 });
+// the report logo (#339)
+function showReportLogo() {
+  const logo = reportLogo();
+  $('#report-logo-preview').hidden = !logo;
+  if (logo) $('#report-logo-preview').src = logo.dataUrl;
+  $('#report-logo-remove').hidden = !logo;
+}
+showReportLogo();
+$('#report-logo-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try { await setReportLogo(f); } catch (err) { toast(t('set.logoFailed', { error: err.message || err })); }
+  showReportLogo();
+});
+$('#report-logo-pick').addEventListener('click', () => $('#report-logo-file').click());
+$('#report-logo-remove').addEventListener('click', () => { clearReportLogo(); showReportLogo(); });
 $('#settings-budget').addEventListener('change', (e) => {
   try { localStorage.setItem(BUDGET_KEY, e.target.value === 'auto' ? '' : e.target.value); } catch { /* ignore */ }
 });

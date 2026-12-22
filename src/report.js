@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { zipSync, strToU8 } from 'fflate';
 import { guidIndex } from './bcf.js';
 import { escXml as html } from './format.js';
+import { reportLogo } from './logo.js';
 
 const md = (s) => String(s ?? '').replace(/\r?\n/g, ' ').replace(/([\\`*_[\]|<>#])/g, '\\$1');
 const mdBlock = (s) => String(s ?? '').split(/\r?\n/).map((l) => md(l)).join('  \n');
@@ -67,6 +68,9 @@ export function buildReport(topics, ctx) {
 
   // ---------------------------------------------------------------- Markdown
   const M = [];
+  // the report logo (#339): in images/ for the Markdown, inline in the HTML
+  const logo = reportLogo();
+  if (logo) { images['images/logo.jpg'] = logo.jpeg.bytes; M.push('![](images/logo.jpg)', ''); }
   M.push(`# ${md(ctx.title || t('rep.title'))}`, '');
   M.push(`${md(t('rep.generated', { date: stamp }))}${ctx.author ? ` · ${md(ctx.author)}` : ''}`, '');
   if (models.length) M.push(`**${md(t('rep.models'))}:** ${models.map(md).join(', ')}`, '');
@@ -118,8 +122,10 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px;padding-top
 table{border-collapse:collapse;margin:6px 0 10px}td,th{border:1px solid #d5dbe0;padding:3px 8px;text-align:left;vertical-align:top}th{background:#eef3f3}
 .meta td:first-child{color:#5b6670;white-space:nowrap}.muted{color:#5b6670}img{max-width:100%;border:1px solid #d5dbe0;margin:6px 0}
 code{font-size:12px;color:#5b6670}.topic{break-inside:avoid-page}.st{display:inline-block;padding:0 6px;border-radius:8px;background:#eef3f3}
+.logo{float:right;max-height:56px;max-width:200px;border:0;margin:0 0 8px 16px}
 @media print{body{margin:0;max-width:none}h2{break-before:auto}}
 </style></head><body>`);
+  if (logo) H.push(`<img class="logo" alt="" src="${logo.dataUrl}">`);
   H.push(`<h1>${html(ctx.title || t('rep.title'))}</h1><p class="muted">${html(t('rep.generated', { date: stamp }))}${ctx.author ? ` · ${html(ctx.author)}` : ''}</p>`);
   if (models.length) H.push(`<p><b>${html(t('rep.models'))}:</b> ${models.map(html).join(', ')}</p>`);
   H.push(`<p>${html(t('rep.summary', { n: topics.length, open: topics.length - closed, closed }))}</p>`);

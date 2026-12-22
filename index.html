@@ -198,6 +198,7 @@
         </button>
         <div class="menu-pop" data-pop="export" hidden>
           <button class="menu-item" data-action="plan-outline"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 6h9v4h7v8H4z" stroke-dasharray="3 2"/></svg></span><span class="mi-text"><b data-i18n="outl.menu"></b><small data-i18n="outl.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="data-export"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M10 10v9M15 13v4m0 0-2-2m2 2 2-2"/></svg></span><span class="mi-text"><b data-i18n="dx.menu"></b><small data-i18n="dx.menuDesc"></small></span></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="merge"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 4v5a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v3M18 4v5a4 4 0 0 1-4 4"/></svg></span><span class="mi-text"><b data-i18n="mi.merge"></b><small data-i18n="tb.mergeTitle"></small></span></button>
           <button class="menu-item" data-action="split"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 13h7v7h-7zM14 4l6 6M20 4l-6 6"/></svg></span><span class="mi-text"><b data-i18n="mi.split"></b><small data-i18n="split.menuTitle"></small></span></button>
@@ -996,6 +997,18 @@
       <section class="set-section" data-settings-section="crs">
         <h3 data-i18n="set.crs"></h3>
         <button class="btn" type="button" data-action="crs-overview" data-i18n="set.crsOpen"></button>
+      </section>
+      <section class="set-section" data-settings-section="reports">
+        <h3 data-i18n="set.reports"></h3>
+        <div class="field"><span data-i18n="set.logo"></span>
+          <div class="set-row">
+            <img id="report-logo-preview" class="report-logo-preview" alt="" hidden />
+            <button class="btn" type="button" id="report-logo-pick" data-i18n="set.logoChoose"></button>
+            <input type="file" id="report-logo-file" accept="image/png,image/jpeg,image/svg+xml,image/webp,image/gif" hidden />
+            <button class="btn" type="button" id="report-logo-remove" data-i18n="set.logoRemove" hidden></button>
+          </div>
+          <small class="muted" data-i18n="set.logoHint"></small>
+        </div>
       </section>
       <section class="set-section" data-settings-section="view">
         <h3 data-i18n="set.view"></h3>
