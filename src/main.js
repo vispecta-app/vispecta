@@ -71,6 +71,8 @@ import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCo
 import { openCopyPset } from './app/copypset.js';
 import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
 import { openDataExport } from './app/dataexport.js';
+import { initPalette } from './app/palette.js';
+import { queryMatches } from './scenequery.js';
 import { openCobieDialog } from './app/cobie.js';
 import { clearReportLogo, reportLogo, setReportLogo } from './logo.js';
 
@@ -2493,6 +2495,20 @@ const history = new History({
   onChange: (canUndo, canRedo) => {
     $('#undo-btn').disabled = !canUndo;
     $('#redo-btn').disabled = !canRedo;
+  },
+});
+// command palette (#319): scene queries change visibility, colours or the selection; the history
+// takes its snapshot as after any other action (the selection is not part of it, as elsewhere)
+initPalette({
+  count: (q) => [...queryMatches(viewer.models, q.crit).values()].reduce((n, ids) => n + ids.length, 0),
+  run: (q) => {
+    const sel = queryMatches(viewer.models, q.crit);
+    if (q.verb === 'select') return filters.ctx.setSelection(sel);
+    if (q.verb === 'isolate') for (const m of viewer.models) m.isolate?.(sel.get(m) || []);
+    else for (const [m, ids] of sel) ({ hide: () => m.hide(ids), show: () => m.show(ids), colour: () => m.setElementColor(ids, q.color) })[q.verb]();
+    refreshVisibilityUi();
+    projects.touch?.();
+    history.touch();
   },
 });
 function doUndo() { const what = history.undo(); toast(what ? t('undo.undid', { what }) : t('undo.nothing')); }

@@ -1126,6 +1126,12 @@
       <p class="muted small" data-i18n="about.privacy"></p>
     </dialog>
 
+    <dialog id="palette-dialog" class="palette" data-i18n-aria-label="pal.title">
+      <input id="palette-input" type="text" role="combobox" aria-expanded="false" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" autofocus data-i18n-placeholder="pal.placeholder" data-i18n-aria-label="pal.title" />
+      <ul id="palette-list" role="listbox" data-i18n-aria-label="pal.title"></ul>
+      <p id="palette-status" class="muted small" role="status"></p>
+      <p class="muted small" data-i18n="pal.hint"></p>
+    </dialog>
     <dialog id="help-dialog">
       <h2 data-i18n="help.title"></h2>
       <table>
@@ -1154,6 +1160,7 @@
         <tr><td>W</td><td data-i18n="help.w"></td></tr>
         <tr><td>Q</td><td data-i18n="help.q"></td></tr>
         <tr><td>Ctrl+Enter</td><td data-i18n="help.ctrlEnter"></td></tr>
+        <tr><td>Ctrl+K</td><td data-i18n="help.ctrlK"></td></tr>
       </table>
       <p class="muted" data-i18n="help.note"></p>
     </dialog>

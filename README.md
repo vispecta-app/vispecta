@@ -269,6 +269,7 @@ Vispecta aims at WCAG 2.2 AA (#62).
 | Finish / undo last point while measuring | Enter / Backspace |
 | Run Python script | Ctrl+Enter |
 | Clear selection | Esc |
+| Command palette: run any command by name, or a scene query such as `hide class:IfcRail` or `colour model:track class:rail #ff0000` (verbs hide, show, isolate, select, colour; criteria class:, model:, name:) | Ctrl+K / Cmd+K |
 
 ## Development
 Notes on performance:
