@@ -936,7 +936,38 @@
       <div class="field"><span data-i18n="ids.models"></span><div id="ids-models" class="merge-models"></div></div>
       <p class="muted small" data-i18n="ids.note"></p>
       <div class="dialog-btns">
+        <button class="btn" data-action="ids-edit" data-i18n="idse.edit"></button>
         <button class="btn primary" data-action="ids-run" data-i18n="ids.run"></button>
+      </div>
+    </dialog>
+
+    <dialog id="ids-editor" class="wide">
+      <h2 data-i18n="idse.title"></h2>
+      <p class="muted small" data-i18n="idse.intro"></p>
+      <div class="idse-top">
+        <button class="btn sm" id="idse-new" data-i18n="idse.new"></button>
+        <button class="btn sm" id="idse-open" data-i18n="idse.open"></button><input id="idse-file" type="file" accept=".ids,.xml" hidden />
+      </div>
+      <fieldset class="idse-info">
+        <legend data-i18n="idse.info"></legend>
+        <div class="grid2">
+          <label class="field"><span data-i18n="idse.f.title"></span><input data-info="title" /></label>
+          <label class="field"><span data-i18n="idse.f.version"></span><input data-info="version" /></label>
+          <label class="field"><span data-i18n="idse.f.author"></span><input data-info="author" type="email" placeholder="name@example.com" /></label>
+          <label class="field"><span data-i18n="idse.f.date"></span><input data-info="date" type="date" /></label>
+          <label class="field"><span data-i18n="idse.f.purpose"></span><input data-info="purpose" /></label>
+          <label class="field"><span data-i18n="idse.f.milestone"></span><input data-info="milestone" /></label>
+        </div>
+        <label class="field"><span data-i18n="idse.f.description"></span><input data-info="description" /></label>
+        <label class="field"><span data-i18n="idse.f.copyright"></span><input data-info="copyright" /></label>
+      </fieldset>
+      <div id="idse-specs"></div>
+      <button class="btn sm" id="idse-add-spec" data-i18n="idse.addSpec"></button>
+      <datalist id="idse-classes"></datalist><datalist id="idse-psets"></datalist><datalist id="idse-props"></datalist><datalist id="idse-attrs"></datalist>
+      <datalist id="idse-types"><option value="IFCLABEL"></option><option value="IFCTEXT"></option><option value="IFCIDENTIFIER"></option><option value="IFCBOOLEAN"></option><option value="IFCLOGICAL"></option><option value="IFCINTEGER"></option><option value="IFCREAL"></option><option value="IFCLENGTHMEASURE"></option><option value="IFCAREAMEASURE"></option><option value="IFCVOLUMEMEASURE"></option><option value="IFCMASSMEASURE"></option><option value="IFCPOSITIVELENGTHMEASURE"></option><option value="IFCPLANEANGLEMEASURE"></option><option value="IFCTHERMALTRANSMITTANCEMEASURE"></option><option value="IFCDATE"></option></datalist>
+      <div class="dialog-btns">
+        <button class="btn" id="idse-save" data-i18n="idse.save"></button>
+        <button class="btn primary" id="idse-run" data-i18n="idse.run"></button>
       </div>
     </dialog>
 

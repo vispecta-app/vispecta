@@ -1303,3 +1303,19 @@ input.shake { animation: shake 200ms var(--ease-out); }
 .dx-cols .chk, .dx-models .chk { min-height: 24px; color: var(--text); }
 .dx-cols .chk[hidden] { display: none; }
 .dx-models { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+/* IDS editor (#325) */
+#ids-editor { width: min(760px, calc(100vw - 32px)); }
+.idse-top, .idse-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.idse-row .field { flex: 1; min-width: 160px; }
+.idse-ifc { display: flex; gap: 10px; }
+.idse-ifc .chk { margin: 0; }
+details.idse-spec { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; margin: 8px 0; }
+details.idse-spec > summary { cursor: pointer; font-weight: 600; }
+.idse-facets h3 { font-size: var(--fs-sm); margin: 10px 0 4px; }
+.idse-facet { border-top: 1px solid var(--border); padding: 6px 0; }
+.idse-facet .icon-btn { margin-left: auto; }
+.idse-val { display: grid; grid-template-columns: 110px 110px 1fr; gap: 6px; align-items: center; margin-top: 4px; }
+.idse-val > span { color: var(--muted); font-size: var(--fs-sm); }
+.idse-dt { width: 200px; }
+details.idse-spec > .idse-row:last-child { margin-top: 8px; }
