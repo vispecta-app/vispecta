@@ -839,7 +839,7 @@ document.addEventListener('click', (e) => {
     walk: () => walk.toggle(),
     qto: () => qto.open(),
     cobie: () => openCobieDialog(),
-    dashboard: () => openDashboard({ ensureIndex: () => filters.ensureIndex() }),
+    dashboard: () => openDashboard({ ensureIndex: () => filters.ensureIndex(), boundary: qto.bnd }),
     sublayer: () => openSubLayer(),
     'mesh-export': () => openMeshExport(),
     geotech: () => openGeotech({ ensureIndex: () => filters.ensureIndex(), setSelection: (map) => qto.ctx.setSelection(map), qto: (opts) => qto.open(opts) }),

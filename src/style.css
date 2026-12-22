@@ -1428,5 +1428,12 @@ dialog .dash-bars td, dialog .dash-bars th { padding: 1px 0; vertical-align: mid
 [data-cvd] .dash-tile.bad .dash-tile-n { color: #D55E00; }
 .dash-bars tr.dim .dash-bar { opacity: 0.3; }
 .dash-bars tr.on .dash-val { font-weight: 600; }
+.dash-scope { margin-top: 10px; }
+.dash-scope-info { margin: 6px 0 0; }
+.dash-time { margin-top: 12px; }
+.dash-time .dash-bars tr > :nth-child(1) { width: 26%; }
+.dash-time .dash-bars tr > :nth-child(2) { width: 38%; }
+.dash-time .dash-bars tr > :nth-child(n+3) { width: 12%; }
+.dash-time thead th { font-size: var(--fs-xs); color: var(--muted); font-weight: normal; }
 .dash-topics { list-style: none; padding: 0; margin: 8px 0 0; font-size: var(--fs-sm); }
 .dash-topics li { padding: 2px 0; }
