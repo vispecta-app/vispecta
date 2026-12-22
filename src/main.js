@@ -35,6 +35,7 @@ import { clearSight, openSightDialog, runSight } from './app/sight.js';
 import { openQcDialog, qcCsv, runQc } from './app/qc.js';
 import { clashActions, clashState, restoreClashes } from './app/clash.js';
 import { exportTrack, openTrackReport, renderTrackParams, toggleTrackParams, trackParamsShown } from './app/track.js';
+import { boxSelect, initBoxSelect, setBoxSelect } from './app/boxselect.js';
 import { closeNotes, initNotes, notes, notesActions, notesCancel, notesClick, toggleNotes } from './app/notes.js';
 import { ContextMenu } from './contextmenu.js';
 import { renderVersion } from './version.js';
@@ -57,14 +58,18 @@ import { exportProfile, openProfileDialog, openProfileViewer, profilePath, profN
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
 import { addStationPlane, allAlignments, alnLabel, autoSecView, renderPlanes, secViewer } from './app/sections.js';
 import { openSetsDialog, setsFromJSON, setsToJSON, stationSets } from './app/stationsets.js';
+import { flagSelected, flags, flagsMerge, flagsRestore, flagsToJSON, renderFlags } from './app/flags.js';
 import { groupOf, modelTitle, newModelGroup, renderModels } from './app/browser.js';
 import { crsChanged, openCrsOverview, projectCrsChosen, setProjectCrsChosen, updateCrsChip } from './app/crs.js';
-import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
+import { buildTerrain, openIfcFiles, openMeshFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
+import { plyHasFaces } from './mesh.js';
 import { endMovePick, modelMoves, movePick, movePickClick, movesFromJSON, movesToJSON, setMove } from './app/move.js';
 import { CLOUD_FILE, cloudSettings, cloudsChanged, fileHandles, fileId, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
 import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCorridorHits, showCorridor } from './app/corridor.js';
 import { openCopyPset } from './app/copypset.js';
 import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
+import { openDataExport } from './app/dataexport.js';
+import { clearReportLogo, reportLogo, setReportLogo } from './logo.js';
 
 
 
@@ -169,7 +174,11 @@ async function openFiles(files) {
   const landxmls = [];
   for (const f of xmls) { try { if (/<LandXML\b/i.test(await f.slice(0, 4096).text())) landxmls.push(f); } catch { /* not readable */ } }
   const idss = all.filter((f) => /\.ids$/i.test(f.name) || (/\.xml$/i.test(f.name) && $('#ids-dialog').open));
-  const clouds = all.filter((f) => CLOUD_FILE.test(f.name)); // point clouds (#27)
+  // meshes (#330): OBJ, and PLY with faces (a PLY without faces is a point cloud), with their MTL files and textures
+  const meshes = [];
+  for (const f of all) if (/\.obj$/i.test(f.name) || (/\.ply$/i.test(f.name) && plyHasFaces(new Uint8Array(await f.slice(0, 65536).arrayBuffer())))) meshes.push(f);
+  const meshParts = meshes.length ? all.filter((f) => /\.(mtl|png|jpe?g|webp|bmp)$/i.test(f.name)) : [];
+  const clouds = all.filter((f) => CLOUD_FILE.test(f.name) && !meshes.includes(f)); // point clouds (#27)
   const tiffs = all.filter((f) => /\.tiff?$/i.test(f.name)); // height models (DHM GeoTIFF, #92) or orthophotos
   // world files (.tfw …) go with the TIFF of the same name: the georeference of an orthophoto without GeoTIFF tags
   const worlds = all.filter((f) => /\.(tfw|tifw|tiffw|wld)$/i.test(f.name));
@@ -179,11 +188,12 @@ async function openFiles(files) {
     if (tif) tif.__world = await w.text();
   }
   const cads = all.filter((f) => CAD_FILE.test(f.name)); // DWG / DXF drawings (#135)
-  const rest = all.filter((f) => ![list, xmlIfcs, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads].some((g) => g.includes(f)));
+  const rest = all.filter((f) => ![list, xmlIfcs, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads, meshes, meshParts].some((g) => g.includes(f)));
   if (rest.length) toast(t('msg.unknownFiles', { names: rest.map((f) => f.name).join(', ') }));
-  if (!list.length && !workspaces.length && !bcfs.length && !idss.length && !clouds.length && !landxmls.length && !tiffs.length && !cads.length) return;
+  if (!list.length && !workspaces.length && !bcfs.length && !idss.length && !clouds.length && !landxmls.length && !tiffs.length && !cads.length && !meshes.length) return;
   if (list.length) await openIfcFiles(list);
-  if (clouds.length) await openCloudFiles(clouds);
+  if (clouds.length) await openCloudFiles(clouds, { ask: true });
+  if (meshes.length) await openMeshFiles(meshes, meshParts);
   if (cads.length) await openCadFiles(cads);
   for (const f of landxmls) {
     // alignments (#174) and/or a surface (terrain, #45): a file with both gives both
@@ -777,6 +787,7 @@ document.addEventListener('click', (e) => {
     'plan-outline': () => exportPlanOutline(),
     'ids-run': () => runIds(),
     'compare-run': () => runCompare(),
+    'box-select': () => setBoxSelect(!boxSelect.active),
     'plane-face': () => {
       if (!viewer.models.length) return toast(t('msg.loadFirst'));
       setPickPlaneMode(state.pickPlaneMode === 'face' ? false : 'face');
@@ -807,6 +818,7 @@ document.addEventListener('click', (e) => {
     'toggle-ortho': () => { if (walk.active) walk.stop(); setOrtho(!viewer.isOrtho); },
     walk: () => walk.toggle(),
     qto: () => qto.open(),
+    'data-export': () => openDataExport({ ensureIndex: () => filters.ensureIndex(), filterMatches: () => filters.matches() }),
     'toggle-xray': () => setXray(!state.xray),
     'storey-cut': () => { state.storeyCut = !state.storeyCut; renderStoreyItems(); if (state.storey) showStorey(state.storey); },
     'toggle-alignments': () => {
@@ -1042,6 +1054,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if ($$('.menu-pop').some((p) => !p.hidden)) closeMenus();
     else if (state.pickPlaneMode) setPickPlaneMode(false);
+    else if (boxSelect.active) setBoxSelect(false);
     else if (measure.cancel()) { /* handled by the measure tool */ }
     else if (notesCancel()) { /* handled by the annotations */ }
     else clearSelection();
@@ -1049,6 +1062,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'H' && e.shiftKey) showAll();
   else if (e.key === 'R' && e.shiftKey && !e.ctrlKey && !e.metaKey) resetView(); // (#40)
   else if (e.key === 'h') hideSelected();
+  else if ((e.key === 'b' || e.key === 'B') && !e.ctrlKey && !e.metaKey) setBoxSelect(!boxSelect.active);
   else if (e.key === 'i' || e.key === 'I') isolateSelected();
   else if (e.key === 'e' || e.key === 'E') setEditMode(!state.editMode);
   else if (e.key === 'm' || e.key === 'M') setMeasureMode(measure.mode ? null : lastMeasureMode);
@@ -1057,6 +1071,7 @@ document.addEventListener('keydown', (e) => {
   else if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey) walk.toggle();
   else if ((e.key === 'x' || e.key === 'X') && !e.ctrlKey && !e.metaKey) setXray(!state.xray);
   else if ((e.key === 'q' || e.key === 'Q') && !e.ctrlKey && !e.metaKey) qto.open();
+  else if ((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey) flagSelected(); // review flags (#334)
   else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); stepStorey(e.key === 'PageUp' ? 1 : -1); }
   else if ((e.ctrlKey || e.metaKey) && e.key === 'o') { e.preventDefault(); $('#file-input').click(); }
 });
@@ -1067,13 +1082,14 @@ for (const tab of $$('.tab')) {
     for (const x of $$('.tab')) x.classList.toggle('active', x === tab);
     for (const b of $$('.tab-body')) b.classList.toggle('active', b.id === `tab-${tab.dataset.tab}`);
     if (tab.dataset.tab === 'filters') filters.render();
-    if (tab.dataset.tab === 'issues') issues.render();
+    if (tab.dataset.tab === 'issues') { renderFlags(); issues.render(); }
     if (tab.dataset.tab === 'views') views.render();
   });
 }
 
 function renderAll() {
   filters.render();
+  renderFlags();
   issues.render();
   views.render();
   renderModels();
@@ -1625,6 +1641,7 @@ function renderMeasure() {
 }
 measure.addEventListener('change', renderMeasure);
 initNotes();
+initBoxSelect();
 for (const b of $$('#measure-modes [data-measure]')) b.addEventListener('click', () => setMeasureMode(measure.mode === b.dataset.measure ? null : b.dataset.measure));
 $('#measure-snap').addEventListener('change', (e) => { measure.snapOn = e.target.checked; });
 $('#measure-unit').value = measure.unit;
@@ -1741,6 +1758,23 @@ $('#settings-edl').addEventListener('change', (e) => { setEdl(e.target.checked);
 $('#settings-single-keys').addEventListener('change', (e) => {
   try { localStorage.setItem(SINGLE_KEYS_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ }
 });
+// the report logo (#339)
+function showReportLogo() {
+  const logo = reportLogo();
+  $('#report-logo-preview').hidden = !logo;
+  if (logo) $('#report-logo-preview').src = logo.dataUrl;
+  $('#report-logo-remove').hidden = !logo;
+}
+showReportLogo();
+$('#report-logo-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try { await setReportLogo(f); } catch (err) { toast(t('set.logoFailed', { error: err.message || err })); }
+  showReportLogo();
+});
+$('#report-logo-pick').addEventListener('click', () => $('#report-logo-file').click());
+$('#report-logo-remove').addEventListener('click', () => { clearReportLogo(); showReportLogo(); });
 $('#settings-budget').addEventListener('change', (e) => {
   try { localStorage.setItem(BUDGET_KEY, e.target.value === 'auto' ? '' : e.target.value); } catch { /* ignore */ }
 });
@@ -1785,8 +1819,10 @@ export const issues = new IssuesPanel({
   formatStation,
 });
 
-const views = new ViewsPanel({
+export const views = new ViewsPanel({
   viewer, h, toast, download, state, issues,
+  // review flags in the workspace file (#334)
+  flags: () => flagsToJSON() || [], mergeFlags: (list) => flagsMerge(list),
   // point clouds in the workspace file: names and settings (#52)
   cloudSettings: () => viewer.clouds.map(cloudSettings),
   restoreClouds: (list, opts) => { restoreCloudSettings(list, opts); renderModels(); cloudsChanged(); },
@@ -1806,6 +1842,7 @@ export const projects = new ProjectManager({
     lineEditor.end(false);
     drawnPaths.length = 0;
     stationSets.length = 0;
+    flagsRestore([]);
     state.modelGroups = [];
     for (const m of [...viewer.models]) viewer.removeModel(m);
     for (const c of [...viewer.clouds]) viewer.removeCloud(c); // a project holds its point clouds too (#52)
@@ -1847,6 +1884,7 @@ export const projects = new ProjectManager({
     stationSets: stationSets.length ? setsToJSON() : undefined, // cross-section sets (#218)
     profileNotes: profNotes.length ? profNotesToJSON() : undefined, // texts, arrows and clouds in the profile (#295)
     workAreas: workAreasJSON(), // (#324)
+    flags: flagsToJSON(), // review flags (#334)
     modelMoves: movesToJSON(), // models moved by hand, per file name (#326)
   }),
   setExtra: (x) => {
@@ -1888,6 +1926,7 @@ export const projects = new ProjectManager({
     const cd = x?.corridor, cal = cd && allAlignments().find((a) => a.name === cd.path && !!a.drawn === cd.drawn);
     if (cal) corridor.set({ al: cal, offsets: cd.offsets, from: cd.from, to: cd.to }); else corridor.clear();
     setsFromJSON(x?.stationSets);
+    flagsRestore(x?.flags);
     notes.fromJSON(x?.annotations || []);
     profNotesFromJSON(x?.profileNotes);
     restoreClashes(x?.clash || null);
@@ -2325,6 +2364,7 @@ function captureState() {
     areas: workAreasJSON() || null, // work areas (#324)
     // annotated points removed / added by hand in the section window (#48)
     points: [...annotEdits].map(([k, e]) => [k, { removed: e.removed.map((q) => [...q]), added: e.added.map((q) => [...q]) }]),
+    flags: flags.map((f) => ({ ...f })), // review flags (#334)
   };
   const r = (x) => Math.round(x * 1e4) / 1e4;
   const key = JSON.stringify({
@@ -2337,6 +2377,7 @@ function captureState() {
     corridor: st.corridor ? [st.corridor.al.id || st.corridor.al.name, st.corridor.offsets, r(st.corridor.from), r(st.corridor.to)] : null,
     points: st.points,
     areas: st.areas,
+    flags: st.flags.map((f) => [f.guid, f.color, f.note]),
   });
   return { key, models: viewer.models.map(uidOf).join(','), state: st };
 }
@@ -2390,6 +2431,7 @@ function restoreState(st) {
   if (svIndex >= 0 && viewer.planes[svIndex] && secViewer.plane !== viewer.planes[svIndex]) secViewer.open(viewer.planes[svIndex]);
   if (JSON.stringify(workAreasJSON() || null) !== JSON.stringify(st.areas)) setWorkAreas(st.areas);
   measure.restore(st.measures);
+  flagsRestore(st.flags);
   annotEdits.clear();
   for (const [k, e] of st.points || []) annotEdits.set(k, { removed: e.removed.map((q) => [...q]), added: e.added.map((q) => [...q]) });
   afterModelsChanged();
@@ -2419,6 +2461,7 @@ function describeChange(a, b) {
   if (JSON.stringify(A.corridor && [A.corridor.offsets, A.corridor.from, A.corridor.to]) !== JSON.stringify(B.corridor && [B.corridor.offsets, B.corridor.from, B.corridor.to])) out.push(t('undo.corridor'));
   if (JSON.stringify(A.points) !== JSON.stringify(B.points)) out.push(t('undo.points'));
   if (JSON.stringify(A.areas) !== JSON.stringify(B.areas)) out.push(t('undo.area'));
+  if (JSON.stringify(A.flags) !== JSON.stringify(B.flags)) out.push(t('undo.flags'));
   return out.join(', ') || t('undo.change');
 }
 
@@ -2453,4 +2496,4 @@ const standalone = window.matchMedia?.('(display-mode: standalone), (display-mod
 const appTitle = () => { if (standalone?.matches || navigator.standalone) document.title = 'Vispecta'; };
 appTitle();
 standalone?.addEventListener?.('change', appTitle);
-window.onlineIfc = { viewer, state, openFiles, python, measure, notes, issues, views, walk, drawnPaths, projects, history, get secViewer() { return secViewer; } };
+window.onlineIfc = { viewer, state, openFiles, python, measure, notes, issues, views, flags, walk, drawnPaths, projects, history, get secViewer() { return secViewer; } };

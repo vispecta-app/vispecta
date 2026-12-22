@@ -63,12 +63,16 @@ export class IssuesPanel {
     try { localStorage.setItem(AUTHOR_KEY, v); } catch { /* ignore */ }
   }
 
-  create({ title, description, type, priority, assignedTo }) {
-    const vp = this.#viewpoint();
-    const topic = {
-      guid: uuid(), title, description, type, status: 'Open', priority, assignedTo, labels: [],
-      created: this.#now(), author: this.author || 'Vispecta', comments: [], viewpoints: [vp],
+  /** A new issue from the current view, not added to the list (the flags' report uses it, #334). */
+  draft({ title, description, type, priority, assignedTo, labels = [] }) {
+    return {
+      guid: uuid(), title, description, type, status: 'Open', priority, assignedTo, labels: [...labels],
+      created: this.#now(), author: this.author || 'Vispecta', comments: [], viewpoints: [this.#viewpoint()],
     };
+  }
+
+  create(fields) {
+    const topic = this.draft(fields);
     this.topics.unshift(topic);
     this.openGuid = topic.guid;
     this.dirty = true;
@@ -138,17 +142,19 @@ export class IssuesPanel {
     this.dirty = false;
   }
 
-  /** The issues shown (the filter) as a report: report.md and report.html with the snapshots, in a zip (#133). */
-  report() {
-    const list = this.topics.filter((tp) => this.filter === 'all' || (this.filter === 'closed') === ['Closed', 'Resolved'].includes(tp.status));
+  /**
+   * The issues shown (the filter) as a report: report.md and report.html with the snapshots, in a zip (#133).
+   * Other topics (the flags, #334) can be given with their own title and file name.
+   */
+  report(list = this.topics.filter((tp) => this.filter === 'all' || (this.filter === 'closed') === ['Closed', 'Resolved'].includes(tp.status)), { title = t('rep.title'), file = 'issues-report' } = {}) {
     if (!list.length) return this.ctx.toast(t('rep.noIssues'));
     const m = this.ctx.viewer.models[0];
     const res = buildReport(list, {
       viewer: this.ctx.viewer, t, fmtNum, formatStation: this.ctx.formatStation || ((s) => s.toFixed(3)), locate: this.ctx.locate,
-      title: `${t('rep.title')}${m ? ` – ${m.alias || m.name}` : ''}`, author: this.author,
+      title: `${title}${m ? ` – ${m.alias || m.name}` : ''}`, author: this.author,
     });
     const stamp = today();
-    this.ctx.download(`issues-report-${stamp}.zip`, res.zip, 'application/zip');
+    this.ctx.download(`${file}-${stamp}.zip`, res.zip, 'application/zip');
     this.ctx.toast(t('rep.done', { n: list.length }), true);
     return res;
   }

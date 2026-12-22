@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { sectionFill } from './model.js';
 import { CutOutline } from './cutlines.js';
 import { converter, fitSimilarity } from './crs.js';
+import { selectInVolume } from './boxselect.js';
 import { moveMatrix } from './move.js';
 
 /** Is a matrix the identity (to a micrometre in metres)? */
@@ -539,7 +540,8 @@ export class Viewer extends EventTarget {
   }
 
   // ------------------------------------------------------------ camera
-  fitBox(box, { keepDirection = true } = {}) {
+  /** `instant`: no flight, the camera is there now (for a snapshot right after, #334). */
+  fitBox(box, { keepDirection = true, instant = false } = {}) {
     if (box.isEmpty()) return;
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3()).length();
@@ -551,7 +553,13 @@ export class Viewer extends EventTarget {
       if (dir.lengthSq() < 1e-8) dir.set(1, 0.8, 1);
       dir.normalize();
     }
-    this.#animateTo(center.clone().add(dir.multiplyScalar(dist)), center);
+    const pos = center.clone().add(dir.multiplyScalar(dist));
+    if (!instant) return this.#animateTo(pos, center);
+    this.#cancelFlight();
+    this.camera.position.copy(pos);
+    this.controls.target.copy(center);
+    this.camera.lookAt(center);
+    this.camera.updateMatrixWorld();
   }
 
   fitAll() { this.fitBox(this.sceneBox()); }
@@ -942,6 +950,24 @@ export class Viewer extends EventTarget {
       return { model, id, point: h.point.clone(), normal, object: h.object, face: h.face };
     }
     return null;
+  }
+
+  /**
+   * Box selection (#323): the elements in a rectangle on screen (client px corners), as a Map
+   * model -> [expressID]. whole: only those entirely inside (window), else all it touches (crossing).
+   * Hidden elements and what the sections cut away do not count.
+   */
+  pickRect(x0, y0, x1, y1, whole) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const nx = (x) => ((x - r.left) / r.width) * 2 - 1, ny = (y) => 1 - ((y - r.top) / r.height) * 2;
+    const ax = nx(Math.min(x0, x1)), bx = nx(Math.max(x0, x1)), ay = ny(Math.max(y0, y1)), by = ny(Math.min(y0, y1));
+    if (!(bx > ax && by > ay)) return new Map();
+    // the camera's projection narrowed to the rectangle: its frustum is the volume selected
+    const m = new THREE.Matrix4().makeScale(2 / (bx - ax), 2 / (by - ay), 1).setPosition(-(bx + ax) / (bx - ax), -(by + ay) / (by - ay), 0);
+    this.camera.updateMatrixWorld();
+    m.multiply(this.camera.projectionMatrix).multiply(this.camera.matrixWorldInverse);
+    const volume = new THREE.Frustum().setFromProjectionMatrix(m).planes;
+    return selectInVolume(this.models, volume, this.cuttingPlanes().map((p) => p.plane), whole);
   }
 
   // ------------------------------------------------------------ sections

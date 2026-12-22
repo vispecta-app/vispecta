@@ -11,6 +11,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 import { elementBoxes } from './qc.js';
 import { elementTriangles } from './measure.js';
 import { guidOf } from './bcf.js';
+import { isSpatialType } from './model.js';
 
 export const CLASH_STATUSES = ['new', 'active', 'reviewed', 'approved', 'resolved'];
 export const CLASH_EXCLUDE = 'IfcSpace, IfcOpeningElement, IfcVirtualElement, IfcAnnotation, IfcAlignment, IfcReferent, IfcGrid, IfcSite';
@@ -36,6 +37,22 @@ export function setElements(viewer, set) {
     }
   }
   return out;
+}
+
+/**
+ * Exceptions (#328): pairs never reported. A side is a class or a model name (its alias too), '*' a
+ * wildcard, case ignored; a pair matches either way round. Rules: [{a, b}] as typed.
+ */
+const glob = (pat) => new RegExp(`^${String(pat).trim().replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`, 'i');
+export const compileExceptions = (rules) => (rules || []).filter((r) => r?.a?.trim() && r?.b?.trim()).map((r) => ({ a: glob(r.a), b: glob(r.b) }));
+const sideIs = (re, x) => re.test(String(x.model.typeName(x.id) || '')) || re.test(x.model.name || '') || (!!x.model.alias && re.test(x.model.alias));
+export const isExcepted = (rules, x, y) => rules.some((r) => (sideIs(r.a, x) && sideIs(r.b, y)) || (sideIs(r.a, y) && sideIs(r.b, x)));
+
+/** "Treat as one solid" (#328): the topmost aggregate an element is a part of (an IfcElementAssembly …), or the element. */
+export function rootOf(x) {
+  let id = x.id, p = x.model.parent?.get(id);
+  while (p !== undefined && !isSpatialType(x.model.typeName(p))) { id = p; p = x.model.parent.get(p); }
+  return id === x.id ? x : { model: x.model, id };
 }
 
 const boxAround = (p, size) => new THREE.Box3().setFromCenterAndSize(p, new THREE.Vector3(1, 1, 1).multiplyScalar(Math.max(0.5, size)));
@@ -81,14 +98,19 @@ function inside(g, p) {
 }
 
 /**
- * Runs a test. opts: {a, b (sets, see setElements), mode: 'hard' | 'clearance', tolerance (m, hard),
- * buffer (m, clearance), sameModel (pairs within one model too), onProgress}.
- * Returns {clashes: [{key, a: {model, id}, b: {model, id}, dist (m), overlap (m), point (world), box}],
- *          candidates, elements: [nA, nB], capped, tested: {a: Set<element key>, b: Set<element key>}}.
+ * Runs a test. opts: {a, b (sets, see setElements; set.assembly: its aggregates count as one element),
+ * mode: 'hard' | 'clearance', tolerance (m, hard), buffer (m, clearance), sameModel (pairs within one
+ * model too), exceptions ([{a, b}], see compileExceptions), onProgress}.
+ * Returns {clashes: [{key, a: {model, id}, b: {model, id}, aRoot, bRoot (the aggregates, when one solid),
+ *          dist (m), overlap (m), point (world), box}], candidates, elements: [nA, nB], capped,
+ *          tested: {a: Set<element key>, b: Set<element key>}, excluded: Set<clash key> (by an exception)}.
  */
 export async function runClash(viewer, opts) {
   const { mode = 'hard', tolerance = 0, buffer = 0, sameModel = false, onProgress = () => {} } = opts;
   const A = setElements(viewer, opts.a), B = setElements(viewer, opts.b);
+  const rules = compileExceptions(opts.exceptions);
+  const excluded = new Set();
+  const rootA = opts.a.assembly ? rootOf : (x) => x, rootB = opts.b.assembly ? rootOf : (x) => x;
   const boxes = new Map(); // model -> Map(id -> {box, tris})
   const boxOf = (x) => { if (!boxes.has(x.model)) boxes.set(x.model, elementBoxes(x.model)); return boxes.get(x.model).get(x.id)?.box; };
   const grow = mode === 'clearance' ? buffer : 0;
@@ -129,6 +151,9 @@ export async function runClash(viewer, opts) {
       const pk = k1 < k2 ? `${k1}|${k2}` : `${k2}|${k1}`; // A and B may share elements: each pair once
       if (seen.has(pk) || !eb.intersectsBox(boxOf(y))) continue;
       seen.add(pk);
+      const ra = rootA(x), rb = rootB(y);
+      if (ra.model === rb.model && ra.id === rb.id) continue; // two parts of one assembly
+      if (rules.length && isExcepted(rules, ra, rb)) { excluded.add(clashKey({ a: ra, b: rb })); continue; }
       pairs.push([x, y]);
       if (pairs.length >= MAX_CANDIDATES) { capped = true; break; }
     }
@@ -183,12 +208,21 @@ export async function runClash(viewer, opts) {
     if (n % 200 === 0) { onProgress(n / pairs.length); await new Promise((r) => setTimeout(r, 0)); }
   }
   for (const g of geoms.values()) g?.dispose();
-  for (const c of clashes) c.key = clashKey(c);
   clashes.sort((p, q) => p.dist - q.dist || (q.overlap ?? 0) - (p.overlap ?? 0));
+  // one clash per pair of aggregates (the worst, first after the sort); without "one solid" every pair is its own
+  const byKey = new Map();
+  for (const c of clashes) {
+    const ra = rootA(c.a), rb = rootB(c.b);
+    if (ra !== c.a) c.aRoot = ra;
+    if (rb !== c.b) c.bRoot = rb;
+    c.key = clashKey({ a: ra, b: rb });
+    if (!byKey.has(c.key)) byKey.set(c.key, c);
+  }
   onProgress(1);
   // what was tested, by the same element keys as clashKey: a later merge resolves only these pairs (#187)
-  const tested = { a: new Set(A.map(elementKey)), b: new Set(B.map(elementKey)) };
-  return { clashes, candidates: pairs.length, elements: [A.length, B.length], capped, tested };
+  // parts and their aggregates both: a clash of the parts from a run without "one solid" is resolved too
+  const tested = { a: new Set(A.flatMap((x) => [elementKey(x), elementKey(rootA(x))])), b: new Set(B.flatMap((x) => [elementKey(x), elementKey(rootB(x))])) };
+  return { clashes: [...byKey.values()], candidates: pairs.length, elements: [A.length, B.length], capped, tested, excluded };
 }
 
 /** The key of an element in a clash key: its GlobalId, or model name and id. */
@@ -217,8 +251,50 @@ export function mergeRuns(prev, next, tested = null) {
   const out = next.map((c) => {
     const p = old.get(c.key);
     old.delete(c.key);
-    return { ...c, status: !p ? 'new' : p.status === 'new' || p.status === 'resolved' ? 'active' : p.status, note: p?.note || '', found: p?.found || new Date().toISOString() };
+    return { ...c, status: !p ? 'new' : p.status === 'new' || p.status === 'resolved' ? 'active' : p.status, note: p?.note || '', found: p?.found || new Date().toISOString(), group: p?.group || '', assignee: p?.assignee || '' };
   });
   for (const p of old.values()) out.push(!tested || wasTested(p.key, tested) ? { ...p, status: 'resolved', gone: true } : p);
   return out;
+}
+
+export const GROUP_RULES = ['a', 'b', 'classes', 'models', 'station', 'distance', 'property'];
+
+/**
+ * Groups clashes by a rule (#328): {by (GROUP_RULES), step (m, station), radius (m, distance)}. A group
+ * set by hand (c.group) wins over the rule. info(c): {ids: [A, B], cls: [A, B], models: [A, B],
+ * station (m, on the chosen alignment) | null, value (the property)}. Returns [{key, label, clashes,
+ * from, to (stations, by station)}] in the order of their first clash; labels as found, '' when none.
+ */
+export function groupClashes(list, rule, info) {
+  const groups = new Map(), seeds = [];
+  const add = (key, label, c) => {
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = { key, label, clashes: [] }));
+    g.clashes.push(c);
+    return g;
+  };
+  const step = Math.max(1, rule.step || 100), radius = Math.max(0, rule.radius || 0);
+  for (const c of list) {
+    if (c.group) { add(`m:${c.group}`, c.group, c); continue; }
+    const i = info(c);
+    if (rule.by === 'b') add(`b:${i.ids[1]}`, c.names?.[1] || '', c);
+    else if (rule.by === 'classes') add(`c:${i.cls.join('|')}`, i.cls.join(' × '), c);
+    else if (rule.by === 'models') add(`o:${i.models.join('|')}`, i.models.join(' × '), c);
+    else if (rule.by === 'property') add(`p:${i.value ?? ''}`, String(i.value ?? ''), c);
+    else if (rule.by === 'station') {
+      if (!Number.isFinite(i.station)) { add('s:', '', c); continue; }
+      const g = add(`s:${Math.floor(i.station / step)}`, '', c);
+      g.from = Math.min(g.from ?? Infinity, i.station);
+      g.to = Math.max(g.to ?? -Infinity, i.station);
+    } else if (rule.by === 'distance') {
+      // greedy: a clash joins the first group whose first clash is within the radius
+      const near = c.point && seeds.find((s) => s.p.distanceTo(c.point) <= radius);
+      if (near) near.g.clashes.push(c);
+      else {
+        const g = add(`d:${c.key}`, c.names?.[0] || '', c);
+        if (c.point) seeds.push({ p: c.point, g });
+      }
+    } else add(`a:${i.ids[0]}`, c.names?.[0] || '', c);
+  }
+  return [...groups.values()];
 }
