@@ -1,4 +1,5 @@
 // Issues tab: BCF topics with viewpoints and comments, created from the current view.
+import * as THREE from 'three';
 import { t, fmtNum } from './i18n.js';
 import { EYE, ICONS } from './icons.js';
 import { buildReport } from './report.js';
@@ -65,10 +66,29 @@ export class IssuesPanel {
     try { localStorage.setItem(AUTHOR_KEY, v); } catch { /* ignore */ }
   }
 
+  /**
+   * Where a new issue is, as a line of text: station and offset on the nearest alignment, from `at` (an IFC point),
+   * else the middle of the selection, else the point the camera orbits. None when the selection is spread out (a list of
+   * elements along the line) or nothing is within 200 m of an alignment.
+   */
+  #where(at) {
+    const { viewer, state, locate, formatStation } = this.ctx;
+    if (!locate || !formatStation) return '';
+    const box = new THREE.Box3();
+    for (const [m, ids] of state.selection) if (ids.size) box.union(m.getBox([...ids]));
+    if (!at && !box.isEmpty() && Math.max(box.max.x - box.min.x, box.max.z - box.min.z) > 200) return '';
+    const p = at || viewer.toIfc(box.isEmpty() ? viewer.controls.target.clone() : box.getCenter(new THREE.Vector3()));
+    const loc = locate({ x: p.x, y: p.y, z: p.z });
+    if (!loc || !Number.isFinite(loc.station) || Math.abs(loc.offset) > 200) return '';
+    return t('rep.locationText', { alignment: loc.alignment?.name || '', station: formatStation(loc.station), offset: fmtNum(Math.round(loc.offset * 100) / 100) });
+  }
+
   /** A new issue from the current view, not added to the list (the flags' report uses it, #334). */
-  draft({ title, description, type, priority, assignedTo, labels = [] }) {
+  draft({ title, description, type, priority, assignedTo, labels = [], at = null }) {
+    // the station goes in the text, so it travels with the BCF to other programs
+    const where = this.#where(at);
     return {
-      guid: uuid(), title, description, type, status: 'Open', priority, assignedTo, labels: [...labels],
+      guid: uuid(), title, description: [description, where].filter(Boolean).join('\n'), type, status: 'Open', priority, assignedTo, labels: [...labels],
       created: this.#now(), author: this.author || 'Vispecta', comments: [], viewpoints: [this.#viewpoint()],
     };
   }
