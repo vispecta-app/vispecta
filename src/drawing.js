@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { stationAt, stationMarks } from './alignment-math.js';
 import { escXml } from './format.js';
+import { bucketBox } from './ifc-geometry.js';
 import { logoSize, reportLogo } from './logo.js';
 import { topAlong } from './profilebands.js';
 import { envelope } from './silhouette.js';
@@ -76,8 +77,7 @@ export function computeSection(viewer, entry, { marks = [], annot = null } = {})
     for (const b of m.buckets) {
       const P = b.positions, I = b.index;
       // only buckets and elements whose box the plane crosses (#226: a series has up to 500 sections)
-      if (!b.geometry.boundingBox) b.geometry.computeBoundingBox();
-      if (!plane.intersectsBox(box.copy(b.geometry.boundingBox).applyMatrix4(mw))) continue;
+      if (!plane.intersectsBox(box.copy(bucketBox(b)).applyMatrix4(mw))) continue;
       const boxes = itemBoxes(b);
       const origCol = `#${b.color.getHexString()}`;
       for (let n = 0; n < b.items.length; n++) {
@@ -671,8 +671,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
     for (const b of m.buckets) {
       const P = b.positions, I = b.index;
       const origCol = `#${b.color.getHexString()}`;
-      if (!b.geometry.boundingBox) b.geometry.computeBoundingBox();
-      if (!touches(...planBox([...b.geometry.boundingBox.min.toArray(), ...b.geometry.boundingBox.max.toArray()], 0, M))) continue;
+      if (!touches(...planBox([...bucketBox(b).min.toArray(), ...bucketBox(b).max.toArray()], 0, M))) continue;
       const boxes = itemBoxes(b);
       for (let n = 0; n < b.items.length; n++) {
         const it = b.items[n];
@@ -770,8 +769,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
       const M = inv.clone().multiply(m.group.matrixWorld);
       for (const b of m.buckets) {
         const P = b.positions, I = b.index;
-        if (!b.geometry.boundingBox) b.geometry.computeBoundingBox();
-        if (!touches(...planBox([...b.geometry.boundingBox.min.toArray(), ...b.geometry.boundingBox.max.toArray()], 0, M), W)) continue;
+        if (!touches(...planBox([...bucketBox(b).min.toArray(), ...bucketBox(b).max.toArray()], 0, M), W)) continue;
         const boxes = itemBoxes(b);
         for (let n = 0; n < b.items.length; n++) {
           const it = b.items[n];
@@ -1191,7 +1189,8 @@ const FIELDS_H = 8; // mm: the row of title block fields
  * the end of the one before it.
  */
 export function profileSheets(s0, s1, { paper = 'A3', scale = 1000, overlap = 0, labelMm = 14 } = {}) {
-  const [W] = PAPERS[paper] || PAPERS.A3;
+  // paper: a size name, or a tile spec (#314) whose assembled width makes one sheet
+  const W = paper && typeof paper === 'object' ? tileGrid(paper).W : (PAPERS[paper] || PAPERS.A3)[0];
   const len = ((W - 2 * 15 - labelMm) * scale) / 1000;
   const ov = Math.min(Math.max(overlap || 0, 0), len / 2);
   const out = [];
@@ -1251,6 +1250,11 @@ export function layout(section, opts) {
   const dw = (wM * 1000) / scale, dh = (hM * 1000) / scale;
   if (!W) { W = Math.ceil(dw + 2 * margin); H = Math.ceil(dh + 2 * margin + title + padT + padB); }
   const ox = (W - dw) / 2, oy = margin + padT + (H - 2 * margin - title - padT - padB - dh) / 2;
+  if (grid && opts.paper.skipEmpty) {
+    // shortcut: a sheet counts as empty when it misses the drawing's box and the title block; frame lines alone do not keep it
+    const boxes = [[ox, oy - padT, dw, dh + padT + padB], [margin / 2, H - margin / 2 - title, W - margin, title]];
+    grid.tiles = grid.tiles.filter((t) => boxes.some(([x, y, w, h]) => x < t.x + grid.tw && x + w > t.x && y < t.y + grid.th && y + h > t.y));
+  }
   return {
     W, H, scale, margin, title, fieldsH, ...(grid && { grid }),
     // metres -> paper mm (y down)
@@ -1473,6 +1477,13 @@ function legendSvg(section, lay, ty, opts) {
 }
 
 /** Minimal PDF 1.4 with vector paths, Helvetica text and an optional JPEG background. */
+/** An SVG sheet with the A4 tiles of its layout (#314) drawn over it as thin dashed lines, for the sheet view only. */
+export function withTileLines(svg, lay) {
+  if (!svg || !lay?.grid) return svg;
+  const g = lay.grid, r = g.tiles.map((t) => `<rect x="${t.x}" y="${t.y}" width="${g.tw}" height="${g.th}"/>`).join('');
+  return svg.replace(/<\/svg>\s*$/, `<g class="sv-tiles" fill="none" stroke="#1f6feb" stroke-width="0.3" stroke-dasharray="4 2">${r}</g></svg>`);
+}
+
 export function toPdf(section, lay, info, opts) {
   return toPdfPages([{ section, lay, info, opts }]);
 }

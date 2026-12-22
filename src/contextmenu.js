@@ -7,7 +7,7 @@ import { guidOf } from './bcf.js';
 export class ContextMenu {
   /**
    * ctx: {viewer, h, toast, state, select(map, opts), refresh(), showAll(), fitIds(map), clearSelection(),
-   *       setModelVisible(model, on)}
+   *       setModelVisible(model, on), inspect(model, id)}
    */
   constructor(ctx) {
     this.ctx = ctx;
@@ -104,6 +104,7 @@ export class ContextMenu {
     if (hit.normal) items.push({ label: t('ctx.lookFace'), icon: 'zoom', run: () => this.ctx.viewer.lookAtFace(hit.point, hit.normal) });
     const guid = guidOf(model, id);
     if (guid) items.push({ label: t('ctx.copyGuid'), icon: 'copy', run: () => { navigator.clipboard?.writeText(guid); this.ctx.toast(t('ctx.copied', { text: guid }), true); } });
+    items.push({ label: t('insp.menu'), icon: 'inspect', run: () => this.ctx.inspect(model, id) });
 
     // the same IFC class in all models
     const cls = model.typeName(id);
@@ -136,7 +137,7 @@ export class ContextMenu {
     this.#render(items, x, y);
   }
 
-  /** Menu for rows of the Structure / Classes lists: entry {model, ids, label}. */
+  /** Menu for rows of the Structure / Classes lists: entry {model, ids, selfId?}. */
   openForRow(entry, label, x, y) {
     const map = new Map([[entry.model, entry.ids]]);
     if (!entry.ids.length) return;
@@ -146,8 +147,11 @@ export class ContextMenu {
       { label: t('ctx.show'), icon: 'show', run: () => this.#show(map) },
       this.#opacityItem(map),
       { label: t('ctx.select'), icon: 'select', run: () => this.ctx.select(map) },
-      { label: t('ctx.zoom'), icon: 'zoom', run: () => this.ctx.fitIds(map) },
-      { sep: true }, { label: t('ctx.showAll'), icon: 'show', kbd: '⇧H', run: () => this.ctx.showAll() }];
+      { label: t('ctx.zoom'), icon: 'zoom', run: () => this.ctx.fitIds(map) }];
+    // the row's own instance (a storey, an element): the entity inspector (#342)
+    const own = entry.selfId ?? (entry.ids.length === 1 ? entry.ids[0] : null);
+    if (own != null && entry.model.api) items.push({ label: t('insp.menu'), icon: 'inspect', run: () => this.ctx.inspect(entry.model, own) });
+    items.push({ sep: true }, { label: t('ctx.showAll'), icon: 'show', kbd: '⇧H', run: () => this.ctx.showAll() });
     this.#render(items, x, y);
   }
 
@@ -191,7 +195,7 @@ export class ContextMenu {
   // ------------------------------------------------------------------ render
   #render(items, x, y) {
     const { h } = this.ctx;
-    const ICON = { hide: EYE_OFF, isolate: ICONS.isolate, show: EYE, select: ICONS.select, zoom: ICONS.zoom, copy: ICONS.copy, transparent: ICONS.transparent, clear: ICONS.close };
+    const ICON = { hide: EYE_OFF, isolate: ICONS.isolate, show: EYE, select: ICONS.select, zoom: ICONS.zoom, copy: ICONS.copy, transparent: ICONS.transparent, clear: ICONS.close, inspect: ICONS.info };
     const rows = [];
     for (const it of items) {
       if (it.sep) { if (rows.length && !rows[rows.length - 1].classList.contains('ctx-sep')) rows.push(h('div', { class: 'ctx-sep' })); continue; }

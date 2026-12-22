@@ -500,6 +500,26 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 details.sec > summary .badge { margin-left: auto; color: var(--muted); font-weight: 400; font-size: var(--fs-xs); }
 details.sec > summary .sec-copy { min-width: 24px; min-height: 24px; margin: -4px -4px -4px 0; font-weight: 400; }
 #copy-pset-dialog { width: min(520px, calc(100vw - 32px)); }
+/* entity inspector (#342): inverse attributes in italics */
+#inspect-dialog { width: min(720px, calc(100vw - 32px)); }
+#inspect-dialog .insp-search { display: flex; gap: 6px; margin-bottom: 8px; }
+#inspect-dialog .insp-search input { flex: 1; }
+#inspect-dialog .insp-results select { margin-bottom: 4px; }
+#inspect-dialog .insp-list { list-style: none; margin: 4px 0 8px; padding: 0; max-height: 160px; overflow: auto; }
+#inspect-dialog .insp-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+#inspect-dialog .insp-head b { margin-right: auto; }
+#inspect-dialog .insp-path { margin: 4px 0; word-break: break-word; }
+#inspect-dialog .insp-step { display: block; white-space: pre-wrap; word-break: break-all; padding: 6px 8px; margin: 6px 0; background: var(--panel-2); border-radius: 4px; }
+.insp-tree { list-style: none; margin: 0; padding-left: 16px; }
+.insp-tree > li { padding: 1px 0; }
+.insp-tree .k { color: var(--muted); }
+.insp-tree li.inv > * > .k, .insp-tree li.inv > details > summary .k { font-style: italic; }
+#inspect-dialog > .insp-view > .insp-tree { padding-left: 0; max-height: 50vh; overflow: auto; }
+.model-stats { margin: 4px 0; }
+.model-stats table.props td:first-child { width: 60%; }
+.layers .layer-svg { width: 100%; max-width: 260px; height: 70px; display: block; margin: 6px auto; color: var(--text); }
+.layers .layer-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 4px 9px; }
+.layers .layer-table td:first-child { width: auto; }
 #copy-pset-dialog select[multiple] { width: 100%; min-height: 180px; }
 #copy-pset-dialog .warn { margin: 6px 0 10px; }
 details.sec.qto > summary { color: var(--ok); }
@@ -1146,6 +1166,10 @@ fieldset.annot .annot-row .chk { margin-bottom: 6px; color: var(--text); }
 .vol-scroll .cor-table td { white-space: nowrap; }
 .vol-scroll .cor-table td:nth-child(2), .vol-scroll .cor-table th:nth-child(2) { text-align: left; }
 .vol-scroll .cor-table tr.vol-total td { position: sticky; bottom: 0; background: var(--panel); font-weight: 600; box-shadow: 0 -1px 0 var(--border); }
+#cobie-dialog .cobie-scroll { max-height: min(56vh, 560px); }
+.cobie-table td, .cobie-table th, .cobie-table td:not(:first-child), .cobie-table th:not(:first-child) { text-align: left; }
+.cobie-table th.req { box-shadow: inset 0 -2px 0 var(--danger); }
+.cobie-table td.miss { background: color-mix(in srgb, var(--danger) 18%, transparent); }
 #vol-results > .muted.small { margin: 0; }
 @media (max-width: 820px) { .vol-cols { grid-template-columns: 1fr; } .vol-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
@@ -1311,3 +1335,18 @@ dialog.palette { width: min(560px, calc(100vw - 32px)); margin-top: 12vh; paddin
 #palette-list li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 7px; cursor: pointer; }
 #palette-list li[aria-selected='true'] { background: var(--accent-soft); }
 #palette-status:empty { display: none; }
+/* IDS editor (#325) */
+#ids-editor { width: min(760px, calc(100vw - 32px)); }
+.idse-top, .idse-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.idse-row .field { flex: 1; min-width: 160px; }
+.idse-ifc { display: flex; gap: 10px; }
+.idse-ifc .chk { margin: 0; }
+details.idse-spec { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; margin: 8px 0; }
+details.idse-spec > summary { cursor: pointer; font-weight: 600; }
+.idse-facets h3 { font-size: var(--fs-sm); margin: 10px 0 4px; }
+.idse-facet { border-top: 1px solid var(--border); padding: 6px 0; }
+.idse-facet .icon-btn { margin-left: auto; }
+.idse-val { display: grid; grid-template-columns: 110px 110px 1fr; gap: 6px; align-items: center; margin-top: 4px; }
+.idse-val > span { color: var(--muted); font-size: var(--fs-sm); }
+.idse-dt { width: 200px; }
+details.idse-spec > .idse-row:last-child { margin-top: 8px; }

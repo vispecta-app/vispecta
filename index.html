@@ -191,6 +191,7 @@
           <button class="menu-item" data-action="clash"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 8h11v8H3zM10 4h11v8H10z"/><path d="M10 8h4v4h-4z" fill="currentColor" stroke="none"/></svg></span><span class="mi-text"><b data-i18n="clash.menu"></b><small data-i18n="clash.menuDesc"></small></span></button>
           <button class="menu-item" data-action="qc"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><span class="mi-text"><b data-i18n="qc.menu"></b><small data-i18n="qc.menuDesc"></small></span></button>
           <button class="menu-item" data-action="ids"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span><span class="mi-text"><b data-i18n="mi.ids"></b><small data-i18n="tb.idsTitle"></small></span></button>
+          <button class="menu-item" data-action="cobie"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M4 14h16M9 9v11"/><path d="M14 17l1.5 1.5L19 15"/></svg></span><span class="mi-text"><b data-i18n="cobie.menu"></b><small data-i18n="cobie.menuDesc"></small></span></button>
           <button class="menu-item" data-action="qto"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/></svg></span><span class="mi-text"><b data-i18n="mi.qto"></b><small data-i18n="qto.buttonTitle"></small></span><kbd>Q</kbd></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="toggle-python"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M8 7 3 12l5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></span><span class="mi-text"><b data-i18n="mi.python"></b><small data-i18n="tb.pythonTitle"></small></span></button>
@@ -580,9 +581,21 @@
         <label class="field"><span data-i18n="drw.format"></span>
           <select id="drw-format"><option value="pdf">PDF</option><option value="svg">SVG</option><option value="dxf">DXF</option></select></label>
         <label class="field"><span data-i18n="drw.paper"></span>
-          <select id="drw-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option><option value="auto" data-i18n="drw.paperAuto"></option></select></label>
+          <select id="drw-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option><option value="auto" data-i18n="drw.paperAuto"></option><option value="tiles" data-i18n="drw.paperTiles"></option></select></label>
         <label class="field"><span data-i18n="drw.scale"></span><select id="drw-scale"></select></label>
       </div>
+      <fieldset class="tiles" id="drw-tiles" hidden>
+        <legend data-i18n="tile.legend"></legend>
+        <div class="grid3">
+          <label class="field"><span data-i18n="tile.cols"></span><input id="drw-tile-cols" type="number" min="1" max="8" step="1" value="2" /></label>
+          <label class="field"><span data-i18n="tile.rows"></span><input id="drw-tile-rows" type="number" min="1" max="8" step="1" value="2" /></label>
+          <label class="field"><span data-i18n="tile.orient"></span>
+            <select id="drw-tile-orient"><option value="landscape" data-i18n="tile.landscape" selected></option><option value="portrait" data-i18n="tile.portrait"></option></select></label>
+          <label class="field"><span data-i18n="tile.overlap"></span><input id="drw-tile-overlap" type="number" min="0" max="50" step="1" value="10" /></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="drw-tile-skip" /> <span data-i18n="tile.skip"></span></label>
+        <p class="muted small" id="drw-tile-info"></p>
+      </fieldset>
       <label class="chk"><input type="checkbox" id="drw-fill" checked /> <span data-i18n="drw.fill"></span></label>
       <label class="chk"><input type="checkbox" id="drw-hatch" checked /> <span data-i18n="drw.hatch"></span></label>
       <label class="field drw-inline"><span data-i18n="drw.lw"></span>
@@ -691,11 +704,23 @@
         <label class="field"><span data-i18n="prof.exag"></span>
           <select id="prof-exag"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10" selected>10×</option><option value="20">20×</option><option value="50">50×</option></select></label>
         <label class="field"><span data-i18n="drw.paper"></span>
-          <select id="prof-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option><option value="auto" data-i18n="drw.paperAuto"></option></select></label>
+          <select id="prof-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option><option value="auto" data-i18n="drw.paperAuto"></option><option value="tiles" data-i18n="drw.paperTiles"></option></select></label>
         <label class="field"><span data-i18n="drw.colors"></span>
           <select id="prof-colors"><option value="shown" data-i18n="drw.colShown" selected></option><option value="class" data-i18n="drw.colClass"></option><option value="original" data-i18n="drw.colOriginal"></option><option value="mono" data-i18n="drw.mono"></option></select></label>
         <label class="chk prof-fill"><input type="checkbox" id="prof-fill" checked /> <span data-i18n="drw.fill"></span></label>
       </div>
+      <fieldset class="tiles" id="prof-tiles" hidden>
+        <legend data-i18n="tile.legend"></legend>
+        <div class="grid3">
+          <label class="field"><span data-i18n="tile.cols"></span><input id="prof-tile-cols" type="number" min="1" max="8" step="1" value="2" /></label>
+          <label class="field"><span data-i18n="tile.rows"></span><input id="prof-tile-rows" type="number" min="1" max="8" step="1" value="2" /></label>
+          <label class="field"><span data-i18n="tile.orient"></span>
+            <select id="prof-tile-orient"><option value="landscape" data-i18n="tile.landscape" selected></option><option value="portrait" data-i18n="tile.portrait"></option></select></label>
+          <label class="field"><span data-i18n="tile.overlap"></span><input id="prof-tile-overlap" type="number" min="0" max="50" step="1" value="10" /></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="prof-tile-skip" /> <span data-i18n="tile.skip"></span></label>
+        <p class="muted small" id="prof-tile-info"></p>
+      </fieldset>
       <fieldset class="prof-sheet">
         <legend data-i18n="prof.sheets"></legend>
         <div class="grid3 prof-grid">
@@ -936,7 +961,38 @@
       <div class="field"><span data-i18n="ids.models"></span><div id="ids-models" class="merge-models"></div></div>
       <p class="muted small" data-i18n="ids.note"></p>
       <div class="dialog-btns">
+        <button class="btn" data-action="ids-edit" data-i18n="idse.edit"></button>
         <button class="btn primary" data-action="ids-run" data-i18n="ids.run"></button>
+      </div>
+    </dialog>
+
+    <dialog id="ids-editor" class="wide">
+      <h2 data-i18n="idse.title"></h2>
+      <p class="muted small" data-i18n="idse.intro"></p>
+      <div class="idse-top">
+        <button class="btn sm" id="idse-new" data-i18n="idse.new"></button>
+        <button class="btn sm" id="idse-open" data-i18n="idse.open"></button><input id="idse-file" type="file" accept=".ids,.xml" hidden />
+      </div>
+      <fieldset class="idse-info">
+        <legend data-i18n="idse.info"></legend>
+        <div class="grid2">
+          <label class="field"><span data-i18n="idse.f.title"></span><input data-info="title" /></label>
+          <label class="field"><span data-i18n="idse.f.version"></span><input data-info="version" /></label>
+          <label class="field"><span data-i18n="idse.f.author"></span><input data-info="author" type="email" placeholder="name@example.com" /></label>
+          <label class="field"><span data-i18n="idse.f.date"></span><input data-info="date" type="date" /></label>
+          <label class="field"><span data-i18n="idse.f.purpose"></span><input data-info="purpose" /></label>
+          <label class="field"><span data-i18n="idse.f.milestone"></span><input data-info="milestone" /></label>
+        </div>
+        <label class="field"><span data-i18n="idse.f.description"></span><input data-info="description" /></label>
+        <label class="field"><span data-i18n="idse.f.copyright"></span><input data-info="copyright" /></label>
+      </fieldset>
+      <div id="idse-specs"></div>
+      <button class="btn sm" id="idse-add-spec" data-i18n="idse.addSpec"></button>
+      <datalist id="idse-classes"></datalist><datalist id="idse-psets"></datalist><datalist id="idse-props"></datalist><datalist id="idse-attrs"></datalist>
+      <datalist id="idse-types"><option value="IFCLABEL"></option><option value="IFCTEXT"></option><option value="IFCIDENTIFIER"></option><option value="IFCBOOLEAN"></option><option value="IFCLOGICAL"></option><option value="IFCINTEGER"></option><option value="IFCREAL"></option><option value="IFCLENGTHMEASURE"></option><option value="IFCAREAMEASURE"></option><option value="IFCVOLUMEMEASURE"></option><option value="IFCMASSMEASURE"></option><option value="IFCPOSITIVELENGTHMEASURE"></option><option value="IFCPLANEANGLEMEASURE"></option><option value="IFCTHERMALTRANSMITTANCEMEASURE"></option><option value="IFCDATE"></option></datalist>
+      <div class="dialog-btns">
+        <button class="btn" id="idse-save" data-i18n="idse.save"></button>
+        <button class="btn primary" id="idse-run" data-i18n="idse.run"></button>
       </div>
     </dialog>
 

@@ -7,8 +7,9 @@ const col = (i) => { let s = ''; for (i += 1; i > 0; i = Math.floor((i - 1) / 26
 const sheetName = (s, i) => (String(s).replace(/[[\]:*?/\\]/g, ' ').trim().slice(0, 31) || `Sheet${i + 1}`);
 
 /**
- * sheets: [{name, rows: [[cell]], widths?: [chars]}]; a cell is a number, a text, or null.
- * The first row is the header (bold, frozen). Returns the .xlsx as a Uint8Array.
+ * sheets: [{name, rows: [[cell]], widths?: [chars], required?: [bool]}]; a cell is a number, a text,
+ * or null. The first row is the header (bold, frozen). A required column has a yellow header and its
+ * empty cells are filled red (COBie). Returns the .xlsx as a Uint8Array.
  */
 export function writeXlsx(sheets, { title = '' } = {}) {
   const files = {};
@@ -17,9 +18,11 @@ export function writeXlsx(sheets, { title = '' } = {}) {
     let name = sheetName(sh.name, i);
     while (names.includes(name)) name = `${name.slice(0, 28)} ${i + 1}`;
     names.push(name);
+    const req = sh.required || [];
     const rows = sh.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
-      if (v === null || v === undefined || v === '') return '';
-      const ref = `${col(ci)}${ri + 1}`, st = ri === 0 ? ' s="1"' : '';
+      const ref = `${col(ci)}${ri + 1}`;
+      if (v === null || v === undefined || v === '') return ri > 0 && req[ci] ? `<c r="${ref}" s="3"/>` : '';
+      const st = ri === 0 ? (req[ci] ? ' s="2"' : ' s="1"') : '';
       return typeof v === 'number' && Number.isFinite(v) ? `<c r="${ref}"${st}><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
     }).join('')}</row>`).join('');
     const widths = sh.widths || (sh.rows[0] || []).map((_, ci) => Math.min(60, Math.max(8, ...sh.rows.slice(0, 200).map((r) => String(r[ci] ?? '').length + 2))));
@@ -38,6 +41,6 @@ export function writeXlsx(sheets, { title = '' } = {}) {
   files['xl/_rels/workbook.xml.rels'] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${names.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${names.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
   files['xl/styles.xml'] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>`);
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF99"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf fontId="1" applyFont="1"/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf fillId="3" applyFill="1"/></cellXfs></styleSheet>`);
   return zipSync(files, { level: 6 });
 }

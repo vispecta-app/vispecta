@@ -3,6 +3,7 @@
 import { t, fmtNum, decimalSign } from '../i18n.js';
 import { heightAt, formatStation, stationAt } from '../alignment.js';
 import { computeSection, planeAxes, layout, toSvg, toPdf, toDxf, renderBackground, SCALES } from '../drawing.js';
+import { paperOf, tileIds, wireTiles } from './tiles.js';
 import { $, $$, download, h, state, toast, viewer, withLoading } from './core.js';
 import { outlineLoops, loopArea, planTriangles } from '../outline.js';
 import { projects } from '../main.js';
@@ -137,6 +138,7 @@ export function resetAnnotPoints(entry) { annotEdits.delete(editKey(entry)); pro
  * The drawing options chosen last time. Also at start, so the section window shows the points and
  * texts as set up before the dialog is opened.
  */
+let updateDrwTiles = () => {}; // set by wireTiles below
 function restoreDrawingOptions() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(DRW_OPTS) || 'null'); } catch { /* ignore */ }
@@ -147,6 +149,7 @@ function restoreDrawingOptions() {
     else if (el.tagName === 'SELECT') { if ([...el.options].some((o) => o.value === v)) el.value = v; } else el.value = v ?? '';
   }
   updateAnnotFormatUi();
+  updateDrwTiles();
 }
 
 /** The scale choices of the drawing dialog (also at start: the section window's sheet view uses them). */
@@ -160,7 +163,7 @@ function fillScaleOptions() {
 export function drawingOpts() {
   const scaleVal = $('#drw-scale').value || 'fit';
   return {
-    paper: $('#drw-paper').value, scale: scaleVal === 'fit' ? 'fit' : +scaleVal, fill: $('#drw-fill').checked,
+    paper: paperOf('drw'), scale: scaleVal === 'fit' ? 'fit' : +scaleVal, fill: $('#drw-fill').checked,
     mono: $('#drw-colors').value === 'mono', colors: $('#drw-colors').value,
     hatch: $('#drw-hatch').checked, lw: +$('#drw-lw').value || 0.35, // hatching and line weight (#50)
   };
@@ -174,7 +177,7 @@ export function drawingOpts() {
  * this browser and in the project, and can be exported / imported as a small JSON file.
  */
 const PRESET_KEY = 'onlineifc.drawingPresets';
-const presetIds = () => ['drw-format', 'drw-paper', 'drw-scale', 'drw-colors', 'drw-fill', 'drw-bg', 'drw-hatch', 'drw-lw',
+const presetIds = () => ['drw-format', 'drw-paper', ...tileIds('drw'), 'drw-scale', 'drw-colors', 'drw-fill', 'drw-bg', 'drw-hatch', 'drw-lw',
   'ann-on', 'ann-mode', 'ann-slopes', 'ann-outline', 'ann-angle', 'ann-mindist', 'ann-band', 'ann-text', 'ann-dims', ...ANN_FMT_IDS];
 const BUILTIN_PRESETS = [
   { name: 'preset.rail', builtin: true, values: { 'drw-format': 'pdf', 'drw-paper': 'A3', 'drw-scale': '100', 'drw-colors': 'shown', 'drw-fill': true, 'drw-bg': false, 'drw-hatch': true, 'drw-lw': '0.35',
@@ -233,6 +236,7 @@ function applyPreset(p) {
   }
   updateAnnotUi?.();
   updateAnnotFormatUi();
+  updateDrwTiles();
   updateSeriesUi?.();
   saveDrawingOptions();
   if (secViewer?.isOpen) { secViewer.view = null; secViewer.update(); }
@@ -299,6 +303,7 @@ function updateAnnotFormatUi() {
 for (const id of ['#ann-off-ref', '#ann-h-ref']) $(id).addEventListener('change', updateAnnotFormatUi);
 fillScaleOptions();
 restoreDrawingOptions();
+updateDrwTiles = wireTiles('drw');
 renderPresetSelect();
 // the section window shows the same texts: update it when a format changes
 $('#ann-format').addEventListener('change', () => { if (secViewer?.isOpen) secViewer.update(); });
@@ -343,7 +348,7 @@ export function annotOptions({ force = false } = {}) {
 function saveDrawingOptions() {
   try { localStorage.setItem(ANN_EXCLUDED, JSON.stringify($$('#ann-classes input').filter((b) => !b.checked).map((b) => b.value))); } catch { /* ignore */ }
   const out = {};
-  for (const id of ['drw-format', 'drw-paper', 'drw-scale', 'drw-colors', 'drw-fill', 'drw-bg', 'ann-on', 'ann-mode', 'ann-slopes', 'ann-outline', 'ann-angle', 'ann-mindist', 'drw-hatch', 'drw-lw', 'ann-band', 'ann-text', 'ann-dims', ...ANN_FMT_IDS]) {
+  for (const id of ['drw-format', 'drw-paper', ...tileIds('drw'), 'drw-scale', 'drw-colors', 'drw-fill', 'drw-bg', 'ann-on', 'ann-mode', 'ann-slopes', 'ann-outline', 'ann-angle', 'ann-mindist', 'drw-hatch', 'drw-lw', 'ann-band', 'ann-text', 'ann-dims', ...ANN_FMT_IDS]) {
     const el = $(`#${id}`);
     if (el) out[id] = el.type === 'checkbox' ? el.checked : el.value;
   }

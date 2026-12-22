@@ -38,6 +38,7 @@ import { exportTrack, openTrackReport, renderTrackParams, toggleTrackParams, tra
 import { boxSelect, initBoxSelect, setBoxSelect } from './app/boxselect.js';
 import { closeNotes, initNotes, notes, notesActions, notesCancel, notesClick, toggleNotes } from './app/notes.js';
 import { ContextMenu } from './contextmenu.js';
+import { layersView, openInspector } from './app/inspect.js';
 import { renderVersion } from './version.js';
 import { ProjectManager } from './projects.js';
 import { History } from './history.js';
@@ -51,7 +52,8 @@ import { initFloating } from './floating.js';
 import { setIdsColors } from './ids.js';
 import { showComparison, setCompareColors } from './compare.js';
 import { $, $$, EYE, EYE_OFF, ICONS, PALETTE, setCheck, addCloseX, download, h, state, toast, viewer, withLoading } from './app/core.js';
-import { comparison, dropStaleChecks, endComparison, openCompareDialog, openIdsDialog, renderComparison, runCompare, runIds } from './app/checks.js';
+import { chosenIds, comparison, dropStaleChecks, endComparison, openCompareDialog, openIdsDialog, renderComparison, runCompare, runIds } from './app/checks.js';
+import { openIdsEditor } from './app/idseditor.js';
 import { annotEdits, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
 import { closeTracker, flipDriveDir, openTracker, sectionAtTracker, setDrivePlaying, tracker, trackerAlignmentsChanged } from './app/station.js';
 import { exportProfile, openProfileDialog, openProfileViewer, profilePath, profNotes, profNotesFromJSON, profNotesToJSON, showProfile } from './app/profile.js';
@@ -71,6 +73,7 @@ import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
 import { openDataExport } from './app/dataexport.js';
 import { initPalette } from './app/palette.js';
 import { queryMatches } from './scenequery.js';
+import { openCobieDialog } from './app/cobie.js';
 import { clearReportLogo, reportLogo, setReportLogo } from './logo.js';
 
 
@@ -692,6 +695,7 @@ const contextMenu = new ContextMenu({
     if (!box.isEmpty()) viewer.fitBox(box);
   },
   setModelVisible: (m, on) => { m.setVisible(on); renderModels(); refreshVisibilityUi(); },
+  inspect: (m, id) => openInspector(m, id),
 });
 // The browser's own menu: the "contextmenu" event can reach our menu (it opens under the cursor when
 // the button is released, before the event on Windows) or a panel over the 3D view; never show it there.
@@ -709,7 +713,7 @@ for (const list of [$('#tab-tree'), $('#tab-classes')]) {
     if (!entry) return;
     e.preventDefault();
     const ids = entry.ids.length ? entry.ids : entry.selfId != null ? [entry.selfId] : [];
-    contextMenu.openForRow({ model: entry.model, ids }, row.querySelector('.lbl')?.textContent || '', e.clientX, e.clientY);
+    contextMenu.openForRow({ model: entry.model, ids, selfId: entry.selfId }, row.querySelector('.lbl')?.textContent || '', e.clientX, e.clientY);
   });
 }
 
@@ -788,6 +792,7 @@ document.addEventListener('click', (e) => {
     'drawing-run': () => exportDrawing(),
     'plan-outline': () => exportPlanOutline(),
     'ids-run': () => runIds(),
+    'ids-edit': async () => { const ids = await chosenIds(); if (ids !== false) openIdsEditor(ids?.text ?? null); },
     'compare-run': () => runCompare(),
     'box-select': () => setBoxSelect(!boxSelect.active),
     'plane-face': () => {
@@ -820,6 +825,7 @@ document.addEventListener('click', (e) => {
     'toggle-ortho': () => { if (walk.active) walk.stop(); setOrtho(!viewer.isOrtho); },
     walk: () => walk.toggle(),
     qto: () => qto.open(),
+    cobie: () => openCobieDialog(),
     'data-export': () => openDataExport({ ensureIndex: () => filters.ensureIndex(), filterMatches: () => filters.matches() }),
     'toggle-xray': () => setXray(!state.xray),
     'storey-cut': () => { state.storeyCut = !state.storeyCut; renderStoreyItems(); if (state.storey) showStorey(state.storey); },
@@ -1129,10 +1135,23 @@ function renderTree() {
   }
   const ul = h('ul');
   for (const m of viewer.models) {
-    const modelNode = { expressID: -1, children: [m.tree] };
+    const modelNode = { expressID: -1, children: [m.tree, ...groupBranches(m)] };
     ul.append(treeNode(m, modelNode, { open: true, label: modelTitle(m), rootModel: true }));
   }
   root.append(h('div', { class: 'tree' }, ul));
+}
+
+/** Zones, Systems, Groups and Types under a model (#329): virtual nodes, only when the model has them. */
+function groupBranches(m) {
+  const gr = m.groupings();
+  const nodeOf = (id, key, depth) => {
+    const sub = depth < 4 ? gr.byId.get(id)?.members : null; // nested systems/groups, guarded against cycles
+    return { expressID: id, key: `${key}:${id}`, children: (sub || []).map((x) => nodeOf(x, `${key}:${id}`, depth + 1)) };
+  };
+  return ['zones', 'systems', 'groups', 'types'].filter((k) => gr[k].length).map((k) => {
+    const key = `${m.uid}:br:${k}`;
+    return { expressID: -2, key, label: t(`tree.${k}`), cls: '', count: gr[k].length, children: gr[k].map((g) => nodeOf(g.id, key, 0)) };
+  });
 }
 
 function treeNode(model, node, { open = false, label = null, cls = null, rootModel = false, groupKey = null, groupChildren = null } = {}) {
@@ -1142,16 +1161,17 @@ function treeNode(model, node, { open = false, label = null, cls = null, rootMod
   const ids = groupChildren ? groupChildren.flatMap((c) => descendantIds(model, c)) : descendantIds(model, node);
 
   const caret = h('span', { class: 'caret', text: hasKids ? '▸' : '' });
-  const typeName = rootModel ? 'Model' : cls ?? model.typeName(id);
-  const text = label ?? model.label(id);
+  const typeName = rootModel ? 'Model' : cls ?? node.cls ?? model.typeName(id);
+  const text = label ?? node.label ?? model.label(id);
+  const virtual = rootModel || !!groupChildren || id < 0; // no IFC entity of its own
   // every eye says whose it is, and aria-pressed whether it is shown (#200)
   const eye = h('button', { class: 'eye', title: t('tree.toggleVisibility'), 'aria-label': `${t('tree.toggleVisibility')}: ${text}` });
   const row = h('div', { class: `node${rootModel ? ' model-root' : ''}` },
     caret,
     ids.length ? eye : h('span', { class: 'eye' }),
     h('span', { class: 'lbl', text }),
-    !rootModel && !groupChildren && text !== typeName ? h('span', { class: 'cls', text: typeName }) : null,
-    groupChildren ? h('span', { class: 'count', text: String(groupChildren.length) }) : null,
+    !virtual && text !== typeName ? h('span', { class: 'cls', text: typeName }) : null,
+    groupChildren || node.count ? h('span', { class: 'count', text: String(node.count ?? groupChildren.length) }) : null,
   );
   const li = h('li', {}, row);
   let childUl = null;
@@ -1174,11 +1194,11 @@ function treeNode(model, node, { open = false, label = null, cls = null, rootMod
   };
   caret.addEventListener('click', (e) => { e.stopPropagation(); expanded ? collapse() : expand(); });
   row.addEventListener('dblclick', (e) => { e.stopPropagation(); const b = model.getBox(ids); if (!b.isEmpty()) viewer.fitBox(b); });
-  const key = groupKey ?? (rootModel ? `${model.uid}:model` : `${model.uid}:${id}`);
+  const key = groupKey ?? node.key ?? (rootModel ? `${model.uid}:model` : `${model.uid}:${id}`);
   const rowKey = `tree:${key}`;
   row.dataset.key = rowKey;
-  const entry = { row, expand, ids, eye, model, selfId: rootModel || groupChildren ? null : id };
-  row.addEventListener('click', (e) => rowClick(e, rowKey, entry, rootModel || groupChildren ? null : id));
+  const entry = { row, expand, ids, eye, model, selfId: virtual ? null : id };
+  row.addEventListener('click', (e) => rowClick(e, rowKey, entry, virtual ? null : id));
   eye.addEventListener('click', (e) => {
     e.stopPropagation();
     eyeClick(model, ids, rowKey);
@@ -1199,7 +1219,7 @@ function renderChildren(model, node, children, ul, isGroup) {
     const more = () => {
       const end = Math.min(children.length, shown + CHUNK);
       const frag = document.createDocumentFragment();
-      for (; shown < end; shown++) frag.append(treeNode(model, children[shown], { open: node.expressID === -1 }));
+      for (; shown < end; shown++) frag.append(treeNode(model, children[shown], { open: node.expressID === -1 && !children[shown].label }));
       ul.append(frag);
       if (shown < children.length) {
         const btn = h('li', {}, h('button', { class: 'link tree-more', text: t('tree.showMore', { n: fmtNum(Math.min(CHUNK, children.length - shown)), rest: fmtNum(children.length - shown) }) }));
@@ -1474,7 +1494,7 @@ function renderSection(model, elementId, sec) {
       const a = h('a', { text: v });
       a.addEventListener('click', () => {
         const node = findNode(model.tree, meta.link);
-        const ids = node ? descendantIds(model, node) : [];
+        const ids = meta.ids ?? (node ? descendantIds(model, node) : []);
         select(model, ids.length ? ids : [meta.link], { activeId: meta.link });
         revealInTree(model, meta.link);
       });
@@ -1526,6 +1546,7 @@ function renderSection(model, elementId, sec) {
     warn ? h('div', { class: 'warn', text: warn }) : null,
     sec.note ? h('div', { class: 'sec-note', text: sec.note }) : null,
     h('table', { class: 'props' }, tbody),
+    sec.layers ? layersView(sec.layers) : null,
   );
 }
 

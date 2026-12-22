@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { validateXML } from 'xmllint-wasm';
 import { writeArrayBuffer } from 'geotiff';
 import proj4 from 'proj4';
 import { stationAt, sAtStation, stationMarks, stationJumps, heightAt, verticalElements } from '../src/alignment-math.js';
@@ -160,7 +161,7 @@ async function main() {
     const bvh = await page.evaluate(() => {
       const v = window.onlineIfc.viewer, rect = v.renderer.domElement.getBoundingClientRect();
       let buckets = 0, fromWorker = 0;
-      for (const m of v.models) for (const b of m.buckets) { buckets++; if (b.bvh) fromWorker++; }
+      for (const m of v.models) for (const b of m.buckets) { if (b.inst) continue; buckets++; if (b.bvh) fromWorker++; } // (instanced: built on first pick, #60)
       let same = 0, hits = 0, n = 0;
       for (let i = 0; i < 20; i++) for (let j = 0; j < 15; j++) {
         const x = rect.left + (i + 0.5) * rect.width / 20, y = rect.top + (j + 0.5) * rect.height / 15;
@@ -175,6 +176,29 @@ async function main() {
       return { buckets, fromWorker, n, hits, same };
     });
     check('picking index (BVH) built in the IFC worker, picks like three.js', bvh.fromWorker === bvh.buckets && bvh.hits > 20 && bvh.same === bvh.n, JSON.stringify(bvh));
+
+    // ---------------------------------------------------------------- zones, systems and types in the tree (#329)
+    const grp = await page.evaluate(async () => {
+      const { viewer, state } = window.onlineIfc;
+      const hvac = viewer.models.find((m) => /Hvac/.test(m.name));
+      const branches = [...document.querySelectorAll('#tree .node[data-key*=":br:"]')].map((r) => r.dataset.key.split(':br:')[1]).filter((k) => !k.includes(':'));
+      const sysRow = document.querySelector(`#tree .node[data-key="tree:${hvac.uid}:br:systems"]`);
+      sysRow.querySelector('.caret').click();
+      const row = sysRow.closest('li').querySelector(':scope > ul .node');
+      row.click();
+      const sel = state.selection.get(hvac)?.size || 0;
+      await new Promise((r) => setTimeout(r, 600));
+      const propsClass = document.querySelector('#props')?.textContent.includes('IfcDistributionSystem');
+      row.querySelector('button.eye').click();
+      const hidden = [...state.selection.get(hvac)].every((x) => hvac.isHidden(x));
+      row.querySelector('button.eye').click();
+      const member = [...state.selection.get(hvac)][0];
+      const groupsSec = (await hvac.getElementData(member)).sections.find((s) => s.title === 'Groups and systems');
+      return { branches: [...new Set(branches)].sort().join(','), sel, propsClass, hidden, groupsSec: groupsSec?.rows.length || 0 };
+    });
+    check('tree shows Zones, Systems and Types branches when a model has them (#329)', /systems/.test(grp.branches) && /zones/.test(grp.branches) && /types/.test(grp.branches), grp.branches);
+    check('system row selects its elements, shows the system in properties, eye hides them (#329)', grp.sel > 0 && grp.propsClass && grp.hidden, JSON.stringify(grp));
+    check('properties of an element list its groups and systems (#329)', grp.groupsSec > 0, JSON.stringify(grp));
 
     // ---------------------------------------------------------------- station section on Track, section window, SVG
     await page.evaluate(() => document.querySelector('[data-action="plane-station"]').click());
@@ -238,6 +262,21 @@ async function main() {
     const [dl] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
     const svg = fs.readFileSync(await dl.path(), 'utf8');
     check('SVG drawing of the section', svg.includes('<svg') && svg.length > 2000, `${svg.length} bytes`);
+    {
+      // A4 tiles in the drawing dialog (#314): a 2 × 5 grid gives a PDF of 10 A4 pages; a grid over 3 × 8 is put back
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await page.selectOption('#drw-paper', 'tiles');
+      const tset = (vals) => page.evaluate((v) => { for (const [q, x] of Object.entries(v)) { const el = document.querySelector(q); if (el.type === 'checkbox') el.checked = x; else el.value = x; el.dispatchEvent(new Event('change', { bubbles: true })); } }, vals);
+      await tset({ '#drw-format': 'pdf', '#drw-scale': 'fit', '#drw-tile-cols': '2', '#drw-tile-rows': '5', '#drw-tile-orient': 'landscape' });
+      await tset({ '#drw-tile-cols': '4' });
+      const tui = await page.evaluate(() => ({ shown: !document.querySelector('#drw-tiles').hidden, cols: document.querySelector('#drw-tile-cols').value, info: document.querySelector('#drw-tile-info').textContent }));
+      const [dlT] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
+      const tpdf = fs.readFileSync(await dlT.path(), 'latin1');
+      const a4 = [...tpdf.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].every((x) => Math.round(+x[1]) === 842 && Math.round(+x[2]) === 595);
+      check('drawing dialog: A4 tiles 2 × 5 give a PDF of 10 A4 pages, a 4-column grid is rejected (#314)',
+        tui.shown && tui.cols === '2' && tui.info === '2 × 5 A4 = 584 × 1010 mm' && /\/Count 10\b/.test(tpdf) && a4, JSON.stringify({ tui, count: tpdf.match(/\/Count \d+/)?.[0], a4 }));
+    }
     {
       // a series of cross sections along the track: every page's cut lies inside the frame, also where
       // the track rises or falls along the series (the cuts were placed by the union of all heights)
@@ -589,6 +628,36 @@ async function main() {
       return { ok, n };
     });
     check('filters: property index with quantities worked out when read', pidx.ok && pidx.n > 300, `${pidx.n} elements`);
+    // ---------------------------------------------------------------- COBie (#347): the house as COBie 2.4 sheets, empty required cells marked, Excel and HTML
+    await page.evaluate(() => document.querySelector('[data-action="cobie"]').click());
+    await page.waitForSelector('#cobie-dialog[open] #cobie-table');
+    const cobieUi = await page.evaluate(() => {
+      const sel = document.querySelector('#cobie-sheet');
+      sel.value = String([...sel.options].findIndex((o) => o.textContent.startsWith('Space ')));
+      sel.dispatchEvent(new Event('change'));
+      const head = [...document.querySelectorAll('#cobie-table th')].map((x) => x.textContent);
+      return { sheets: sel.options.length, head: head.slice(0, 6).join('|'), rows: [...document.querySelectorAll('#cobie-table tbody tr')].map((r) => r.cells[0].textContent), miss: document.querySelectorAll('#cobie-table td.miss').length };
+    });
+    const [cbX] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('#cobie-xlsx').click())]);
+    const cbFf = await import('fflate');
+    const cbz = cbFf.unzipSync(new Uint8Array(fs.readFileSync(await cbX.path())));
+    const cbWb = cbFf.strFromU8(cbz['xl/workbook.xml']);
+    const cbSheet = (n) => cbFf.strFromU8(cbz[`xl/worksheets/sheet${n}.xml`]);
+    const [cbH] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('#cobie-html').click())]);
+    const cbHtml = fs.readFileSync(await cbH.path(), 'utf8');
+    await page.evaluate(() => document.querySelector('#cobie-dialog').close());
+    const cobie = {
+      ui: cobieUi,
+      names: [...cbWb.matchAll(/<sheet name="([^"]+)"/g)].map((x) => x[1]).join(','),
+      zone: /house - living space/.test(cbSheet(5)) && /living room,entry hall/.test(cbSheet(5)),
+      system: /house - chimney flue/.test(cbSheet(8)),
+      facility: /Single-family house/.test(cbSheet(2)) && /E-AAA:Single-family house/.test(cbSheet(2)) && /meters/.test(cbSheet(2)),
+      marked: /<c r="A1" t="inlineStr" s="2">/.test(cbSheet(4)) && /s="3"\/>/.test(cbSheet(4)),
+      html: /<th class="req">Name<\/th>/.test(cbHtml) && /class="miss"/.test(cbHtml) && /living room/.test(cbHtml),
+    };
+    check('COBie: the house sample as COBie 2.4 sheets, empty required cells marked, in Excel and HTML',
+      cobie.names === 'Contact,Facility,Floor,Space,Zone,Type,Component,System' && cobie.ui.sheets === 8 && cobie.ui.head === 'Name *|CreatedBy *|CreatedOn *|Category *|FloorName *|Description *'
+      && cobie.ui.rows.includes('living room') && cobie.ui.rows.includes('entry hall') && cobie.ui.miss > 0 && cobie.zone && cobie.system && cobie.facility && cobie.marked && cobie.html, JSON.stringify(cobie));
     // the Filters tab has the selection bar too: what the filter selected is counted there, and cleared with one click
     await page.evaluate(() => { const v = document.querySelector('#filters .rule input'); v.value = 'IfcSlab'; v.dispatchEvent(new Event('input')); });
     await page.waitForTimeout(300);
@@ -922,6 +991,74 @@ async function main() {
       await pv.context().close();
     }
 
+    // ---------------------------------------------------------------- entity inspector, model statistics, material layers (#342)
+    {
+      const pi = await newPage(browser, base, errors);
+      await pi.setInputFiles('#file-input', path.join(ROOT, 'tests/fixtures/layered-wall.ifc'));
+      await pi.waitForFunction(() => window.onlineIfc.viewer.models.length === 1 && document.querySelector('#tree .node[data-key]'), null, { timeout: 60000 });
+      await idle(pi);
+      // right click the wall in the Structure tree, "Inspect entity"
+      const opened = await pi.evaluate(async () => {
+        document.querySelector('#tree .node[data-key$=":cls:IfcWall"] > .caret')?.click(); // the wall is under its class, closed
+        await new Promise((r) => setTimeout(r, 100));
+        const row = [...document.querySelectorAll('#tree .node[data-key]')].find((r) => r.textContent.includes('Layered wall'));
+        if (!row) return 'no row';
+        const b = row.getBoundingClientRect();
+        row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.bottom }));
+        const item = [...document.querySelectorAll('.ctx-menu .ctx-item')].find((x) => x.textContent.trim() === 'Inspect entity');
+        if (!item) return 'no item';
+        item.click();
+        return 'ok';
+      });
+      const insp = await pi.evaluate(async () => {
+        const d = document.querySelector('#inspect-dialog[open]');
+        if (!d) return null;
+        const place = [...d.querySelectorAll('.insp-tree > li > details')].find((x) => x.querySelector('summary .k')?.textContent === 'ObjectPlacement');
+        place.querySelector('summary').focus();
+        place.querySelector('summary').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        await new Promise((r) => setTimeout(r, 50));
+        const out = {
+          head: d.querySelector('.insp-head b')?.textContent,
+          step: d.querySelector('.insp-step')?.textContent,
+          path: d.querySelector('.insp-path')?.textContent,
+          inverse: [...d.querySelectorAll('.insp-tree > li.inv .k')].map((x) => x.textContent),
+          expanded: place.open && place.querySelectorAll(':scope > ul > li').length,
+        };
+        [...d.querySelectorAll('.insp-head button')].find((x) => x.textContent === 'Find users').click();
+        out.users = [...d.querySelectorAll('.insp-list button')].map((x) => x.textContent);
+        const q = d.querySelector('#insp-query'), find = (s) => { q.value = s; q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); };
+        find('IfcProduct');
+        out.byClass = [...d.querySelectorAll('.insp-list button')].map((x) => x.textContent);
+        find('2ZJ6wJ8Pn9sBGSqVHo0d$1');
+        out.byGuid = d.querySelector('.insp-head b')?.textContent;
+        find('#52');
+        out.byId = d.querySelector('.insp-head b')?.textContent;
+        d.close();
+        return out;
+      });
+      check('entity inspector: STEP line, explicit and inverse attributes, path, users, search (#342)', opened === 'ok' && insp && insp.head === '#30 IfcWall'
+        && insp.step.startsWith("#30=IFCWALL('3vB2YO$MX4xv5uCqZZG05x',$,'Layered wall',$,$,#31,#35,$,.STANDARD.);") && /IfcProject #1 › IfcSite #20 › IfcWall #30/.test(insp.path)
+        && insp.inverse.includes('ContainedInStructure') && insp.inverse.includes('HasAssociations') && insp.expanded >= 2
+        && insp.users.join('|') === '#40 IfcRelContainedInSpatialStructure · RelatedElements|#56 IfcRelAssociatesMaterial · RelatedObjects'
+        && insp.byClass.length === 2 && insp.byGuid === '#20 IfcSite' && insp.byId === '#52 IfcMaterialLayer', JSON.stringify({ opened, insp }));
+      // the wall's material layers in the properties panel, and the model statistics on its card
+      const layers = await pi.evaluate(async () => {
+        const row = [...document.querySelectorAll('#tree .node[data-key]')].find((r) => r.textContent.includes('Layered wall'));
+        row.click();
+        for (let i = 0; i < 50 && !document.querySelector('#props .layers'); i++) await new Promise((r) => setTimeout(r, 50));
+        const rows = [...document.querySelectorAll('#props .layers tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent).join('/'));
+        const card = document.querySelector('.model-card');
+        if (!card.classList.contains('open')) card.querySelector('.mg-caret').click();
+        const st = document.querySelector('.model-card .model-stats');
+        st.open = true;
+        await new Promise((r) => setTimeout(r, 50));
+        return { rows, rects: document.querySelectorAll('#props .layers svg rect').length, stats: [...st.querySelectorAll(':scope > table td')].map((td) => td.textContent) };
+      });
+      check('material layers: drawing and table for an IfcMaterialLayerSetUsage; model statistics (#342)', layers.rows.join('|') === '1/Core/0.2/Concrete/-0.15|2/Insulation layer/0.1/Insulation/0.05'
+        && layers.rects === 2 && layers.stats[1] === '25' && layers.stats[3] === '1' && layers.stats[5] === '12' && layers.stats.some((s) => / ms$/.test(s)), JSON.stringify(layers));
+      await pi.context().close();
+    }
+
     // ---------------------------------------------------------------- compare versions without GlobalIds, Excel/HTML report (#327)
     {
       const pc = await newPage(browser, base, errors);
@@ -1143,6 +1280,16 @@ async function main() {
       check('tiled printing: A4 grid with overlap, a point on the right sheet, the drawing shared by all pages (#311)',
         JSON.stringify(r) === '{"one":[297,210,1],"big":[610,2306,24],"wide":[2306,610],"t":[2,1,100,13],"scale":1000,"pages":24,"forms":1}' && tooMany, JSON.stringify(r));
     }
+    // A4 tiles (#314): a small drawing at a fixed scale on 3 × 3 tiles keeps only the sheets it or the title block touches;
+    // a profile at a fixed scale is split by the width of the whole strip
+    {
+      const sec = { bounds: { minX: 0, minY: 0, maxX: 100, maxY: 50 }, layers: new Map() };
+      const kept = layout(sec, { paper: { cols: 3, rows: 3, skipEmpty: true }, scale: 1000 }).grid.tiles.map((q) => `${q.col}${q.row}`).join();
+      const all = layout(sec, { paper: { cols: 3, rows: 3 }, scale: 1000 }).grid.tiles.length;
+      const strip = profileSheets(0, 5000, { paper: { cols: 5, rows: 1 }, scale: 1000 }), a4 = profileSheets(0, 5000, { paper: 'A4', scale: 1000 });
+      check('tiled printing: empty sheets left out on request; profile sheets as long as the tile strip (#314)',
+        kept === '11,02,12,22' && all === 9 && Math.round(strip[0].len) === 1401 && strip.length === 4 && a4.length === 20, JSON.stringify({ kept, all, strip: strip.length, len: strip[0].len, a4: a4.length }));
+    }
     // geometry bands (#293) at the bottom of the window; turning one off in the dialog removes its row
     const bandLabels = () => page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-bands .sv-band-label')].map((x) => x.textContent));
     const bands1 = await bandLabels();
@@ -1218,6 +1365,28 @@ async function main() {
     await profSet({ '#prof-hscale': 'fit', '#prof-tb-project': '', '#prof-overlap': '20', '#prof-vscale': '100' });
     check('profile window: export at a horizontal / vertical scale gives one PDF page per sheet, with the title block fields, too high sheets clipped (#294)',
       expItems.slice(0, 3).join() === 'PDF,SVG,DXF' && nSheets >= 2 && profPdf.includes('(SmokeProj)') && profPdf.includes(`(${nSheets} / ${nSheets})`) && profPdf.includes('1:500 / 1:50') && profPdf.includes(' re W n'), JSON.stringify({ expItems, nSheets, file: profDl.suggestedFilename() }));
+    {
+      // A4 tiles for the profile (#314): fitted on 2 × 5 tiles = 10 A4 pages; at 1:500 on a 5 × 1 strip each sheet is as long as
+      // the five tiles together, so there are fewer sheets than on A3, each cut into 5 pages
+      const profPdfNow = async () => {
+        await page2.evaluate(() => document.querySelector('.secview.sv-prof .sv-export').click());
+        const [d] = await Promise.all([page2.waitForEvent('download', { timeout: 120000 }), page2.evaluate(() => document.querySelector('.secview.sv-prof .sv-exp button').click())]);
+        return +(fs.readFileSync(await d.path()).toString('latin1').match(/\/Count (\d+)/) || [])[1];
+      };
+      await profSet({ '#prof-paper': 'tiles', '#prof-tile-cols': '2', '#prof-tile-rows': '5', '#prof-tile-orient': 'landscape', '#prof-hscale': 'fit' });
+      const fitPages = await profPdfNow();
+      await profSet({ '#prof-tile-rows': '1', '#prof-tile-cols': '5', '#prof-hscale': '500', '#prof-vscale': '50', '#prof-overlap': '10' });
+      const stripPages = await profPdfNow();
+      // the window's sheet view draws the tile grid as thin lines
+      const sheetBtn = () => page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-head button')].find((b) => (b.title || b.getAttribute('aria-label') || '').startsWith('Show as the drawing')).click());
+      await sheetBtn();
+      await page2.waitForSelector('.secview.sv-prof .sv-tiles rect', { timeout: 30000 }).catch(() => {});
+      const lines = await page2.evaluate(() => document.querySelectorAll('.secview.sv-prof .sv-tiles rect').length);
+      await sheetBtn();
+      await profSet({ '#prof-paper': 'A3', '#prof-hscale': 'fit', '#prof-overlap': '20', '#prof-vscale': '100' });
+      check('profile: A4 tiles 2 × 5 give 10 pages; at a scale a 5 × 1 strip makes fewer, longer sheets of 5 pages each (#314)',
+        fitPages === 10 && stripPages % 5 === 0 && stripPages / 5 >= 1 && stripPages / 5 < nSheets && lines === 5, JSON.stringify({ fitPages, stripPages, nSheets, lines }));
+    }
     await page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-head button')].at(-1).click());
     await page2.evaluate(() => document.querySelector('[data-action="station-close"]').click());
     // single-letter shortcuts can be turned off in Settings (#205)
@@ -1430,10 +1599,10 @@ async function main() {
     // axe-core with the rail sample loaded, beyond the start page (#204): the Views and Issues tabs, the
     // Settings and IDS dialogs
     await page2.evaluate(fs.readFileSync(path.join(ROOT, 'node_modules/axe-core/axe.min.js'), 'utf8'));
-    const axeRun = () => page2.evaluate(async () => {
-      const res = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, rules: { 'heading-order': { enabled: true } } });
+    const axeRun = (within = null) => page2.evaluate(async (q) => {
+      const res = await window.axe.run(q ? document.querySelector(q) : document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, rules: { 'heading-order': { enabled: true } } });
       return res.violations.filter((v) => ['serious', 'critical'].includes(v.impact) || v.id === 'heading-order').map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0].target.join(' ')}`);
-    });
+    }, within);
     const axe2 = {};
     for (const tab of ['views', 'issues']) {
       await page2.click(`.tab[data-tab="${tab}"]`);
@@ -1445,8 +1614,112 @@ async function main() {
       axe2[name] = await axeRun();
       await page2.evaluate((q) => document.querySelector(q).close(), `#${name}-dialog`);
     }
+    // IDS editor (#325): the four examples open and save without losing content, a new IDS made in the
+    // editor validates against the buildingSMART XSD, and "Check models" runs the check on it
+    const xsdDir = path.join(ROOT, 'tests/fixtures/ids-xsd');
+    const xsdOk = async (xml) => {
+      const r = await validateXML({ xml: [{ fileName: 'test.ids', contents: xml }], schema: [fs.readFileSync(path.join(xsdDir, 'ids.xsd'), 'utf8')],
+        preload: ['XMLSchema.xsd', 'datatypes.xsd', 'xml.xsd'].map((f) => ({ fileName: f, contents: fs.readFileSync(path.join(xsdDir, f), 'utf8') })) });
+      return r.valid || r.errors.map((e) => e.rawMessage).join(' | ').slice(0, 300);
+    };
+    const idseSave = async () => {
+      const [dl] = await Promise.all([page2.waitForEvent('download'), page2.click('#idse-save')]);
+      return fs.readFileSync(await dl.path(), 'utf8');
+    };
+    const idseOpen = async (example) => {
+      await page2.evaluate((ex) => {
+        if (!document.querySelector('#ids-dialog').open) document.querySelector('[data-action="ids"]').click();
+        const sel = document.querySelector('#ids-example');
+        sel.value = ex; sel.dispatchEvent(new Event('change'));
+        document.querySelector('[data-action="ids-edit"]').click();
+      }, example);
+      await page2.waitForSelector('#ids-editor[open]');
+      await page2.waitForFunction(() => document.querySelector('#loading').hidden && document.querySelector('#idse-psets').options.length);
+    };
+    const roundTrip = {};
+    for (const ex of fs.readdirSync(path.join(ROOT, 'public/examples/ids'))) {
+      await idseOpen(ex);
+      const saved = await idseSave();
+      const same = await page2.evaluate(([a, b]) => {
+        // element names, attributes and texts, in order, ignoring whitespace between elements
+        const canon = (el) => [el.localName, [...el.attributes].filter((x) => !x.name.startsWith('xmlns')).map((x) => `${x.name}=${x.value}`).sort(),
+          el.children.length ? '' : el.textContent.trim(), [...el.children].map(canon)];
+        const c = (s) => JSON.stringify(canon(new DOMParser().parseFromString(s, 'application/xml').documentElement));
+        return c(a) === c(b);
+      }, [fs.readFileSync(path.join(ROOT, 'public/examples/ids', ex), 'utf8'), saved]);
+      roundTrip[ex] = same && (await xsdOk(saved));
+      await page2.evaluate(() => document.querySelector('#ids-editor').close());
+    }
+    check('IDS editor: the four example files open and save without losing content, and validate against the IDS 1.0 XSD (#325)',
+      Object.keys(roundTrip).length === 4 && Object.values(roundTrip).every((v) => v === true), JSON.stringify(roundTrip));
+    // a new IDS: the pickers suggest names from the loaded models
+    await idseOpen('');
+    const picked = await page2.evaluate(() => {
+      const q = (s) => document.querySelector(s), opts = (id) => [...q(`#${id}`).options].map((o) => o.value);
+      const set = (el, v) => { el.value = v; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input')); };
+      q('#idse-new').click();
+      const empty = document.querySelectorAll('#idse-specs details').length;
+      set(q('#ids-editor [data-info="title"]'), 'Smoke test');
+      set(q('#ids-editor [data-info="date"]'), '2026-12-22');
+      q('#idse-add-spec').click();
+      const spec = () => q('#idse-specs > details:last-child');
+      const [classes, psets, props] = [opts('idse-classes'), opts('idse-psets'), opts('idse-props')];
+      const entityIn = spec().querySelector('.idse-facets .idse-val input');
+      set(entityIn, classes[0]);
+      // requirements: a property with a range, an attribute that is one of two values
+      set(spec().querySelectorAll('.idse-facets')[1].querySelector(':scope > select'), 'property');
+      const prop = spec().querySelectorAll('.idse-facets')[1].querySelector('.idse-facet');
+      const [pIn, bIn, vIn] = prop.querySelectorAll('.idse-val input');
+      set(pIn, psets[0]); set(bIn, props[0]);
+      set(prop.querySelectorAll('.idse-val select')[2], 'range'); set(vIn, '0..100');
+      set(spec().querySelectorAll('.idse-facets')[1].querySelector(':scope > select'), 'attribute');
+      const attr = spec().querySelectorAll('.idse-facets')[1].querySelectorAll('.idse-facet')[1];
+      set(attr.querySelector('.idse-val input'), 'Name');
+      set(attr.querySelectorAll('.idse-val select')[1], 'enum'); set(attr.querySelectorAll('.idse-val input')[1], 'A | B');
+      return { empty, classes: classes.length, ifc: classes.every((c) => /^IFC[A-Z0-9]+$/.test(c)), signal: classes.includes('IFCSIGNAL'), psets: psets.length, props: props.length, list: entityIn.getAttribute('list') };
+    });
+    const made = await idseSave();
+    check('IDS editor: class, property set and property pickers list names from the loaded models (#325)',
+      picked.empty === 0 && picked.classes > 0 && picked.ifc && picked.psets > 0 && picked.props > 0 && picked.list === 'idse-classes', JSON.stringify(picked));
+    const madeOk = await xsdOk(made);
+    check('IDS editor: a new IDS with a range and an enumeration validates against the IDS 1.0 XSD (#325)',
+      madeOk === true && /<xs:minInclusive value="0"\/><xs:maxInclusive value="100"\/>/.test(made) && /<xs:enumeration value="A"\/><xs:enumeration value="B"\/>/.test(made), String(madeOk));
+    // the editor alone: toasts and the view cube behind the modal are not its targets (axe target-size)
+    axe2.idsEditor = await axeRun('#ids-editor');
+    // an invalid IDS is not saved: a message says what is missing
+    const invalid = await page2.evaluate(async () => {
+      const name = document.querySelector('#idse-specs > details:last-child input');
+      name.value = ''; name.dispatchEvent(new Event('input'));
+      let downloads = 0;
+      const orig = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () { if (this.download) downloads++; else orig.call(this); };
+      document.querySelector('#idse-save').click();
+      HTMLAnchorElement.prototype.click = orig;
+      name.value = 'Spec'; name.dispatchEvent(new Event('input'));
+      return { downloads, toast: [...document.querySelectorAll('#toasts-alert .toast')].pop()?.textContent };
+    });
+    check('IDS editor: an IDS with a missing specification name is not saved, and a message says why (#325)', invalid.downloads === 0 && /1/.test(invalid.toast || ''), JSON.stringify(invalid));
+    // "Check models" checks the ticked models against the IDS in the editor (the Python run is stood in for)
+    const idseRun = await page2.evaluate(async () => {
+      const { python } = window.onlineIfc, orig = python.runCodeResult;
+      const sent = [];
+      python.runCodeResult = async (code, { files }) => {
+        sent.push(files[0].text);
+        return { result: JSON.stringify({ title: 'Smoke test', status: true, specs: [{ name: 'Spec', status: true, skipped: false, applicable: 0, pass: 0, fail: 0, cardinality: 'optional', requirements: [], failed: [], applicableIds: [] }] }) };
+      };
+      try {
+        document.querySelector('#idse-run').click();
+        await new Promise((r) => setTimeout(r, 300));
+      } finally { python.runCodeResult = orig; }
+      const panel = document.querySelector('#ids-panel');
+      return { runs: sent.length, models: document.querySelectorAll('#ids-models input:checked').length, title: sent[0]?.includes('<ids:title>Smoke test</ids:title>'),
+        panel: !panel.hidden, closed: !document.querySelector('#ids-editor').open && !document.querySelector('#ids-dialog').open };
+    });
+    check('IDS editor: "Check models" runs the IDS check on the ticked models and shows the results (#325)',
+      idseRun.runs === idseRun.models && idseRun.runs > 0 && idseRun.title && idseRun.panel && idseRun.closed, JSON.stringify(idseRun));
+    await page2.evaluate(() => document.querySelector('#ids-panel .cmp-head .icon-btn').click());
     await page2.click('.tab[data-tab="tree"]');
-    check('accessibility with the rail sample: Views, Issues, Settings, IDS (axe-core, #204)', Object.values(axe2).every((v) => !v.length), JSON.stringify(axe2).slice(0, 600));
+    check('accessibility with the rail sample: Views, Issues, Settings, IDS, IDS editor (axe-core, #204)', Object.values(axe2).every((v) => !v.length), JSON.stringify(axe2).slice(0, 600));
     // Python (#150): a model whose load failed in the worker is sent again with the next run, and the
     // chosen model stays the active one (the build has no Python runtime: a stand-in worker answers)
     const pyFail = await page2.evaluate(async () => {
@@ -1644,6 +1917,27 @@ async function main() {
       return { buckets: m.buckets.length, colours, ids: ids.size, elements: m.elementIds.size };
     });
     check('long model split into cells for view culling (#60)', cells.buckets > cells.colours && cells.ids === cells.elements, `${cells.buckets} buckets for ${cells.colours} colours, ${cells.ids} elements`);
+    // repeated geometry (sleepers, fastenings) is drawn instanced (#60): stored once, picked, hidden and measured per element
+    const inst = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer;
+      const m = v.models.find((x) => x.name === '02-Track.ifc');
+      const ib = m.buckets.filter((b) => b.inst);
+      // the largest repeated object (a sleeper), hit from above (the ballast is level with its top: only it is accepted)
+      const b = ib.reduce((a, x) => (x.geometry.boundingSphere.radius > a.geometry.boundingSphere.radius ? x : a));
+      const id = b.inst.ids[Math.floor(b.inst.ids.length / 2)];
+      const box = m.getBox([id]), c = box.getCenter(box.min.clone());
+      const from = c.clone().setY(box.max.y + 20), down = c.clone().set(0, -1, 0);
+      const only = (mm, i) => mm === m && i === id;
+      const hit = v.raycast(from, down, 100, only);
+      const n0 = b.mesh.count;
+      m.hide([id]);
+      const n1 = b.mesh.count;
+      const after = v.raycast(from, down, 100, only);
+      m.show([id]);
+      const q = m.computeQuantities(id);
+      return { buckets: ib.length, instances: ib.reduce((n, x) => n + x.inst.ids.length, 0), hit: hit?.id === id && hit.object.userData.instance >= 0, hidden: n0 - n1, after: !after, back: b.mesh.count === n0, vol: q?.volume > 0 };
+    });
+    check('repeated geometry drawn instanced: picked, hidden and measured per element (#60)', inst.buckets > 0 && inst.instances > 1000 && inst.hit && inst.hidden === 1 && inst.after && inst.back && inst.vol, JSON.stringify(inst));
     check('railway sample: 9 models and a LAZ survey placed in map coordinates', rail.cloud === 'map', `terrain models: ${rail.terrain}`);
     // model groups by drag and drop: a card dragged onto "new group", then onto another group; by finger (touch)
     await page2.click('.tab[data-tab="models"]');
@@ -3036,7 +3330,7 @@ ENDSEC;
       await pm.open(id);
       const r = v.clouds.find((q) => q.name === 'two-scans.e57');
       // the models come from the geometry cache, with their picking index (BVH)
-      const models = { n: v.models.length, cache: v.models.filter((m) => m.geometrySource === 'cache').length, bvh: v.models.filter((m) => m.buckets.every((b) => b.bvh)).length };
+      const models = { n: v.models.length, cache: v.models.filter((m) => m.geometrySource === 'cache').length, bvh: v.models.filter((m) => m.buckets.every((b) => b.bvh || b.inst)).length };
       return { empty, n: v.clouds.length, alias: r?.alias, mode: r?.mode, size: r?.pointSize, count: r?.count, models };
     });
     check('point clouds saved in the project and opened again with their settings', proj.empty === 0 && proj.n === 2 && proj.alias === 'Rooms' && proj.mode === 'intensity' && proj.size === 3 && proj.count === 50000, JSON.stringify({ ...proj, models: undefined }));

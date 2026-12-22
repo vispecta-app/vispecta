@@ -44,12 +44,11 @@ export function selectInVolume(models, volume, cuts, whole) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   for (const model of models) {
     if (!model.visible) continue;
-    const touched = new Set(), local = new Map(); // bucket -> {vol, cut, pos}: planes in its own coordinates
-    for (const mesh of model.pickTargets()) {
+    const touched = new Set();
+    // an instanced bucket's pick mesh stands for one mesh per instance (#60)
+    for (const mesh of model.pickTargets().flatMap((m) => m.userData.proxies?.() || m)) {
       const inv = mesh.matrixWorld.clone().invert();
-      const vol = volume.map((p) => p.clone().applyMatrix4(inv)), cut = cuts.map((p) => p.clone().applyMatrix4(inv));
-      const all = [...vol, ...cut];
-      local.set(mesh.userData.bucket, { vol, cut, pos: mesh.geometry.getAttribute('position') });
+      const all = [...volume, ...cuts].map((p) => p.clone().applyMatrix4(inv));
       mesh.geometry.boundsTree.shapecast({
         intersectsBounds: (box) => boxSide(box, all),
         intersectsTriangle: (tri, i, contained) => {
@@ -61,10 +60,13 @@ export function selectInVolume(models, volume, cuts, whole) {
     }
     let ids = [...touched];
     // window: no triangle of the element may stick out of the volume where the cuts leave it
+    // (the planes in the model's coordinates, those of the elements' positions)
+    const inv = model.group.matrixWorld.clone().invert();
+    const vol = volume.map((p) => p.clone().applyMatrix4(inv)), cut = cuts.map((p) => p.clone().applyMatrix4(inv));
     if (whole) ids = ids.filter((id) => model.itemsOf(id).every(([bk, it]) => {
-      const { vol, cut, pos } = local.get(bk);
+      const P = bk.positions;
       for (let k = it.start; k + 2 < it.start + it.count; k += 3) {
-        a.fromBufferAttribute(pos, bk.index[k]); b.fromBufferAttribute(pos, bk.index[k + 1]); c.fromBufferAttribute(pos, bk.index[k + 2]);
+        a.fromArray(P, bk.index[k] * 3); b.fromArray(P, bk.index[k + 1] * 3); c.fromArray(P, bk.index[k + 2] * 3);
         for (const p of clipPolygon([a, b, c], cut)) if (vol.some((pl) => pl.distanceToPoint(p) < -EPS)) return false;
       }
       return true;
