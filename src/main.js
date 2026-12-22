@@ -60,7 +60,8 @@ import { openSetsDialog, setsFromJSON, setsToJSON, stationSets } from './app/sta
 import { flagSelected, flags, flagsMerge, flagsRestore, flagsToJSON, renderFlags } from './app/flags.js';
 import { groupOf, modelTitle, newModelGroup, renderModels } from './app/browser.js';
 import { crsChanged, openCrsOverview, projectCrsChosen, setProjectCrsChosen, updateCrsChip } from './app/crs.js';
-import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
+import { buildTerrain, openIfcFiles, openMeshFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
+import { plyHasFaces } from './mesh.js';
 import { endMovePick, modelMoves, movePick, movePickClick, movesFromJSON, movesToJSON, setMove } from './app/move.js';
 import { CLOUD_FILE, cloudSettings, cloudsChanged, fileHandles, fileId, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
 import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCorridorHits, showCorridor } from './app/corridor.js';
@@ -169,7 +170,11 @@ async function openFiles(files) {
   const landxmls = [];
   for (const f of xmls) { try { if (/<LandXML\b/i.test(await f.slice(0, 4096).text())) landxmls.push(f); } catch { /* not readable */ } }
   const idss = all.filter((f) => /\.ids$/i.test(f.name) || (/\.xml$/i.test(f.name) && $('#ids-dialog').open));
-  const clouds = all.filter((f) => CLOUD_FILE.test(f.name)); // point clouds (#27)
+  // meshes (#330): OBJ, and PLY with faces (a PLY without faces is a point cloud), with their MTL files and textures
+  const meshes = [];
+  for (const f of all) if (/\.obj$/i.test(f.name) || (/\.ply$/i.test(f.name) && plyHasFaces(new Uint8Array(await f.slice(0, 65536).arrayBuffer())))) meshes.push(f);
+  const meshParts = meshes.length ? all.filter((f) => /\.(mtl|png|jpe?g|webp|bmp)$/i.test(f.name)) : [];
+  const clouds = all.filter((f) => CLOUD_FILE.test(f.name) && !meshes.includes(f)); // point clouds (#27)
   const tiffs = all.filter((f) => /\.tiff?$/i.test(f.name)); // height models (DHM GeoTIFF, #92) or orthophotos
   // world files (.tfw …) go with the TIFF of the same name: the georeference of an orthophoto without GeoTIFF tags
   const worlds = all.filter((f) => /\.(tfw|tifw|tiffw|wld)$/i.test(f.name));
@@ -179,11 +184,12 @@ async function openFiles(files) {
     if (tif) tif.__world = await w.text();
   }
   const cads = all.filter((f) => CAD_FILE.test(f.name)); // DWG / DXF drawings (#135)
-  const rest = all.filter((f) => ![list, xmlIfcs, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads].some((g) => g.includes(f)));
+  const rest = all.filter((f) => ![list, xmlIfcs, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads, meshes, meshParts].some((g) => g.includes(f)));
   if (rest.length) toast(t('msg.unknownFiles', { names: rest.map((f) => f.name).join(', ') }));
-  if (!list.length && !workspaces.length && !bcfs.length && !idss.length && !clouds.length && !landxmls.length && !tiffs.length && !cads.length) return;
+  if (!list.length && !workspaces.length && !bcfs.length && !idss.length && !clouds.length && !landxmls.length && !tiffs.length && !cads.length && !meshes.length) return;
   if (list.length) await openIfcFiles(list);
-  if (clouds.length) await openCloudFiles(clouds);
+  if (clouds.length) await openCloudFiles(clouds, { ask: true });
+  if (meshes.length) await openMeshFiles(meshes, meshParts);
   if (cads.length) await openCadFiles(cads);
   for (const f of landxmls) {
     // alignments (#174) and/or a surface (terrain, #45): a file with both gives both
