@@ -2,6 +2,7 @@
 // triangles, stitched into outlines and written as SVG, PDF or DXF.
 import * as THREE from 'three';
 import { stationAt, stationMarks } from './alignment-math.js';
+import { dimMarks } from './dims.js';
 import { escXml } from './format.js';
 import { bucketBox } from './ifc-geometry.js';
 import { logoSize, reportLogo } from './logo.js';
@@ -46,7 +47,12 @@ function itemBoxes(b) {
   return boxes;
 }
 
-export function computeSection(viewer, entry, { marks = [], annot = null } = {}) {
+/**
+ * The 2D cut of a section plane. annot: the break point annotation (#48); dims: the dimensions and labels
+ * added by hand (#336), {items(entry) -> [item], fmt: annotation options for the number formats,
+ * text(model, id, tpl) -> label text}.
+ */
+export function computeSection(viewer, entry, { marks = [], annot = null, dims = null } = {}) {
   const ax = planeAxes(entry);
   const plane = entry.plane.clone();
   plane.constant += 1e-7; // avoid vertices exactly on the plane
@@ -129,6 +135,10 @@ export function computeSection(viewer, entry, { marks = [], annot = null } = {})
           (L.loopCols ||= []).push(...loops.map(() => col));
           (L.open ||= []).push(...open);
           (L.openCols ||= []).push(...open.map(() => col));
+          // the element of each line, for labels pinned to it (#336)
+          const ref = { m, id: it.id };
+          (L.loopRefs ||= []).push(...loops.map(() => ref));
+          (L.openRefs ||= []).push(...open.map(() => ref));
           L.segments.push(...segs);
         }
       }
@@ -179,15 +189,23 @@ export function computeSection(viewer, entry, { marks = [], annot = null } = {})
     }
   }
   const section = { layers, bounds, axes: ax, marks: out, cloud, limit: lim };
+  // zero of the offsets (#49): the alignment axis (other sections: the left edge), the left edge,
+  // or the axis shifted by a chosen offset (e.g. the track centre); zero of the heights: absolute,
+  // the alignment's height at the station, or a chosen level. Plans: map coordinates.
+  const A0 = annot || dims?.fmt || {};
+  const ref = A0.offsetRef || 'axis';
+  const axis0 = entry.station ? 0 : bounds.minX;
+  const originX = ax.horizontal ? 0 : ref === 'left' ? bounds.minX : ref === 'custom' ? axis0 + (+A0.offsetZero || 0) : axis0;
+  const zeroHeight = ax.horizontal ? 0 : A0.heightZeroFor?.(entry) || 0;
+  const items = dims && Number.isFinite(bounds.minX) ? resolveDims(section, dims.items(entry), dims.text) : [];
+  if (items.length) {
+    for (const it of items) for (const p of it.pts) grow(p);
+    const F = annotFormat({ ...A0, originX, zeroHeight });
+    section.dims = { items, F, dec: A0.dec || '.', zero: [originX, zeroHeight], ts: A0.textScale || 1 };
+    section.marksFor = (lay) => dimMarks(items, { ...section.dims, k: lay ? lay.scale / 1000 : 0.1 });
+  }
   if (annot && !ax.horizontal && Number.isFinite(bounds.minX)) {
     const runs = outlinePoints(layers, { outline: annot.outline, classes: annot.classes, angle: annot.angle ?? 10 });
-    // zero of the offsets (#49): the alignment axis (other sections: the left edge), the left edge,
-    // or the axis shifted by a chosen offset (e.g. the track centre); zero of the heights: absolute,
-    // the alignment's height at the station, or a chosen level
-    const ref = annot.offsetRef || 'axis';
-    const axis0 = entry.station ? 0 : bounds.minX;
-    const originX = ref === 'left' ? bounds.minX : ref === 'custom' ? axis0 + (+annot.offsetZero || 0) : axis0;
-    const zeroHeight = annot.heightZeroFor?.(entry) || 0;
     section.annot = { ...annot, runs: applyPointEdits(runs, annot.editsFor?.(entry)), originX, zeroHeight, station: !!entry.station };
     const f = annotFormat(section.annot);
     const nRows = (f.rows.offset ? 1 : 0) + (f.rows.height ? 1 : 0) + (f.rows.dist ? 1 : 0);
@@ -197,9 +215,64 @@ export function computeSection(viewer, entry, { marks = [], annot = null } = {})
     const pts = annot.mode !== 'band' ? 30 * ts : 0;
     section.padTopMm = (annot.band === 'over' ? band + dims : dims) + pts;
     section.padBottomMm = annot.band === 'over' ? 0 : band;
-    section.marksFor = (lay) => annotationMarks(section, lay);
+    section.marksFor = (lay) => [...annotationMarks(section, lay), ...(section.dims ? dimMarks(section.dims.items, { ...section.dims, k: lay ? lay.scale / 1000 : 0.1 }) : [])];
   }
   return section;
+}
+
+const guids = new WeakMap(); // model -> Map(id -> GlobalId)
+function guidOf(m, id) {
+  let g = guids.get(m);
+  if (!g) guids.set(m, (g = new Map()));
+  if (!g.has(id)) g.set(id, m.api.GetLine(m.modelID, id, false)?.GlobalId?.value || '');
+  return g.get(id);
+}
+
+/**
+ * The items as drawn in this section (#336): a label goes to its element by GlobalId (so it follows a
+ * newer version of the model, and shows in every section of a series that cuts the element), pinned to the
+ * element's cut line nearest its point, the text kept at the same distance. Labels of elements not cut are left out.
+ */
+function resolveDims(section, items, textOf) {
+  const lines = new Map(); // guid -> [{pts, ref}]
+  if (items.some((it) => it.kind === 'label')) {
+    for (const L of section.layers.values()) {
+      const add = (list, refs, closed) => (list || []).forEach((l, i) => {
+        const ref = refs?.[i];
+        const g = ref && guidOf(ref.m, ref.id);
+        if (!g) return;
+        if (!lines.has(g)) lines.set(g, []);
+        lines.get(g).push({ pts: closed ? [...l, l[0]] : l, ref });
+      });
+      add(L.loops, L.loopRefs, true);
+      add(L.open, L.openRefs, false);
+    }
+  }
+  const out = [];
+  for (const it of items) {
+    if (it.kind !== 'label') { out.push(it); continue; }
+    const own = lines.get(it.guid);
+    if (!own) continue;
+    const [P, T] = it.pts;
+    let best = null;
+    for (const { pts, ref } of own) {
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const q = nearestOnSegment(P, pts[i], pts[i + 1]), d = Math.hypot(q[0] - P[0], q[1] - P[1]);
+        if (!best || d < best.d) best = { q, d, ref };
+      }
+    }
+    if (!best) continue;
+    const pin = best.q;
+    out.push({ ...it, src: it, pts: [pin, [pin[0] + T[0] - P[0], pin[1] + T[1] - P[1]]], text: textOf?.(best.ref.m, best.ref.id, it.tpl) || it.text || '' });
+  }
+  return out;
+}
+
+/** The point of segment a–b nearest to p. */
+export function nearestOnSegment(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+  const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
+  return [a[0] + t * dx, a[1] + t * dy];
 }
 
 /**
@@ -1741,7 +1814,7 @@ export function toDxf(section, info, opts = {}) {
   const hatchSp = opts.hatch ? (HATCH_MM * (opts.scale || 100)) / 1000 : 0;
   const hatches = hatchSp ? [...section.layers].map(([cls, L]) => [cls, hatchSegments(L.loops, hatchSp)]).filter(([, h]) => h.length) : [];
   // layer colours (AutoCAD colour index): band 7, points 4, slopes 3, dimensions 5, axis/marks 1, hatch 8
-  const MARK_ACI = { PROFILE_SILHOUETTE: 8, ANNOTATION_BAND: 7, ANNOTATION_POINTS: 4, ANNOTATION_SLOPES: 3, DIMENSIONS: 5, ALIGNMENT_AXIS: 1, OFFSET_LINES: 6, SECTION_MARKS: 1, CONTOURS: 32 };
+  const MARK_ACI = { PROFILE_SILHOUETTE: 8, ANNOTATION_BAND: 7, ANNOTATION_POINTS: 4, ANNOTATION_SLOPES: 3, DIMENSIONS: 5, LABELS: 7, ALIGNMENT_AXIS: 1, OFFSET_LINES: 6, SECTION_MARKS: 1, CONTOURS: 32 };
   const markLayers = [...new Set(dxfMarks.map((mk) => mk.layer || 'ANNOTATION'))];
   g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009');
   g(9, '$EXTMIN'); g(10, section.bounds.minX); g(20, section.bounds.minY);
@@ -1755,27 +1828,14 @@ export function toDxf(section, info, opts = {}) {
   let i = 0;
   for (const [cls] of section.layers) { g(0, 'LAYER'); g(2, layerName(cls)); g(70, 0); g(62, aci[i++ % aci.length]); g(6, 'CONTINUOUS'); }
   g(0, 'ENDTAB'); g(0, 'ENDSEC');
-  g(0, 'SECTION'); g(2, 'ENTITIES');
   const poly = (layer, pts, closed) => {
     g(0, 'POLYLINE'); g(8, layer); g(66, 1); g(70, closed ? 1 : 0);
     for (const p of pts) { g(0, 'VERTEX'); g(8, layer); g(10, p[0].toFixed(5)); g(20, p[1].toFixed(5)); g(30, 0); }
     g(0, 'SEQEND'); g(8, layer);
   };
-  for (const [cls, layer] of section.layers) {
-    const ln = layerName(cls);
-    for (const l of layer.loops) poly(ln, l, true);
-    for (const l of layer.open) poly(ln, l, false);
-  }
-  // hatching (#50): lines on a layer of its own per class, so it can be switched off
-  for (const [cls, segs] of hatches) {
-    const ln = `${layerName(cls)}_HATCH`;
-    for (const [a, b] of segs) { g(0, 'LINE'); g(8, ln); g(10, a[0].toFixed(5)); g(20, a[1].toFixed(5)); g(30, 0); g(11, b[0].toFixed(5)); g(21, b[1].toFixed(5)); g(31, 0); }
-  }
   // DXF text is ASCII; other characters (‰, æøå, ·) are written as \U+XXXX, which CAD programs read
   const ascii = (x) => String(x).replace(/[–—]/g, '-').replace(/[^\x20-\x7E]/gu, (c) => `\\U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
-  // point cloud dots (#27)
-  for (const pg of section.cloud || []) for (let q = 0; q < pg.xy.length; q += 2) { g(0, 'POINT'); g(8, 'POINTCLOUD'); g(10, pg.xy[q].toFixed(4)); g(20, pg.xy[q + 1].toFixed(4)); g(30, 0); }
-  for (const mk of dxfMarks) {
+  const writeMark = (mk) => {
     const ln = mk.layer || 'ANNOTATION';
     if (mk.line) poly(ln, mk.line, !!mk.closed);
     else if (mk.arrow) {
@@ -1793,6 +1853,49 @@ export function toDxf(section, info, opts = {}) {
       if (mk.anchor === 'middle' || mk.anchor === 'end') { g(72, mk.anchor === 'middle' ? 1 : 2); g(11, mk.at[0]); g(21, mk.at[1]); }
       g(1, ascii(mk.text));
     }
+  };
+  // dimensions added by hand (#336): DIMENSION entities, each drawn by an anonymous block of its lines and text
+  const dimGroups = new Map(); // dimId -> {dxf, marks}
+  for (const mk of dxfMarks) {
+    if (mk.dimId === undefined) continue;
+    if (!dimGroups.has(mk.dimId)) dimGroups.set(mk.dimId, { dxf: null, marks: [] });
+    if (mk.dxf) dimGroups.get(mk.dimId).dxf = mk.dxf; else dimGroups.get(mk.dimId).marks.push(mk);
+  }
+  const dims = [...dimGroups.values()].filter((d) => d.dxf);
+  g(0, 'SECTION'); g(2, 'BLOCKS');
+  dims.forEach((d, i) => {
+    d.name = `*D${i + 1}`;
+    g(0, 'BLOCK'); g(8, 'DIMENSIONS'); g(2, d.name); g(70, 1); g(10, 0); g(20, 0); g(30, 0); g(3, d.name);
+    for (const mk of d.marks) writeMark(mk);
+    g(0, 'ENDBLK'); g(8, 'DIMENSIONS');
+  });
+  g(0, 'ENDSEC');
+  g(0, 'SECTION'); g(2, 'ENTITIES');
+  for (const [cls, layer] of section.layers) {
+    const ln = layerName(cls);
+    for (const l of layer.loops) poly(ln, l, true);
+    for (const l of layer.open) poly(ln, l, false);
+  }
+  // hatching (#50): lines on a layer of its own per class, so it can be switched off
+  for (const [cls, segs] of hatches) {
+    const ln = `${layerName(cls)}_HATCH`;
+    for (const [a, b] of segs) { g(0, 'LINE'); g(8, ln); g(10, a[0].toFixed(5)); g(20, a[1].toFixed(5)); g(30, 0); g(11, b[0].toFixed(5)); g(21, b[1].toFixed(5)); g(31, 0); }
+  }
+  // point cloud dots (#27)
+  for (const pg of section.cloud || []) for (let q = 0; q < pg.xy.length; q += 2) { g(0, 'POINT'); g(8, 'POINTCLOUD'); g(10, pg.xy[q].toFixed(4)); g(20, pg.xy[q + 1].toFixed(4)); g(30, 0); }
+  for (const mk of dxfMarks) if (!dimGroups.get(mk.dimId)?.dxf) writeMark(mk);
+  const xy = (c, p) => { g(c, p[0].toFixed(5)); g(c + 10, p[1].toFixed(5)); g(c + 20, 0); };
+  for (const d of dims) {
+    const x = d.dxf, txt = d.marks.find((mk) => mk.text !== undefined)?.text;
+    // types: 0 rotated (horizontal / vertical), 1 aligned, 4 radius, 5 angular 3-point, 6 ordinate (y)
+    const type = { aligned: 1, horizontal: 0, vertical: 0, radius: 4, angle: 5, level: 6 }[x.type];
+    g(0, 'DIMENSION'); g(8, 'DIMENSIONS'); g(2, d.name);
+    xy(10, x.def); xy(11, x.mid); g(70, type);
+    if (txt) g(1, ascii(txt));
+    if (type <= 1 || type >= 5) { xy(13, x.p1); xy(14, x.p2); }
+    if (type === 0) g(50, x.rot);
+    if (type === 4) { xy(15, x.p1); g(40, 0); }
+    if (type === 5) xy(15, x.vertex);
   }
   g(0, 'TEXT'); g(8, '0'); g(10, section.bounds.minX); g(20, section.bounds.minY - 1); g(40, 0.25); g(1, ascii(`${info.title} - ${info.subtitle}`));
   if (opts.fields?.length) { g(0, 'TEXT'); g(8, '0'); g(10, section.bounds.minX); g(20, section.bounds.minY - 1.5); g(40, 0.25); g(1, ascii(opts.fields.map((f) => `${f.label}: ${f.value}`).join('  |  '))); }

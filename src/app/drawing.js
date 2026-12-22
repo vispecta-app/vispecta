@@ -11,6 +11,8 @@ import { AXIS_LABEL, planMarks, secViewer, sectionLetter, stationText } from './
 import { exportSeries, updateSeriesUi } from './profile.js';
 import { today } from '../format.js';
 import { stationSets } from './stationsets.js';
+import { basicAttrs } from '../compare.js';
+import { fillTemplate } from '../dims.js';
 
 // ====================================================================== plan outline
 /**
@@ -133,6 +135,36 @@ export function editAnnotPoint(entry, op, x, y) {
   projects.touch?.();
 }
 export function resetAnnotPoints(entry) { annotEdits.delete(editKey(entry)); projects.touch?.(); }
+
+// ------------------------------------------------- dimensions and labels added by hand (#336)
+/**
+ * Per section key (as the points above): [item] (see dims.js), saved in the project. Labels of cross
+ * sections are kept per alignment, so every section of a series that cuts the element shows them.
+ */
+export const drawDims = new Map();
+const labelKey = (entry) => (entry.station ? `al:${entry.station.al.id || entry.station.al.name}` : editKey(entry));
+const keyOfItem = (entry, it) => (it.kind === 'label' ? labelKey(entry) : editKey(entry));
+export function dimsFor(entry) {
+  const a = drawDims.get(editKey(entry)) || [], b = labelKey(entry) === editKey(entry) ? [] : drawDims.get(labelKey(entry)) || [];
+  return [...a, ...b];
+}
+export function addDim(entry, it) {
+  const k = keyOfItem(entry, it);
+  drawDims.set(k, [...(drawDims.get(k) || []), it]);
+  projects.touch?.();
+}
+export function removeDim(entry, it) {
+  const k = keyOfItem(entry, it), list = (drawDims.get(k) || []).filter((x) => x !== it);
+  if (list.length) drawDims.set(k, list); else drawDims.delete(k);
+  projects.touch?.();
+}
+/** Text of a label: {Name}, {Tag}, {Class} … are attributes, {Pset.Property} properties (once the property index is built). */
+export function labelText(m, id, tpl) {
+  const data = m._pindex?.data.get(id) || basicAttrs(m, id);
+  return fillTemplate(tpl, (key) => data[key.includes('.') ? `pset:${key}` : `attr:${key}`]);
+}
+/** The dimensions for computeSection, formatted as the annotation of the drawing dialog. */
+export const dimOptions = () => ({ items: dimsFor, fmt: annotOptions({ force: true }), text: labelText });
 
 /**
  * The drawing options chosen last time. Also at start, so the section window shows the points and
@@ -371,7 +403,7 @@ export async function exportDrawing() {
   try {
     if (entry.station) entry.stationLabel = `${t('st.axis')} ${formatStation(stationAt(entry.station.al, entry.station.s))}`;
     const plan = planeAxes(entry).horizontal;
-    section = await withLoading(async (progress) => { progress(t('drw.cutting'), 0.3); await new Promise((r) => setTimeout(r, 30)); return computeSection(viewer, entry, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions() }); });
+    section = await withLoading(async (progress) => { progress(t('drw.cutting'), 0.3); await new Promise((r) => setTimeout(r, 30)); return computeSection(viewer, entry, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions(), dims: dimOptions() }); });
   } catch (e) { console.error(e); return toast(t('drw.failed', { error: e.message || e })); }
   if (!section.layers.size) return toast(t('drw.empty'));
   const name = $('#drw-name').value.trim() || 'Section';

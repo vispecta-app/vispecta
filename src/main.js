@@ -54,7 +54,7 @@ import { showComparison, setCompareColors } from './compare.js';
 import { $, $$, EYE, EYE_OFF, ICONS, PALETTE, setCheck, addCloseX, download, h, state, toast, viewer, withLoading } from './app/core.js';
 import { chosenIds, comparison, dropStaleChecks, endComparison, openCompareDialog, openIdsDialog, renderComparison, runCompare, runIds } from './app/checks.js';
 import { openIdsEditor } from './app/idseditor.js';
-import { annotEdits, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
+import { annotEdits, drawDims, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
 import { closeTracker, flipDriveDir, openTracker, sectionAtTracker, setDrivePlaying, tracker, trackerAlignmentsChanged } from './app/station.js';
 import { exportProfile, openProfileDialog, openProfileViewer, profilePath, profNotes, profNotesFromJSON, profNotesToJSON, showProfile } from './app/profile.js';
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
@@ -1893,6 +1893,7 @@ export const projects = new ProjectManager({
       heightColors: m.terrain ? m.heightColors || false : undefined, contours: m.terrain ? m.contours || false : undefined })),
     stationFormat: stationFormat.value, // the client's stationing format stays with the project (#29)
     annotEdits: annotEdits.size ? [...annotEdits] : undefined, // points chosen by hand (#48)
+    drawDims: drawDims.size ? [...drawDims] : undefined, // dimensions and labels (#336)
     drawingPresets: userPresets.length ? userPresets : undefined, // drawing presets (#51)
     clouds: viewer.clouds.length ? viewer.clouds.map(cloudSettings) : undefined, // point cloud settings (#52)
     cloudSlab: viewer.cloudSlab,
@@ -1917,6 +1918,8 @@ export const projects = new ProjectManager({
     renderPresetSelect();
     annotEdits.clear();
     for (const [k, e] of x?.annotEdits || []) annotEdits.set(k, { removed: e.removed || [], added: e.added || [] });
+    drawDims.clear();
+    for (const [k, list] of x?.drawDims || []) if (Array.isArray(list)) drawDims.set(k, list.filter((it) => it?.kind && Array.isArray(it.pts)));
     drawnPaths.length = 0;
     for (const l of x?.lines || []) drawnPaths.push(Object.assign(makePath(l.name, l.pts), l.hidden ? { hidden: true } : {}));
     state.modelGroups = (x?.groups || []).map((g) => ({ ...g }));
@@ -2388,6 +2391,7 @@ function captureState() {
     // annotated points removed / added by hand in the section window (#48)
     points: [...annotEdits].map(([k, e]) => [k, { removed: e.removed.map((q) => [...q]), added: e.added.map((q) => [...q]) }]),
     flags: flags.map((f) => ({ ...f })), // review flags (#334)
+    dims: [...drawDims].map(([k, l]) => [k, l]), // dimensions and labels (#336): items are replaced, never changed
   };
   const r = (x) => Math.round(x * 1e4) / 1e4;
   const key = JSON.stringify({
@@ -2401,6 +2405,7 @@ function captureState() {
     points: st.points,
     areas: st.areas,
     flags: st.flags.map((f) => [f.guid, f.color, f.note]),
+    dims: st.dims,
   });
   return { key, models: viewer.models.map(uidOf).join(','), state: st };
 }
@@ -2457,6 +2462,8 @@ function restoreState(st) {
   flagsRestore(st.flags);
   annotEdits.clear();
   for (const [k, e] of st.points || []) annotEdits.set(k, { removed: e.removed.map((q) => [...q]), added: e.added.map((q) => [...q]) });
+  drawDims.clear();
+  for (const [k, l] of st.dims || []) drawDims.set(k, [...l]);
   afterModelsChanged();
   refreshVisibilityUi();
   renderPlanes();
@@ -2483,6 +2490,7 @@ function describeChange(a, b) {
   if (JSON.stringify(A.lines.map((l) => [l.p.id, l.name, l.hidden, l.pts])) !== JSON.stringify(B.lines.map((l) => [l.p.id, l.name, l.hidden, l.pts]))) out.push(t('undo.line'));
   if (JSON.stringify(A.corridor && [A.corridor.offsets, A.corridor.from, A.corridor.to]) !== JSON.stringify(B.corridor && [B.corridor.offsets, B.corridor.from, B.corridor.to])) out.push(t('undo.corridor'));
   if (JSON.stringify(A.points) !== JSON.stringify(B.points)) out.push(t('undo.points'));
+  if (JSON.stringify(A.dims) !== JSON.stringify(B.dims)) out.push(t('undo.dims'));
   if (JSON.stringify(A.areas) !== JSON.stringify(B.areas)) out.push(t('undo.area'));
   if (JSON.stringify(A.flags) !== JSON.stringify(B.flags)) out.push(t('undo.flags'));
   return out.join(', ') || t('undo.change');

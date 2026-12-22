@@ -4,7 +4,7 @@ import { t, fmtNum } from '../i18n.js';
 import { heightAt, formatStation, parseStation, stationAt, sAtStation, stationMarks, verticalElements } from '../alignment.js';
 import { computeSection, computeProfile, setProfileBands, layout, seriesBounds, toSvg, toPdfPages, toDxf, renderBackground, profileSheets, withTileLines } from '../drawing.js';
 import { $, $$, download, h, markInvalid, toast, viewer, withLoading } from './core.js';
-import { annotOptions } from './drawing.js';
+import { annotOptions, dimOptions } from './drawing.js';
 import { paperOf, tileIds, wireTiles } from './tiles.js';
 import { allAlignments, alnLabel, renderPlanes, secViewer, sectionLetter, setStationPlane } from './sections.js';
 import { hasScene, streamAlong } from './clouds.js';
@@ -582,7 +582,7 @@ export async function exportSeries(entry, opts, baseName, file, withBackground, 
   }
   if (!stations.length) return toast(set ? t('sset.empty') : t('st.outside', { from: fmtSt(stationAt(al, 0)), to: fmtSt(stationAt(al, al.length)) }));
   const letter = sectionLetter(entry);
-  const annot = annotOptions();
+  const annot = annotOptions(), dims = dimOptions();
   const items = [];
   try {
     await withLoading(async (progress) => {
@@ -591,7 +591,7 @@ export async function exportSeries(entry, opts, baseName, file, withBackground, 
         await new Promise((r) => setTimeout(r, 0));
         setStationPlane(entry, al, stations[i].s);
         entry.stationLabel = `${t('st.axis')} ${fmtSt(stations[i].st)}`;
-        items.push({ st: stations[i].st, s: stations[i].s, label: stations[i].label, section: computeSection(viewer, entry, { annot }) });
+        items.push({ st: stations[i].st, s: stations[i].s, label: stations[i].label, section: computeSection(viewer, entry, { annot, dims }) });
       }
       if (!items.some((it) => Number.isFinite(it.section.bounds.minX))) throw new Error(t('drw.empty'));
       const pads = { padTopMm: items[0]?.section.padTopMm || 0, padBottomMm: items[0]?.section.padBottomMm || 0 };

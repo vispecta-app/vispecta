@@ -122,6 +122,7 @@ export class SectionViewer {
       if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); this.step(1); }
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); this.step(-1); }
       else if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey) { this.fit(); this.render(); } // Ctrl+F is the browser's (#155)
+      else if ((e.key === 'Enter' || e.key === 'Escape') && this.ctx.tool?.()) { e.preventDefault(); e.stopPropagation(); this.ctx.toolKey?.(e.key); }
       else if (e.key === '+' || e.key === '=') { e.preventDefault(); this.zoom(1 / 1.4); }
       else if (e.key === '-' || e.key === '_') { e.preventDefault(); this.zoom(1.4); }
     };
@@ -187,7 +188,8 @@ export class SectionViewer {
       const pr = this.press;
       this.press = null;
       const click = e.type === 'pointerup' && pr && !ptrs.size && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 4 && !this.sheetShown;
-      if (click && this.showPoints && this.ctx.editPoint) this.#pointClick(e);
+      // a drawing tool (dimensions, #336) takes the click before the points
+      if (click && this.showPoints && this.ctx.editPoint && !this.ctx.tool?.()) this.#pointClick(e);
       else if (click && this.ctx.click) { const q = this.#toModel(e); if (q && this.plane) this.ctx.click(this.plane, q.x, -q.y, e); }
       startDrag();
     };
@@ -501,7 +503,7 @@ export class SectionViewer {
           continue;
         }
         if (!m.line || m.under) continue;
-        svg.append(mk('path', { d: `M${m.line.map((q) => `${q[0]} ${-q[1]}`).join('L')}`, fill: 'none', stroke: m.color || '#c0392b', 'stroke-width': 1.2, 'stroke-dasharray': m.dash === 'solid' ? 'none' : m.dash === 'dash' ? '6 4' : '10 3 2 3', 'vector-effect': 'non-scaling-stroke' }));
+        svg.append(mk('path', { d: `M${m.line.map((q) => `${q[0]} ${-q[1]}`).join('L')}${m.closed ? 'Z' : ''}`, fill: 'none', stroke: m.color || '#c0392b', 'stroke-width': 1.2, 'stroke-dasharray': m.dash === 'solid' ? 'none' : m.dash === 'dash' ? '6 4' : '10 3 2 3', 'vector-effect': 'non-scaling-stroke' }));
         if (m.layer === 'OFFSET_LINES') { const tx = mk('text', { x: m.line[0][0] + 3 * px, y: -m.line[1][1] + 12 * px, 'font-size': 11 * px, fill: m.color }); tx.textContent = `${m.line[0][0] > 0 ? '+' : ''}${m.line[0][0].toFixed(2)}`; svg.append(tx); }
       }
       if (sec.bands?.length) svg.append(this.#bands(sec.bands, ticks, v, px, mk));
@@ -553,24 +555,39 @@ export class SectionViewer {
     const px = p.x, py = -p.y; // drawing coordinates (y up)
     const hit = (this.shownPoints || []).find((q) => Math.hypot(q.x - px, q.y - py) < tol);
     if (hit) { this.ctx.editPoint?.(this.plane, 'remove', hit.x, hit.y); this.update(); return; }
+    const best = this.snap(px, py, tol);
+    if (best) { this.ctx.editPoint?.(this.plane, 'add', best.x, best.y); this.update(); }
+  }
+
+  /** Metres per screen pixel in the window. */
+  pxSize() {
+    const ctm = this.svg.getScreenCTM?.();
+    return 1 / (ctm?.a || this.#scale(this.body.getBoundingClientRect()));
+  }
+
+  /**
+   * The point of the cut lines nearest (x, y) (drawing coordinates) within tol (default 9 px): a corner
+   * when one is near, else on an edge. {x, y, corner, ref (the element of the line)} or null.
+   */
+  snap(px, py, tol = 9 * this.pxSize()) {
     let best = null;
-    const consider = (x, y, d, corner) => { if (d < tol && (!best || (corner && !best.corner) || (corner === best.corner && d < best.d))) best = { x, y, d, corner }; };
-    for (const L of sec.layers.values()) {
-      const lines = [...(L.loops || []).map((l) => [...l, l[0]]), ...(L.open || [])];
-      for (const l of lines) {
+    const consider = (x, y, d, corner, ref) => { if (d < tol && (!best || (corner && !best.corner) || (corner === best.corner && d < best.d))) best = { x, y, d, corner, ref }; };
+    for (const L of this.section?.layers.values() || []) {
+      const lines = [...(L.loops || []).map((l, i) => [[...l, l[0]], L.loopRefs?.[i]]), ...(L.open || []).map((l, i) => [l, L.openRefs?.[i]])];
+      for (const [l, ref] of lines) {
         for (let i = 0; i < l.length; i++) {
           const a = l[i];
-          consider(a[0], a[1], Math.hypot(a[0] - px, a[1] - py), true);
+          consider(a[0], a[1], Math.hypot(a[0] - px, a[1] - py), true, ref);
           if (i + 1 >= l.length) continue;
           const b = l[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
           if (!len2) continue;
           const tt = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / len2));
           const qx = a[0] + tt * dx, qy = a[1] + tt * dy;
-          consider(qx, qy, Math.hypot(qx - px, qy - py), false);
+          consider(qx, qy, Math.hypot(qx - px, qy - py), false, ref);
         }
       }
     }
-    if (best) { this.ctx.editPoint?.(this.plane, 'add', best.x, best.y); this.update(); }
+    return best;
   }
 
   /**
