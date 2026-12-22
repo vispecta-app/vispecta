@@ -917,6 +917,7 @@ export default {
   'welcome.types': 'IFC-modeller · DWG/DXF-ritningar · punktmoln (.las/.laz/.e57/.ply/.xyz/.pts) · terräng (GeoTIFF .tif, LandXML-yta) · LandXML-linjeföringar (konverteras till IFC 4.3) · BCF-ärenden (.bcf/.bcfzip) · IDS (.ids) · arbetsyta (.vispecta.json)',
   'drop.hint': 'Släpp filerna för att öppna dem',
   'msg.unknownFiles': 'De här filerna kan inte öppnas här: {names}',
+  'models.downloadIfczip': 'Ladda ned IFCZIP', 'err.zipNoIfc': 'Zip-filen innehåller ingen .ifc-fil.', 'err.zipManyIfc': 'Zip-filen innehåller {n} .ifc-filer: lägg en modell i varje IFCZIP.', 'msg.ifcXml': 'ifcXML kan inte öppnas ännu: {names}. Spara den som IFC (STEP) eller IFCZIP i programmet den kommer från.',
   'merge.text': 'Slå ihop modeller till en enda IFC-fil. Den första modellen behåller sitt projekt, sina enheter och sitt koordinatsystem. Platser, byggnader och våningsplan med samma GlobalId slås ihop.',
   'merge.note': 'Modellerna måste använda samma IFC-schema. Sammanslagningen görs direkt på filerna, så även stora modeller (flera hundra MB) kan slås ihop. ”Ersätt källmodellerna” behåller bara den sammanslagna modellen i vyn; källmodellerna tas bort först när den har öppnats, så inget går förlorat om öppningen misslyckas.',
   'merge.progress': 'Slår ihop {name} …',

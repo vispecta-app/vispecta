@@ -572,6 +572,7 @@ export default {
   'welcome.types': 'IFC-modeller · DWG/DXF-tegninger · punktskyer (.las/.laz/.e57/.ply/.xyz/.pts) · terræn (GeoTIFF .tif, LandXML-flade) · LandXML-linjeføringer (konverteres til IFC 4.3) · BCF-sager (.bcf/.bcfzip) · IDS (.ids) · arbejdsfil (.vispecta.json)',
   'drop.hint': 'Slip filerne for at åbne dem',
   'msg.unknownFiles': 'Disse filer kan ikke åbnes her: {names}',
+  'models.downloadIfczip': 'Download IFCZIP', 'err.zipNoIfc': 'Zip-filen indeholder ingen .ifc-fil.', 'err.zipManyIfc': 'Zip-filen indeholder {n} .ifc-filer: læg én model i hver IFCZIP.', 'msg.ifcXml': 'ifcXML kan ikke åbnes endnu: {names}. Gem den som IFC (STEP) eller IFCZIP i det program, den kommer fra.',
   'merge.text': 'Saml modeller i én IFC-fil. Den første model beholder sit projekt, sine enheder og sit koordinatsystem. Grunde, bygninger og etager med samme GlobalId samles.',
   'merge.note': 'Modellerne skal bruge samme IFC-skema. Fletningen sker direkte på filerne, så også store modeller (flere hundrede MB) kan flettes. “Erstat kildemodellerne” beholder kun den flettede model i visningen; kildemodellerne fjernes først, når den er åbnet, så intet går tabt, hvis åbningen fejler.',
   'merge.progress': 'Fletter {name} …',

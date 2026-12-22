@@ -1988,6 +1988,28 @@ ENDSEC;
       return heads;
     });
     check('quick quality check: the same elements in two files are found, the sample is clean otherwise', qc['The same GlobalId in two models'] === '62' && qc['GlobalId twice in a model'] === 'none' && qc['Elements without a GlobalId'] === 'none', JSON.stringify(qc));
+    // ---------------------------------------------------------------- IFCZIP (#340): the zipped bridge is the same model; a zip with two .ifc is refused
+    const bridgeBytes = fs.readFileSync(path.join(DIST, 'samples/double-track-railway/05-Bridge.ifc'));
+    await page2.setInputFiles('#file-input', { name: 'bridge.ifczip', mimeType: 'application/zip', buffer: Buffer.from(zipSync({ 'export/05-Bridge.ifc': bridgeBytes, '__MACOSX/export/._05-Bridge.ifc': new Uint8Array(4) })) });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'bridge.ifc'), null, { timeout: 60000 });
+    await idle(page2);
+    const ifczip = await page2.evaluate(async () => {
+      const v = window.onlineIfc.viewer, z = v.models.find((m) => m.name === 'bridge.ifc'), o = v.models.find((m) => m.name === '05-Bridge.ifc');
+      // every row but the model name: same ids, GlobalIds, classes and property values
+      const rows = async (m) => JSON.stringify((await m.exportRows()).rows.map(({ Model: _m, ...r }) => r));
+      const a = await rows(z), b = await rows(o);
+      const bytes = await z.getBytes();
+      v.removeModel(z);
+      return { same: !!o && a.length > 100 && a === b, step: new TextDecoder().decode(bytes.subarray(0, 20)) };
+    });
+    await page2.setInputFiles('#file-input', [
+      { name: 'two.ifczip', mimeType: 'application/zip', buffer: Buffer.from(zipSync({ 'a.ifc': bridgeBytes, 'b.ifc': bridgeBytes })) },
+      { name: 'model.ifcxml', mimeType: 'application/xml', buffer: Buffer.from('<ifcXML/>') },
+    ]);
+    await page2.waitForTimeout(1500);
+    const zipToasts = await page2.evaluate(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' | '));
+    check('IFCZIP: the zipped bridge opens with the same elements and properties, two .ifc and ifcXML get a message',
+      ifczip.same && ifczip.step.startsWith('ISO-10303-21') && /2 \.ifc files/.test(zipToasts) && /ifcXML cannot be opened yet: model\.ifcxml/.test(zipToasts), JSON.stringify({ ...ifczip, zipToasts }));
     // ---------------------------------------------------------------- track parameters and report (#137)
     await page2.evaluate(() => { window.onlineIfc.viewer.fitAll?.(); document.querySelector('[data-action="toggle-trackparams"]').click(); });
     await page2.waitForTimeout(1500);
@@ -2866,7 +2888,7 @@ ENDSEC;
     server.close();
   }
   // errors that are expected: the bad files (IFC, the BCF "zip bomb") are logged by the loaders on purpose
-  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large|simulated: out of memory|stand-in crash|Broken COPC hierarchy/i.test(e));
+  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large|simulated: out of memory|stand-in crash|Broken COPC hierarchy|\.ifc files: put one model/i.test(e));
   check('no page errors and no console errors', unexpected.length === 0, unexpected.slice(0, 5).join(' | '));
   console.log(`\n${failed ? 'FAILED' : 'OK'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   process.exit(failed ? 1 : 0);
