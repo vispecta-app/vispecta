@@ -36,11 +36,12 @@ export async function openGeotech(ctx) {
   groups = strataGroups(viewer.models, key);
   apply();
   let dlg = $('#geotech');
-  if (!dlg) {
+  if (!dlg?.open) {
+    dlg?.remove(); // just closed: its close event, which removes it, may not have run yet
     // not modal: the 3D view stays usable beside it
     dlg = h('dialog', { id: 'geotech', class: 'geo', 'aria-labelledby': 'geo-title' });
     dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') dlg.close(); });
-    dlg.addEventListener('close', () => dlg.remove());
+    dlg.addEventListener('close', (e) => e.target.remove());
     document.body.append(dlg);
     dlg.show();
   }
