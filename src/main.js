@@ -156,7 +156,10 @@ narrow.addEventListener?.('change', restorePanels);
 
 async function openFiles(files) {
   const all = [...files];
-  const list = all.filter((f) => /\.ifc$/i.test(f.name));
+  const list = all.filter((f) => /\.(ifc|ifczip)$/i.test(f.name));
+  // ifcXML (#340): IfcOpenShell cannot read it either (0.8.5: "temporarily disabled", 0.9: not implemented), so say what to do instead of "cannot be opened"
+  const xmlIfcs = all.filter((f) => /\.ifcxml$/i.test(f.name));
+  if (xmlIfcs.length) toast(t('msg.ifcXml', { names: xmlIfcs.map((f) => f.name).join(', ') }));
   const workspaces = all.filter((f) => /\.json$/i.test(f.name));
   const bcfs = all.filter((f) => /\.(bcf|bcfzip)$/i.test(f.name));
   // .xml: an IDS file while the IDS dialog is open, else LandXML (surface -> terrain #45, alignments #174)
@@ -174,7 +177,7 @@ async function openFiles(files) {
     if (tif) tif.__world = await w.text();
   }
   const cads = all.filter((f) => CAD_FILE.test(f.name)); // DWG / DXF drawings (#135)
-  const rest = all.filter((f) => ![list, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads].some((g) => g.includes(f)));
+  const rest = all.filter((f) => ![list, xmlIfcs, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads].some((g) => g.includes(f)));
   if (rest.length) toast(t('msg.unknownFiles', { names: rest.map((f) => f.name).join(', ') }));
   if (!list.length && !workspaces.length && !bcfs.length && !idss.length && !clouds.length && !landxmls.length && !tiffs.length && !cads.length) return;
   if (list.length) await openIfcFiles(list);

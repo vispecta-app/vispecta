@@ -10,6 +10,7 @@ import { cadCard, drawings } from './cad.js';
 import { crsChanged, crsRow } from './crs.js';
 import { csvRow } from '../csv.js';
 import { fmtBytes } from '../format.js';
+import { zipSync } from 'fflate';
 
 // ======================================================================= models
 /** File name with line-break opportunities after _ - . (long names without spaces wrap nicely). */
@@ -281,6 +282,7 @@ function modelCard(m) {
       h('div', { class: 'card-btns' },
         h('button', { class: 'btn sm', onclick: () => viewer.fitBox(m.getBox()), text: t('models.zoom') }),
         h('button', { class: `btn sm${m.changes.length ? ' primary-outline' : ''}`, onclick: () => saveIfc(m), text: t('models.downloadIfc') }),
+        h('button', { class: 'btn sm', onclick: () => saveIfc(m, true), text: t('models.downloadIfczip') }),
         h('button', { class: 'btn sm', onclick: () => exportCsv(m), text: t('models.exportCsv') }),
         h('button', {
           class: 'btn sm danger',
@@ -306,9 +308,12 @@ function modelCard(m) {
   return card;
 }
 
-async function saveIfc(model) {
+async function saveIfc(model, zip = false) {
   const name = model.changes.length ? model.name.replace(/(\.ifc)?$/i, '_edited.ifc') : model.name;
-  download(name, await model.getBytes(), 'application/x-step');
+  const bytes = await model.getBytes();
+  // IFCZIP (#340): the same .ifc in a zip, often 5–10× smaller
+  if (zip) download(name.replace(/(\.ifc)?$/i, '.ifczip'), zipSync({ [name.replace(/(\.ifc)?$/i, '.ifc')]: bytes }), 'application/zip');
+  else download(name, bytes, 'application/x-step');
 }
 
 async function exportCsv(model) {

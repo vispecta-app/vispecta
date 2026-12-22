@@ -917,6 +917,7 @@ export default {
   'welcome.types': 'Modèles IFC · plans DWG/DXF · nuages de points (.las/.laz/.e57/.ply/.xyz/.pts) · terrain (GeoTIFF .tif, surface LandXML) · axes LandXML (convertis en IFC 4.3) · observations BCF (.bcf/.bcfzip) · IDS (.ids) · espace de travail (.vispecta.json)',
   'drop.hint': 'Déposez les fichiers pour les ouvrir',
   'msg.unknownFiles': 'Ces fichiers ne peuvent pas être ouverts ici : {names}',
+  'models.downloadIfczip': 'Télécharger IFCZIP', 'err.zipNoIfc': 'Le zip ne contient aucun fichier .ifc.', 'err.zipManyIfc': 'Le zip contient {n} fichiers .ifc : un seul modèle par IFCZIP.', 'msg.ifcXml': 'ifcXML ne peut pas encore être ouvert : {names}. Enregistrez-le en IFC (STEP) ou IFCZIP dans le logiciel d\'origine.',
   'merge.text': 'Fusionner des modèles en un seul fichier IFC. Le premier modèle garde son projet, ses unités et son système de coordonnées. Les sites, bâtiments et étages ayant le même GlobalId sont fusionnés.',
   'merge.note': 'Les modèles doivent utiliser le même schéma IFC. La fusion se fait directement sur les fichiers, donc même de gros modèles (plusieurs centaines de Mo) peuvent être fusionnés. « Remplacer les modèles sources » ne garde que le modèle fusionné dans la vue ; les sources ne sont retirées qu\'une fois celui-ci ouvert, donc rien n\'est perdu si l\'ouverture échoue.',
   'merge.progress': 'Fusion de {name} …',

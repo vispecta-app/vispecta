@@ -572,6 +572,7 @@ export default {
   'welcome.types': 'IFC-Modelle · DWG/DXF-Zeichnungen · Punktwolken (.las/.laz/.e57/.ply/.xyz/.pts) · Gelände (GeoTIFF .tif, LandXML-Fläche) · LandXML-Achsen (in IFC 4.3 umgewandelt) · BCF-Themen (.bcf/.bcfzip) · IDS (.ids) · Arbeitsdatei (.vispecta.json)',
   'drop.hint': 'Dateien ablegen, um sie zu öffnen',
   'msg.unknownFiles': 'Diese Dateien können hier nicht geöffnet werden: {names}',
+  'models.downloadIfczip': 'IFCZIP herunterladen', 'err.zipNoIfc': 'Die ZIP-Datei enthält keine .ifc-Datei.', 'err.zipManyIfc': 'Die ZIP-Datei enthält {n} .ifc-Dateien: ein Modell pro IFCZIP.', 'msg.ifcXml': 'ifcXML kann noch nicht geöffnet werden: {names}. Speichern Sie die Datei im Autorenprogramm als IFC (STEP) oder IFCZIP.',
   'merge.text': 'Modelle zu einer IFC-Datei zusammenführen. Das erste Modell behält Projekt, Einheiten und Koordinatensystem. Grundstücke, Gebäude und Geschosse mit derselben GlobalId werden zusammengelegt.',
   'merge.note': 'Die Modelle müssen dasselbe IFC-Schema verwenden. Das Zusammenführen erfolgt direkt auf den Dateien, daher sind auch große Modelle (mehrere hundert MB) möglich. „Quellmodelle ersetzen“ behält nur das zusammengeführte Modell in der Ansicht; die Quellmodelle werden erst entfernt, wenn es geöffnet ist, sodass nichts verloren geht, falls das Öffnen fehlschlägt.',
   'merge.progress': 'Führe {name} zusammen …',
