@@ -7,6 +7,7 @@ import { csvRow } from './csv.js';
 import { parseStation, sAtStation, formatStation, stationAt } from './alignment.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from './clip.js';
 import * as THREE from 'three';
+import { boxAxes } from './viewer.js';
 
 const CALC = [['calc:volume', 'm³'], ['calc:area', 'm²'], ['calc:planArea', 'm²'], ['calc:length', 'm']];
 const NONE = '';
@@ -57,28 +58,16 @@ export class QtoTable {
 
   #boundaryScope() { return this.scope === 'area' || this.scope === 'station' || this.scope === 'box'; }
 
-  /** The section box {min, max} in viewer coordinates, or null when there is none (all six sides on). */
-  #sectionBox() {
-    const parts = this.ctx.viewer.planes.filter((p) => p.boxPart && p.enabled);
-    if (parts.length !== 6) return null;
-    const min = {}, max = {};
-    for (const p of parts) {
-      const n = p.plane.normal, k = ['x', 'y', 'z'].find((a) => Math.abs(n[a]) > 0.999);
-      if (!k) return null;
-      if (n[k] > 0) min[k] = -p.plane.constant / n[k]; else max[k] = -p.plane.constant / n[k]; // as Viewer.#updateBoxHelper
-    }
-    return min.x < max.x && min.z < max.z ? { min, max } : null;
-  }
-
   /** The boundary of the chosen scope, shifted to a local origin {boundary, origin, info}, or null (info.error). */
   #boundary() {
     // the section box as a plan rectangle (#266); top and bottom are left out: the volume share needs a closed prism
     if (this.scope === 'box') {
-      const box = this.#sectionBox();
-      if (!box) return { error: t('qto.noBox') };
-      const ref = this.ctx.viewer.referenceMatrix ? this.ctx.viewer.referenceMatrix.clone().invert() : new THREE.Matrix4();
-      const pts = [[box.min.x, box.min.z], [box.max.x, box.min.z], [box.max.x, box.max.z], [box.min.x, box.max.z]]
-        .map(([x, z]) => { const q = new THREE.Vector3(x, 0, z).applyMatrix4(ref); return [q.x, -q.z]; }); // viewer -> IFC plan
+      const f = this.ctx.viewer.sectionBoxFrame();
+      if (!f) return { error: t('qto.noBox') };
+      // the four plan corners, also of a box turned in plan (#324)
+      const [ax, , az] = boxAxes(f.angle);
+      const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+        .map(([i, k]) => { const q = this.ctx.viewer.toIfc(f.center.clone().addScaledVector(ax, i * f.half.x).addScaledVector(az, k * f.half.z)); return [q.x, q.y]; });
       const o = pts[0];
       const b = makeBoundary(polygonRegions(pts.map((q) => [q[0] - o[0], q[1] - o[1]])));
       return { boundary: b, origin: o, info: { kind: 'box', area: b.area } };

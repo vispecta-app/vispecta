@@ -24,6 +24,20 @@ const MIN_FRAME_MS = 10;
 
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 
+/** The axes of a box turned by `angle` (radians, counter-clockwise seen from above) about the vertical. */
+export const boxAxes = (angle) => [new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle)), new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle))];
+
+/** The six planes (min, max per axis) that keep the inside of a box {center, half, angle} (#324). */
+export function boxPlanes({ center, half, angle = 0 }) {
+  const out = [];
+  boxAxes(angle).forEach((a, i) => {
+    const c = center.dot(a), hl = half.getComponent(i), axis = 'xyz'[i];
+    out.push({ axis, axisVec: a, boxPart: 'min', plane: new THREE.Plane(a.clone(), hl - c) });
+    out.push({ axis, axisVec: a, boxPart: 'max', plane: new THREE.Plane(a.clone().negate(), c + hl) });
+  });
+  return out;
+}
+
 export class Viewer extends EventTarget {
   constructor(container) {
     super();
@@ -92,6 +106,7 @@ export class Viewer extends EventTarget {
     this.planes = []; // {id, plane, axis, helper, enabled}
     this.cutlines = new CutOutline(this); // hatched cut faces and their outline (#37, #68)
     this.planeSeq = 1;
+    this.areaPlanes = []; // the active work area (#324): crops the view, without cut faces
     this.showPlaneHelpers = false; // the planes as see-through sheets: off unless chosen in the settings
 
     this.raycaster = new THREE.Raycaster();
@@ -925,7 +940,7 @@ export class Viewer extends EventTarget {
     const targets = [];
     for (const m of this.models) if (m.visible) targets.push(...m.pickTargets());
     const hits = raycaster.intersectObjects(targets, false);
-    const active = this.cuttingPlanes().map((p) => p.plane);
+    const active = this.clipPlanes();
     for (const h of hits) {
       if (active.some((pl) => pl.distanceToPoint(h.point) < -1e-6)) continue; // cut away by a section
       const { model } = h.object.userData;
@@ -1021,6 +1036,12 @@ export class Viewer extends EventTarget {
   /** The planes that cut the 3D view: switched on, and not with the 3D cut turned off (#39). */
   cuttingPlanes() { return this.planes.filter((p) => p.enabled && p.cut3d !== false); }
 
+  /** Every plane that clips the 3D view: the cutting sections and the active work area (#324). */
+  clipPlanes() { return [...this.cuttingPlanes().map((p) => p.plane), ...this.areaPlanes]; }
+
+  /** Crops the view to a box {center, half, angle} (a work area, #324), or not (null). */
+  setWorkArea(frame) { this.areaPlanes = frame ? boxPlanes(frame).map((x) => x.plane) : []; this.#updateClipping(); }
+
   removePlane(entry) {
     this.planes = this.planes.filter((p) => p !== entry);
     if (entry.helper) { this.helpers.remove(entry.helper); entry.helper.geometry.dispose(); }
@@ -1034,20 +1055,45 @@ export class Viewer extends EventTarget {
     if (box.isEmpty()) return [];
     const pad = box.getSize(new THREE.Vector3()).multiplyScalar(0.02);
     const b = box.clone().expandByVector(pad);
-    const defs = [
-      [new THREE.Vector3(1, 0, 0), b.min, 'x'], [new THREE.Vector3(-1, 0, 0), b.max, 'x'],
-      [new THREE.Vector3(0, 1, 0), b.min, 'y'], [new THREE.Vector3(0, -1, 0), b.max, 'y'],
-      [new THREE.Vector3(0, 0, 1), b.min, 'z'], [new THREE.Vector3(0, 0, -1), b.max, 'z'],
-    ];
-    const out = [];
-    for (const [n, p, axis] of defs) {
-      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, p);
-      const entry = { id: this.planeSeq++, axis, axisVec: AXES[axis].clone(), plane, enabled: true, helper: null, boxPart: n.dot(AXES[axis]) > 0 ? 'min' : 'max' };
-      this.planes.push(entry);
-      out.push(entry);
-    }
+    const out = boxPlanes({ center: b.getCenter(new THREE.Vector3()), half: b.getSize(new THREE.Vector3()).multiplyScalar(0.5) })
+      .map((x) => ({ id: this.planeSeq++, ...x, enabled: true, helper: null }));
+    this.planes.push(...out);
     this.#updateClipping();
     return out;
+  }
+
+  /**
+   * The section box as {center, half, angle} (half along the box's own axes x, up, z), or null when
+   * there is none (all six sides on, #324).
+   */
+  sectionBoxFrame() {
+    const parts = this.planes.filter((p) => p.boxPart && p.enabled);
+    if (parts.length !== 6) return null;
+    const pos = {};
+    for (const p of parts) pos[p.axis + p.boxPart] = this.getPlanePos(p);
+    const ax = parts.find((p) => p.axis === 'x').axisVec;
+    const angle = Math.atan2(-ax.z, ax.x);
+    const axes = boxAxes(angle);
+    const center = new THREE.Vector3(), half = new THREE.Vector3();
+    for (const [i, k] of ['x', 'y', 'z'].entries()) {
+      const lo = pos[`${k}min`], hi = pos[`${k}max`];
+      if (!(hi > lo)) return null;
+      center.addScaledVector(axes[i], (lo + hi) / 2);
+      half.setComponent(i, (hi - lo) / 2);
+    }
+    return { center, half, angle };
+  }
+
+  /** Turns the section box about the vertical through its centre, to `angle` (radians, #324). */
+  setBoxAngle(angle) {
+    const f = this.sectionBoxFrame();
+    if (!f) return;
+    for (const x of boxPlanes({ ...f, angle })) {
+      const e = this.planes.find((p) => p.enabled && p.boxPart === x.boxPart && p.axis === x.axis);
+      e.plane.copy(x.plane);
+      e.axisVec.copy(x.axisVec);
+    }
+    this.#updateClipping();
   }
 
   /** Shows or hides the cut faces and their outline (e.g. while a drawing background is rendered). */
@@ -1072,31 +1118,29 @@ export class Viewer extends EventTarget {
   #updateClipping() {
     this.invalidate();
     this.dispatchEvent(new Event('planeschanged'));
-    this.renderer.clippingPlanes = this.cuttingPlanes().map((p) => p.plane);
+    this.renderer.clippingPlanes = this.clipPlanes();
     for (const p of this.planes) this.#updateHelper(p);
     this.#updateBoxHelper();
   }
 
   /** The section box as a wireframe, so it can be seen where it doesn't cut anything (yet). */
   #updateBoxHelper() {
-    const parts = this.planes.filter((p) => p.boxPart && p.enabled);
     if (!this.boxHelper) {
       this.boxHelper = new THREE.Box3Helper(new THREE.Box3(), 0x3aa0ff);
       this.boxHelper.material.transparent = true;
       this.boxHelper.material.opacity = 0.9;
       this.boxHelper.raycast = () => {};
-      this.helpers.add(this.boxHelper);
+      // the helper lies in a group turned like the box: its box is in the box's own axes (#324)
+      this.boxFrame = new THREE.Group();
+      this.boxFrame.add(this.boxHelper);
+      this.helpers.add(this.boxFrame);
     }
-    const b = this.boxHelper.box.makeEmpty();
-    // a box side keeps what lies on its inner side: n·p + c ≥ 0, so the side lies at −c along n
-    for (const p of parts) {
-      const n = p.plane.normal, k = ['x', 'y', 'z'].find((a) => Math.abs(n[a]) > 0.999);
-      if (!k) continue;
-      const at = -p.plane.constant / n[k];
-      if (n[k] > 0) b.min[k] = at; else b.max[k] = at;
-    }
-    const ok = parts.length === 6 && b.min.x < b.max.x && b.min.y < b.max.y && b.min.z < b.max.z;
-    this.boxHelper.visible = ok && this.showPlaneHelpers !== false;
+    const f = this.sectionBoxFrame();
+    this.boxHelper.visible = !!f && this.showPlaneHelpers !== false;
+    if (!f) return;
+    this.boxFrame.rotation.set(0, f.angle, 0);
+    const c = new THREE.Vector3(...boxAxes(f.angle).map((a) => f.center.dot(a)));
+    this.boxHelper.box.set(c.clone().sub(f.half), c.clone().add(f.half));
   }
 
   #updateHelper(entry) {

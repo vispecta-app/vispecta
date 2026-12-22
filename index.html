@@ -120,6 +120,7 @@
           <button class="menu-item" data-plane="x"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M12 2v20M5 7h14v12H5"/></svg></span><span class="mi-text"><b data-i18n="mi.secX"></b><small data-i18n="mi.secXDesc"></small></span></button>
           <button class="menu-item" data-plane="z"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M7 9h10v10H7"/></svg></span><span class="mi-text"><b data-i18n="mi.secY"></b><small data-i18n="mi.secYDesc"></small></span></button>
           <button class="menu-item" data-action="plane-face"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 18 10 6h10l-6 12zM12 12l-4 8"/></svg></span><span class="mi-text"><b data-i18n="mi.face"></b><small data-i18n="mi.faceDesc"></small></span></button>
+          <button class="menu-item" data-action="plane-line"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M5 19 19 5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M9 21V9M15 15V3"/></svg></span><span class="mi-text"><b data-i18n="mi.line"></b><small data-i18n="mi.lineDesc"></small></span></button>
           <button class="menu-item" data-action="section-box"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg></span><span class="mi-text"><b data-i18n="mi.box"></b><small data-i18n="mi.boxDesc"></small></span></button>
           <button class="menu-item" data-action="plane-station"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12M12 5v14M9 12h6"/></svg></span><span class="mi-text"><b data-i18n="st.menu"></b><small data-i18n="st.menuDesc"></small></span></button>
           <button class="menu-item" data-action="station-sets"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12"/><path d="M6 13v8M12 9v10M18 5v10"/></svg></span><span class="mi-text"><b data-i18n="sset.menu"></b><small data-i18n="sset.menuDesc"></small></span></button>
@@ -480,7 +481,10 @@
           <div class="float cmp-panel ids-panel" id="ids-panel" hidden></div>
           <div class="mode-hint" id="mode-hint" hidden></div>
           <div class="statusbar" id="statusbar"></div>
-          <button class="crs-chip" id="crs-chip" type="button" hidden></button>
+          <div class="status-chips">
+            <select class="area-chip" id="area-chip" data-i18n-title="area.title" data-i18n-aria-label="area.title" hidden></select>
+            <button class="crs-chip" id="crs-chip" type="button" hidden></button>
+          </div>
         </div>
 
         <section class="py-panel" id="py-panel" hidden>

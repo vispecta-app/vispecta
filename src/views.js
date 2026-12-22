@@ -136,6 +136,7 @@ export class ViewsPanel {
       models: viewer.models.map((m) => ({ name: m.name, schema: m.schema, fileSize: m.fileSize })),
       clouds: this.ctx.cloudSettings?.() || [], // point clouds: names and settings (#52)
       cloudSlab: viewer.cloudSlab,
+      workAreas: this.ctx.workAreas?.(), // (#324)
       current: this.capture('current'),
       views: this.views,
       issues: topics,
@@ -188,6 +189,7 @@ export class ViewsPanel {
     }
     if (Array.isArray(ws.flags) && ws.flags.length) this.ctx.mergeFlags?.(ws.flags); // checked there
     if (ws.clouds.length || ws.cloudSlab) this.ctx.restoreClouds?.(ws.clouds, { slab: ws.cloudSlab });
+    if (isObj(ws.workAreas)) this.ctx.restoreWorkAreas?.(ws.workAreas); // checked there, like the rest
     const loaded = new Set([...viewer.models, ...(viewer.clouds || [])].map((m) => m.name));
     const missing = [...ws.models, ...ws.clouds].map((m) => m.name).filter((n) => typeof n === 'string' && !loaded.has(n));
     this.pendingCurrent = missing.length ? ws.current || null : null; // shown as a button once the models are open
