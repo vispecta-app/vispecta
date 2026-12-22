@@ -177,6 +177,8 @@ export function failRows(sp, facets = null) {
     if (!f || f.type.toLowerCase() !== String(r.type || '').toLowerCase()) return { prop: '', exp: r.description || '' };
     const x = facetText(f);
     // a class or a container is the expected value itself; other facets name what they are about
+    // a prohibited facet that fails is there; its reason quotes no value
+    if (f.attrs.cardinality === 'prohibited') return { prop: [x.type, x.name].filter(Boolean).join(' '), exp: t('ids.absent'), there: true };
     return { prop: f.type === 'entity' || f.type === 'partOf' ? x.type : [x.type, x.name].filter(Boolean).join(' '), exp: expectedText(f) };
   });
   const rows = [];
@@ -184,7 +186,7 @@ export function failRows(sp, facets = null) {
     (f.reqs || f.reasons.map(() => null)).forEach((req, k) => {
       const a = req === null ? { prop: '', exp: '' } : about[req] || { prop: '', exp: '' };
       const act = actualOf(f.reasons[k]);
-      rows.push({ f, req, cls: f.cls || '', name: f.name || f.gid || '', prop: a.prop, exp: a.exp, act: act ?? t('ids.missing'), reason: f.reasons[k] || '' });
+      rows.push({ f, req, cls: f.cls || '', name: f.name || f.gid || '', prop: a.prop, exp: a.exp, act: act ?? t(a.there ? 'ids.present' : 'ids.missing'), reason: f.reasons[k] || '' });
     });
   }
   return rows;

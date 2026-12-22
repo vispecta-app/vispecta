@@ -1843,9 +1843,9 @@ async function main() {
       const F = (type, parts, attrs = { cardinality: 'required' }) => ({ type, attrs, parts });
       const facets = [F('attribute', { name: { simple: 'Name' } }), F('property', { propertySet: { simple: 'P' }, baseName: { simple: 'B' }, value: { base: 'xs:double', facets: [['minInclusive', '1']] } }), F('attribute', { name: { simple: 'Tag' } }, { cardinality: 'prohibited' })];
       const rows = failRows({ requirements: [{ type: 'Attribute' }, { type: 'Attribute' }, { type: 'Property' }],
-        failed: [{ id: 1, gid: 'g', name: 'n', cls: 'IfcWall', reqs: [1, 2], reasons: ['The attribute value "T1" should not have met the requirement', 'The property value "0.5" does not match'] }] }, facets);
+        failed: [{ id: 1, gid: 'g', name: 'n', cls: 'IfcWall', reqs: [1, 2], reasons: ['The attribute value should not have met the requirement', 'The property value "0.5" does not match'] }] }, facets);
       check('IDS viewer: expected and actual per failing requirement, matched to the facets in ifctester order (#376)',
-        rows.length === 2 && rows[0].prop === 'Attribute Tag' && rows[0].exp === 'absent' && rows[0].act === 'T1' && rows[1].prop === 'Property P.B' && rows[1].exp === '≥ 1' && rows[1].act === '0.5', JSON.stringify(rows.map(({ f, ...r }) => r)));
+        rows.length === 2 && rows[0].prop === 'Attribute Tag' && rows[0].exp === 'absent' && rows[0].act === 'present' && rows[1].prop === 'Property P.B' && rows[1].exp === '≥ 1' && rows[1].act === '0.5', JSON.stringify(rows.map(({ f, ...r }) => r)));
     }
     // IDS result viewer (#376): the example's overview before checking; then 10,000 failing elements
     // (a stood-in Python run) in a paged, searchable table that a requirement filters; issues per requirement
