@@ -8,6 +8,7 @@
 | `survey-utm33.las` | Every 8th point of `10-Survey.laz`, converted into UTM 33N, with a WKT record | `make_utm33.py` (pyproj, laspy) |
 | `spherical.e57` | One scan in spherical coordinates, the range as a 20-bit scaled integer, about 10 % of the points marked invalid | `make_e57_sph.py` (libE57Format through pye57) |
 | `alignments.landxml.xml` | LandXML 1.2 alignments: track 1 of the railway sample in UTM 32N, the same mirrored in another exporter's style (no `rot`, grads, circular and unsymmetric profile curves, a station equation, cant) and a PI-only alignment (#174) | `make_landxml.py` |
+| `layered-wall.ifc` | IFC4: one wall with an `IfcMaterialLayerSetUsage` (two layers, offset −0.15 m) in a site of a project (#342) | by hand |
 | `example_2000.dwg` | A DWG 2000 drawing with layers, blocks, arcs, polylines, texts and dimensions (LibreDWG's test data, GPL-3.0-or-later) | [LibreDWG](https://github.com/LibreDWG/libredwg/tree/master/test/test-data) |
 
 ```
