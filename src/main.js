@@ -57,6 +57,7 @@ import { exportProfile, openProfileDialog, openProfileViewer, profilePath, profN
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
 import { addStationPlane, allAlignments, alnLabel, autoSecView, renderPlanes, secViewer } from './app/sections.js';
 import { openSetsDialog, setsFromJSON, setsToJSON, stationSets } from './app/stationsets.js';
+import { flagSelected, flags, flagsMerge, flagsRestore, flagsToJSON, renderFlags } from './app/flags.js';
 import { groupOf, modelTitle, newModelGroup, renderModels } from './app/browser.js';
 import { crsChanged, openCrsOverview, projectCrsChosen, setProjectCrsChosen, updateCrsChip } from './app/crs.js';
 import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
@@ -1025,6 +1026,7 @@ document.addEventListener('keydown', (e) => {
   else if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey) walk.toggle();
   else if ((e.key === 'x' || e.key === 'X') && !e.ctrlKey && !e.metaKey) setXray(!state.xray);
   else if ((e.key === 'q' || e.key === 'Q') && !e.ctrlKey && !e.metaKey) qto.open();
+  else if ((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey) flagSelected(); // review flags (#334)
   else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); stepStorey(e.key === 'PageUp' ? 1 : -1); }
   else if ((e.ctrlKey || e.metaKey) && e.key === 'o') { e.preventDefault(); $('#file-input').click(); }
 });
@@ -1035,13 +1037,14 @@ for (const tab of $$('.tab')) {
     for (const x of $$('.tab')) x.classList.toggle('active', x === tab);
     for (const b of $$('.tab-body')) b.classList.toggle('active', b.id === `tab-${tab.dataset.tab}`);
     if (tab.dataset.tab === 'filters') filters.render();
-    if (tab.dataset.tab === 'issues') issues.render();
+    if (tab.dataset.tab === 'issues') { renderFlags(); issues.render(); }
     if (tab.dataset.tab === 'views') views.render();
   });
 }
 
 function renderAll() {
   filters.render();
+  renderFlags();
   issues.render();
   views.render();
   renderModels();
@@ -1753,8 +1756,10 @@ export const issues = new IssuesPanel({
   formatStation,
 });
 
-const views = new ViewsPanel({
+export const views = new ViewsPanel({
   viewer, h, toast, download, state, issues,
+  // review flags in the workspace file (#334)
+  flags: () => flagsToJSON() || [], mergeFlags: (list) => flagsMerge(list),
   // point clouds in the workspace file: names and settings (#52)
   cloudSettings: () => viewer.clouds.map(cloudSettings),
   restoreClouds: (list, opts) => { restoreCloudSettings(list, opts); renderModels(); cloudsChanged(); },
@@ -1772,6 +1777,7 @@ export const projects = new ProjectManager({
     lineEditor.end(false);
     drawnPaths.length = 0;
     stationSets.length = 0;
+    flagsRestore([]);
     state.modelGroups = [];
     for (const m of [...viewer.models]) viewer.removeModel(m);
     for (const c of [...viewer.clouds]) viewer.removeCloud(c); // a project holds its point clouds too (#52)
@@ -1811,6 +1817,7 @@ export const projects = new ProjectManager({
     clash: clashState(), // clash results with their status (#144)
     stationSets: stationSets.length ? setsToJSON() : undefined, // cross-section sets (#218)
     profileNotes: profNotes.length ? profNotesToJSON() : undefined, // texts, arrows and clouds in the profile (#295)
+    flags: flagsToJSON(), // review flags (#334)
     modelMoves: movesToJSON(), // models moved by hand, per file name (#326)
   }),
   setExtra: (x) => {
@@ -1851,6 +1858,7 @@ export const projects = new ProjectManager({
     const cd = x?.corridor, cal = cd && allAlignments().find((a) => a.name === cd.path && !!a.drawn === cd.drawn);
     if (cal) corridor.set({ al: cal, offsets: cd.offsets, from: cd.from, to: cd.to }); else corridor.clear();
     setsFromJSON(x?.stationSets);
+    flagsRestore(x?.flags);
     notes.fromJSON(x?.annotations || []);
     profNotesFromJSON(x?.profileNotes);
     restoreClashes(x?.clash || null);
@@ -2287,6 +2295,7 @@ function captureState() {
     corridor: corridor.def ? { ...corridor.def, offsets: [...corridor.def.offsets] } : null,
     // annotated points removed / added by hand in the section window (#48)
     points: [...annotEdits].map(([k, e]) => [k, { removed: e.removed.map((q) => [...q]), added: e.added.map((q) => [...q]) }]),
+    flags: flags.map((f) => ({ ...f })), // review flags (#334)
   };
   const r = (x) => Math.round(x * 1e4) / 1e4;
   const key = JSON.stringify({
@@ -2298,6 +2307,7 @@ function captureState() {
     alignments: st.alignments.map((x) => [x.hidden, x.alias]),
     corridor: st.corridor ? [st.corridor.al.id || st.corridor.al.name, st.corridor.offsets, r(st.corridor.from), r(st.corridor.to)] : null,
     points: st.points,
+    flags: st.flags.map((f) => [f.guid, f.color, f.note]),
   });
   return { key, models: viewer.models.map(uidOf).join(','), state: st };
 }
@@ -2350,6 +2360,7 @@ function restoreState(st) {
   }
   if (svIndex >= 0 && viewer.planes[svIndex] && secViewer.plane !== viewer.planes[svIndex]) secViewer.open(viewer.planes[svIndex]);
   measure.restore(st.measures);
+  flagsRestore(st.flags);
   annotEdits.clear();
   for (const [k, e] of st.points || []) annotEdits.set(k, { removed: e.removed.map((q) => [...q]), added: e.added.map((q) => [...q]) });
   afterModelsChanged();
@@ -2378,6 +2389,7 @@ function describeChange(a, b) {
   if (JSON.stringify(A.lines.map((l) => [l.p.id, l.name, l.hidden, l.pts])) !== JSON.stringify(B.lines.map((l) => [l.p.id, l.name, l.hidden, l.pts]))) out.push(t('undo.line'));
   if (JSON.stringify(A.corridor && [A.corridor.offsets, A.corridor.from, A.corridor.to]) !== JSON.stringify(B.corridor && [B.corridor.offsets, B.corridor.from, B.corridor.to])) out.push(t('undo.corridor'));
   if (JSON.stringify(A.points) !== JSON.stringify(B.points)) out.push(t('undo.points'));
+  if (JSON.stringify(A.flags) !== JSON.stringify(B.flags)) out.push(t('undo.flags'));
   return out.join(', ') || t('undo.change');
 }
 
@@ -2412,4 +2424,4 @@ const standalone = window.matchMedia?.('(display-mode: standalone), (display-mod
 const appTitle = () => { if (standalone?.matches || navigator.standalone) document.title = 'Vispecta'; };
 appTitle();
 standalone?.addEventListener?.('change', appTitle);
-window.onlineIfc = { viewer, state, openFiles, python, measure, notes, issues, views, walk, drawnPaths, projects, history, get secViewer() { return secViewer; } };
+window.onlineIfc = { viewer, state, openFiles, python, measure, notes, issues, views, flags, walk, drawnPaths, projects, history, get secViewer() { return secViewer; } };
