@@ -527,14 +527,25 @@ details.batch[open] > summary { margin-bottom: 6px; }
   font-size: var(--fs-sm); color: var(--muted); background: var(--panel); /* opaque: the text keeps its contrast (#62) */
   border-top: 1px solid var(--border); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-/* the project's coordinate system, always in sight; a click opens the overview (#219) */
-.crs-chip {
-  position: absolute; right: 0; bottom: 0; height: 24px; max-width: 30%; padding: 0 12px; z-index: 1;
+/* the project's coordinate system, always in sight; a click opens the overview (#219); the work area beside it (#324) */
+.status-chips { position: absolute; right: 0; bottom: 0; display: flex; max-width: 45%; z-index: 1; }
+.crs-chip, .area-chip {
+  height: 24px; min-width: 0; padding: 0 12px;
   font: inherit; font-size: var(--fs-sm); color: var(--text); background: var(--panel); border: 0; border-top: 1px solid var(--border); border-left: 1px solid var(--border);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
 }
-.crs-chip:hover { color: var(--accent); }
-.statusbar:has(+ .crs-chip:not([hidden])) { padding-right: 30%; }
+.area-chip { padding-right: 4px; border-radius: 0; }
+.crs-chip:hover, .area-chip:hover { color: var(--accent); }
+.statusbar:has(+ .status-chips > :not([hidden])) { padding-right: 45%; }
+/* the handle that turns the section box (#324) */
+.box-handle {
+  position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; padding: 0; z-index: 2;
+  border: 2px solid #3aa0ff; border-radius: 50%; background: var(--panel); color: #3aa0ff; cursor: grab; touch-action: none;
+}
+.box-handle svg { width: 14px; height: 14px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 2.4; }
+.box-handle:active { cursor: grabbing; }
+.plane-box { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0; }
+.plane-box input { width: 5.5em; }
 #crs-dialog { width: min(1100px, calc(100vw - 32px)); }
 #crs-dialog .crs-ov-table { width: 100%; border-collapse: collapse; margin: 10px 0; }
 #crs-dialog .crs-ov-table th { text-align: left; font-weight: 600; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--border); }

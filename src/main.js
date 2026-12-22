@@ -63,6 +63,7 @@ import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, set
 import { CLOUD_FILE, cloudSettings, cloudsChanged, fileHandles, fileId, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
 import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCorridorHits, showCorridor } from './app/corridor.js';
 import { openCopyPset } from './app/copypset.js';
+import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
 
 
 
@@ -478,6 +479,7 @@ export function afterModelsChanged() {
   renderProjectBar();
   if (state.storey && !viewer.models.includes(state.storey.model)) state.storey = null;
   updateStoreyMenu();
+  applyWorkArea(); // the work area is stored in IFC coordinates: the origin may have changed
   renderAll();
 }
 
@@ -623,6 +625,7 @@ viewer.addEventListener('pick', ({ hit, originalEvent: e }) => {
     return;
   }
   if (notes.mode && !state.pickPlaneMode) { notesClick(e); return; }
+  if (state.pickPlaneMode === 'line') { linePlaneClick(hit); return; }
   if (state.pickPlaneMode) {
     if (hit?.normal) {
       // Put the plane 2 cm behind the face so the cut becomes visible.
@@ -764,7 +767,11 @@ document.addEventListener('click', (e) => {
     'compare-run': () => runCompare(),
     'plane-face': () => {
       if (!viewer.models.length) return toast(t('msg.loadFirst'));
-      setPickPlaneMode(!state.pickPlaneMode);
+      setPickPlaneMode(state.pickPlaneMode === 'face' ? false : 'face');
+    },
+    'plane-line': () => {
+      if (!viewer.models.length) return toast(t('msg.loadFirst'));
+      setPickPlaneMode(state.pickPlaneMode === 'line' ? false : 'line');
     },
     'section-box': () => {
       if (!viewer.models.length) return toast(t('msg.loadFirst'));
@@ -867,13 +874,39 @@ function dataUrlToBlob(url) {
   return new Blob([arr], { type: head.slice(5, head.indexOf(';')) });
 }
 
-function setPickPlaneMode(on) {
-  state.pickPlaneMode = on;
-  $('[data-action="plane-face"]').classList.toggle('on', on);
-  $('#viewport').classList.toggle('picking', on);
+/** Picking a section plane: 'face' (a clicked face), 'line' (through two points, #324) or false. */
+function setPickPlaneMode(mode) {
+  state.pickPlaneMode = mode;
+  linePick.a = null;
+  $('[data-action="plane-face"]').classList.toggle('on', mode === 'face');
+  $('[data-action="plane-line"]').classList.toggle('on', mode === 'line');
+  $('#viewport').classList.toggle('picking', !!mode);
   const hint = $('#mode-hint');
-  hint.hidden = !on;
-  hint.textContent = t('planes.faceHint');
+  hint.hidden = !mode;
+  hint.textContent = t(mode === 'line' ? 'planes.lineHint' : 'planes.faceHint');
+}
+
+// a vertical section through two points (#324): on the model, or in the air at the height of the last point
+const linePick = { a: null, y: null };
+function linePlaneClick(hit) {
+  let P = hit?.point.clone();
+  if (!P) {
+    const box = viewer.sceneBox();
+    const y = linePick.y ?? (box.isEmpty() ? 0 : box.getCenter(new THREE.Vector3()).y);
+    P = viewer.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+    if (!P) return;
+  }
+  linePick.y = P.y;
+  if (!linePick.a) { linePick.a = P; $('#mode-hint').textContent = t('planes.lineHint2'); return; }
+  const d = P.clone().sub(linePick.a).setY(0);
+  if (d.length() < 1e-3) return; // the same point again: wait for another
+  // the normal faces the camera, so the side towards the viewer is cut away
+  const n = new THREE.Vector3(d.z, 0, -d.x).normalize();
+  if (n.dot(viewer.camera.position.clone().sub(linePick.a)) < 0) n.negate();
+  const p = viewer.addPlane('custom', { normal: n, point: linePick.a });
+  setPickPlaneMode(false);
+  renderPlanes();
+  autoSecView(p);
 }
 
 function setEditMode(on) {
@@ -1732,6 +1765,8 @@ const views = new ViewsPanel({
   // point clouds in the workspace file: names and settings (#52)
   cloudSettings: () => viewer.clouds.map(cloudSettings),
   restoreClouds: (list, opts) => { restoreCloudSettings(list, opts); renderModels(); cloudsChanged(); },
+  workAreas: () => workAreasJSON(),
+  restoreWorkAreas: (x) => setWorkAreas(x),
   root: $('#views'),
   setSelection: (map) => issues.ctx.setSelection(map),
   setSpacesVisible: (v) => issues.ctx.setSpacesVisible(v),
@@ -1751,6 +1786,7 @@ export const projects = new ProjectManager({
     for (const c of [...viewer.clouds]) viewer.removeCloud(c); // a project holds its point clouds too (#52)
     for (const d of [...drawings]) removeDrawing(d, { quiet: true }); // and its drawings
     viewer.projectCrs = null; viewer.displayCrs = []; viewer.exportCrs = null; setProjectCrsChosen(false); // and its coordinate system (#107)
+    setWorkAreas(null); // and its work areas (#324)
     state.selection.clear();
     state.treeKeys.clear();
     state.active = null;
@@ -1784,8 +1820,10 @@ export const projects = new ProjectManager({
     clash: clashState(), // clash results with their status (#144)
     stationSets: stationSets.length ? setsToJSON() : undefined, // cross-section sets (#218)
     profileNotes: profNotes.length ? profNotesToJSON() : undefined, // texts, arrows and clouds in the profile (#295)
+    workAreas: workAreasJSON(), // (#324)
   }),
   setExtra: (x) => {
+    setWorkAreas(x?.workAreas);
     // drawing presets of the project join the ones in this browser (#51)
     for (const pr of x?.drawingPresets || []) if (pr?.name && !userPresets.some((q) => q.name === pr.name)) userPresets.push(pr);
     renderPresetSelect();
@@ -2254,6 +2292,7 @@ function captureState() {
     lines: drawnPaths.map((p) => ({ p, name: p.name, hidden: !!p.hidden, pts: pathPoints(p) })),
     alignments: viewer.models.flatMap((m) => (m.alignments || []).map((a) => ({ a, hidden: !!a.hidden, alias: a.alias || null }))), // (#89)
     corridor: corridor.def ? { ...corridor.def, offsets: [...corridor.def.offsets] } : null,
+    areas: workAreasJSON() || null, // work areas (#324)
     // annotated points removed / added by hand in the section window (#48)
     points: [...annotEdits].map(([k, e]) => [k, { removed: e.removed.map((q) => [...q]), added: e.added.map((q) => [...q]) }]),
   };
@@ -2267,6 +2306,7 @@ function captureState() {
     alignments: st.alignments.map((x) => [x.hidden, x.alias]),
     corridor: st.corridor ? [st.corridor.al.id || st.corridor.al.name, st.corridor.offsets, r(st.corridor.from), r(st.corridor.to)] : null,
     points: st.points,
+    areas: st.areas,
   });
   return { key, models: viewer.models.map(uidOf).join(','), state: st };
 }
@@ -2317,6 +2357,7 @@ function restoreState(st) {
     viewer.updatePlane(e);
   }
   if (svIndex >= 0 && viewer.planes[svIndex] && secViewer.plane !== viewer.planes[svIndex]) secViewer.open(viewer.planes[svIndex]);
+  if (JSON.stringify(workAreasJSON() || null) !== JSON.stringify(st.areas)) setWorkAreas(st.areas);
   measure.restore(st.measures);
   annotEdits.clear();
   for (const [k, e] of st.points || []) annotEdits.set(k, { removed: e.removed.map((q) => [...q]), added: e.added.map((q) => [...q]) });
@@ -2346,6 +2387,7 @@ function describeChange(a, b) {
   if (JSON.stringify(A.lines.map((l) => [l.p.id, l.name, l.hidden, l.pts])) !== JSON.stringify(B.lines.map((l) => [l.p.id, l.name, l.hidden, l.pts]))) out.push(t('undo.line'));
   if (JSON.stringify(A.corridor && [A.corridor.offsets, A.corridor.from, A.corridor.to]) !== JSON.stringify(B.corridor && [B.corridor.offsets, B.corridor.from, B.corridor.to])) out.push(t('undo.corridor'));
   if (JSON.stringify(A.points) !== JSON.stringify(B.points)) out.push(t('undo.points'));
+  if (JSON.stringify(A.areas) !== JSON.stringify(B.areas)) out.push(t('undo.area'));
   return out.join(', ') || t('undo.change');
 }
 

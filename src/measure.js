@@ -199,7 +199,7 @@ export class MeasureTool extends EventTarget {
     if (a.lengthSq() < 0.01) a = inFace(new THREE.Vector3(0, 1, 0).applyQuaternion(v.camera.quaternion)); // a level face: up on the screen
     a.normalize();
     const b = n.clone().cross(a).normalize();
-    const planes = v.cuttingPlanes().map((p) => p.plane);
+    const planes = v.clipPlanes();
     // how far a ray runs before a section cuts it away
     const cutFar = (o, d) => {
       let far = Infinity;
@@ -396,7 +396,7 @@ export class MeasureTool extends EventTarget {
 
   #cloudPoint(clientX, clientY) {
     const v = this.viewer, canvas = v.renderer.domElement, rect = canvas.getBoundingClientRect();
-    const planes = v.cuttingPlanes().map((p) => p.plane);
+    const planes = v.clipPlanes();
     let best = null;
     for (const c of v.clouds) {
       const hit = c.pick(v.camera, canvas, clientX - rect.left, clientY - rect.top, SNAP_VERTEX_PX, planes);

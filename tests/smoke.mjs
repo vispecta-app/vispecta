@@ -1187,6 +1187,13 @@ async function main() {
     await boxPlanes(true);
     await qtoScope('box');
     const qBox = await qtoRead();
+    // the box turned in plan (#324): by 180° it covers the same rectangle, by 30° the track's ends fall outside
+    const turnedQto = async (deg) => { await page2.evaluate((a) => window.onlineIfc.viewer.setBoxAngle(a * Math.PI / 180), deg); await qtoScope('visible'); await qtoScope('box'); return qtoRead(); };
+    const qBox180 = await turnedQto(180), qBox30 = await turnedQto(30);
+    const sum = (q) => q.total.slice(1).reduce((a, b) => a + b, 0);
+    check('quantities: a section box turned in plan clips the quantities by its turned rectangle (#324)',
+      qBox180.total.slice(1).every((v, i) => Math.abs(v - qVis.total[i + 1]) <= 0.001 * Math.abs(qVis.total[i + 1])) && sum(qBox30) < sum(qVis) && sum(qBox30) > 0,
+      JSON.stringify({ b180: qBox180.total, b30: qBox30.total, vis: qVis.total }));
     await qtoScope('visible');
     const qNote = await page2.evaluate(() => !!document.querySelector('#qto-dialog .qto-planes-note'));
     await boxPlanes(false);
@@ -1204,6 +1211,76 @@ async function main() {
       near(railShare(q100), 100 / alLen, 0.01) && near(railShare(qPart), 100 / alLen, 0.02) && q100.total[1] < qVis.total[1] && qPart.total[1] < qVis.total[1] && /100\.000 m/.test(q100.info),
       `${railShare(q100) * alLen} m, ${railShare(qPart) * alLen} m; ${q100.info}`);
     check('quantities: the CSV states the boundary and marks prorated columns (#195)', /Geometry clipped/.test(qtoCsv[0]) && /\(prorated\)/.test(qtoCsv[1]), `${qtoCsv[0]} | ${qtoCsv[1]}`);
+    // a vertical section through two clicked points (#324): the second click is in the air
+    await page2.evaluate(() => { window.onlineIfc.viewer.clearPlanes(); window.onlineIfc.viewer.setView('top'); });
+    await idle(page2);
+    const lcv = await page2.evaluate(() => { const r = document.querySelector('#viewport canvas').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    await page2.evaluate(() => document.querySelector('[data-action="plane-line"]').click());
+    await page2.mouse.click(lcv.x + lcv.w * 0.5, lcv.y + lcv.h * 0.5);
+    const lineHint = await page2.evaluate(() => document.querySelector('#mode-hint').textContent);
+    await page2.mouse.click(lcv.x + lcv.w * 0.5 + 200, lcv.y + lcv.h * 0.5 + 120);
+    const line2 = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer, p = v.planes[0];
+      if (!p) return null;
+      const pos = v.getPlanePos(p);
+      document.querySelector('#plane-list .plane-row .step:last-of-type').click(); // › one step
+      const stepped = v.getPlanePos(p) - pos;
+      v.flipPlane(p);
+      return { n: v.planes.length, axis: p.axis, ny: p.plane.normal.y, stepped, picking: v.container.classList.contains('picking'), cuts: v.renderer.clippingPlanes.length };
+    });
+    check('sections: two clicked points give a vertical section that steps and flips like the others (#324)',
+      line2?.n === 1 && line2.axis === 'custom' && Math.abs(line2.ny) < 1e-9 && Math.abs(line2.stepped - 1) < 1e-6 && !line2.picking && line2.cuts === 1 && /second/i.test(lineHint), JSON.stringify({ line2, lineHint }));
+    // the section box turned in plan: typed angle, the handle, undo (#324)
+    await page2.evaluate(() => { const v = window.onlineIfc.viewer; v.clearPlanes(); v.setView('iso'); document.querySelector('[data-action="section-box"]').click(); });
+    await idle(page2);
+    await page2.fill('#plane-list .plane-box input', '30');
+    await page2.press('#plane-list .plane-box input', 'Enter');
+    await page2.evaluate(() => window.onlineIfc.history.commit());
+    const deg = () => page2.evaluate(() => window.onlineIfc.viewer.sectionBoxFrame()?.angle * 180 / Math.PI);
+    const typed = await deg();
+    await idle(page2);
+    const hb = await page2.evaluate(() => { const b = document.querySelector('.box-handle'); const r = b.getBoundingClientRect(); return b.hidden ? null : { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    if (hb) { await page2.mouse.move(hb.x, hb.y); await page2.mouse.down(); await page2.mouse.move(hb.x - 60, hb.y + 80); await page2.mouse.up(); }
+    const dragged = await deg();
+    const boxState = await page2.evaluate(() => { const v = window.onlineIfc.viewer; const x = v.planes.find((p) => p.boxPart === 'min' && p.axis === 'x'); return { n: v.planes.length, nx: x.plane.normal.toArray(), helper: !!v.boxFrame }; });
+    await page2.evaluate(() => { window.onlineIfc.history.commit(); window.onlineIfc.history.undo(); });
+    const undone = await deg();
+    check('sections: the section box turns by a typed angle and by its handle, and undo turns it back (#324)',
+      Math.abs(typed - 30) < 1e-6 && hb && Math.abs(dragged - 30) > 1 && Math.abs(undone - 30) < 1e-6 && boxState.n === 6 && Math.abs(boxState.nx[0] - Math.cos(Math.PI / 6)) < 0.2,
+      JSON.stringify({ typed, hb, dragged, undone, boxState }));
+    // a work area from the box: crops without cut faces, switches off and on, renames, persists, undo (#324)
+    page2.once('dialog', (d) => d.accept('Smoke area'));
+    await page2.evaluate(() => [...document.querySelectorAll('#plane-list .plane-box button')].find((b) => b.textContent === 'Work area').click());
+    await idle(page2);
+    const area = () => page2.evaluate(() => {
+      const v = window.onlineIfc.viewer, chip = document.querySelector('#area-chip');
+      return { planes: v.planes.length, area: v.areaPlanes.length, clip: v.renderer.clippingPlanes.length, faces: v.cutlines.triangles, chip: chip.hidden ? null : chip.value, label: chip.selectedOptions[0]?.textContent };
+    });
+    const a1 = await area();
+    const areaSaved = await page2.evaluate(() => ({ ws: JSON.parse(window.onlineIfc.views.workspaceJson()).workAreas, proj: window.onlineIfc.projects.ctx.getExtra().workAreas }));
+    // a plan section still works inside it, and its cut is cropped by the area
+    await page2.evaluate(() => { document.querySelector('[data-plane="y"]').click(); });
+    await idle(page2);
+    const a2 = await area();
+    await page2.evaluate(() => window.onlineIfc.history.commit());
+    await page2.selectOption('#area-chip', '');
+    const aOff = await area();
+    await page2.evaluate(() => { window.onlineIfc.history.commit(); window.onlineIfc.history.undo(); });
+    const aUndo = await area();
+    page2.once('dialog', (d) => d.accept('Bridge'));
+    await page2.selectOption('#area-chip', 'rename');
+    const aRen = await area();
+    check('work area: made from the section box it crops the view without cut faces, and is saved in projects and workspace files (#324)',
+      a1.planes === 0 && a1.area === 6 && a1.clip === 6 && a1.faces === 0 && a1.chip === '0' && /Smoke area/.test(a1.label)
+        && areaSaved.ws?.list?.[0]?.name === "Smoke area" && areaSaved.ws.active === 0 && areaSaved.proj?.list?.length === 1,
+      JSON.stringify({ a1, areaSaved }));
+    check('work area: sections work inside it; off, undo, rename in the status bar (#324)',
+      a2.planes === 1 && a2.clip === 7 && aOff.area === 0 && aOff.chip === '' && aUndo.area === 6 && aUndo.chip === '0' && /Bridge/.test(aRen.label) && aRen.chip === '0',
+      JSON.stringify({ a2, aOff, aUndo, aRen }));
+    await page2.selectOption('#area-chip', 'delete');
+    const aDel = await area();
+    await page2.evaluate(() => window.onlineIfc.viewer.clearPlanes());
+    check('work area: delete removes it and the status bar control (#324)', aDel.area === 0 && aDel.chip === null, JSON.stringify(aDel));
     // axe-core with the rail sample loaded, beyond the start page (#204): the Views and Issues tabs, the
     // Settings and IDS dialogs
     await page2.evaluate(fs.readFileSync(path.join(ROOT, 'node_modules/axe-core/axe.min.js'), 'utf8'));

@@ -14,6 +14,8 @@ import { hasScene, refineClouds } from './clouds.js';
 import { planContourMarks } from './terrain.js';
 import { today } from '../format.js';
 import { openSetOverview, openSetsDialog, setsFor, stepInSet } from './stationsets.js';
+import { createWorkArea } from './workarea.js';
+import { boxAxes } from '../viewer.js';
 
 // ====================================================================== sections
 export const AXIS_LABEL = { x: 'planes.x', y: 'planes.plan', z: 'planes.y', custom: 'planes.face' };
@@ -30,8 +32,58 @@ export function renderPlanes() {
   if (!viewer.planes.length) return;
   $('#plane-width').hidden = !viewer.planes.some((p) => p.station); // the width only applies to station sections
 
+  const box = viewer.sectionBoxFrame();
+  if (box) list.append(boxRow(box));
   for (const p of viewer.planes) list.append(p.station ? stationRow(p) : axisRow(p));
 }
+
+const DEG = 180 / Math.PI;
+/** The section box: its angle in plan, typed (the handle on its top face turns it too), and "Work area" (#324). */
+function boxRow(box) {
+  const angle = h('input', { type: 'number', step: 'any', value: String(Math.round(box.angle * DEG * 100) / 100), title: t('planes.boxAngle'), 'aria-label': t('planes.boxAngle') });
+  angle.addEventListener('change', () => {
+    if (angle.value === '' || !Number.isFinite(+angle.value)) { markInvalid(angle); return; }
+    viewer.setBoxAngle(+angle.value / DEG);
+    renderPlanes();
+  });
+  return h('div', { class: 'plane-box' },
+    h('label', {}, h('span', { text: t('planes.boxAngle') }), ' ', angle, ' °'),
+    h('button', { class: 'btn xs', text: t('area.fromBox'), title: t('area.fromBoxTitle'), onclick: () => { createWorkArea(); renderPlanes(); } }));
+}
+
+// the handle on the top face of the section box: drag it to turn the box in plan (#324)
+const boxHandle = h('button', { class: 'box-handle', type: 'button', hidden: true, 'data-i18n-title': 'planes.boxTurn', 'data-i18n-aria-label': 'planes.boxTurn',
+  html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>' });
+$('#viewport').append(boxHandle);
+const handlePoint = (f) => f.center.clone().addScaledVector(boxAxes(f.angle)[0], f.half.x).setY(f.center.y + f.half.y);
+viewer.beforeRenderHooks.push(() => {
+  const f = viewer.sectionBoxFrame();
+  const q = f && viewer.toScreen(handlePoint(f));
+  boxHandle.hidden = !q;
+  if (q) { boxHandle.style.left = `${q.x}px`; boxHandle.style.top = `${q.y}px`; }
+});
+boxHandle.addEventListener('pointerdown', (e) => {
+  const f = viewer.sectionBoxFrame();
+  if (!f || e.button !== 0) return;
+  e.preventDefault();
+  boxHandle.setPointerCapture(e.pointerId);
+  const top = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(f.center.y + f.half.y));
+  const rect = viewer.renderer.domElement.getBoundingClientRect();
+  const rc = new THREE.Raycaster();
+  // the direction from the box centre to the pointer on the top face's height
+  const dirAt = (ev) => {
+    rc.setFromCamera(new THREE.Vector2(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1), viewer.camera);
+    const P = rc.ray.intersectPlane(top, new THREE.Vector3());
+    return P && Math.atan2(-(P.z - f.center.z), P.x - f.center.x);
+  };
+  const phi0 = dirAt(e);
+  if (phi0 === null) return;
+  const move = (ev) => { const phi = dirAt(ev); if (phi !== null) viewer.setBoxAngle(f.angle + phi - phi0); };
+  const up = () => { boxHandle.removeEventListener('pointermove', move); boxHandle.removeEventListener('pointerup', up); boxHandle.removeEventListener('pointercancel', up); renderPlanes(); };
+  boxHandle.addEventListener('pointermove', move);
+  boxHandle.addEventListener('pointerup', up);
+  boxHandle.addEventListener('pointercancel', up);
+});
 
 /**
  * A row of the sections panel. Line 1: on/off, name, actions. Line 2: ‹ slider › position.

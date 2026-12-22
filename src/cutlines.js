@@ -31,6 +31,7 @@ export const OUTLINE_STYLES = { yellow: 0xffd200, black: 0x111111, object: null 
 const WIDTH_PX = 2.5;
 const DELAY_MS = 150;
 const MAX_PLANES = 6;
+const MAX_OTHERS = MAX_PLANES + 6; // the other sections and the six sides of a work area (#324)
 const FACE_ORDER = 1000; // after the model meshes (0 / 5), before the outline and the overlays
 const FILL = new THREE.Color(0xeae8e2); // light, neutral – like paper
 const HATCH = new THREE.Color(0x6d6a63);
@@ -43,7 +44,7 @@ export function planeCutsBox(plane, box) {
 function faceMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: {
-      uPlanes: { value: Array.from({ length: MAX_PLANES }, () => new THREE.Vector4()) },
+      uPlanes: { value: Array.from({ length: MAX_OTHERS }, () => new THREE.Vector4()) },
       uPlaneCount: { value: 0 },
       uNormal: { value: new THREE.Vector3(0, 0, 1) },
       uFill: { value: FILL },
@@ -57,7 +58,7 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`,
     fragmentShader: `
-uniform vec4 uPlanes[${MAX_PLANES}];
+uniform vec4 uPlanes[${MAX_OTHERS}];
 uniform int uPlaneCount;
 uniform vec3 uNormal;
 uniform vec3 uFill;
@@ -65,7 +66,7 @@ uniform vec3 uLine;
 uniform vec2 uHatchSize;
 varying vec3 vWorld;
 void main() {
-  for (int i = 0; i < ${MAX_PLANES}; i++) {
+  for (int i = 0; i < ${MAX_OTHERS}; i++) {
     if (i >= uPlaneCount) break;
     if (dot(uPlanes[i].xyz, vWorld) + uPlanes[i].w < 0.0) discard;
   }
@@ -329,7 +330,7 @@ export class CutOutline {
     this.material.resolution.set(r.domElement.width, r.domElement.height);
     const { planes, meshes } = this.#inputs();
     const parts = [this.style, this.faces];
-    for (const p of planes) parts.push(p.plane.normal.toArray().map((x) => x.toFixed(6)).join(','), p.plane.constant.toFixed(5));
+    for (const pl of [...planes.map((p) => p.plane), ...this.viewer.areaPlanes]) parts.push(pl.normal.toArray().map((x) => x.toFixed(6)).join(','), pl.constant.toFixed(5));
     // positions warped in place (Model.warpPositions) bump the attribute's version; the whole matrix covers rotation and height (#225)
     for (const m of meshes) {
       m.updateWorldMatrix(true, false);
@@ -370,7 +371,7 @@ export class CutOutline {
       const U = new THREE.Vector3(Math.abs(n.y) < 0.9 ? 0 : 1, Math.abs(n.y) < 0.9 ? 1 : 0, 0).cross(n).normalize();
       const V = new THREE.Vector3().crossVectors(n, U);
       const O = p.plane.coplanarPoint(new THREE.Vector3());
-      const others = planes.filter((x) => x !== p).map((x) => x.plane);
+      const others = [...planes.filter((x) => x !== p).map((x) => x.plane), ...this.viewer.areaPlanes]; // a work area crops the cut too (#324)
       const tris2 = [];
       for (const mesh of meshes) {
         const g = mesh.geometry;
