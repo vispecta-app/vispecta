@@ -52,7 +52,7 @@ import { initFloating } from './floating.js';
 import { setIdsColors } from './ids.js';
 import { showComparison, setCompareColors } from './compare.js';
 import { $, $$, EYE, EYE_OFF, ICONS, PALETTE, setCheck, addCloseX, download, h, state, toast, viewer, withLoading } from './app/core.js';
-import { chosenIds, comparison, dropStaleChecks, endComparison, openCompareDialog, openIdsDialog, renderComparison, runCompare, runIds } from './app/checks.js';
+import { chosenIds, comparison, dropStaleChecks, endComparison, idsProjectState, openCompareDialog, openIdsDialog, renderComparison, restoreIdsResults, runCompare, runIds, showIdsOverview } from './app/checks.js';
 import { openIdsEditor } from './app/idseditor.js';
 import { annotEdits, drawDims, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
 import { closeTracker, flipDriveDir, openTracker, sectionAtTracker, setDrivePlaying, tracker, trackerAlignmentsChanged } from './app/station.js';
@@ -797,6 +797,7 @@ document.addEventListener('click', (e) => {
     'drawing-run': () => exportDrawing(),
     'plan-outline': () => exportPlanOutline(),
     'ids-run': () => runIds(),
+    'ids-overview': () => showIdsOverview(),
     'ids-edit': async () => { const ids = await chosenIds(); if (ids !== false) openIdsEditor(ids?.text ?? null); },
     'compare-run': () => runCompare(),
     'box-select': () => setBoxSelect(!boxSelect.active),
@@ -1909,6 +1910,7 @@ export const projects = new ProjectManager({
     corridor: corridor.def ? { path: corridor.def.al.name, drawn: !!corridor.def.al.drawn, offsets: corridor.def.offsets, from: corridor.def.from, to: corridor.def.to } : null, // (#26)
     annotations: notes.items.length ? notes.toJSON() : undefined, // notes and arrows in the view (#130)
     clash: clashState(), // clash results with their status (#144)
+    ids: idsProjectState(), // the latest IDS check (#376)
     stationSets: stationSets.length ? setsToJSON() : undefined, // cross-section sets (#218)
     profileNotes: profNotes.length ? profNotesToJSON() : undefined, // texts, arrows and clouds in the profile (#295)
     workAreas: workAreasJSON(), // (#324)
@@ -1960,6 +1962,7 @@ export const projects = new ProjectManager({
     notes.fromJSON(x?.annotations || []);
     profNotesFromJSON(x?.profileNotes);
     restoreClashes(x?.clash || null);
+    restoreIdsResults(x?.ids || null);
     renderModels();
   },
 });

@@ -1836,6 +1836,83 @@ async function main() {
       idseRun.runs === idseRun.models && idseRun.runs > 0 && idseRun.title && idseRun.panel && idseRun.closed, JSON.stringify(idseRun));
     await page2.evaluate(() => document.querySelector('#ids-panel .cmp-head .icon-btn').click());
     await page2.click('.tab[data-tab="tree"]');
+    // IDS results (#376) in Node: ifctester checks requirement facets grouped by type, so the columns
+    // come from the facet at that place; the actual value is the quoted part of the reason
+    {
+      const { failRows } = await import('../src/ids.js');
+      const F = (type, parts, attrs = { cardinality: 'required' }) => ({ type, attrs, parts });
+      const facets = [F('attribute', { name: { simple: 'Name' } }), F('property', { propertySet: { simple: 'P' }, baseName: { simple: 'B' }, value: { base: 'xs:double', facets: [['minInclusive', '1']] } }), F('attribute', { name: { simple: 'Tag' } }, { cardinality: 'prohibited' })];
+      const rows = failRows({ requirements: [{ type: 'Attribute' }, { type: 'Attribute' }, { type: 'Property' }],
+        failed: [{ id: 1, gid: 'g', name: 'n', cls: 'IfcWall', reqs: [1, 2], reasons: ['The attribute value "T1" should not have met the requirement', 'The property value "0.5" does not match'] }] }, facets);
+      check('IDS viewer: expected and actual per failing requirement, matched to the facets in ifctester order (#376)',
+        rows.length === 2 && rows[0].prop === 'Attribute Tag' && rows[0].exp === 'absent' && rows[0].act === 'T1' && rows[1].prop === 'Property P.B' && rows[1].exp === '≥ 1' && rows[1].act === '0.5', JSON.stringify(rows.map(({ f, ...r }) => r)));
+    }
+    // IDS result viewer (#376): the example's overview before checking; then 10,000 failing elements
+    // (a stood-in Python run) in a paged, searchable table that a requirement filters; issues per requirement
+    const idsView = await page2.evaluate(async () => {
+      const { python, viewer, state, issues } = window.onlineIfc, orig = python.runCodeResult;
+      const q = (s) => document.querySelector(s), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      q('[data-action="ids"]').click();
+      const sel = q('#ids-example');
+      sel.value = '04-rail-infrastructure.ids'; sel.dispatchEvent(new Event('change'));
+      q('[data-action="ids-overview"]').click();
+      for (let i = 0; i < 50 && !q('#ids-overview .ids-ov-spec'); i++) await sleep(50);
+      const ov = [...document.querySelectorAll('#ids-overview .ids-ov-spec')].map((x) => x.textContent);
+      const m = [...viewer.models].sort((a, b) => b.elementIds.size - a.elementIds.size)[0], ids = [...m.elementIds];
+      for (const c of document.querySelectorAll('#ids-models input')) c.checked = c.value === String(m.uid);
+      // element k fails the name (k % 3 != 1) and/or the container (k % 3 != 0)
+      const failed = Array.from({ length: 10000 }, (_, k) => {
+        const reqs = k % 3 === 0 ? [0] : k % 3 === 1 ? [1] : [0, 1];
+        return { id: ids[k % ids.length], gid: `G${k}`, name: `Sig ${k}`, cls: 'IfcSignal', reqs,
+          reasons: reqs.map((r) => (r ? 'The entity class "IFCBUILDING" does not meet the required IFC class' : 'The required attribute did not exist')) };
+      });
+      const nReq1 = failed.filter((f) => f.reqs.includes(1)).length;
+      const spec = (name, extra = {}) => ({ name, status: true, skipped: false, applicable: 0, pass: 0, fail: 0, cardinality: 'optional', requirements: [], failed: [], applicableIds: [], ...extra });
+      python.runCodeResult = async () => ({ result: JSON.stringify({ title: 'Rail', status: false, specs: [spec('Alignment'), spec('Referents'),
+        spec('Signals are named and in the railway', { status: false, applicable: 10000, fail: 10000, applicableIds: ids.slice(0, 10000),
+          requirements: [{ description: 'Name', status: false, fail: 6667, type: 'Attribute' }, { description: 'Railway', status: false, fail: nReq1, type: 'PartOf' }], failed }),
+        spec('No proxy elements')] }) });
+      try {
+        q('[data-action="ids-run"]').click();
+        for (let i = 0; i < 50 && q('#ids-panel').hidden; i++) await sleep(50);
+      } finally { python.runCodeResult = orig; }
+      const heads = document.querySelectorAll('#ids-panel .ids-spec-head');
+      let t0 = performance.now();
+      heads[2].click();
+      const openMs = performance.now() - t0;
+      const rows = () => document.querySelectorAll('#ids-panel .ids-table tbody tr').length;
+      const pager = () => q('#ids-panel .ids-pager span').textContent;
+      const out = { ov: ov.length, ovRail: ov[2]?.includes('IFCRAILWAY'), openMs: Math.round(openMs), rows: rows(), pager: pager(), nReq1 };
+      t0 = performance.now();
+      document.querySelectorAll('#ids-panel .ids-req')[1].click();
+      out.filterMs = Math.round(performance.now() - t0);
+      out.selected = state.selection.get(m)?.size || 0;
+      out.wantSel = new Set(failed.filter((f) => f.reqs.includes(1)).map((f) => f.id)).size;
+      out.pagerReq = pager();
+      out.allPartOf = [...document.querySelectorAll('#ids-panel .ids-table tbody tr')].every((r) => r.children[2].textContent === 'Part of' && /IFCRAILWAY/.test(r.children[3].textContent) && r.children[4].textContent === 'IFCBUILDING');
+      const search = q('#ids-panel .ids-search');
+      search.value = 'Sig 7777'; search.dispatchEvent(new Event('input'));
+      out.searched = rows();
+      out.searchFocus = document.activeElement === search || document.activeElement === document.body;
+      q('#ids-panel .ids-table th button').click();
+      out.sorted = q('#ids-panel .ids-table th').getAttribute('aria-sort');
+      // one issue per failing requirement, in the Issues tab
+      const before = issues.topics.length;
+      [...document.querySelectorAll('#ids-panel .cmp-foot .link')].find((b) => b.textContent === 'Issues (BCF)').click();
+      for (let i = 0; i < 60 && issues.topics.length < before + 2; i++) await sleep(100);
+      out.issues = issues.topics.length - before;
+      out.issueSel = issues.topics[0]?.viewpoints[0]?.selection?.length || 0;
+      issues.topics.splice(0, out.issues); issues.render();
+      q('#ids-panel .cmp-head .icon-btn').click();
+      q('.tab[data-tab="tree"]').click();
+      m.resetElementColors();
+      state.selection.clear();
+      return out;
+    });
+    check('IDS viewer: overview of an IDS before checking; 10,000 failing elements paged, a requirement filters and selects them, search, sort, one issue per requirement (#376)',
+      idsView.ov === 4 && idsView.ovRail && idsView.rows === 100 && /of 13,333$/.test(idsView.pager) && idsView.selected === idsView.wantSel && new RegExp(`of ${idsView.nReq1.toLocaleString('en')}$`).test(idsView.pagerReq)
+      && idsView.allPartOf && idsView.searched === 1 && idsView.sorted === 'ascending' && idsView.issues === 2 && idsView.issueSel > 0 && idsView.openMs < 1500 && idsView.filterMs < 1500, JSON.stringify(idsView));
+
     check('accessibility with the rail sample: Views, Issues, Settings, IDS, IDS editor (axe-core, #204)', Object.values(axe2).every((v) => !v.length), JSON.stringify(axe2).slice(0, 600));
     // Python (#150): a model whose load failed in the worker is sent again with the next run, and the
     // chosen model stays the active one (the build has no Python runtime: a stand-in worker answers)
