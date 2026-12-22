@@ -36,6 +36,7 @@ export class WalkMode extends EventTarget {
     if (v.isOrtho) v.setOrthographic(false);
     this.active = true;
     v.controls.enabled = false;
+    v.camera.up.set(0, 1, 0); // walking stays level, also after a free orbit
     const dir = new THREE.Vector3();
     v.camera.getWorldDirection(dir);
     this.yaw = Math.atan2(dir.x, dir.z);

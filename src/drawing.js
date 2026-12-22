@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { stationAt, stationMarks } from './alignment-math.js';
 import { escXml } from './format.js';
+import { logoSize, reportLogo } from './logo.js';
 import { topAlong } from './profilebands.js';
 import { envelope } from './silhouette.js';
 
@@ -637,6 +638,22 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
       }
     }
   });
+  // whether a plan box (IFC x, y) grown by pad touches a cell with a segment: whole elements away from the
+  // path, or outside the range of a sheet, are skipped without looking at their triangles (#297)
+  const touches = (x0, y0, x1, y1, pad = 0) => {
+    if (x1 < gx0 - pad || x0 > gx1 + pad || y1 < gy0 - pad || y0 > gy1 + pad) return false;
+    const i0 = Math.floor((x0 - pad - gx0) / cell), i1 = Math.floor((x1 + pad - gx0) / cell);
+    const j0 = Math.floor((y0 - pad - gy0) / cell), j1 = Math.floor((y1 + pad - gy0) / cell);
+    if ((i1 - i0 + 1) * (j1 - j0 + 1) > 4096) return true; // a big element (terrain): its triangles decide
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) if (grid.has(ckey(i, j))) return true;
+    return false;
+  };
+  // the box of a bucket's element n in plan (IFC x, y) under the matrix M (model -> IFC)
+  const planBox = (boxes, n, M) => {
+    box.min.fromArray(boxes, n * 6); box.max.fromArray(boxes, n * 6 + 3);
+    box.applyMatrix4(M);
+    return [box.min.x, -box.max.z, box.max.x, -box.min.z]; // three -> IFC
+  };
 
   const layers = new Map();
   const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
@@ -654,8 +671,13 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
     for (const b of m.buckets) {
       const P = b.positions, I = b.index;
       const origCol = `#${b.color.getHexString()}`;
-      for (const it of b.items) {
+      if (!b.geometry.boundingBox) b.geometry.computeBoundingBox();
+      if (!touches(...planBox([...b.geometry.boundingBox.min.toArray(), ...b.geometry.boundingBox.max.toArray()], 0, M))) continue;
+      const boxes = itemBoxes(b);
+      for (let n = 0; n < b.items.length; n++) {
+        const it = b.items[n];
         if (m.hidden.has(it.id) || (m.elementOpacity.get(it.id) ?? 1) < 0.1) continue;
+        if (!touches(...planBox(boxes, n, M))) continue;
         let pieces = null;
         for (let k = it.start; k + 2 < it.start + it.count; k += 3) {
           for (let j = 0; j < 3; j++) {
@@ -675,8 +697,10 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
                 if (stamp[si] === tri) continue;
                 stamp[si] = tri;
                 const g = segs[si];
-                const d = [0, 1, 2].map((q) => (X[q * 3] - g.a[0]) * g.nx + (X[q * 3 + 1] - g.a[1]) * g.ny + 1e-7);
-                if ((d[0] > 0 && d[1] > 0 && d[2] > 0) || (d[0] < 0 && d[1] < 0 && d[2] < 0)) continue;
+                const d0 = (X[0] - g.a[0]) * g.nx + (X[1] - g.a[1]) * g.ny + 1e-7, d1 = (X[3] - g.a[0]) * g.nx + (X[4] - g.a[1]) * g.ny + 1e-7;
+                const d2 = (X[6] - g.a[0]) * g.nx + (X[7] - g.a[1]) * g.ny + 1e-7;
+                if ((d0 > 0 && d1 > 0 && d2 > 0) || (d0 < 0 && d1 < 0 && d2 < 0)) continue;
+                const d = [d0, d1, d2];
                 const cut = [];
                 for (let q = 0; q < 3; q++) {
                   const q2 = (q + 1) % 3;
@@ -746,9 +770,15 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
       const M = inv.clone().multiply(m.group.matrixWorld);
       for (const b of m.buckets) {
         const P = b.positions, I = b.index;
-        for (const it of b.items) {
+        if (!b.geometry.boundingBox) b.geometry.computeBoundingBox();
+        if (!touches(...planBox([...b.geometry.boundingBox.min.toArray(), ...b.geometry.boundingBox.max.toArray()], 0, M), W)) continue;
+        const boxes = itemBoxes(b);
+        for (let n = 0; n < b.items.length; n++) {
+          const it = b.items[n];
           if (m.hidden.has(it.id) || (m.elementOpacity.get(it.id) ?? 1) < 0.1) continue;
-          const tri = [];
+          if (!touches(...planBox(boxes, n, M), W)) continue;
+          const tri = [], memo = new Map(), memo4 = new Map(); // nearest points per vertex: shared by its triangles
+          const nearAt = (vi, x, y, lim, cache) => { if (!cache.has(vi)) cache.set(vi, near(x, y, lim)); return cache.get(vi); };
           for (let k = it.start; k + 2 < it.start + it.count; k += 3) {
             for (let j = 0; j < 3; j++) {
               const vi = I[k + j] * 3;
@@ -756,11 +786,11 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
               X[j * 3] = v.x; X[j * 3 + 1] = -v.z; X[j * 3 + 2] = v.y; // three -> IFC
             }
             if (Math.max(X[0], X[3], X[6]) < gx0 - W || Math.min(X[0], X[3], X[6]) > gx1 + W || Math.max(X[1], X[4], X[7]) < gy0 - W || Math.min(X[1], X[4], X[7]) > gy1 + W) continue;
-            const ss = [0, 1, 2].map((q) => near(X[q * 3], X[q * 3 + 1]));
+            const ss = [0, 1, 2].map((q) => nearAt(I[k + q], X[q * 3], X[q * 3 + 1], W, memo));
             if (ss.every((q) => q === null)) continue;
             // a corner beyond W (a wide platform): its own nearest point, so the element is not cut off at the edge
             const any = ss.find((q) => q !== null);
-            for (let q = 0; q < 3; q++) tri.push(ss[q] ?? near(X[q * 3], X[q * 3 + 1], 4 * W) ?? any, X[q * 3 + 2]);
+            for (let q = 0; q < 3; q++) tri.push(ss[q] ?? nearAt(I[k + q], X[q * 3], X[q * 3 + 1], 4 * W, memo4) ?? any, X[q * 3 + 2]);
           }
           for (const pts of tri.length ? envelope(tri, s0, s1, res) : []) {
             marks.push({ line: pts.map(([s, z]) => [s, z * exag]), closed: true, fill: SIL_FILL, color: SIL_LINE, w: 0.13, under: true, layer: 'PROFILE_SILHOUETTE' });
@@ -1315,7 +1345,7 @@ function wrap(str, size, maxW, maxLines) {
 function titleLines(info, lay, opts = {}) {
   const m = lay.margin;
   const step = niceBar(lay);
-  const barLeft = lay.W - m - 4 * ((step * 1000) / lay.scale) - 10;
+  const barLeft = lay.W - m - 4 * ((step * 1000) / lay.scale) - 10 - logoShift(lay);
   const legend = !opts.mono && !isModelColors(opts) && opts.legend !== false;
   const right = Math.min(barLeft, legend ? lay.W / 2 - 22 : barLeft) - 4;
   const maxW = Math.max(40, right - m);
@@ -1390,6 +1420,8 @@ export function toSvg(section, lay, info, opts) {
   out.push(`<g><path d="M${tm.line.map((p) => p.map(f2).join(' ')).join('L')}" fill="none" stroke="#0C2A30" stroke-width="${f2(tm.w)}" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${f2(tm.dot[0])}" cy="${f2(tm.dot[1])}" r="${f2(tm.dot[2])}" fill="#0A7A73"/></g>`);
   out.push(scaleBarSvg(lay, ty));
   out.push(legendSvg(section, lay, ty, opts));
+  const lg = logoBox(lay);
+  if (lg) out.push(`<image x="${f2(lg.box[0])}" y="${f2(lg.box[1])}" width="${f2(lg.box[2])}" height="${f2(lg.box[3])}" xlink:href="${lg.logo.dataUrl}"/>`);
   if (lay.fieldsH && opts.fields?.length) {
     const cells = fieldCells(lay, opts.fields);
     out.push(`<g font-family="Helvetica, Arial, sans-serif"><line x1="${m / 2}" y1="${f2(cells[0].y)}" x2="${lay.W - m / 2}" y2="${f2(cells[0].y)}" stroke="#000" stroke-width="0.25"/>${cells.map((c, i) => `${i ? `<line x1="${f2(c.x)}" y1="${f2(c.y)}" x2="${f2(c.x)}" y2="${f2(c.y + lay.fieldsH)}" stroke="#000" stroke-width="0.25"/>` : ''}<text x="${f2(c.x + 1.5)}" y="${f2(c.y + 2.6)}" font-size="1.9" fill="#555">${escXml(c.label)}</text><text x="${f2(c.x + 1.5)}" y="${f2(c.y + 6.6)}" font-size="3" font-weight="bold">${escXml(c.value)}</text>`).join('')}</g>`);
@@ -1397,6 +1429,16 @@ export function toSvg(section, lay, info, opts) {
   out.push('</svg>');
   return out.join('\n');
 }
+
+// the report logo (#339) at the right end of the title block; the scale bar and legend move left of it
+function logoBox(lay) {
+  const logo = reportLogo();
+  if (!logo) return null;
+  const free = lay.title - (lay.fieldsH || 0);
+  const [w, hh] = logoSize(logo, 50, Math.min(14, free - 6));
+  return { logo, box: [lay.W - lay.margin / 2 - 3 - w, lay.H - lay.margin / 2 - lay.title + (free - hh) / 2, w, hh] };
+}
+const logoShift = (lay) => { const l = logoBox(lay); return l ? l.box[2] + 2 : 0; };
 
 function niceBar(lay) {
   const target = (60 * lay.scale) / 1000; // metres for ~60 mm on paper
@@ -1407,7 +1449,7 @@ function niceBar(lay) {
 function scaleBarSvg(lay, ty) {
   const step = niceBar(lay);
   const segMm = (step * 1000) / lay.scale;
-  const x0 = lay.W - lay.margin - 4 * segMm - 10, y = ty + 9;
+  const x0 = lay.W - lay.margin - 4 * segMm - 10 - logoShift(lay), y = ty + 9;
   let s = '<g font-family="Helvetica, Arial, sans-serif" font-size="2.5">';
   for (let k = 0; k < 4; k++) s += `<rect x="${f2(x0 + k * segMm)}" y="${y}" width="${f2(segMm)}" height="2" fill="${k % 2 ? '#fff' : '#000'}" stroke="#000" stroke-width="0.2"/>`;
   for (let k = 0; k <= 4; k++) s += `<text x="${f2(x0 + k * segMm)}" y="${y + 6}" text-anchor="middle">${+(k * step).toFixed(2)}</text>`;
@@ -1425,7 +1467,7 @@ function legendSvg(section, lay, ty, opts) {
     s += `<rect x="${f2(x)}" y="${f2(y - 2)}" width="3" height="2.2" fill="${tint(col, 0.6)}" stroke="${col}" stroke-width="0.3"/><text x="${f2(x + 4.5)}" y="${f2(y)}">${escXml(cls)}</text>`;
     y += 3.6;
     if (y > ty + lay.title - (lay.fieldsH || 0) - 2) { y = ty + 5; x += 42; }
-    if (x > lay.W - 110) break;
+    if (x > lay.W - 110 - logoShift(lay)) break;
   }
   return `${s}</g>`;
 }
@@ -1444,14 +1486,13 @@ export function toPdfPages(pages) {
   objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
   const kids = [];
   for (const pg of pages) {
-    const { content, W, Hpt, img } = pdfPage(pg.section, pg.lay, pg.info, pg.opts);
-    if (pg.lay.grid) { tilePages(objs, kids, pg.lay.grid, content, Hpt, img); continue; }
+    const { content, W, Hpt, img, logo } = pdfPage(pg.section, pg.lay, pg.info, pg.opts);
+    if (pg.lay.grid) { tilePages(objs, kids, pg.lay.grid, content, Hpt, img, logo); continue; }
     const pageNo = objs.length + 1;
     kids.push(`${pageNo} 0 R`);
-    const imgNo = pageNo + 2;
-    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${Hpt.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${img ? ` /XObject << /Im1 ${imgNo} 0 R >> /ExtGState << /GS1 << /ca 0.55 >> >>` : ''} >> /Contents ${pageNo + 1} 0 R >>`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${Hpt.toFixed(2)}] /Resources << ${pdfRes(img, logo, pageNo + 2)} >> /Contents ${pageNo + 1} 0 R >>`);
     objs.push({ dict: `<< /Length ${latin1Length(content)} >>`, stream: content });
-    if (img) objs.push({ dict: `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>`, bin: img.bytes });
+    pushImages(objs, img, logo);
   }
   objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
   return pdfBytes(objs, pages[0]?.info?.title);
@@ -1459,12 +1500,12 @@ export function toPdfPages(pages) {
 
 // A tiled page (#311): the big page drawn once as a Form XObject, placed on every A4 sheet shifted and clipped to its print area,
 // so the file does not grow with the number of sheets.
-function tilePages(objs, kids, grid, content, Hpt, img) {
+function tilePages(objs, kids, grid, content, Hpt, img, logo) {
   const k = 72 / 25.4;
   const formNo = objs.length + 1;
   const W = grid.W * k;
-  objs.push({ dict: `<< /Type /XObject /Subtype /Form /BBox [0 0 ${W.toFixed(2)} ${Hpt.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${img ? ` /XObject << /Im1 ${formNo + 1} 0 R >> /ExtGState << /GS1 << /ca 0.55 >> >>` : ''} >> /Length ${latin1Length(content)} >>`, stream: content });
-  if (img) objs.push({ dict: `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>`, bin: img.bytes });
+  objs.push({ dict: `<< /Type /XObject /Subtype /Form /BBox [0 0 ${W.toFixed(2)} ${Hpt.toFixed(2)}] /Resources << ${pdfRes(img, logo, formNo + 1)} >> /Length ${latin1Length(content)} >>`, stream: content });
+  pushImages(objs, img, logo);
   const m = grid.margin * k, tw = grid.tw * k, th = grid.th * k;
   for (const t of grid.tiles) {
     const pageNo = objs.length + 1;
@@ -1473,6 +1514,17 @@ function tilePages(objs, kids, grid, content, Hpt, img) {
     const tile = `q ${m.toFixed(2)} ${m.toFixed(2)} ${(tw - 2 * m).toFixed(2)} ${(th - 2 * m).toFixed(2)} re W n 1 0 0 1 ${(-t.x * k).toFixed(2)} ${(-(Hpt - (t.y + grid.th) * k)).toFixed(2)} cm /Fm1 Do Q`;
     objs.push({ dict: `<< /Length ${tile.length} >>`, stream: tile });
   }
+}
+
+// the resources of a page or form: the fonts, the background (Im1) and the logo (Im2), whose objects follow from number `at` on
+function pdfRes(img, logo, at) {
+  const xo = [img && `/Im1 ${at} 0 R`, logo && `/Im2 ${at + (img ? 1 : 0)} 0 R`].filter(Boolean);
+  return `/Font << /F1 3 0 R /F2 4 0 R >>${xo.length ? ` /XObject << ${xo.join(' ')} >>` : ''}${img ? ' /ExtGState << /GS1 << /ca 0.55 >> >>' : ''}`;
+}
+export const jpegObj = (img) => ({ dict: `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>`, bin: img.bytes });
+function pushImages(objs, img, logo) {
+  if (img) objs.push(jpegObj(img));
+  if (logo) objs.push(jpegObj(logo));
 }
 
 function pdfPage(section, lay, info, opts) {
@@ -1556,7 +1608,7 @@ function pdfPage(section, lay, info, opts) {
   // scale bar
   const step = niceBar(lay);
   const segMm = (step * 1000) / lay.scale;
-  const x0 = lay.W - lay.margin - 4 * segMm - 10, y = ty + 9;
+  const x0 = lay.W - lay.margin - 4 * segMm - 10 - logoShift(lay), y = ty + 9;
   for (let q = 0; q < 4; q++) c.push(`${q % 2 ? '1 1 1' : '0 0 0'} rg ${(0.2 * k).toFixed(3)} w ${P(x0 + q * segMm, y + 2)} ${(segMm * k).toFixed(2)} ${(2 * k).toFixed(2)} re B`);
   c.push('0 0 0 rg');
   for (let q = 0; q <= 4; q++) c.push(text(x0 + q * segMm - 1, y + 6, 2.5, `${+(q * step).toFixed(2)}`));
@@ -1569,8 +1621,10 @@ function pdfPage(section, lay, info, opts) {
       c.push('0.333 0.333 0.333 rg', text(cl.x + 1.5, cl.y + 2.6, 1.9, cl.label), '0 0 0 rg', text(cl.x + 1.5, cl.y + 6.6, 3, cl.value, true));
     }
   }
+  const lg = logoBox(lay);
+  if (lg) { const [lx, ly, lw, lh] = lg.box; c.push(`q ${(lw * k).toFixed(2)} 0 0 ${(lh * k).toFixed(2)} ${(lx * k).toFixed(2)} ${(Hpt - (ly + lh) * k).toFixed(2)} cm /Im2 Do Q`); }
   const content = c.join('\n');
-  return { content, W: (lay.W * k).toFixed(2), Hpt, img: opts.background?.jpeg || null };
+  return { content, W: (lay.W * k).toFixed(2), Hpt, img: opts.background?.jpeg || null, logo: lg?.logo.jpeg || null };
 }
 
 export function pdfBytes(objs, title) {

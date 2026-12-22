@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { IfcModel } from './model.js';
 import { buildGeometry, OPEN_SETTINGS } from './ifc-geometry.js';
 import { t } from './i18n.js';
+import { unzipSync } from 'fflate';
 
 let apiPromise = null;
 
@@ -58,12 +59,18 @@ export async function loadIfcFile(file, opts = {}) {
   const apiReady = getApi();
   apiReady.catch(() => {}); // (an error is thrown where it is awaited)
 
-  const name = file.name;
+  let name = file.name;
   onProgress(t('load.reading', { name }), 0.05);
   // The source is kept as a File/Blob (read again only when needed), not as bytes in memory.
-  const src = file.data ?? file; // {name, data: Uint8Array | Blob} or a File
-  const sourceBlob = src instanceof Uint8Array ? new Blob([src]) : src;
+  let src = file.data ?? file; // {name, data: Uint8Array | Blob} or a File
+  let sourceBlob = src instanceof Uint8Array ? new Blob([src]) : src;
   let data = src instanceof Uint8Array ? src : new Uint8Array(await src.arrayBuffer());
+  // IFCZIP (#340), by its bytes: a project stores the zip under the model's .ifc name
+  if (data[0] === 0x50 && data[1] === 0x4b && data[2] === 0x03 && data[3] === 0x04) {
+    data = unzipIfc(data);
+    src = sourceBlob = new Blob([data]); // the model and "Download IFC" use the unzipped .ifc
+    name = name.replace(/\.ifczip$/i, '.ifc');
+  }
   const fileSize = data.byteLength;
   await nextFrame();
 
@@ -156,6 +163,17 @@ export async function loadIfcFile(file, opts = {}) {
 
   onProgress(t('load.done'), 1);
   return model;
+}
+
+/**
+ * The .ifc inside an IFCZIP (#340): exactly one is expected (macOS __MACOSX/ copies left out).
+ * shortcut: unzips on the main thread (a short freeze for a large file), move to the IFC worker if that hurts.
+ */
+export function unzipIfc(bytes) {
+  const names = [];
+  unzipSync(bytes, { filter: (f) => { if (/\.ifc$/i.test(f.name) && !/(^|\/)__MACOSX\//.test(f.name)) names.push(f.name); return false; } });
+  if (names.length !== 1) throw new Error(names.length ? t('err.zipManyIfc', { n: names.length }) : t('err.zipNoIfc'));
+  return unzipSync(bytes, { filter: (f) => f.name === names[0] })[names[0]];
 }
 
 /** Opens the file in a worker and builds its geometry there (#58). onProgress(frac, message). */

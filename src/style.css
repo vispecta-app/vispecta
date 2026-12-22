@@ -141,6 +141,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 #settings-dialog .set-section:first-of-type { border-top: 0; padding-top: 0; }
 #settings-dialog h3 { font-size: var(--fs); margin: 0 0 4px; }
 #settings-dialog .set-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#settings-dialog .report-logo-preview { max-height: 40px; max-width: 160px; border: 1px solid var(--border); background: #fff; }
 #settings-dialog .set-section > .chk { display: flex; align-items: center; gap: 8px; margin: 6px 0; min-height: 24px; } /* 24 px apart: WCAG 2.5.8 target size (#204) */
 #settings-dialog #station-custom { width: 80px; }
 .field > span { color: var(--muted); font-size: var(--fs-sm); }
@@ -418,6 +419,13 @@ label.swatch-dot input { position: absolute; inset: 0; width: 100%; height: 100%
 .bcf-top .field { margin: 0; }
 .bcf-top input[type='text'], .bcf-new :is(input, textarea, select), .bcf-body :is(input:not([type='checkbox']), textarea, select) { width: 100%; }
 .bcf-listhead { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; }
+/* review flags (#334) */
+.flags { padding: 0 0 8px; border-bottom: 1px solid var(--border); }
+.flag-new { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.flags .flag-new select, .flags .flag-row select { width: auto; }
+.flag-list { display: flex; flex-direction: column; gap: 4px; max-height: 40vh; overflow-y: auto; }
+.flag-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 6px; align-items: center; padding-left: 6px; border-left: 4px solid; }
+.flag-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .bcf-card { margin-bottom: 6px; overflow: hidden; }
 .bcf-card.open { border-color: var(--accent); }
 .bcf-head { display: flex; gap: 8px; padding: 6px; cursor: pointer; }
@@ -853,6 +861,7 @@ dialog td:first-child { color: var(--muted); }
 dialog > .chk, .merge-models .chk { color: var(--text); font-size: var(--fs); display: flex; margin: 5px 0; }
 dialog fieldset { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; margin: 8px 0; }
 dialog fieldset > .chk { color: var(--text); font-size: var(--fs); display: flex; margin: 3px 0; }
+#cmp-prop { width: calc(100% - 24px); margin: 0 0 3px 24px; }
 dialog { position: relative; }
 .dlg-x { position: absolute; top: 10px; right: 10px; margin: 0; z-index: 1; }
 dialog > h2 { padding-right: 36px; }
@@ -1274,3 +1283,9 @@ input.shake { animation: shake 200ms var(--ease-out); }
 .sset-thumb:hover, .sset-thumb:focus-visible { border-color: var(--accent); }
 .sset-thumb svg { width: 100%; aspect-ratio: 4 / 3; background: #fff; border-radius: 3px; } /* white like the section window */
 .sset-thumb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* data export (#339): the column list */
+.dx-cols { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin: 6px 0 4px; }
+.dx-cols .chk, .dx-models .chk { min-height: 24px; color: var(--text); }
+.dx-cols .chk[hidden] { display: none; }
+.dx-models { display: flex; flex-wrap: wrap; gap: 4px 14px; }

@@ -15,6 +15,7 @@ import { stationAt, sAtStation, stationMarks, stationJumps, heightAt, verticalEl
 import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 import { csvRow } from '../src/csv.js';
 import { parseStationList, stationSetCsv } from '../src/stationsets.js';
+import { toggleFlags, flagsFromJSON } from '../src/flags.js';
 import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
@@ -288,11 +289,25 @@ async function main() {
       const elems = await page.evaluate(() => {
         const { viewer, state } = window.onlineIfc;
         const m = viewer.models.find((x) => /Track/.test(x.name) && x.buckets.some((b) => b.items.length)) || viewer.models.find((x) => x.buckets.some((b) => b.items.length));
-        state.selection.clear(); state.selection.set(m, new Set([...new Set(m.buckets.flatMap((b) => b.items.map((it) => it.id)))].slice(0, 3)));
+        window.__ssetPick = () => { state.selection.clear(); state.selection.set(m, new Set([...new Set(m.buckets.flatMap((b) => b.items.map((it) => it.id)))].slice(0, 3))); viewer.dispatchEvent(new Event('selectionchanged')); };
+        state.selection.clear();
         return 3;
       });
       await set('#sset-maxdist', '');
+      // pick mode (#316): the dialog steps aside; Enter with nothing selected stays, Esc goes back unchanged
+      const before = await page.evaluate(() => document.querySelector('#sset-text').value);
       await page.evaluate(() => document.querySelector('#sset-elements').click());
+      const barOf = () => page.evaluate(() => { const b = document.querySelector('#viewport .le-bar:not([hidden])'); return { bar: b?.textContent || '', dlg: document.querySelector('#sset-dialog').open }; });
+      await page.keyboard.press('Enter');
+      const empty = await barOf();
+      await page.keyboard.press('Escape');
+      const backed = await page.evaluate(() => ({ dlg: document.querySelector('#sset-dialog').open, text: document.querySelector('#sset-text').value }));
+      check('cross-section set: Add selected opens pick mode, Enter on nothing stays, Esc goes back unchanged', !!empty.bar && !empty.dlg && backed.dlg && backed.text === before, JSON.stringify(empty));
+      await page.evaluate(() => document.querySelector('#sset-elements').click());
+      await page.evaluate(() => window.__ssetPick());
+      const picked = await barOf();
+      await page.keyboard.press('Enter');
+      check('cross-section set: pick mode counts the selection and Enter reopens the dialog', /\b3\b/.test(picked.bar) && await page.evaluate(() => document.querySelector('#sset-dialog').open), picked.bar);
       await page.waitForFunction(() => /\t[0-9A-Za-z_$]{22}$/m.test(document.querySelector('#sset-text').value), null, { timeout: 20000 }).catch(() => {});
       const withGuid = await page.evaluate(() => document.querySelector('#sset-text').value.split('\n').filter((l) => /\t[0-9A-Za-z_$]{22}$/.test(l)).length);
       check('cross-section set: selected elements get their station and GlobalId', withGuid === elems, `${withGuid} of ${elems} · ${await page.evaluate(() => document.querySelector('#sset-info').textContent)}`);
@@ -476,6 +491,75 @@ async function main() {
       const r = sink.result('XYZ'), perKm = new Array(10).fill(0);
       for (let i = 0; i < r.count; i++) perKm[Math.min(9, Math.floor((r.positions[i * 3] + r.origin[0]) / 1000))]++;
       check('point cloud thinning: a 10 km scan keeps points along all of it, not only the sampled start', r.count === 1e5 && Math.min(...perKm) > 5000 && r.max[0] > 9900, perKm.join(' '));
+    }
+    {
+      // meshes (#330): an OBJ with vertex colours, an OBJ with MTL and a texture, a PLY with faces – opened as models
+      const zlib = await import('node:zlib');
+      const chunk = (type, data) => { const b = Buffer.alloc(12 + data.length); b.writeUInt32BE(data.length); b.write(type, 4); data.copy(b, 8); b.writeUInt32BE(zlib.crc32(b.subarray(4, 8 + data.length)), 8 + data.length); return b; };
+      const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(2); ihdr.writeUInt32BE(1, 4); ihdr[8] = 8; ihdr[9] = 2; // 2×1 RGB: red | blue
+      const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.from([0, 255, 0, 0, 0, 0, 255]))), chunk('IEND', Buffer.alloc(0))]);
+      const objV = 'v 0 0 0 1 0 0\nv 1 0 0 1 0 0\nv 1 1 0 1 0 0\nv 0 1 0 0 0 1\nv 0 2 0 0 0 1\nv 1 2 0 0 0 1\nf 1 2 3\nf 4 5 6\n';
+      const objT = 'mtllib tex.mtl\nv 0 0 1\nv 1 0 1\nv 0 1 1\nv 2 0 1\nv 2 1 1\nvt 0.1 0.5\nvt 0.2 0.5\nvt 0.1 0.6\nvt 0.9 0.5\nvt 0.8 0.6\nusemtl skin\nf 1/1 2/2 3/3\nf 2/4 4/4 5/5\n';
+      const plyM = ['ply', 'format ascii 1.0', 'element vertex 4', 'property float x', 'property float y', 'property float z', 'element face 1', 'property list uchar int vertex_indices', 'end_header', '0 0 3', '1 0 3', '1 1 3', '0 1 3', '4 0 1 2 3'].join('\n');
+      const before = await page.evaluate(() => window.onlineIfc.viewer.models.length);
+      await page.setInputFiles('#file-input', [
+        { name: 'vcol.obj', mimeType: 'text/plain', buffer: Buffer.from(objV) },
+        { name: 'tex.obj', mimeType: 'text/plain', buffer: Buffer.from(objT) },
+        { name: 'tex.mtl', mimeType: 'text/plain', buffer: Buffer.from('newmtl skin\nKd 0.5 0.5 0.5\nmap_Kd skin.png\n') },
+        { name: 'skin.png', mimeType: 'image/png', buffer: png },
+        { name: 'quad.ply', mimeType: 'text/plain', buffer: Buffer.from(plyM) },
+      ]);
+      await page.waitForFunction((n) => window.onlineIfc.viewer.models.length === n + 3, before, { timeout: 30000 }).catch(() => {});
+      const ms = await page.evaluate(() => {
+        const { viewer } = window.onlineIfc, out = {};
+        for (const name of ['vcol.ifc', 'tex.ifc', 'quad.ifc']) {
+          const m = viewer.models.find((x) => x.name === name);
+          out[name] = m && { colours: m.buckets.map((b) => b.color.getHexString()).sort(), tris: m.buckets.reduce((n, b) => n + b.index.length / 3, 0), els: m.elementIds.size };
+          if (m) viewer.removeModel(m);
+        }
+        out.clouds = viewer.clouds.map((c) => c.name);
+        return out;
+      });
+      check('mesh: an OBJ with vertex colours opens as a model in its colours (#330)', ms['vcol.ifc']?.tris === 2 && ms['vcol.ifc'].els === 1 && JSON.stringify(ms['vcol.ifc'].colours) === '["0000ff","ff0000"]', JSON.stringify(ms['vcol.ifc']));
+      check('mesh: an OBJ with MTL and texture takes its colours from the texture (#330)', ms['tex.ifc']?.tris === 2 && JSON.stringify(ms['tex.ifc'].colours) === '["0000ff","ff0000"]', JSON.stringify(ms['tex.ifc']));
+      check('mesh: a PLY with faces opens as a mesh, not a point cloud (#330)', ms['quad.ifc']?.tris === 2 && !ms.clouds.includes('quad.ply'), JSON.stringify(ms));
+      // PTX (#330): two scans, the second moved by its transform (10 m in x, turned 90° about z); 0 0 0 is no point
+      const scan = (M) => ['2', '2', '0 0 0', '1 0 0', '0 1 0', '0 0 1', ...M, '1 0 0 0.5 10 20 30', '2 0 0 0.5 10 20 30', '0 0 0 0 0 0 0', '1 1 0 0.5 10 20 30'];
+      const ptx = [...scan(['1 0 0 0', '0 1 0 0', '0 0 1 0', '0 0 0 1']), ...scan(['0 1 0 0', '-1 0 0 0', '0 0 1 0', '10 0 0 1'])].join('\r\n');
+      await page.setInputFiles('#file-input', { name: 'two.ptx', mimeType: 'text/plain', buffer: Buffer.from(ptx) });
+      await page.waitForFunction(() => window.onlineIfc.viewer.clouds.some((c) => c.name === 'two.ptx'), null, { timeout: 20000 }).catch(() => {});
+      const ptc = await page.evaluate(() => {
+        const { viewer } = window.onlineIfc, c = viewer.clouds.find((x) => x.name === 'two.ptx');
+        if (c) viewer.removeCloud(c);
+        return c && { count: c.count, scans: c.scans, min: c.min, max: c.max, rgb: !!c.rgb };
+      });
+      check('PTX: two scans land with their transforms, empty points skipped (#330)', ptc?.count === 6 && ptc.scans === 2 && ptc.rgb && JSON.stringify(ptc.min) === '[1,0,0]' && JSON.stringify(ptc.max) === '[10,2,0]', JSON.stringify(ptc));
+      // Keep % (#330): a cloud over the point budget asks how much to keep; the estimate says when the budget caps it
+      const N = 150000, big = Buffer.alloc(N * 12);
+      for (let i = 0; i < N; i++) { big.writeFloatLE(i % 400, i * 12); big.writeFloatLE(Math.floor(i / 400), i * 12 + 4); big.writeFloatLE(0, i * 12 + 8); }
+      const bigPly = Buffer.concat([Buffer.from(`ply\nformat binary_little_endian 1.0\nelement vertex ${N}\nproperty float x\nproperty float y\nproperty float z\nend_header\n`), big]);
+      await page.evaluate(() => localStorage.setItem('vispecta.pointBudget', '100000'));
+      await page.setInputFiles('#file-input', { name: 'big.ply', mimeType: 'application/octet-stream', buffer: bigPly });
+      await page.waitForSelector('#pc-keep', { timeout: 10000 }).catch(() => {});
+      const keep = await page.evaluate(() => {
+        const input = document.querySelector('#pc-keep'), note = () => document.querySelector('.pc-keep-dialog .muted').textContent;
+        if (!input) return null;
+        const first = input.value;
+        input.value = '100'; input.dispatchEvent(new Event('input'));
+        const capped = note();
+        input.value = '20'; input.dispatchEvent(new Event('input'));
+        const est = note();
+        document.querySelector('#pc-keep-ok').click();
+        return { first, capped, est };
+      });
+      await page.waitForFunction(() => window.onlineIfc.viewer.clouds.some((c) => c.name === 'big.ply'), null, { timeout: 20000 }).catch(() => {});
+      const kept = await page.evaluate(() => {
+        localStorage.removeItem('vispecta.pointBudget');
+        const { viewer } = window.onlineIfc, c = viewer.clouds.find((x) => x.name === 'big.ply');
+        if (c) viewer.removeCloud(c);
+        return c && { count: c.count, total: c.total };
+      });
+      check('point cloud: Keep % asks for a cloud over the budget and keeps that share (#330)', keep?.first === '66' && /100[.,\s]?000/.test(keep.capped) && /30[.,\s]?000/.test(keep.est) && kept?.total === N && kept.count <= 30000 && kept.count > 25000, JSON.stringify({ keep, kept }));
     }
 
     // ---------------------------------------------------------------- tabs
@@ -835,6 +919,62 @@ async function main() {
         && second.other && second.views.length === 0 && second.ws === 0 && second.back.join() === 'Mine',
         JSON.stringify({ atStart, fresh, reloaded, second }));
       await pv.context().close();
+    }
+
+    // ---------------------------------------------------------------- compare versions without GlobalIds, Excel/HTML report (#327)
+    {
+      const pc = await newPage(browser, base, errors);
+      const src = fs.readFileSync(path.join(DIST, 'samples/double-track-railway/05-Bridge.ifc'), 'latin1');
+      const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
+      let n = 0;
+      const fresh = src.replace(/(=\s*IFC[A-Z0-9]+\(')[0-9A-Za-z_$]{22}'/g, (_, pre) => { let g = '', x = ++n; for (let i = 0; i < 22; i++) { g = B64[x % 64] + g; x = Math.floor(x / 64); } return `${pre}${g}'`; });
+      await pc.setInputFiles('#file-input', [
+        { name: '05-Bridge.ifc', mimeType: 'application/x-step', buffer: Buffer.from(src, 'latin1') },
+        { name: '05-Bridge-new-ids.ifc', mimeType: 'application/x-step', buffer: Buffer.from(fresh, 'latin1') }]);
+      await pc.waitForFunction(() => window.onlineIfc.viewer.models.length === 2, null, { timeout: 60000 });
+      await idle(pc);
+      const runCmp = (by, prop = '') => pc.evaluate(async ({ by, prop }) => {
+        const ms = window.onlineIfc.viewer.models;
+        document.querySelector('[data-action="compare"]').click();
+        document.querySelector('#cmp-old').value = String(ms.find((m) => m.name === '05-Bridge.ifc').uid);
+        document.querySelector('#cmp-new').value = String(ms.find((m) => m.name !== '05-Bridge.ifc').uid);
+        for (const k of ['guid', 'tag', 'prop', 'geom']) document.querySelector(`#cmp-by-${k}`).checked = by.includes(k);
+        document.querySelector('#cmp-prop').value = prop;
+        document.querySelector('.cmp-match')?.remove();
+        document.querySelector('[data-action="compare-run"]').click();
+        for (let i = 0; i < 600 && !document.querySelector('.cmp-match'); i++) await new Promise((r) => setTimeout(r, 100));
+        const num = document.querySelector('.cmp-summary').textContent.replace(/[,.\s](?=\d{3})/g, '').match(/\d+/g).map(Number);
+        return { added: num[0], removed: num[1], changed: num[2], unchanged: num[3], match: document.querySelector('.cmp-match').textContent };
+      }, { by, prop });
+      const byGuid = await runCmp(['guid']);
+      const byGeom = await runCmp(['guid', 'geom']);
+      const tagged = await pc.evaluate(() => {
+        let k = 0;
+        for (const m of window.onlineIfc.viewer.models) {
+          k = 0;
+          for (const id of m.elementIds) { try { m.setAttribute(id, 'Tag', `T${id}`); k++; } catch { /* no Tag attribute */ } }
+        }
+        return k;
+      });
+      const byTag = await runCmp(['tag']);
+      const byProp = await runCmp(['prop'], 'Tag');
+      check('compare: a copy with new GlobalIds is all added/removed by GlobalId, unchanged by geometry, Tag or a chosen attribute (#327)',
+        byGuid.unchanged === 0 && byGuid.added > 0 && byGeom.added === 0 && byGeom.removed === 0 && byGeom.changed === 0 && byGeom.unchanged === byGuid.added
+        && /Same geometry/.test(byGeom.match) && tagged > 0 && byTag.changed === 0 && byTag.unchanged === tagged && /Tag \(/.test(byTag.match)
+        && byProp.unchanged === tagged && byProp.changed === 0,
+        JSON.stringify({ byGuid, byGeom, tagged, byTag, byProp }));
+      const exp = async (i) => {
+        const [dl] = await Promise.all([pc.waitForEvent('download'), pc.evaluate((i) => document.querySelectorAll('.cmp-foot .link')[i].click(), i)]);
+        return fs.readFileSync(await dl.path());
+      };
+      const xl = (await import('fflate')).unzipSync(new Uint8Array(await exp(1)));
+      const dec = (f) => new TextDecoder().decode(xl[f] || new Uint8Array());
+      const report = (await exp(2)).toString('utf8');
+      check('compare: Excel (summary + changes) and HTML report (with snapshot) show the matching key (#327)',
+        /Summary/.test(dec('xl/workbook.xml')) && /Matched by/.test(dec('xl/worksheets/sheet1.xml')) && /Tag/.test(dec('xl/worksheets/sheet1.xml')) && /Matched by/.test(dec('xl/worksheets/sheet2.xml'))
+        && /<img src="data:image\/png;base64,/.test(report) && /Matched by/.test(report) && /<h1>Compare versions<\/h1>/.test(report),
+        `${Object.keys(xl).join(',')} · html ${report.length} B`);
+      await pc.context().close();
     }
 
     // ---------------------------------------------------------------- railway sample: 9 discipline models and a LAZ survey
@@ -1609,6 +1749,50 @@ async function main() {
     const rmd = strFromU8(rz['report.md']), rhtml = strFromU8(rz['report.html']);
     const rep = { files: Object.keys(rz).sort().join(','), station: /station \d/.test(rmd), notes: /Cloud: Ret her/.test(rmd), escaped: !/<img src=x/.test(rhtml) && /&lt;img src=x/.test(rhtml), md: /\\\| 12/.test(rmd), img: /data:image\/png;base64,/.test(rhtml) };
     check('issue report: Markdown and HTML with snapshot, station and the annotations (HTML escaped)', rep.files === 'images/01-1.png,report.html,report.md' && rep.station && rep.notes && rep.escaped && rep.md && rep.img, JSON.stringify(rep));
+    // review flags (#334): G flags two elements, G again removes them, undo brings them back; kept in
+    // the project and the workspace file; a report with a snapshot each, and one BCF issue per flag
+    {
+      const a = toggleFlags([], [{ guid: 'A' }, { guid: 'B' }], 'blue'), b = toggleFlags(a.flags, [{ guid: 'A' }, { guid: 'C' }]), c = toggleFlags(b.flags, [{ guid: 'A' }, { guid: 'C' }]);
+      const bad = flagsFromJSON([{ guid: 'A', color: '__proto__', note: 5 }, { guid: 'A' }, { name: 'no guid' }, null]);
+      check('review flags: toggle adds the missing ones, removes when all are flagged; bad input dropped',
+        a.added === 2 && b.added === 1 && b.flags.length === 3 && c.removed === 2 && c.flags.map((f) => f.guid).join() === 'B' && bad.length === 1 && bad[0].color === 'red' && bad[0].note === '',
+        JSON.stringify({ a: a.added, b: b.added, c: c.flags.map((f) => f.guid), bad }));
+      await page2.evaluate(() => {
+        const { viewer, state, flags } = window.onlineIfc;
+        flags.length = 0;
+        const m = viewer.models.find((x) => x.name === '06-Overhead-line.ifc');
+        state.selection.clear(); state.selection.set(m, new Set([...m.elementIds].slice(1, 3)));
+        document.activeElement?.blur();
+      });
+      const count = () => page2.evaluate(() => window.onlineIfc.flags.length);
+      await page2.keyboard.press('g'); await page2.waitForTimeout(400);
+      const fl = { flagged: await count() };
+      await page2.keyboard.press('g'); await page2.waitForTimeout(400);
+      fl.again = await count();
+      await page2.keyboard.press('Control+z'); await page2.waitForTimeout(400);
+      fl.undone = await count();
+      Object.assign(fl, await page2.evaluate(() => {
+        const { flags, projects, views } = window.onlineIfc;
+        flags[0].note = 'Check the bolt';
+        return { rows: document.querySelectorAll('#flags .flag-row').length, project: projects.ctx.getExtra().flags?.length, workspace: JSON.parse(views.workspaceJson()).flags.length };
+      }));
+      const [flDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => [...document.querySelectorAll('#flags button')].find((x) => x.textContent === 'Report').click())]);
+      const fz = unzipSync(new Uint8Array(fs.readFileSync(await flDl.path())));
+      fl.report = { name: flDl.suggestedFilename().startsWith('flags-report-'), images: Object.keys(fz).filter((n) => n.startsWith('images/')).length, note: /Check the bolt/.test(strFromU8(fz['report.md'])) };
+      Object.assign(fl, await page2.evaluate(() => {
+        const { issues, flags } = window.onlineIfc, before = issues.topics.length;
+        [...document.querySelectorAll('#flags button')].find((x) => x.textContent === 'Issue per flag').click();
+        const made = issues.topics.slice(0, issues.topics.length - before);
+        const out = { issues: made.length, selection: made.map((tp) => tp.viewpoints[0].selection.length).join(), snap: made.every((tp) => tp.viewpoints[0].snapshot?.length > 0) };
+        issues.topics.splice(0, made.length); // in place: the setter revokes the thumbnails the list is still loading
+        issues.render();
+        flags.length = 0;
+        return out;
+      }));
+      check('review flags: G flags two elements, G removes, undo restores; in project, workspace, report and one BCF issue each (#334)',
+        fl.flagged === 2 && fl.again === 0 && fl.undone === 2 && fl.rows === 2 && fl.project === 2 && fl.workspace === 2
+        && fl.report.name && fl.report.images === 2 && fl.report.note && fl.issues === 2 && fl.selection === '1,1' && fl.snap, JSON.stringify(fl));
+    }
     // editing an issue: title, description, labels, due date and an extra view, all in the BCF file
     const edit = await page2.evaluate(() => {
       const { issues } = window.onlineIfc, tp = issues.topics[0], root = issues.ctx.root;
@@ -2003,6 +2187,28 @@ ENDSEC;
       return heads;
     });
     check('quick quality check: the same elements in two files are found, the sample is clean otherwise', qc['The same GlobalId in two models'] === '62' && qc['GlobalId twice in a model'] === 'none' && qc['Elements without a GlobalId'] === 'none', JSON.stringify(qc));
+    // ---------------------------------------------------------------- IFCZIP (#340): the zipped bridge is the same model; a zip with two .ifc is refused
+    const bridgeBytes = fs.readFileSync(path.join(DIST, 'samples/double-track-railway/05-Bridge.ifc'));
+    await page2.setInputFiles('#file-input', { name: 'bridge.ifczip', mimeType: 'application/zip', buffer: Buffer.from(zipSync({ 'export/05-Bridge.ifc': bridgeBytes, '__MACOSX/export/._05-Bridge.ifc': new Uint8Array(4) })) });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'bridge.ifc'), null, { timeout: 60000 });
+    await idle(page2);
+    const ifczip = await page2.evaluate(async () => {
+      const v = window.onlineIfc.viewer, z = v.models.find((m) => m.name === 'bridge.ifc'), o = v.models.find((m) => m.name === '05-Bridge.ifc');
+      // every row but the model name: same ids, GlobalIds, classes and property values
+      const rows = async (m) => JSON.stringify((await m.exportRows()).rows.map(({ Model: _m, ...r }) => r));
+      const a = await rows(z), b = await rows(o);
+      const bytes = await z.getBytes();
+      v.removeModel(z);
+      return { same: !!o && a.length > 100 && a === b, step: new TextDecoder().decode(bytes.subarray(0, 20)) };
+    });
+    await page2.setInputFiles('#file-input', [
+      { name: 'two.ifczip', mimeType: 'application/zip', buffer: Buffer.from(zipSync({ 'a.ifc': bridgeBytes, 'b.ifc': bridgeBytes })) },
+      { name: 'model.ifcxml', mimeType: 'application/xml', buffer: Buffer.from('<ifcXML/>') },
+    ]);
+    await page2.waitForTimeout(1500);
+    const zipToasts = await page2.evaluate(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' | '));
+    check('IFCZIP: the zipped bridge opens with the same elements and properties, two .ifc and ifcXML get a message',
+      ifczip.same && ifczip.step.startsWith('ISO-10303-21') && /2 \.ifc files/.test(zipToasts) && /ifcXML cannot be opened yet: model\.ifcxml/.test(zipToasts), JSON.stringify({ ...ifczip, zipToasts }));
     // ---------------------------------------------------------------- track parameters and report (#137)
     await page2.evaluate(() => { window.onlineIfc.viewer.fitAll?.(); document.querySelector('[data-action="toggle-trackparams"]').click(); });
     await page2.waitForTimeout(1500);
@@ -2029,6 +2235,43 @@ ENDSEC;
     const sheets = Object.keys(xz).filter((n) => /worksheets\/sheet\d+\.xml$/.test(n)).length;
     const wb = strFromU8(xz['xl/workbook.xml']), sh1 = strFromU8(xz['xl/worksheets/sheet1.xml']);
     const trk = { labels: trkLabels, heads: trkHeads, sheets, wb: /Horizontal/.test(wb) && /Stations/.test(wb), radius: /<v>2000<\/v>/.test(sh1), csv: /Horizontal/.test(csvText) && csvText.includes(';'), pdf: pdfText.startsWith('%PDF') && /\/Count [1-9]/.test(pdfText) };
+    // ---------------------------------------------------------------- report logo (#339): in Settings, in the PDF reports, gone when removed
+    const logoPng = await page2.evaluate(() => { const c = document.createElement('canvas'); c.width = 60; c.height = 20; const g = c.getContext('2d'); g.fillStyle = '#0a7a73'; g.fillRect(0, 0, 60, 20); return c.toDataURL('image/png').split(',')[1]; });
+    await page2.setInputFiles('#report-logo-file', { name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(logoPng, 'base64') });
+    await page2.waitForFunction(() => !document.querySelector('#report-logo-preview').hidden);
+    const trkPdf = async () => {
+      await page2.evaluate(() => document.querySelector('[data-action="trackreport"]').click());
+      const [d] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="trk-pdf"]').click())]);
+      await page2.evaluate(() => document.querySelector('#trackreport-dialog').close());
+      return fs.readFileSync(await d.path(), 'latin1');
+    };
+    const withLogo = await trkPdf();
+    await page2.evaluate(() => document.querySelector('#report-logo-remove').click());
+    const noLogo = await trkPdf();
+    const logoChk = { pdf: /\/Im2 \d+ 0 R/.test(withLogo) && /\/Im2 Do/.test(withLogo) && /DCTDecode/.test(withLogo), gone: !/\/Im2/.test(noLogo) && noLogo.startsWith('%PDF') };
+    check('report logo: chosen in Settings, in the header of the PDF report; removed again, the report is as before', logoChk.pdf && logoChk.gone, JSON.stringify(logoChk));
+    // ---------------------------------------------------------------- data export for BI (#339): calculated volume and station columns, the same columns again
+    await page2.evaluate(() => document.querySelector('[data-action="data-export"]').click());
+    await page2.waitForSelector('#data-export-dialog[open] #dx-cols input', { timeout: 120000 });
+    await page2.evaluate(() => { const s = document.querySelector('#dx-scope'); s.value = 'visible'; const a = document.querySelector('#dx-aln'); a.value = '0'; });
+    const [dxX] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('#dx-xlsx').click())]);
+    const dxz = unzipSync(new Uint8Array(fs.readFileSync(await dxX.path())));
+    const dxSheet = strFromU8(dxz['xl/worksheets/sheet1.xml']);
+    const dxHead = [...dxSheet.match(/<row r="1">.*?<\/row>/)[0].matchAll(/<t xml:space="preserve">(.*?)<\/t>/g)].map((x) => x[1]);
+    const dxRows = (dxSheet.match(/<row /g) || []).length - 1;
+    // the volume column (calculated) and the station column (an alignment chosen) have numbers
+    const colOf = (name) => dxHead.findIndex((x) => x.startsWith(name));
+    const numIn = (ci) => (dxSheet.match(new RegExp(`<c r="${String.fromCharCode(65 + ci)}\\d+"><v>-?[\\d.]+</v>`, 'g')) || []).length;
+    await page2.evaluate(() => document.querySelector('#data-export-dialog').close());
+    await page2.evaluate(() => document.querySelector('[data-action="data-export"]').click());
+    await page2.waitForSelector('#data-export-dialog[open] #dx-cols input');
+    const dxAgain = await page2.evaluate(() => ({ aln: document.querySelector('#dx-aln').value, n: document.querySelectorAll('#dx-cols input:checked').length }));
+    const [dxC] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('#dx-csv').click())]);
+    const dxCsvHead = fs.readFileSync(await dxC.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n')[0].split(';');
+    await page2.evaluate(() => { document.querySelector('#data-export-dialog').close(); document.querySelectorAll('.toast').forEach((x) => x.remove()); }); // later checks read the last toast
+    const dx = { head: dxHead.join('|'), rows: dxRows, vol: numIn(colOf('Volume')), st: numIn(colOf('Station')), again: dxAgain, same: dxCsvHead.join('|') === dxHead.join('|') };
+    check('data export: one row per element with GlobalId, calculated volume and station; the same columns on re-export',
+      dxRows > 100 && /GlobalId/.test(dx.head) && dx.vol > 50 && dx.st > 50 && dx.again.aln === '0' && dx.again.n === 6 && dx.same, JSON.stringify(dx));
     // a 25 km alignment every metre (#152): the station list stops at 20,000 rows and says so, in the
     // report and in the exports (a straight stand-in alignment, removed again)
     await page2.evaluate(() => {
@@ -2209,6 +2452,39 @@ ENDSEC;
       return { out, type: m?.type, metric, ftin, label, saved };
     }, meas.pts);
     check('measure: laser lines along a face and square off it; kept; ft-in re-labels and is remembered (#333)', laser.out.length && laser.out.every((r) => r.kinds && r.inFace && r.inBox && r.farOk) && laser.type === 'laser' && /[↕↔⊥] [\d.,]+ m/.test(laser.metric) && /\d' \d+/.test(laser.ftin) && /'/.test(laser.label) && laser.saved === 'ftin', JSON.stringify(laser));
+    // look at face (#322): the View menu mode, then a click on a face: the view direction is along the
+    // face normal and the clicked point is the pivot; free orbit turns the up vector, turntable levels it
+    const lookCam0 = await page2.evaluate(() => { const v = window.onlineIfc.viewer; return [v.camera.position.toArray(), v.controls.target.toArray()]; });
+    const face = await page2.evaluate((p) => { const h = window.onlineIfc.viewer.pick(...p); return [h.point.toArray(), h.normal.toArray()]; }, meas.pts[0]);
+    await page2.evaluate(() => document.querySelector('[data-action="look-face"]').click());
+    const lookHint = await page2.evaluate(() => !document.querySelector('#mode-hint').hidden);
+    await page2.mouse.click(...meas.pts[0]);
+    await page2.waitForFunction(() => !window.onlineIfc.viewer.flying);
+    const look = await page2.evaluate(([pt, nrm]) => {
+      const { viewer: v, state } = window.onlineIfc;
+      const P = v.controls.target.clone().fromArray(pt), n = P.clone().fromArray(nrm).normalize();
+      const dir = v.camera.getWorldDirection(P.clone());
+      return { deg: Math.acos(Math.min(1, Math.abs(dir.dot(n)))) * 180 / Math.PI, pivot: v.controls.target.distanceTo(P), mode: state.pickPlaneMode };
+    }, face);
+    check('look at face: view direction along the face normal (±1°), clicked point is the pivot (#322)', lookHint && look.deg < 1 && look.pivot < 0.05 && look.mode === false, JSON.stringify(look));
+    const orbit = await page2.evaluate(() => {
+      const sel = document.querySelector('#settings-orbit');
+      sel.value = 'free'; sel.dispatchEvent(new Event('change'));
+      return localStorage.getItem('vispecta.orbitMode');
+    });
+    const vb = await page2.evaluate(() => { const r = window.onlineIfc.viewer.renderer.domElement.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await page2.mouse.move(vb[0], vb[1]); await page2.mouse.down({ button: 'right' });
+    await page2.mouse.move(vb[0] + 80, vb[1] + 120, { steps: 6 }); await page2.mouse.up({ button: 'right' });
+    const orbited = await page2.evaluate(([pos, tgt]) => {
+      const v = window.onlineIfc.viewer;
+      const freeUp = v.camera.up.y;
+      const sel = document.querySelector('#settings-orbit');
+      sel.value = 'turntable'; sel.dispatchEvent(new Event('change'));
+      const out = { freeUp, up: v.camera.up.toArray(), saved: localStorage.getItem('vispecta.orbitMode'), rotate: v.controls.enableRotate };
+      v.camera.position.fromArray(pos); v.controls.target.fromArray(tgt); v.controls.update();
+      return out;
+    }, lookCam0);
+    check('orbit mode: free turns the up vector, turntable levels it again; remembered (#322)', orbit === 'free' && orbited.freeUp < 0.999 && orbited.up[1] === 1 && orbited.saved === 'turntable' && orbited.rotate, JSON.stringify({ orbit, ...orbited }));
     // ---------------------------------------------------------------- clash detection (#144)
     const clashRun = async (a, b, mode, val) => {
       await page2.evaluate(([a, b, mode, val]) => {
@@ -2872,6 +3148,34 @@ ENDSEC;
     check('merge "replace": a merged model that fails to open keeps the source models and is downloaded; one that opens replaces them (#149)',
       afterFail.simulated && afterFail.sources && afterFail.keys && !afterFail.merged && afterFail.n === mFail.n && mergeDl.suggestedFilename() === 'merge-fail.ifc' && afterOk.sources === 0 && afterOk.n === mOk.n - 1,
       JSON.stringify({ afterFail, afterOk, download: mergeDl.suggestedFilename() }));
+    // #326: Move model … on a model card moves the model, its box and its alignments; undo puts it back
+    const mvName = await page2.evaluate(() => {
+      const ms = window.onlineIfc.viewer.models.filter((x) => !x.terrain && !x.getBox().isEmpty()), m = ms.find((x) => x.alignments?.length) || ms[0];
+      const card = [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-name')?.title === m.name);
+      if (!card.classList.contains('open')) card.querySelector('.mg-caret').click();
+      return m.name;
+    });
+    const mvState = () => page2.evaluate((name) => {
+      const { viewer } = window.onlineIfc, m = viewer.models.find((x) => x.name === name);
+      const c = viewer.toIfc(m.getBox().getCenter(new viewer.camera.position.constructor()));
+      return { x: c.x, y: c.y, z: c.z, al: m.alignments?.[0]?.poly[0] || null, badge: !!document.querySelector('.move-badge'), move: m.move };
+    }, mvName);
+    const mv0 = await mvState();
+    await page2.evaluate((name) => [...document.querySelectorAll('.model-card')].find((c) => c.querySelector('.card-name')?.title === name).querySelector('.move-btn').click(), mvName);
+    await page2.fill('#mv-dx', '10');
+    await page2.fill('#mv-dz', '-2');
+    await page2.click('#mv-apply');
+    await idle(page2);
+    const mv1 = await mvState();
+    await page2.evaluate(() => window.onlineIfc.history.commit());
+    await page2.click('#undo-btn');
+    await idle(page2);
+    const mv2 = await mvState();
+    const mvNear = (a, b) => Math.abs(a - b) < 1e-3;
+    check('Move model: the model, its box and its alignment move by ΔX/ΔZ, the card says so, and undo puts it back (#326)',
+      mvNear(mv1.x - mv0.x, 10) && mvNear(mv1.y, mv0.y) && mvNear(mv1.z - mv0.z, -2) && mv1.badge && (!mv0.al || mvNear(mv1.al[0] - mv0.al[0], 10))
+        && mvNear(mv2.x, mv0.x) && mvNear(mv2.z, mv0.z) && !mv2.move && !mv2.badge,
+      JSON.stringify({ mv0, mv1, mv2 }));
     // #162: the menus open on top of the 3D view, also when the toolbar scrolls sideways (its fade
     // was a mask, which hid the menus below the bar); at a laptop width (no scrolling now) and a phone width
     const menusOnTop = [];
@@ -2958,7 +3262,7 @@ ENDSEC;
     server.close();
   }
   // errors that are expected: the bad files (IFC, the BCF "zip bomb") are logged by the loaders on purpose
-  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large|simulated: out of memory|stand-in crash|Broken COPC hierarchy/i.test(e));
+  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large|simulated: out of memory|stand-in crash|Broken COPC hierarchy|\.ifc files: put one model/i.test(e));
   check('no page errors and no console errors', unexpected.length === 0, unexpected.slice(0, 5).join(' | '));
   console.log(`\n${failed ? 'FAILED' : 'OK'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   process.exit(failed ? 1 : 0);

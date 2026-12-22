@@ -139,11 +139,43 @@ function placeElement(al, model, id, pindex, key, maxDist) {
   return { item: { s: r.s, st: r.station, label, guid: guidOf(model, id) }, far: r.dist > maxDist ? r.dist : 0 };
 }
 
+const selected = () => [...state.selection].filter(([m, ids]) => viewer.models.includes(m) && ids.size);
+
+// pick mode (#316): the dialog steps aside (its fields kept) so elements can be selected in the model
+// browser or the view; Enter / Done adds them, Esc / ✕ goes back without a change
+const pickBar = h('div', { class: 'float le-bar', hidden: true });
+$('#viewport').append(pickBar);
+const pickText = h('span', { class: 'le-text', 'aria-live': 'polite' });
+const pickCount = () => { pickText.textContent = t('sset.pickHint', { n: selected().reduce((n, [, ids]) => n + ids.size, 0) }); };
+const pickKey = (e) => {
+  if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  if (e.key === 'Enter') { e.preventDefault(); endPick(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); endPick(false); }
+};
+function startPick() {
+  pickBar.replaceChildren(pickText,
+    h('button', { class: 'btn sm primary', type: 'button', title: t('sset.pickDoneTitle'), html: ICONS.check, onclick: () => endPick(true) }, t('sset.pickDone')),
+    h('button', { class: 'icon-btn', type: 'button', title: t('sset.pickCancel'), 'aria-label': t('sset.pickCancel'), html: ICONS.close, onclick: () => endPick(false) }));
+  pickCount();
+  pickBar.hidden = false;
+  $('#sset-dialog').close();
+  viewer.addEventListener('selectionchanged', pickCount);
+  document.addEventListener('keydown', pickKey, true);
+}
+async function endPick(add) {
+  if (pickBar.hidden) return;
+  if (add && !selected().length) return toast(t('sset.noSelection')); // stay in pick mode
+  pickBar.hidden = true;
+  viewer.removeEventListener('selectionchanged', pickCount);
+  document.removeEventListener('keydown', pickKey, true);
+  $('#sset-dialog').showModal();
+  if (add) await addSelected();
+}
+$('#sset-elements').addEventListener('click', startPick);
+
 // from model elements: the selection (a filter, a class in the model browser …) projected onto the alignment
-$('#sset-elements').addEventListener('click', async () => {
+async function addSelected() {
   const al = dialogAl();
-  const sel = [...state.selection].filter(([m, ids]) => viewer.models.includes(m) && ids.size);
-  if (!sel.length) return toast(t('sset.noSelection'));
+  const sel = selected();
   const key = $('#sset-label').value.trim();
   const maxDist = Math.max(+String($('#sset-maxdist').value).replace(',', '.') || 0, 0) || Infinity;
   const items = [], far = [];
@@ -161,7 +193,7 @@ $('#sset-elements').addEventListener('click', async () => {
   const set = ensureSet();
   set.items = set.items.filter((x) => !x.guid || !items.some((it) => it.guid === x.guid));
   putItems(items, { extra: far.length ? [t('sset.far', { n: far.length, list: far.slice(0, 6).join(', ') })] : [] });
-});
+}
 
 /**
  * Recompute (instead of an automatic update when the model changes): elements of the set get the

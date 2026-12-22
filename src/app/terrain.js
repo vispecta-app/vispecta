@@ -13,6 +13,7 @@ import { $, $$, download, h, markInvalid, state, toast, viewer, withLoading } fr
 import { allAlignments, alnLabel, clipSegment, secViewer } from './sections.js';
 import { modelTitle, renderModels } from './browser.js';
 import { crsChanged, crsFromRules } from './crs.js';
+import { modelMoves } from './move.js';
 import { afterModelsChanged, checkCoordinates, checkUnits, projects } from '../main.js';
 import { hasScene } from './clouds.js';
 import { readLandXmlAlignments, transformAlignments } from '../landxml-alignment.js';
@@ -290,6 +291,31 @@ async function openTerrain(res, name) {
   toast(t('ter.done', { name, n: fmtNum(res.triangles), p: fmtNum(res.points) }), true);
 }
 
+/**
+ * OBJ and PLY meshes (#330), converted to IFC in the terrain worker and opened as models. files: the
+ * meshes with the MTL files and textures dropped with them. Placed like a point cloud: in map
+ * coordinates through the models' map conversion when that lands nearer them.
+ */
+export async function openMeshFiles(meshes, others = []) {
+  const toIfc = viewer.mapToIfcMatrix();
+  const box = viewer.sceneBox({ visibleOnly: false, clouds: true });
+  const c = box.isEmpty() ? null : viewer.toIfc(box.getCenter(new THREE.Vector3()));
+  const images = others.filter((f) => /\.(png|jpe?g|webp|bmp)$/i.test(f.name));
+  for (const file of meshes) {
+    const name = file.name.replace(/\.[^.]+$/, '');
+    const mtl = others.find((f) => /\.mtl$/i.test(f.name) && f.name.replace(/\.mtl$/i, '').toLowerCase() === name.toLowerCase()) || others.find((f) => /\.mtl$/i.test(f.name)) || null;
+    try {
+      const res = await runTerrainWorker({ mesh: file, mtl, images, toIfc: toIfc?.elements || null, near: c && [c.x, c.y], name, georef: terrainGeoref() },
+        t('mesh.reading', { name: file.name }));
+      await openIfcFiles([new File([res.ifc], `${name}.ifc`, { type: 'application/x-step' })], null, { fit: !hasScene() });
+      toast(t('mesh.done', { name: file.name, n: fmtNum(res.triangles), p: fmtNum(res.points) }), true);
+    } catch (err) {
+      console.error(err);
+      toast(t('mesh.failed', { name: file.name, error: err.message || err }));
+    }
+  }
+}
+
 export function openTerrainDialog(cloud) {
   terrainCloud = cloud;
   const ground = cloud.classCounts.get(2) || 0;
@@ -502,6 +528,7 @@ export async function openIfcFiles(list, keys = null, { fit = true } = {}) {
         model.crs = model.crsDetected = normalizeCrs(model.georef?.map?.crs); // its map coordinate system (#107)
         model.heightSys = model.heightSysDetected = normalizeHeight(model.georef?.map?.vdatum); // and its height system (#230)
         if (!model.crs && !keys) model.crs = crsFromRules(file.name); // not when a project opens it (#228)
+        model.move = modelMoves.get(file.name) || null; // moved by hand before, under this file name (#326)
         viewer.addModel(model);
         checkUnits(model);
         if (key) projects.modelAdded(model, file, key);
