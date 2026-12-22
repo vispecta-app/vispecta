@@ -1681,6 +1681,23 @@ const en = {
   'dash.reset': "Clear filters",
   'dash.noChecks': "Run an IDS check, the quick check or clash detection, or flag elements, to see their results here.",
   'dash.noIssues': "No BCF issues in this project yet.",
+  'mx.menu': "3D mesh (GLB/glTF/STL)",
+  'mx.menuDesc': "The visible elements in their current colours, for game engines, web viewers, AR or 3D printing",
+  'mx.title': "Export 3D mesh",
+  'mx.intro': "The visible elements are exported in their current colours and transparency. Point clouds, drawings and measurements are not included.",
+  'mx.format': "Format",
+  'mx.perElement': "One node per element (named, with GlobalId and class)",
+  'mx.local': "Move to a local origin (offset written in the file; keeps precision with large coordinates)",
+  'mx.zUp': "Z up (IFC, slicers); off: Y up (glTF)",
+  'mx.size': "{elements} elements · {triangles} triangles · about {size}.",
+  'mx.big': "Large: the export may take a while and needs a lot of memory.",
+  'mx.run': "Export",
+  'mx.working': "Collecting the visible geometry…",
+  'mx.writing': "Writing the file…",
+  'mx.done': "Exported {triangles} triangles.",
+  'mx.offset': "Offset: {x}, {y}, {z} m.",
+  'mx.failed': "3D export failed: {error}",
+  'mx.empty': "No visible elements to export.",
 };
 
 // The other languages: loaded when chosen. A key missing in one of them is shown in English.
