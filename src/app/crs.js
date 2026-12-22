@@ -22,7 +22,7 @@ export function crsChanged({ quiet = false } = {}) {
   if (!projectCrsChosen && !viewer.projectCrs) {
     viewer.projectCrs = viewer.referenceModel?.crs || viewer.models.find((m) => m.crs)?.crs || viewer.clouds.find((c) => c.crs)?.crs || null;
   }
-  if (!viewer.projectCrs && !viewer.models.some((m) => m.crsT || m.warped)) { for (const c of viewer.clouds) viewer.placeCloud(c); return; }
+  if (!viewer.projectCrs && !viewer.models.some((m) => m.crsT || m.warped || m.move)) { for (const c of viewer.clouds) viewer.placeCloud(c); return; }
   const res = viewer.applyCrs();
   updateAlignments();
   if (!quiet) for (const r of res) {

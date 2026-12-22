@@ -60,6 +60,7 @@ import { openSetsDialog, setsFromJSON, setsToJSON, stationSets } from './app/sta
 import { groupOf, modelTitle, newModelGroup, renderModels } from './app/browser.js';
 import { crsChanged, openCrsOverview, projectCrsChosen, setProjectCrsChosen, updateCrsChip } from './app/crs.js';
 import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
+import { endMovePick, modelMoves, movePick, movePickClick, movesFromJSON, movesToJSON, setMove } from './app/move.js';
 import { CLOUD_FILE, cloudSettings, cloudsChanged, fileHandles, fileId, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
 import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCorridorHits, showCorridor } from './app/corridor.js';
 import { openCopyPset } from './app/copypset.js';
@@ -451,6 +452,7 @@ export async function loadBytes(name, data, { replace = null } = {}) {
     }
     if (state.active?.model === replace) state.active = { model, id: state.active.id };
     searchIndex.delete(replace);
+    if (model.move) crsChanged({ quiet: true }); // placed again with its move (#326)
   } else {
     viewer.addModel(model);
   }
@@ -619,6 +621,7 @@ function selectionCount() {
 
 viewer.addEventListener('pick', ({ hit, originalEvent: e }) => {
   if (lineTool.active) { lineToolClick(hit, e); return; }
+  if (movePick.model) { movePickClick(hit); return; } // Move model: two points (#326)
   if (measure.mode && !state.pickPlaneMode) {
     // while measuring only a label selects a measurement: a click near its points starts a new one
     const id = measure.current ? null : measure.pickAt(e.clientX, e.clientY, true);
@@ -979,6 +982,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); finishLineTool(false); return; }
     if (e.key === 'Backspace') { e.preventDefault(); lineTool.pts.pop(); updateAlignments(); return; }
   }
+  if (e.key === 'Escape' && movePick.model) { endMovePick(); return; }
   if (e.key === 'Escape' && tracker.playing) { setDrivePlaying(false); return; }
   if (e.target.closest('input, textarea, select, .cm-editor')) return;
   // with Ctrl or Cmd held a letter is the browser's (Ctrl+F find, Ctrl+H history ...): no letter
@@ -1755,6 +1759,7 @@ export const projects = new ProjectManager({
     for (const c of [...viewer.clouds]) viewer.removeCloud(c); // a project holds its point clouds too (#52)
     for (const d of [...drawings]) removeDrawing(d, { quiet: true }); // and its drawings
     viewer.projectCrs = null; viewer.displayCrs = []; viewer.exportCrs = null; setProjectCrsChosen(false); // and its coordinate system (#107)
+    movesFromJSON(null); // and its models moved by hand (#326)
     state.selection.clear();
     state.treeKeys.clear();
     state.active = null;
@@ -1788,6 +1793,7 @@ export const projects = new ProjectManager({
     clash: clashState(), // clash results with their status (#144)
     stationSets: stationSets.length ? setsToJSON() : undefined, // cross-section sets (#218)
     profileNotes: profNotes.length ? profNotesToJSON() : undefined, // texts, arrows and clouds in the profile (#295)
+    modelMoves: movesToJSON(), // models moved by hand, per file name (#326)
   }),
   setExtra: (x) => {
     // drawing presets of the project join the ones in this browser (#51)
@@ -1820,6 +1826,8 @@ export const projects = new ProjectManager({
     viewer.displayCrs = Array.isArray(x?.displayCrs) ? x.displayCrs.filter((c) => typeof c === 'string').slice(0, 2) : [];
     viewer.exportCrs = typeof x?.exportCrs === 'string' ? x.exportCrs : null;
     restoreCloudSettings(x?.clouds || [], { slab: x?.cloudSlab });
+    movesFromJSON(x?.modelMoves);
+    for (const m of viewer.models) m.move = modelMoves.get(m.name) || null; // (#326)
     crsChanged({ quiet: true });
     updateAlignments();
     const cd = x?.corridor, cal = cd && allAlignments().find((a) => a.name === cd.path && !!a.drawn === cd.drawn);
@@ -2246,6 +2254,7 @@ function captureState() {
     models: viewer.models.map((m) => ({
       m, hidden: [...m.hidden], colors: [...m.elementColor], opac: [...m.elementOpacity],
       vis: m.ownVisible !== false, color: m.overrideColor ? m.overrideColor.getHex() : null, opacity: m.opacity, group: m.groupId || null,
+      move: m.move || null, // (#326)
     })),
     groups: state.modelGroups.map((g) => ({ ...g })),
     planes: viewer.planes.map((p) => ({
@@ -2263,7 +2272,7 @@ function captureState() {
   };
   const r = (x) => Math.round(x * 1e4) / 1e4;
   const key = JSON.stringify({
-    models: st.models.map((x) => [uidOf(x.m), x.hidden.length, x.hidden, x.colors, x.opac, x.vis, x.color, x.opacity, x.group]),
+    models: st.models.map((x) => [uidOf(x.m), x.hidden.length, x.hidden, x.colors, x.opac, x.vis, x.color, x.opacity, x.group, x.move]),
     groups: st.groups.map((g) => [g.id, g.name, g.visible]),
     planes: st.planes.map((p) => [p.axis, p.n.map(r), r(p.c), p.enabled, p.cut3d, p.boxPart, p.station ? [p.station.al.id || p.station.al.name, r(p.station.s)] : null]),
     measures: st.measures.map((m) => m.id),
@@ -2288,6 +2297,7 @@ function restoreState(st) {
     m.setColor(x.color);
     m.setOpacity(x.opacity);
     m.groupId = x.group;
+    if (JSON.stringify(m.move || null) !== JSON.stringify(x.move)) setMove(m, x.move); // (#326)
   }
   state.modelGroups = st.groups.map((g) => ({ ...g }));
   for (const m of viewer.models) { const g = state.modelGroups.find((x) => x.id === m.groupId); m.setGroupHidden(g ? !g.visible : false); }
@@ -2342,7 +2352,7 @@ function describeChange(a, b) {
   else if (dh < 0) out.push(t('undo.show', { n: fmtNum(-dh) }));
   const k = (s, f) => JSON.stringify(s.models.map(f));
   if (k(A, (x) => [x.colors, x.opac]) !== k(B, (x) => [x.colors, x.opac])) out.push(t('undo.colours'));
-  if (k(A, (x) => [x.vis, x.color, x.opacity, x.group]) !== k(B, (x) => [x.vis, x.color, x.opacity, x.group]) || JSON.stringify(A.groups) !== JSON.stringify(B.groups)) out.push(t('undo.models'));
+  if (k(A, (x) => [x.vis, x.color, x.opacity, x.group, x.move]) !== k(B, (x) => [x.vis, x.color, x.opacity, x.group, x.move]) || JSON.stringify(A.groups) !== JSON.stringify(B.groups)) out.push(t('undo.models'));
   if (A.planes.length < B.planes.length) out.push(t('undo.addSection'));
   else if (A.planes.length > B.planes.length) out.push(t('undo.removeSection'));
   else if (JSON.stringify(A.planes.map((p) => [p.n, p.c, p.enabled, p.cut3d])) !== JSON.stringify(B.planes.map((p) => [p.n, p.c, p.enabled, p.cut3d]))) out.push(t('undo.moveSection'));
