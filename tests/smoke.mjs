@@ -22,6 +22,7 @@ import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } fr
 import { fingerprint } from '../src/store.js';
 import { profileSheets, seriesBounds, tileGrid, layout, toPdfPages } from '../src/drawing.js';
 import { envelope } from '../src/silhouette.js';
+import { meshEdges } from '../src/edges.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
 import { parseQuery, queryMatches, fuzzyScore } from '../src/scenequery.js';
@@ -803,6 +804,8 @@ async function main() {
     const pyOk = await about();
     await page.evaluate(() => localStorage.removeItem('onlineifc.python'));
     const pyNone = await about();
+    const gh = await page.evaluate(() => { const a = document.querySelector('#about-github'); return a && a.href === 'https://github.com/vispecta-app/vispecta' && a.target === '_blank' && /noopener/.test(a.rel) && a.textContent.trim().length > 0; });
+    check('About dialog has a GitHub button to the repository', gh);
     check('Python override: http: and odd package names ignored, an override shown', /ignored \(pyodideBase, packages\)/.test(pyBad) && /another source.*mirror\.example\.com/.test(pyOk) && !/override/i.test(pyNone), `${pyBad.slice(-120)} | ${pyOk.slice(-80)}`);
 
     // ---------------------------------------------------------------- BCF and workspace files from others (code review)
@@ -1122,6 +1125,64 @@ async function main() {
     await page2.waitForFunction(() => window.onlineIfc.viewer.models.length === 9 && window.onlineIfc.viewer.clouds.length === 1, null, { timeout: 180000 });
     await idle(page2);
     const rail = await page2.evaluate(() => ({ cloud: window.onlineIfc.viewer.clouds[0].placement, terrain: window.onlineIfc.viewer.models.filter((m) => m.terrain).length }));
+    // render styles and background (#321): edges of a cube; the four styles on the railway sample from the View menu
+    {
+      const P = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1];
+      const I = [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 5, 1, 0, 4, 5, 3, 2, 6, 3, 6, 7, 0, 3, 7, 0, 7, 4, 1, 5, 6, 1, 6, 2];
+      const n = [meshEdges(P, I, 0, I.length).length / 2, meshEdges(P, I, 0, I.length, { all: true }).length / 2, meshEdges(P, [0, 1, 2, 0, 2, 3], 0, 6).length / 2];
+      check('render styles: a cube has 12 feature edges, 18 triangle edges; a quad 4 open edges (#321)', n.join() === '12,18,4', n.join());
+      const before = errors.length;
+      const styles = [];
+      for (const st of ['edges', 'triangles', 'wireframe', 'shaded']) {
+        await page2.click('.menu-btn[data-menu="view"]');
+        await page2.click(`[data-render-style="${st}"]`);
+        await page2.keyboard.press('Escape');
+        styles.push(await page2.evaluate(() => {
+          const { viewer } = window.onlineIfc;
+          viewer.renderFrame({ still: true });
+          let lines = 0, inst = 0, fill = 0;
+          for (const m of viewer.models) for (const b of m.buckets || []) {
+            if (b.lines) { lines++; if (b.inst && b.lines.geometry.instanceCount > 0) inst++; }
+            if (b.material.visible) fill++;
+          }
+          return `${viewer.renderStyle}:${lines > 0 ? 'lines' : 'none'}${inst ? '+inst' : ''}:${fill > 0 ? 'fill' : 'nofill'}`;
+        }));
+      }
+      check('render styles: edges, triangles, wireframe and shaded switch from the View menu without errors (#321)',
+        styles.join() === 'edges:lines+inst:fill,triangles:lines+inst:fill,wireframe:lines+inst:nofill,shaded:none:fill' && errors.length === before, `${styles.join()} ${errors.slice(before).join(' | ')}`);
+      // a saved view keeps the style
+      const kept = await page2.evaluate(() => {
+        const { viewer, views } = window.onlineIfc;
+        viewer.setRenderStyle('edges');
+        const v = views.capture('rs', { thumb: false });
+        viewer.setRenderStyle('shaded');
+        views.apply(v);
+        const out = viewer.renderStyle;
+        viewer.setRenderStyle('shaded');
+        return out;
+      });
+      check('render styles: the style is part of a saved view (#321)', kept === 'edges', kept);
+      // a solid background is painted under the screenshot and remembered
+      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('[data-background="solid"]');
+      await page2.keyboard.press('Escape');
+      const bg = await page2.evaluate(async () => {
+        const { viewer } = window.onlineIfc;
+        const img = new Image();
+        img.src = viewer.screenshot();
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.width; c.height = img.height;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const px = [...g.getImageData(1, 1, 1, 1).data].join();
+        return { px, stored: JSON.parse(localStorage.getItem('onlineifc.background')).kind, css: getComputedStyle(viewer.container).backgroundColor };
+      });
+      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('[data-background="theme"]');
+      await page2.keyboard.press('Escape');
+      check('background: a solid colour is used in screenshots and remembered (#321)', bg.px === '255,255,255,255' && bg.stored === 'solid' && bg.css === 'rgb(255, 255, 255)', JSON.stringify(bg));
+    }
     // IFC (#198): a file that fails in the geometry worker is not parsed again on the main thread; the error is
     // shown (a stand-in worker fails after it has started)
     const ifcFail = await page2.evaluate(async () => {
@@ -1289,7 +1350,19 @@ async function main() {
       const all = layout(sec, { paper: { cols: 3, rows: 3 }, scale: 1000 }).grid.tiles.length;
       const strip = profileSheets(0, 5000, { paper: { cols: 5, rows: 1 }, scale: 1000 }), a4 = profileSheets(0, 5000, { paper: 'A4', scale: 1000 });
       check('tiled printing: empty sheets left out on request; profile sheets as long as the tile strip (#314)',
-        kept === '11,02,12,22' && all === 9 && Math.round(strip[0].len) === 1401 && strip.length === 4 && a4.length === 20, JSON.stringify({ kept, all, strip: strip.length, len: strip[0].len, a4: a4.length }));
+        kept === '11,12,22' && all === 9 && Math.round(strip[0].len) === 1401 && strip.length === 4 && a4.length === 20, JSON.stringify({ kept, all, strip: strip.length, len: strip[0].len, a4: a4.length }));
+    }
+    // tile marks (#312): every A4 page names itself and its number of the total, each neighbour is named on the joining edge,
+    // the marks are thin vectors and the title block lies on the bottom-right sheet, right of its trim line
+    {
+      const sec = { bounds: { minX: 0, minY: 0, maxX: 500, maxY: 300 }, layers: new Map([['IfcRail', { loops: [[[0, 0], [500, 0], [500, 300], [0, 300]]], open: [] }]]) };
+      const lay = layout(sec, { paper: { cols: 3, rows: 2 }, scale: 'fit' });
+      const pdf = new TextDecoder('latin1').decode(toPdfPages([{ section: sec, lay, info: { title: 'Track' }, opts: {} }]));
+      const labels = [...pdf.matchAll(/\(([A-C][12]) {2}\\267 {2}(\d) \/ 6 {2}\\267 {2}Track {2}\\267 {2}1:\d+\)/g)].map((x) => x[1] + x[2]).join();
+      const last = lay.grid.tiles.at(-1), r = { labels, b1: (pdf.match(/\(B1\) Tj/g) || []).length, a1: (pdf.match(/\(A1\) Tj/g) || []).length, thin: pdf.includes('0.510 w'),
+        title: lay.titleX + lay.margin / 2 >= last.x + lay.grid.overlap / 2 && lay.titleX > 0 };
+      check('tiled printing: sheet names, numbers, neighbour references and marks; title block on one sheet (#312)',
+        JSON.stringify(r) === '{"labels":"A11,B12,C13,A24,B25,C26","b1":3,"a1":2,"thin":true,"title":true}', JSON.stringify(r));
     }
     // geometry bands (#293) at the bottom of the window; turning one off in the dialog removes its row
     const bandLabels = () => page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-bands .sv-band-label')].map((x) => x.textContent));

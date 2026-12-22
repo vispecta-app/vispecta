@@ -1179,7 +1179,7 @@ export function tileGrid({ cols = 1, rows = 1, orient = 'landscape', overlap = 1
   margin = Math.max(0, Math.min(margin, overlap / 2));
   const tiles = [];
   for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) tiles.push({ col, row, x: col * (tw - overlap), y: row * (th - overlap) });
-  return { W: cols * (tw - overlap) + overlap, H: rows * (th - overlap) + overlap, tw, th, margin, tiles };
+  return { W: cols * (tw - overlap) + overlap, H: rows * (th - overlap) + overlap, tw, th, overlap, margin, tiles };
 }
 const FIELDS_H = 8; // mm: the row of title block fields
 
@@ -1250,13 +1250,15 @@ export function layout(section, opts) {
   const dw = (wM * 1000) / scale, dh = (hM * 1000) / scale;
   if (!W) { W = Math.ceil(dw + 2 * margin); H = Math.ceil(dh + 2 * margin + title + padT + padB); }
   const ox = (W - dw) / 2, oy = margin + padT + (H - 2 * margin - title - padT - padB - dh) / 2;
+  // on tiles the title block sits on the bottom-right sheet only, right of its left trim line, so no joint cuts it (#312)
+  const titleX = grid && grid.tiles.some((t) => t.col) ? Math.max(...grid.tiles.map((t) => t.x)) + grid.overlap / 2 + 2 - margin / 2 : 0;
   if (grid && opts.paper.skipEmpty) {
     // shortcut: a sheet counts as empty when it misses the drawing's box and the title block; frame lines alone do not keep it
-    const boxes = [[ox, oy - padT, dw, dh + padT + padB], [margin / 2, H - margin / 2 - title, W - margin, title]];
+    const boxes = [[ox, oy - padT, dw, dh + padT + padB], [titleX + margin / 2, H - margin / 2 - title, W - titleX - margin, title]];
     grid.tiles = grid.tiles.filter((t) => boxes.some(([x, y, w, h]) => x < t.x + grid.tw && x + w > t.x && y < t.y + grid.th && y + h > t.y));
   }
   return {
-    W, H, scale, margin, title, fieldsH, ...(grid && { grid }),
+    W, H, scale, margin, title, fieldsH, ...(grid && { grid, titleX }),
     // metres -> paper mm (y down)
     map: (p) => [ox + ((p[0] - b.minX) * 1000) / scale, oy + ((b.maxY - p[1]) * 1000) / scale],
     fits: dw <= W - 2 * margin + 0.01 && dh <= H - 2 * margin - title - padT - padB + 0.01,
@@ -1342,6 +1344,8 @@ function wrap(str, size, maxW, maxLines) {
   return lines.map((l) => fit(l, size, maxW));
 }
 
+const scaleText = (info, lay) => (info.exag && info.exag !== 1 ? `1:${lay.scale} / 1:${+(lay.scale / info.exag).toFixed(2)} (${info.exag}×)` : `1:${lay.scale}`);
+
 /**
  * Text lines of the title block, fitted into the space left of the legend / scale bar:
  * [{text, size, bold, y}] with y relative to the top of the title block.
@@ -1356,8 +1360,7 @@ function titleLines(info, lay, opts = {}) {
   const sub = wrap(String(info.subtitle ?? ''), 3.2, maxW, 2);
   const lines = [{ text: fit(String(info.title ?? ''), 5, maxW, true), size: 5, bold: true, y: 7 }];
   sub.forEach((t, i) => lines.push({ text: t, size: 3.2, y: 11.8 + i * 3.8 }));
-  const scaleText = info.exag && info.exag !== 1 ? `1:${lay.scale} / 1:${+(lay.scale / info.exag).toFixed(2)} (${info.exag}×)` : `1:${lay.scale}`;
-  lines.push({ text: fit(`${scaleText}  ·  ${info.date}  ·  Vispecta`, 3, maxW), size: 3, y: sub.length > 1 ? 20.2 : 18.5 });
+  lines.push({ text: fit(`${scaleText(info, lay)}  ·  ${info.date}  ·  Vispecta`, 3, maxW), size: 3, y: sub.length > 1 ? 20.2 : 18.5 });
   return lines;
 }
 
@@ -1417,6 +1420,16 @@ export function toSvg(section, lay, info, opts) {
   // frame, title and scale bar
   const m = lay.margin;
   out.push(`<rect x="${m / 2}" y="${m / 2}" width="${lay.W - m}" height="${lay.H - m}" fill="none" stroke="#000" stroke-width="0.5"/>`);
+  if (lay.titleX) out.push(`<g transform="translate(${f2(lay.titleX)} 0)">`);
+  out.push(...titleSvg(section, lay.titleX ? { ...lay, W: lay.W - lay.titleX } : lay, info, opts));
+  if (lay.titleX) out.push('</g>');
+  out.push('</svg>');
+  return out.join('\n');
+}
+
+// the title block of an SVG sheet; lay.W is the width it spans (less than the sheet's on tiles)
+function titleSvg(section, lay, info, opts) {
+  const m = lay.margin, out = [];
   const ty = lay.H - m / 2 - lay.title;
   out.push(`<line x1="${m / 2}" y1="${ty}" x2="${lay.W - m / 2}" y2="${ty}" stroke="#000" stroke-width="0.35"/>`);
   out.push(`<g font-family="Helvetica, Arial, sans-serif" fill="#000">${titleLines(info, lay, opts).map((l) => `<text x="${m}" y="${f2(ty + l.y)}" font-size="${l.size}"${l.bold ? ' font-weight="bold"' : ''}>${escXml(l.text)}</text>`).join('')}</g>`);
@@ -1430,8 +1443,7 @@ export function toSvg(section, lay, info, opts) {
     const cells = fieldCells(lay, opts.fields);
     out.push(`<g font-family="Helvetica, Arial, sans-serif"><line x1="${m / 2}" y1="${f2(cells[0].y)}" x2="${lay.W - m / 2}" y2="${f2(cells[0].y)}" stroke="#000" stroke-width="0.25"/>${cells.map((c, i) => `${i ? `<line x1="${f2(c.x)}" y1="${f2(c.y)}" x2="${f2(c.x)}" y2="${f2(c.y + lay.fieldsH)}" stroke="#000" stroke-width="0.25"/>` : ''}<text x="${f2(c.x + 1.5)}" y="${f2(c.y + 2.6)}" font-size="1.9" fill="#555">${escXml(c.label)}</text><text x="${f2(c.x + 1.5)}" y="${f2(c.y + 6.6)}" font-size="3" font-weight="bold">${escXml(c.value)}</text>`).join('')}</g>`);
   }
-  out.push('</svg>');
-  return out.join('\n');
+  return out;
 }
 
 // the report logo (#339) at the right end of the title block; the scale bar and legend move left of it
@@ -1498,7 +1510,7 @@ export function toPdfPages(pages) {
   const kids = [];
   for (const pg of pages) {
     const { content, W, Hpt, img, logo } = pdfPage(pg.section, pg.lay, pg.info, pg.opts);
-    if (pg.lay.grid) { tilePages(objs, kids, pg.lay.grid, content, Hpt, img, logo); continue; }
+    if (pg.lay.grid) { tilePages(objs, kids, pg.lay.grid, content, Hpt, img, logo, `${pg.info?.title ?? ''}  ·  ${scaleText(pg.info || {}, pg.lay)}`); continue; }
     const pageNo = objs.length + 1;
     kids.push(`${pageNo} 0 R`);
     objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${Hpt.toFixed(2)}] /Resources << ${pdfRes(img, logo, pageNo + 2)} >> /Contents ${pageNo + 1} 0 R >>`);
@@ -1511,20 +1523,57 @@ export function toPdfPages(pages) {
 
 // A tiled page (#311): the big page drawn once as a Form XObject, placed on every A4 sheet shifted and clipped to its print area,
 // so the file does not grow with the number of sheets.
-function tilePages(objs, kids, grid, content, Hpt, img, logo) {
+function tilePages(objs, kids, grid, content, Hpt, img, logo, label) {
   const k = 72 / 25.4;
   const formNo = objs.length + 1;
   const W = grid.W * k;
   objs.push({ dict: `<< /Type /XObject /Subtype /Form /BBox [0 0 ${W.toFixed(2)} ${Hpt.toFixed(2)}] /Resources << ${pdfRes(img, logo, formNo + 1)} >> /Length ${latin1Length(content)} >>`, stream: content });
   pushImages(objs, img, logo);
   const m = grid.margin * k, tw = grid.tw * k, th = grid.th * k;
-  for (const t of grid.tiles) {
+  for (const [i, t] of grid.tiles.entries()) {
     const pageNo = objs.length + 1;
     kids.push(`${pageNo} 0 R`);
-    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${tw.toFixed(2)} ${th.toFixed(2)}] /Resources << /XObject << /Fm1 ${formNo} 0 R >> >> /Contents ${pageNo + 1} 0 R >>`);
-    const tile = `q ${m.toFixed(2)} ${m.toFixed(2)} ${(tw - 2 * m).toFixed(2)} ${(th - 2 * m).toFixed(2)} re W n 1 0 0 1 ${(-t.x * k).toFixed(2)} ${(-(Hpt - (t.y + grid.th) * k)).toFixed(2)} cm /Fm1 Do Q`;
-    objs.push({ dict: `<< /Length ${tile.length} >>`, stream: tile });
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${tw.toFixed(2)} ${th.toFixed(2)}] /Resources << /Font << /F2 4 0 R >> /XObject << /Fm1 ${formNo} 0 R >> >> /Contents ${pageNo + 1} 0 R >>`);
+    const tile = `q ${m.toFixed(2)} ${m.toFixed(2)} ${(tw - 2 * m).toFixed(2)} ${(th - 2 * m).toFixed(2)} re W n 1 0 0 1 ${(-t.x * k).toFixed(2)} ${(-(Hpt - (t.y + grid.th) * k)).toFixed(2)} cm /Fm1 Do Q\n${tileMarks(grid, t, i, label)}`;
+    objs.push({ dict: `<< /Length ${latin1Length(tile)} >>`, stream: tile });
   }
+}
+
+/** A4 sheet name: column letter and row number, e.g. B3. */
+export const tileRef = (t) => `${String.fromCharCode(65 + t.col)}${t.row + 1}`;
+
+/**
+ * The marks of one A4 sheet (#312), PDF operators in pt, all in its printer margin outside the drawing: on every edge that
+ * joins a printed neighbour a trim line (in the middle of the overlap) with registration circles that land on the same
+ * spot of both sheets, and the neighbour's name with an arrow; along the bottom the sheet's name, "n / total" and the label.
+ */
+function tileMarks(grid, t, i, label) {
+  const k = 72 / 25.4, { tw, th, margin: m, overlap: ov } = grid;
+  if (m < 2) return ''; // no printer margin to put them in
+  const P = (x, y) => `${(x * k).toFixed(2)} ${((th - y) * k).toFixed(2)}`;
+  const by = new Map(grid.tiles.map((q) => [`${q.col},${q.row}`, q]));
+  const r = Math.min(1.5, m / 2 - 0.5), q = 0.5523 * r, fs = Math.min(2.2, m * 0.45);
+  const circle = (cx, cy) => `${P(cx + r, cy)} m ${P(cx + r, cy - q)} ${P(cx + q, cy - r)} ${P(cx, cy - r)} c ${P(cx - q, cy - r)} ${P(cx - r, cy - q)} ${P(cx - r, cy)} c ${P(cx - r, cy + q)} ${P(cx - q, cy + r)} ${P(cx, cy + r)} c ${P(cx + q, cy + r)} ${P(cx + r, cy + q)} ${P(cx + r, cy)} c S`;
+  const text = (x, y, s, rot = false) => `BT /F2 ${(fs * k).toFixed(2)} Tf ${rot ? '0 1 -1 0' : '1 0 0 1'} ${P(x, y)} Tm (${pdfStr(s)}) Tj ET`;
+  const c = [`q 0 0 0 RG 0 0 0 rg ${(0.18 * k).toFixed(3)} w 0 J`];
+  // [dx, dy] towards the neighbour; the trim line, its two registration points and where the neighbour's name goes
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    const n = by.get(`${t.col + dx},${t.row + dy}`);
+    if (!n) continue;
+    const name = tileRef(n), w = textW(name, fs, true), a = 0.9; // arrow half size
+    if (dx) {
+      const x = dx < 0 ? ov / 2 : tw - ov / 2, ex = dx < 0 ? m / 2 : tw - m / 2, cy = th / 2;
+      c.push(`${P(x, 0)} m ${P(x, m)} l ${P(x, th - m)} m ${P(x, th)} l S`, circle(x, m / 2), circle(x, th - m / 2));
+      c.push(`${P(ex + dx * a, cy - w / 2 - 2)} m ${P(ex - dx * a, cy - w / 2 - 2 - a)} l ${P(ex - dx * a, cy - w / 2 - 2 + a)} l f`, text(ex + fs * 0.35, cy + w / 2, name, true));
+    } else {
+      const y = dy < 0 ? ov / 2 : th - ov / 2, ey = dy < 0 ? m / 2 : th - m / 2, cx = tw / 2;
+      c.push(`${P(0, y)} m ${P(m, y)} l ${P(tw - m, y)} m ${P(tw, y)} l S`, circle(m / 2, y), circle(tw - m / 2, y));
+      c.push(`${P(cx - w / 2 - 2, ey + dy * a)} m ${P(cx - w / 2 - 2 - a, ey - dy * a)} l ${P(cx - w / 2 - 2 + a, ey - dy * a)} l f`, text(cx - w / 2, ey + fs * 0.35, name));
+    }
+  }
+  const x0 = Math.max(m, ov / 2) + 3;
+  c.push(text(x0, th - m / 2 + fs * 0.35, fit(`${tileRef(t)}  ·  ${i + 1} / ${grid.tiles.length}  ·  ${label}`, fs, tw / 2 - 8 - x0, true)), 'Q');
+  return c.join('\n');
 }
 
 // the resources of a page or form: the fonts, the background (Im1) and the logo (Im2), whose objects follow from number `at` on
@@ -1603,37 +1652,41 @@ function pdfPage(section, lay, info, opts) {
   if (clip) c.push('Q');
   c.push(...marksPdf(section, lay, P, k, rgb));
   const m = lay.margin;
-  const ty = lay.H - m / 2 - lay.title;
   c.push(`0 0 0 RG ${(0.5 * k).toFixed(3)} w ${P(m / 2, lay.H - m / 2)} ${((lay.W - m) * k).toFixed(2)} ${((lay.H - m) * k).toFixed(2)} re S`);
-  c.push(`${(0.35 * k).toFixed(3)} w ${P(m / 2, ty)} m ${P(lay.W - m / 2, ty)} l S`);
+  // the title block, on tiles moved right onto the bottom-right sheet (#312) and as wide as the rest of the sheet
+  const tl = lay.titleX ? { ...lay, W: lay.W - lay.titleX } : lay;
+  const ty = lay.H - m / 2 - lay.title;
+  if (lay.titleX) c.push(`q 1 0 0 1 ${(lay.titleX * k).toFixed(2)} 0 cm`);
+  c.push(`${(0.35 * k).toFixed(3)} w ${P(m / 2, ty)} m ${P(tl.W - m / 2, ty)} l S`);
   const text = (x, y, size, s, bold = false) => `BT /${bold ? 'F2' : 'F1'} ${(size * k).toFixed(2)} Tf ${P(x, y)} Td (${pdfStr(s)}) Tj ET`;
   // the PDF has no class legend, so the title may use the space up to the scale bar
-  c.push('0 0 0 rg', ...titleLines(info, lay, { ...opts, legend: false }).map((l) => text(m, ty + l.y, l.size, l.text, l.bold)));
+  c.push('0 0 0 rg', ...titleLines(info, tl, { ...opts, legend: false }).map((l) => text(m, ty + l.y, l.size, l.text, l.bold)));
   // the mark after the last title line: the profile and its point (circle from four Béziers)
-  const tm = titleMark(info, lay, { ...opts, legend: false });
+  const tm = titleMark(info, tl, { ...opts, legend: false });
   c.push(`q 0.047 0.165 0.188 RG ${(tm.w * k).toFixed(3)} w 1 J 1 j ${P(...tm.line[0])} m ${tm.line.slice(1).map((q) => `${P(...q)} l`).join(' ')} S Q`);
   {
     const [cx, cy, r] = tm.dot, q = 0.5523 * r;
     c.push(`q 0.055 0.549 0.518 rg ${P(cx + r, cy)} m ${P(cx + r, cy - q)} ${P(cx + q, cy - r)} ${P(cx, cy - r)} c ${P(cx - q, cy - r)} ${P(cx - r, cy - q)} ${P(cx - r, cy)} c ${P(cx - r, cy + q)} ${P(cx - q, cy + r)} ${P(cx, cy + r)} c ${P(cx + q, cy + r)} ${P(cx + r, cy + q)} ${P(cx + r, cy)} c f Q`);
   }
   // scale bar
-  const step = niceBar(lay);
-  const segMm = (step * 1000) / lay.scale;
-  const x0 = lay.W - lay.margin - 4 * segMm - 10 - logoShift(lay), y = ty + 9;
+  const step = niceBar(tl);
+  const segMm = (step * 1000) / tl.scale;
+  const x0 = tl.W - tl.margin - 4 * segMm - 10 - logoShift(tl), y = ty + 9;
   for (let q = 0; q < 4; q++) c.push(`${q % 2 ? '1 1 1' : '0 0 0'} rg ${(0.2 * k).toFixed(3)} w ${P(x0 + q * segMm, y + 2)} ${(segMm * k).toFixed(2)} ${(2 * k).toFixed(2)} re B`);
   c.push('0 0 0 rg');
   for (let q = 0; q <= 4; q++) c.push(text(x0 + q * segMm - 1, y + 6, 2.5, `${+(q * step).toFixed(2)}`));
   c.push(text(x0 + 4 * segMm + 3, y + 2, 2.5, 'm'));
-  if (lay.fieldsH && opts.fields?.length) {
-    const cells = fieldCells(lay, opts.fields);
-    c.push(`0 0 0 RG ${(0.25 * k).toFixed(3)} w ${P(m / 2, cells[0].y)} m ${P(lay.W - m / 2, cells[0].y)} l S`);
+  if (tl.fieldsH && opts.fields?.length) {
+    const cells = fieldCells(tl, opts.fields);
+    c.push(`0 0 0 RG ${(0.25 * k).toFixed(3)} w ${P(m / 2, cells[0].y)} m ${P(tl.W - m / 2, cells[0].y)} l S`);
     for (const [i, cl] of cells.entries()) {
-      if (i) c.push(`${P(cl.x, cl.y)} m ${P(cl.x, cl.y + lay.fieldsH)} l S`);
+      if (i) c.push(`${P(cl.x, cl.y)} m ${P(cl.x, cl.y + tl.fieldsH)} l S`);
       c.push('0.333 0.333 0.333 rg', text(cl.x + 1.5, cl.y + 2.6, 1.9, cl.label), '0 0 0 rg', text(cl.x + 1.5, cl.y + 6.6, 3, cl.value, true));
     }
   }
-  const lg = logoBox(lay);
+  const lg = logoBox(tl);
   if (lg) { const [lx, ly, lw, lh] = lg.box; c.push(`q ${(lw * k).toFixed(2)} 0 0 ${(lh * k).toFixed(2)} ${(lx * k).toFixed(2)} ${(Hpt - (ly + lh) * k).toFixed(2)} cm /Im2 Do Q`); }
+  if (lay.titleX) c.push('Q');
   const content = c.join('\n');
   return { content, W: (lay.W * k).toFixed(2), Hpt, img: opts.background?.jpeg || null, logo: lg?.logo.jpeg || null };
 }
