@@ -637,6 +637,22 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
       }
     }
   });
+  // whether a plan box (IFC x, y) grown by pad touches a cell with a segment: whole elements away from the
+  // path, or outside the range of a sheet, are skipped without looking at their triangles (#297)
+  const touches = (x0, y0, x1, y1, pad = 0) => {
+    if (x1 < gx0 - pad || x0 > gx1 + pad || y1 < gy0 - pad || y0 > gy1 + pad) return false;
+    const i0 = Math.floor((x0 - pad - gx0) / cell), i1 = Math.floor((x1 + pad - gx0) / cell);
+    const j0 = Math.floor((y0 - pad - gy0) / cell), j1 = Math.floor((y1 + pad - gy0) / cell);
+    if ((i1 - i0 + 1) * (j1 - j0 + 1) > 4096) return true; // a big element (terrain): its triangles decide
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) if (grid.has(ckey(i, j))) return true;
+    return false;
+  };
+  // the box of a bucket's element n in plan (IFC x, y) under the matrix M (model -> IFC)
+  const planBox = (boxes, n, M) => {
+    box.min.fromArray(boxes, n * 6); box.max.fromArray(boxes, n * 6 + 3);
+    box.applyMatrix4(M);
+    return [box.min.x, -box.max.z, box.max.x, -box.min.z]; // three -> IFC
+  };
 
   const layers = new Map();
   const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
@@ -654,8 +670,13 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
     for (const b of m.buckets) {
       const P = b.positions, I = b.index;
       const origCol = `#${b.color.getHexString()}`;
-      for (const it of b.items) {
+      if (!b.geometry.boundingBox) b.geometry.computeBoundingBox();
+      if (!touches(...planBox([...b.geometry.boundingBox.min.toArray(), ...b.geometry.boundingBox.max.toArray()], 0, M))) continue;
+      const boxes = itemBoxes(b);
+      for (let n = 0; n < b.items.length; n++) {
+        const it = b.items[n];
         if (m.hidden.has(it.id) || (m.elementOpacity.get(it.id) ?? 1) < 0.1) continue;
+        if (!touches(...planBox(boxes, n, M))) continue;
         let pieces = null;
         for (let k = it.start; k + 2 < it.start + it.count; k += 3) {
           for (let j = 0; j < 3; j++) {
@@ -675,8 +696,10 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
                 if (stamp[si] === tri) continue;
                 stamp[si] = tri;
                 const g = segs[si];
-                const d = [0, 1, 2].map((q) => (X[q * 3] - g.a[0]) * g.nx + (X[q * 3 + 1] - g.a[1]) * g.ny + 1e-7);
-                if ((d[0] > 0 && d[1] > 0 && d[2] > 0) || (d[0] < 0 && d[1] < 0 && d[2] < 0)) continue;
+                const d0 = (X[0] - g.a[0]) * g.nx + (X[1] - g.a[1]) * g.ny + 1e-7, d1 = (X[3] - g.a[0]) * g.nx + (X[4] - g.a[1]) * g.ny + 1e-7;
+                const d2 = (X[6] - g.a[0]) * g.nx + (X[7] - g.a[1]) * g.ny + 1e-7;
+                if ((d0 > 0 && d1 > 0 && d2 > 0) || (d0 < 0 && d1 < 0 && d2 < 0)) continue;
+                const d = [d0, d1, d2];
                 const cut = [];
                 for (let q = 0; q < 3; q++) {
                   const q2 = (q + 1) % 3;
@@ -746,9 +769,15 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
       const M = inv.clone().multiply(m.group.matrixWorld);
       for (const b of m.buckets) {
         const P = b.positions, I = b.index;
-        for (const it of b.items) {
+        if (!b.geometry.boundingBox) b.geometry.computeBoundingBox();
+        if (!touches(...planBox([...b.geometry.boundingBox.min.toArray(), ...b.geometry.boundingBox.max.toArray()], 0, M), W)) continue;
+        const boxes = itemBoxes(b);
+        for (let n = 0; n < b.items.length; n++) {
+          const it = b.items[n];
           if (m.hidden.has(it.id) || (m.elementOpacity.get(it.id) ?? 1) < 0.1) continue;
-          const tri = [];
+          if (!touches(...planBox(boxes, n, M), W)) continue;
+          const tri = [], memo = new Map(), memo4 = new Map(); // nearest points per vertex: shared by its triangles
+          const nearAt = (vi, x, y, lim, cache) => { if (!cache.has(vi)) cache.set(vi, near(x, y, lim)); return cache.get(vi); };
           for (let k = it.start; k + 2 < it.start + it.count; k += 3) {
             for (let j = 0; j < 3; j++) {
               const vi = I[k + j] * 3;
@@ -756,11 +785,11 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
               X[j * 3] = v.x; X[j * 3 + 1] = -v.z; X[j * 3 + 2] = v.y; // three -> IFC
             }
             if (Math.max(X[0], X[3], X[6]) < gx0 - W || Math.min(X[0], X[3], X[6]) > gx1 + W || Math.max(X[1], X[4], X[7]) < gy0 - W || Math.min(X[1], X[4], X[7]) > gy1 + W) continue;
-            const ss = [0, 1, 2].map((q) => near(X[q * 3], X[q * 3 + 1]));
+            const ss = [0, 1, 2].map((q) => nearAt(I[k + q], X[q * 3], X[q * 3 + 1], W, memo));
             if (ss.every((q) => q === null)) continue;
             // a corner beyond W (a wide platform): its own nearest point, so the element is not cut off at the edge
             const any = ss.find((q) => q !== null);
-            for (let q = 0; q < 3; q++) tri.push(ss[q] ?? near(X[q * 3], X[q * 3 + 1], 4 * W) ?? any, X[q * 3 + 2]);
+            for (let q = 0; q < 3; q++) tri.push(ss[q] ?? nearAt(I[k + q], X[q * 3], X[q * 3 + 1], 4 * W, memo4) ?? any, X[q * 3 + 2]);
           }
           for (const pts of tri.length ? envelope(tri, s0, s1, res) : []) {
             marks.push({ line: pts.map(([s, z]) => [s, z * exag]), closed: true, fill: SIL_FILL, color: SIL_LINE, w: 0.13, under: true, layer: 'PROFILE_SILHOUETTE' });
