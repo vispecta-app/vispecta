@@ -1982,6 +1982,7 @@ export default {
   'set.orbit': "Orbit",
   'set.orbitTurntable': "Draaitafel (boven blijft boven)",
   'set.orbitFree': "Vrij (elke richting)",
+  'sig.head': "Digitale handtekeningen ({n})", 'sig.valid': "Geldig", 'sig.invalid': "Ongeldig", 'sig.unknown': "Onbekend", 'sig.validTitle': "Het bestand is ongewijzigd sinds het is ondertekend met de sleutel van dit certificaat", 'sig.invalidTitle': "Het bestand is na het ondertekenen gewijzigd, of de handtekening is beschadigd", 'sig.unknownWhy': "Deze handtekening kan hier niet worden gecontroleerd ({reason})", 'sig.detail': "Uitgegeven door {issuer} · certificaat geldig {from} – {to}", 'sig.limits': "Offline gecontroleerd: het certificaat wordt niet gecontroleerd tegen een vertrouwde root of op intrekking, dus wie heeft ondertekend is niet bewezen.",
   'insp.menu': "Entiteit inspecteren",
   'insp.title': "Entiteitinspector",
   'insp.query': "#id, GlobalId of IFC-klasse (met subtypes)",
