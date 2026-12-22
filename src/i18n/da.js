@@ -1670,4 +1670,13 @@ export default {
   'dash.reset': "Ryd filtre",
   'dash.noChecks': "Kør en IDS-kontrol, den hurtige kontrol eller kollisionskontrol, eller markér elementer, for at se resultaterne her.",
   'dash.noIssues': "Ingen BCF-sager i projektet endnu.",
+  'geo.menu': "Geotekniske lag",
+  'geo.menuDesc': "Jordlag farvet efter type, med volumen pr. type",
+  'geo.title': "Geotekniske lag",
+  'geo.intro': "IfcGeotechnicalStratum-elementerne farvet efter jordart og gjort gennemsigtige, så boringer og sporet stadig ses. Volumen beregnes ud fra 3D-geometrien. Klik på en række for at vælge dens lag.",
+  'geo.key': "Jordart fra",
+  'geo.opacity': "Opacitet",
+  'geo.range': "Volumen i et område …",
+  'geo.none': "Ingen geotekniske lag (IfcGeotechnicalStratum) i de indlæste modeller.",
+  'geo.qtoNote': "Kun geotekniske lag.",
 };

@@ -1681,6 +1681,15 @@ const en = {
   'dash.reset': "Clear filters",
   'dash.noChecks': "Run an IDS check, the quick check or clash detection, or flag elements, to see their results here.",
   'dash.noIssues': "No BCF issues in this project yet.",
+  'geo.menu': "Geotechnical strata",
+  'geo.menuDesc': "Soil layers coloured per type, with the volume per type",
+  'geo.title': "Geotechnical strata",
+  'geo.intro': "The IfcGeotechnicalStratum elements coloured per soil type and made see-through, so boreholes and the track stay visible. The volume is calculated from the 3D geometry. Click a row to select its strata.",
+  'geo.key': "Soil type from",
+  'geo.opacity': "Opacity",
+  'geo.range': "Volumes in a range …",
+  'geo.none': "No geotechnical strata (IfcGeotechnicalStratum) in the loaded models.",
+  'geo.qtoNote': "Geotechnical strata only.",
 };
 
 // The other languages: loaded when chosen. A key missing in one of them is shown in English.

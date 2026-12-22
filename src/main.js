@@ -72,6 +72,7 @@ import { openCopyPset } from './app/copypset.js';
 import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
 import { openDataExport } from './app/dataexport.js';
 import { openDashboard } from './app/dashboard.js';
+import { openGeotech } from './app/geotech.js';
 import { initShortcuts, openShortcuts, applyKeys, shortcutFor } from './app/shortcuts.js';
 import { initPalette } from './app/palette.js';
 import { queryMatches } from './scenequery.js';
@@ -832,6 +833,7 @@ document.addEventListener('click', (e) => {
     qto: () => qto.open(),
     cobie: () => openCobieDialog(),
     dashboard: () => openDashboard({ ensureIndex: () => filters.ensureIndex() }),
+    geotech: () => openGeotech({ ensureIndex: () => filters.ensureIndex(), setSelection: (map) => qto.ctx.setSelection(map), qto: (opts) => qto.open(opts) }),
     'data-export': () => openDataExport({ ensureIndex: () => filters.ensureIndex(), filterMatches: () => filters.matches() }),
     'toggle-xray': () => setXray(!state.xray),
     'storey-cut': () => { state.storeyCut = !state.storeyCut; renderStoreyItems(); if (state.storey) showStorey(state.storey); },

@@ -2123,4 +2123,13 @@ export default {
   'dash.reset': "Filters wissen",
   'dash.noChecks': "Voer een IDS-controle, de snelle controle of clashdetectie uit, of markeer elementen, om hier resultaten te zien.",
   'dash.noIssues': "Nog geen BCF-issues in dit project.",
+  'geo.menu': "Geotechnische lagen",
+  'geo.menuDesc': "Grondlagen gekleurd per soort, met volume per soort",
+  'geo.title': "Geotechnische lagen",
+  'geo.intro': "De IfcGeotechnicalStratum-elementen gekleurd per grondsoort en doorzichtig, zodat boringen en het spoor zichtbaar blijven. Het volume wordt berekend uit de 3D-geometrie. Klik op een rij om de lagen te selecteren.",
+  'geo.key': "Grondsoort uit",
+  'geo.opacity': "Dekking",
+  'geo.range': "Volumes binnen een bereik …",
+  'geo.none': "Geen geotechnische lagen (IfcGeotechnicalStratum) in de geladen modellen.",
+  'geo.qtoNote': "Alleen geotechnische lagen.",
 };

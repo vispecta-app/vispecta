@@ -2123,4 +2123,13 @@ export default {
   'dash.reset': "Effacer les filtres",
   'dash.noChecks': "Lancez un contrôle IDS, le contrôle rapide ou la détection de conflits, ou marquez des éléments, pour voir leurs résultats ici.",
   'dash.noIssues': "Aucun sujet BCF dans ce projet pour l’instant.",
+  'geo.menu': "Couches géotechniques",
+  'geo.menuDesc': "Couches de sol colorées par type, avec le volume par type",
+  'geo.title': "Couches géotechniques",
+  'geo.intro': "Les éléments IfcGeotechnicalStratum colorés par type de sol et rendus transparents, pour que les forages et la voie restent visibles. Le volume est calculé à partir de la géométrie 3D. Cliquez sur une ligne pour sélectionner ses couches.",
+  'geo.key': "Type de sol depuis",
+  'geo.opacity': "Opacité",
+  'geo.range': "Volumes dans une zone …",
+  'geo.none': "Aucune couche géotechnique (IfcGeotechnicalStratum) dans les modèles chargés.",
+  'geo.qtoNote': "Couches géotechniques uniquement.",
 };

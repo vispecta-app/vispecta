@@ -2123,4 +2123,13 @@ export default {
   'dash.reset': "Rensa filter",
   'dash.noChecks': "Kör en IDS-kontroll, snabbkontrollen eller kollisionskontrollen, eller flagga element, för att se resultaten här.",
   'dash.noIssues': "Inga BCF-ärenden i projektet ännu.",
+  'geo.menu': "Geotekniska lager",
+  'geo.menuDesc': "Jordlager färgade per typ, med volym per typ",
+  'geo.title': "Geotekniska lager",
+  'geo.intro': "IfcGeotechnicalStratum-elementen färgade per jordart och genomskinliga, så att borrhål och spåret syns. Volymen beräknas från 3D-geometrin. Klicka på en rad för att välja dess lager.",
+  'geo.key': "Jordart från",
+  'geo.opacity': "Opacitet",
+  'geo.range': "Volymer inom ett område …",
+  'geo.none': "Inga geotekniska lager (IfcGeotechnicalStratum) i de inlästa modellerna.",
+  'geo.qtoNote': "Endast geotekniska lager.",
 };
