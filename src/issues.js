@@ -66,7 +66,7 @@ export class IssuesPanel {
   /** A new issue from the current view, not added to the list (the flags' report uses it, #334). */
   draft({ title, description, type, priority, assignedTo, labels = [] }) {
     return {
-      guid: uuid(), title, description, type, status: 'Open', priority, assignedTo, labels,
+      guid: uuid(), title, description, type, status: 'Open', priority, assignedTo, labels: [...labels],
       created: this.#now(), author: this.author || 'Vispecta', comments: [], viewpoints: [this.#viewpoint()],
     };
   }

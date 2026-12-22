@@ -2543,6 +2543,52 @@ ENDSEC;
     const kept187 = before187.filter((c) => after187.get(c.key)?.status === c.status && after187.get(c.key)?.mode === c.mode);
     const res187 = { before: before187.length, kept: kept187.length, modes: [...new Set(before187.map((c) => c.mode))].sort().join(','), reviewed: [...after187.values()].filter((c) => c.status === 'reviewed').length };
     check('clash: a run with other sets keeps the other mode\'s results and does not resolve clashes it did not test', res187.before > 0 && res187.kept === res187.before && res187.modes === 'clearance,hard' && res187.reviewed === 1, JSON.stringify(res187));
+    // groups by a rule (#328): station ranges along the nearest alignment, an assignee for the whole group
+    const grp328 = await page2.evaluate(() => {
+      const set = (sel, v) => { const e = document.querySelector(sel); if (e.type === 'checkbox') e.checked = v; else e.value = v; e.dispatchEvent(new Event('change')); };
+      set('#clash-group', true); set('#clash-filter', 'all'); set('#clash-group-by', 'station'); set('#clash-group-param', '500');
+      const heads = [...document.querySelectorAll('.clash-ghead .clash-gname')].map((x) => x.textContent);
+      const who = document.querySelector('.clash-group .clash-assignee'), n = +document.querySelector('.clash-group .mg-count').textContent;
+      who.value = 'RM'; who.dispatchEvent(new Event('change'));
+      const saved = JSON.parse(JSON.stringify(window.onlineIfc.projects.ctx.getExtra().clash));
+      set('#clash-group-by', 'a');
+      return { groups: heads.length, ranges: heads.filter((x) => / – /.test(x)).length, n, assigned: saved.results.filter((c) => c.assignee === 'RM').length, rule: saved.group.by };
+    });
+    check('clash: grouped by station range, an assignee set on a group goes to all its clashes', grp328.groups > 0 && grp328.ranges > 0 && grp328.n > 0 && grp328.assigned === grp328.n && grp328.rule === 'station', JSON.stringify(grp328));
+    // assemblies as one element, and exceptions applied to a run and saved (#328)
+    const run328 = async ({ asm = false, exc = null } = {}) => {
+      await page2.evaluate(({ asm, exc }) => {
+        document.querySelector('#clash-panel').hidden = true;
+        document.querySelector('[data-action="clash"]').click();
+        for (const k of ['a', 'b']) {
+          for (const i of document.querySelectorAll(`#clash-set-${k} input[data-uid]`)) {
+            const m = window.onlineIfc.viewer.models.find((x) => String(x.uid) === i.dataset.uid);
+            i.checked = m?.name === '06-Overhead-line.ifc';
+          }
+          document.querySelector(`#clash-asm-${k}`).checked = asm;
+        }
+        document.querySelector('#clash-same').checked = true;
+        const mo = document.querySelector('#clash-mode'); mo.value = 'hard'; mo.dispatchEvent(new Event('change'));
+        document.querySelector('#clash-tol').value = '0';
+        if (exc) { document.querySelector('#clash-exc-a').value = exc[0]; document.querySelector('#clash-exc-b').value = exc[1]; document.querySelector('[data-action="clash-exc-add"]').click(); }
+        document.querySelector('[data-action="clash-run"]').click();
+      }, { asm, exc });
+      await page2.waitForFunction(() => !document.querySelector('#clash-panel').hidden, null, { timeout: 120000 });
+      return page2.evaluate(() => {
+        const st = window.onlineIfc.projects.ctx.getExtra().clash;
+        return { open: st.results.filter((c) => c.mode === 'hard' && c.status !== 'resolved').length, exc: st.exceptions.length, excluded: st.run.excluded, summary: document.querySelector('#clash-summary').textContent };
+      });
+    };
+    await page2.evaluate(() => { window.confirm = () => true; document.querySelector('[data-action="clash-clear"]').click(); });
+    const parts328 = await run328(), asm328 = await run328({ asm: true }), exc328 = await run328({ exc: ['06-Overhead*', 'ifc*'] });
+    check('clash: parts of an assembly count as one element; an exception leaves its pairs out, is saved and counted',
+      parts328.open > 0 && asm328.open < parts328.open && exc328.open === 0 && exc328.exc === 1 && exc328.excluded > 0 && exc328.summary.includes(String(exc328.excluded)), JSON.stringify({ parts328, asm328, exc328 }));
+    await page2.evaluate(() => {
+      document.querySelector('[data-action="clash"]').click();
+      document.querySelector('#clash-exc-list .icon-btn').click();
+      for (const id of ['#clash-asm-a', '#clash-asm-b', '#clash-same']) document.querySelector(id).checked = false;
+      document.querySelector('#clash-dialog').close();
+    });
     await page2.evaluate(() => { window.confirm = () => true; document.querySelector('[data-action="clash-clear"]').click(); document.querySelector('[data-action="clash-close"]').click(); window.onlineIfc.notes.clear(); });
     // the model browser's groups in the clash dialog: one box ticks or unticks the whole group
     const clashGroups = await page2.evaluate(async () => {
