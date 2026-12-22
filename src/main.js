@@ -157,7 +157,7 @@ narrow.addEventListener?.('change', restorePanels);
 async function openFiles(files) {
   const all = [...files];
   const list = all.filter((f) => /\.(ifc|ifczip)$/i.test(f.name));
-  // ifcXML (#340): IfcOpenShell 0.9 cannot read it either, so say what to do instead of "cannot be opened"
+  // ifcXML (#340): IfcOpenShell cannot read it either (0.8.5: "temporarily disabled", 0.9: not implemented), so say what to do instead of "cannot be opened"
   const xmlIfcs = all.filter((f) => /\.ifcxml$/i.test(f.name));
   if (xmlIfcs.length) toast(t('msg.ifcXml', { names: xmlIfcs.map((f) => f.name).join(', ') }));
   const workspaces = all.filter((f) => /\.json$/i.test(f.name));
