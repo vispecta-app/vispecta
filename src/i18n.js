@@ -1798,6 +1798,19 @@ const en = {
   'sl.build': "Build",
   'sl.update': "Update",
   'sl.edit': "Edit soil layer …",
+  'dxl.legend': "DXF layers",
+  'dxl.load': "Layer mapping …",
+  'dxl.loadTitle': "Load a JSON file that maps a class, property or CAD layer to a DXF layer, colour and linetype",
+  'dxl.check': "Check",
+  'dxl.checkTitle': "Show how many elements each rule takes",
+  'dxl.clear': "Remove",
+  'dxl.none': "No layer mapping: one layer per IFC class",
+  'dxl.loaded': "Layer mapping “{name}”: {n} rules",
+  'dxl.failed': "Could not read the layer mapping: {error}",
+  'dxl.unmatched': "No rule (layer per class): {n}",
+  'dxl.blocks': "One block per element",
+  'dxl.simplify': "Simplify (mm)",
+  'dxl.simplifyTitle': "Leave out points closer than this to the line (0 = exact)",
 };
 
 // The other languages: loaded when chosen. A key missing in one of them is shown in English.
