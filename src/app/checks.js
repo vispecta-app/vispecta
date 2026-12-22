@@ -2,24 +2,36 @@
 // its results panel, and the comparison of two model versions with its panel and 3D colours.
 import { t, fmtNum } from '../i18n.js';
 import { keyLabel } from '../filters.js';
-import { runIdsCheck, colorIdsResult, idsCsv, specSummary, IDS_EXAMPLES } from '../ids.js';
+import { runIdsCheck, colorIdsResult, idsCsv, specSummary, IDS_EXAMPLES, failRows, filterRows, failedOf, idsOverview, idsHtml } from '../ids.js';
+import { readIds } from '../idsdoc.js';
+import { fmtBytes } from '../format.js';
+import { reportLogo } from '../logo.js';
 import { compareModels, showComparison, clearComparison, comparisonCsv, comparisonHtml, comparisonXlsx, geomText, matchText, summaryText, CMP_COLORS, MATCH_KEYS } from '../compare.js';
 import { $, $$, download, ICONS, h, state, toast, viewer, withLoading } from './core.js';
-import { applySelection, python, refreshVisibilityUi, select } from '../main.js';
+import { applySelection, issues, projects, python, refreshVisibilityUi, select } from '../main.js';
 import { modelTitle, renderModels } from './browser.js';
 
 // ========================================================================== IDS
-let idsResults = null; // [{model, report}]
+let idsResults = null; // [{model, report, fileSize, stale}]
 let idsName = '';
+let idsMeta = { at: null, text: '', facets: null }; // when it ran, the IDS text and its requirement facets per specification
 /** The latest IDS results, for the dashboard (#372). */
 export const idsState = () => idsResults;
 const idsOpen = new Set(); // "modelUid:specIndex" of expanded specifications
+const idsViews = new Map(); // "modelUid:specIndex" -> {req, q, sort, dir, page} of its failing-elements table (#376)
+const IDS_PAGE = 100;
+
+/** The requirement facets per specification of an IDS text (null when it can't be read). */
+function readFacets(text) {
+  try { return readIds(new DOMParser().parseFromString(text, 'application/xml')).specs.map((s) => s.requirements); } catch { return null; }
+}
 
 export function openIdsDialog() {
   if (!viewer.models.length) return toast(t('msg.loadFirst'));
   $('#ids-models').replaceChildren(...viewer.models.map((m) => h('label', { class: 'chk' },
     h('input', { type: 'checkbox', value: String(m.uid), checked: true }), h('span', { text: `${modelTitle(m)} · ${m.schema}` }))));
   renderIdsExamples();
+  $('#ids-overview').replaceChildren();
   $('#ids-dialog').showModal();
 }
 
@@ -38,9 +50,31 @@ function updateIdsExample() {
   dl.hidden = !ex;
   if (ex) { dl.href = `examples/ids/${ex.file}`; dl.setAttribute('download', ex.file); }
   $('#ids-example-desc').textContent = ex ? t(`ids.ex.${ex.key}Desc`) : '';
+  $('#ids-overview').replaceChildren();
 }
 $('#ids-example').addEventListener('change', () => { if ($('#ids-example').value) $('#ids-file').value = ''; updateIdsExample(); });
 $('#ids-file').addEventListener('change', () => { if ($('#ids-file').files.length) { $('#ids-example').value = ''; updateIdsExample(); } });
+
+/** The chosen IDS file in plain words, read-only, before checking (#376). */
+export async function showIdsOverview() {
+  const ids = await chosenIds();
+  if (ids === null) return toast(t('ids.chooseFile'));
+  if (!ids) return;
+  const box = $('#ids-overview');
+  let doc;
+  try { doc = readIds(new DOMParser().parseFromString(ids.text, 'application/xml')); } catch { box.replaceChildren(h('p', { class: 'bad small', text: t('ids.ov.bad') })); return; }
+  box.replaceChildren(h('div', {},
+    h('h3', { text: doc.info.title || ids.name }),
+    doc.info.description ? h('p', { class: 'small', text: doc.info.description }) : null,
+    idsOverview(doc).map((s) => h('section', { class: 'ids-ov-spec' },
+      h('b', { text: s.name }),
+      s.description ? h('div', { class: 'small', text: s.description }) : null,
+      h('div', { class: 'muted small', text: [s.when, s.versions && `IFC ${s.versions}`].filter(Boolean).join(' · ') }),
+      h('div', { class: 'small' }, h('i', { text: `${t('ids.ov.applies')}: ` }), s.applies.join(', ')),
+      h('div', { class: 'small' }, h('i', { text: `${t('ids.ov.requires')}: ` }), s.requires.length ? null : t('ids.ov.noReq')),
+      s.requires.length ? h('ul', { class: 'small' }, s.requires.map((r) => h('li', { text: r }))) : null,
+      s.instructions ? h('div', { class: 'muted small', text: s.instructions }) : null))));
+}
 
 /** The IDS file or example chosen in the IDS dialog: {text, name}; null if none, false if it can't be read. */
 export async function chosenIds() {
@@ -69,10 +103,14 @@ export async function runIdsText(text, name) {
   $('#ids-dialog').close();
   const res = await runIdsCheck(python, models, text, name);
   if (!res) { toast(t('ids.failed')); return; }
+  for (const e of res) e.fileSize = e.model.fileSize;
   idsName = name;
+  idsMeta = { at: new Date().toISOString(), text, facets: readFacets(text) };
   idsResults = res;
   idsOpen.clear();
+  idsViews.clear();
   renderIds();
+  projects.touch?.();
 }
 
 function idsSelect(model, ids) {
@@ -85,13 +123,67 @@ function idsSelect(model, ids) {
   if (!b.isEmpty()) viewer.fitBox(b);
 }
 
+const rowCache = new WeakMap(); // specification -> its rows
+const rowsOf = (sp, i) => { if (!rowCache.has(sp)) rowCache.set(sp, failRows(sp, idsMeta.facets?.[i] || null)); return rowCache.get(sp); };
+
+/** The failing elements of one specification as a table: searchable, sortable and paged (#376). */
+function idsTable(entry, i, view, box) {
+  const sp = entry.report.specs[i];
+  const rows = filterRows(rowsOf(sp, i), view);
+  const pages = Math.max(1, Math.ceil(rows.length / IDS_PAGE));
+  view.page = Math.min(view.page, pages - 1);
+  const from = view.page * IDS_PAGE, shown = rows.slice(from, from + IDS_PAGE);
+  const redraw = () => idsTable(entry, i, view, box);
+  const th = (key) => h('th', { 'aria-sort': view.sort === key ? (view.dir > 0 ? 'ascending' : 'descending') : null },
+    h('button', { class: 'link', text: `${t(`ids.col.${key}`)}${view.sort === key ? (view.dir > 0 ? ' ▴' : ' ▾') : ''}`,
+      onclick: () => { view.dir = view.sort === key ? -view.dir : 1; view.sort = key; redraw(); } }));
+  const tr = (r) => {
+    const el = h('tr', { tabindex: '0' }, ['cls', 'name', 'prop', 'exp', 'act'].map((k) => h('td', { text: r[k], title: k === 'act' ? r.reason : r[k] })));
+    const go = () => idsSelect(entry.model, [r.f.id]);
+    el.addEventListener('click', go);
+    el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') go(); });
+    return el;
+  };
+  box.replaceChildren(
+    h('table', { class: 'ids-table' }, h('thead', {}, h('tr', {}, ['cls', 'name', 'prop', 'exp', 'act'].map((k) => th(k)))), h('tbody', {}, shown.map(tr))),
+    h('div', { class: 'ids-pager' },
+      h('button', { class: 'icon-btn', text: '‹', title: t('ids.prevPage'), 'aria-label': t('ids.prevPage'), disabled: view.page === 0, onclick: () => { view.page--; redraw(); } }),
+      h('span', { class: 'muted small', text: t('ids.rows', { from: fmtNum(rows.length ? from + 1 : 0), to: fmtNum(from + shown.length), n: fmtNum(rows.length) }) }),
+      h('button', { class: 'icon-btn', text: '›', title: t('ids.nextPage'), 'aria-label': t('ids.nextPage'), disabled: view.page >= pages - 1, onclick: () => { view.page++; redraw(); } })));
+}
+
+/** One issue per failing requirement, its failing elements selected in the viewpoint (#376). */
+async function idsIssues() {
+  const list = [];
+  for (const entry of idsResults) entry.report.specs.forEach((sp, i) => sp.requirements.forEach((r, ri) => { if (!r.status && failedOf(sp, ri).length) list.push({ entry, sp, i, r, ri }); }));
+  if (!list.length) return;
+  if (list.length > 25 && !confirm(t('clr.issuesMany', { n: list.length }))) return;
+  await withLoading(async (progress) => {
+    for (const [k, { entry, sp, i, r, ri }] of list.entries()) {
+      progress(t('clr.issuesMaking', { i: k + 1, n: list.length }), k / list.length);
+      const failed = failedOf(sp, ri);
+      idsSelect(entry.model, failed.slice(0, 500).map((f) => f.id));
+      await new Promise((res) => setTimeout(res, 300));
+      const rows = rowsOf(sp, i).filter((x) => x.req === ri);
+      issues.create({
+        title: `IDS: ${sp.name || `#${i + 1}`} – ${r.description}`.slice(0, 250),
+        description: `${idsName} · ${entry.model.name}\n${specSummary(sp)}\n\n${rows.slice(0, 30).map((x) => `- ${x.name} (${x.cls}): ${x.act}`).join('\n')}${rows.length > 30 ? `\n${t('rep.more', { n: rows.length - 30 })}` : ''}`,
+        type: 'Issue', priority: 'Normal', assignedTo: '', labels: ['IDS'],
+      });
+    }
+  });
+  issues.render?.();
+  $('.tab[data-tab="issues"]').click();
+  toast(t('ids.issuesDone', { n: list.length }), true);
+}
+
 function renderIds() {
   const panel = $('#ids-panel');
   panel.hidden = !idsResults;
   if (!idsResults) { panel.replaceChildren(); return; }
   const parts = [
     h('div', { class: 'cmp-head' }, h('b', { text: t('ids.title') }), h('span', { class: 'spacer' }),
-      h('button', { class: 'icon-btn', title: t('common.close'), html: ICONS.close, onclick: () => { idsResults = null; renderIds(); } })),
+      h('button', { class: 'icon-btn', title: t('common.close'), html: ICONS.close, onclick: () => { idsResults = null; renderIds(); projects.touch?.(); } })),
     h('div', { class: 'muted small', text: idsName }),
   ];
   for (const entry of idsResults) {
@@ -100,13 +192,16 @@ function renderIds() {
     parts.push(h('div', { class: `ids-model ${report.status ? 'ok' : 'bad'}` },
       h('b', { text: model.name }),
       h('span', { text: t('ids.modelSummary', { pass: passed, total: report.specs.length }) })));
+    // which version of the model was checked: when, and its file size
+    if (idsMeta.at) parts.push(h('div', { class: 'muted small', text: t('ids.checked', { date: new Date(idsMeta.at).toLocaleString(), size: fmtBytes(entry.fileSize || 0) }) }));
+    if (entry.stale) parts.push(h('div', { class: 'bad small', text: t('ids.stale') }));
     report.specs.forEach((sp, i) => {
       const key = `${model.uid}:${i}`;
       const open = idsOpen.has(key);
       // not applicable: skipped, or no elements where none are required (a "required" or
       // "prohibited" specification with no elements has a result of its own)
       const na = sp.skipped || (!sp.applicable && sp.cardinality !== 'required' && sp.cardinality !== 'prohibited');
-      const head = h('button', { class: 'cmp-group-head ids-spec-head' },
+      const head = h('button', { class: 'cmp-group-head ids-spec-head', 'aria-expanded': String(open) },
         h('span', { class: `ids-icon ${na ? 'na' : sp.status ? 'ok' : 'bad'}`, text: na ? '–' : sp.status ? '✓' : '✗' }),
         h('span', { class: 'ids-spec-name', text: sp.name || `#${i + 1}` }),
         h('span', { class: 'muted small', text: specSummary(sp) }),
@@ -114,31 +209,67 @@ function renderIds() {
       head.addEventListener('click', () => { open ? idsOpen.delete(key) : idsOpen.add(key); renderIds(); });
       let body = null;
       if (open) {
+        if (!idsViews.has(key)) idsViews.set(key, { req: null, q: '', sort: null, dir: 1, page: 0 });
+        const view = idsViews.get(key);
+        const box = h('div', { class: 'ids-table-box' });
+        // a requirement filters the table to its failing elements, selects and colours them; again shows all
+        const reqItem = (r, ri) => h('li', { class: `${r.status ? 'ok' : 'bad'}${view.req === ri ? ' on' : ''}` },
+          r.fail ? h('button', { class: 'link ids-req', title: t('ids.reqHint'), 'aria-pressed': String(view.req === ri), onclick: () => {
+            view.req = view.req === ri ? null : ri; view.page = 0;
+            const failed = failedOf(sp, view.req);
+            idsSelect(model, failed.map((f) => f.id));
+            colorIdsResult(entry, i, view.req);
+            renderIds();
+          } }, h('span', { text: '✗ ' }), h('span', { text: r.description }), h('b', { text: ` (${fmtNum(r.fail)})` }))
+            : h('span', { text: `${r.status ? '✓' : '✗'} ${r.description}` }));
+        const search = h('input', { type: 'search', class: 'ids-search', placeholder: t('ids.search'), 'aria-label': t('ids.search'), value: view.q });
+        search.addEventListener('input', () => { view.q = search.value; view.page = 0; idsTable(entry, i, view, box); });
         body = h('div', { class: 'cmp-group-body' },
           sp.description ? h('div', { class: 'small', text: sp.description }) : null,
           sp.instructions ? h('div', { class: 'muted small', text: sp.instructions }) : null,
-          h('ul', { class: 'ids-reqs' }, sp.requirements.map((r) => h('li', { class: r.status ? 'ok' : 'bad' },
-            h('span', { text: r.status ? '✓ ' : '✗ ' }), h('span', { text: r.description }), r.fail ? h('b', { text: ` (${fmtNum(r.fail)})` }) : null))),
+          h('ul', { class: 'ids-reqs' }, sp.requirements.map(reqItem)),
           h('div', { class: 'flt-btns' },
-            sp.failed.length ? h('button', { class: 'btn sm', text: t('ids.selectFailed', { n: fmtNum(sp.failed.length) }), onclick: () => idsSelect(model, sp.failed.map((f) => f.id)) }) : null,
-            h('button', { class: 'btn sm', text: t('ids.colorSpec'), onclick: () => colorIdsResult(entry, i) })),
-          sp.failed.slice(0, 200).map((f) => {
-            const r = h('div', { class: 'cmp-row removed' },
-              h('div', { class: 'cmp-row-head' }, h('span', { class: 'lbl', text: f.name || f.gid }), h('span', { class: 'cls', text: f.cls })),
-              h('div', { class: 'muted small', text: f.reasons.join(' · ') }));
-            r.addEventListener('click', () => idsSelect(model, [f.id]));
-            return r;
-          }),
-          sp.failed.length > 200 ? h('div', { class: 'muted small', text: t('cmp.more', { n: fmtNum(sp.failed.length - 200) }) }) : null);
+            sp.failed.length ? h('button', { class: 'btn sm', text: t('ids.selectFailed', { n: fmtNum(failedOf(sp, view.req).length) }), onclick: () => idsSelect(model, failedOf(sp, view.req).map((f) => f.id)) }) : null,
+            h('button', { class: 'btn sm', text: t('ids.colorSpec'), onclick: () => colorIdsResult(entry, i, view.req) }),
+            view.req !== null ? h('button', { class: 'btn sm', text: t('ids.reqAll'), onclick: () => { view.req = null; view.page = 0; renderIds(); } }) : null),
+          sp.failed.length ? [search, box] : null);
+        if (sp.failed.length) idsTable(entry, i, view, box);
       }
       parts.push(h('div', { class: 'cmp-group' }, head, body));
     });
   }
+  const file = `ids-${idsName.replace(/\.(ids|xml)$/i, '')}`;
   parts.push(h('div', { class: 'cmp-foot' },
     h('button', { class: 'link', text: t('ids.colorAll'), onclick: () => { for (const e of idsResults) colorIdsResult(e); } }),
     h('button', { class: 'link', text: t('flt.resetColors'), onclick: () => { for (const e of idsResults) e.model.resetElementColors(); } }),
-    h('button', { class: 'link', text: t('ids.exportCsv'), onclick: () => download(`ids-${idsName.replace(/\.(ids|xml)$/i, '')}.csv`, idsCsv(idsResults), 'text/csv;charset=utf-8') })));
+    h('button', { class: 'link', text: t('ids.exportCsv'), onclick: () => download(`${file}.csv`, idsCsv(idsResults), 'text/csv;charset=utf-8') }),
+    h('button', { class: 'link', text: t('ids.exportHtml'), onclick: () => download(`${file}.html`, idsHtml(idsResults, { name: idsName, facets: idsMeta.facets, logo: reportLogo(), lang: document.documentElement.lang, at: idsMeta.at ? new Date(idsMeta.at) : new Date() }), 'text/html;charset=utf-8') }),
+    h('button', { class: 'link', text: t('ids.issues'), onclick: idsIssues })));
   panel.replaceChildren(...parts);
+}
+
+// ------------------------------------------------------------------ saved in the project (#376)
+export function idsProjectState() {
+  if (!idsResults) return undefined;
+  return { name: idsName, at: idsMeta.at, text: idsMeta.text.length < 2e6 ? idsMeta.text : '',
+    results: idsResults.map((e) => ({ model: e.model.name, fileSize: e.fileSize, report: e.report })) };
+}
+
+/** Results of a saved project: matched to the open models by name; a model whose file size changed is marked. */
+export function restoreIdsResults(st) {
+  idsResults = null; idsOpen.clear(); idsViews.clear();
+  const list = Array.isArray(st?.results) ? st.results.filter((r) => r?.report && Array.isArray(r.report.specs)) : [];
+  const res = list.map((r) => {
+    const model = viewer.models.find((m) => m.name === r.model);
+    return model && { model, report: r.report, fileSize: +r.fileSize || 0, stale: !!r.fileSize && r.fileSize !== model.fileSize };
+  }).filter(Boolean);
+  if (res.length) {
+    idsResults = res;
+    idsName = String(st.name || '');
+    const text = typeof st.text === 'string' ? st.text : '';
+    idsMeta = { at: typeof st.at === 'string' ? st.at : null, text, facets: text ? readFacets(text) : null };
+  }
+  renderIds();
 }
 
 // ====================================================================== compare
