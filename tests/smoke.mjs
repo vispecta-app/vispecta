@@ -1398,6 +1398,7 @@ async function main() {
     await idle(page2);
     const area = () => page2.evaluate(() => {
       const v = window.onlineIfc.viewer, chip = document.querySelector('#area-chip');
+      v.renderFrame(); // the cut follows the planes on the next frame
       return { planes: v.planes.length, area: v.areaPlanes.length, clip: v.renderer.clippingPlanes.length, faces: v.cutlines.triangles, chip: chip.hidden ? null : chip.value, label: chip.selectedOptions[0]?.textContent };
     });
     const a1 = await area();
