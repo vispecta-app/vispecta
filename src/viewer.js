@@ -557,6 +557,39 @@ export class Viewer extends EventTarget {
   /** Animates the camera to a position looking at a target. */
   flyTo(pos, target) { this.#animateTo(pos, target); }
 
+  /**
+   * Turns the camera to look square-on at a face (#322): along the face normal, from the side the
+   * camera is on, at the same distance; the point becomes the orbit pivot. point, normal: viewer
+   * coordinates (as pick() gives them).
+   */
+  lookAtFace(point, normal) {
+    const n = normal.clone().normalize();
+    const cam = this.camera.position;
+    if (n.dot(cam.clone().sub(point)) < 0) n.negate();
+    if (this.orbitMode === 'free') {
+      // keep the screen's up as far as it goes, so lookAt has an up that is not along the view
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).projectOnPlane(n);
+      if (up.lengthSq() > 1e-6) this.camera.up.copy(up.normalize());
+    }
+    this.#animateTo(point.clone().addScaledVector(n, Math.max(cam.distanceTo(point), 0.05)), point.clone());
+  }
+
+  /**
+   * 'turntable' (OrbitControls, up stays up) or 'free' (trackball-like: rotates about the screen's
+   * axes, so the model can be seen from any side; #322).
+   */
+  orbitMode = 'turntable';
+
+  setOrbitMode(mode) {
+    this.orbitMode = mode === 'free' ? 'free' : 'turntable';
+    this.controls.enableRotate = this.orbitMode === 'turntable';
+    if (this.orbitMode === 'turntable') {
+      this.perspCamera.up.set(0, 1, 0);
+      this.orthoCamera.up.set(0, 1, 0);
+      this.controls.update(); // levels the horizon again
+    }
+  }
+
   /** True while a camera flight is running. */
   flying = false;
 
@@ -786,6 +819,7 @@ export class Viewer extends EventTarget {
     // Capture-phase listeners on the container run before OrbitControls' own listeners.
     this.container.addEventListener('wheel', (e) => this.#onWheel(e), { capture: true, passive: false });
     this.controls.addEventListener('start', () => this.#cancelFlight());
+    this.#bindFreeOrbit();
     this.container.addEventListener('pointerdown', (e) => {
       if (e.target !== el || e.pointerType === 'touch') return;
       const hit = this.pick(e.clientX, e.clientY);
@@ -816,6 +850,46 @@ export class Viewer extends EventTarget {
         hit.point,
       );
     });
+  }
+
+  // Free orbit: OrbitControls' own rotation is off, a drag with a rotate button (or one finger)
+  // turns the camera about the pivot around the screen's axes and carries camera.up along, which
+  // OrbitControls' lookAt then keeps.
+  #bindFreeOrbit() {
+    const el = this.renderer.domElement;
+    const touches = new Set();
+    let last = null;
+    const isRotate = (e) => {
+      if (e.pointerType === 'touch') return touches.size === 1;
+      const mb = this.controls.mouseButtons;
+      const act = [mb.LEFT, mb.MIDDLE, mb.RIGHT][e.button];
+      return act === THREE.MOUSE.ROTATE || (act === THREE.MOUSE.PAN && (e.ctrlKey || e.metaKey || e.shiftKey));
+    };
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') touches.add(e.pointerId);
+      last = null;
+      if (this.orbitMode !== 'free' || !this.controls.enabled || !isRotate(e)) return;
+      last = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      this.#cancelFlight();
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!last || e.pointerId !== last.id) return;
+      if (e.pointerType === 'touch' && touches.size !== 1) { last = null; return; }
+      const k = (2 * Math.PI) / Math.max(1, el.clientHeight) * this.controls.rotateSpeed;
+      const dx = (e.clientX - last.x) * k, dy = (e.clientY - last.y) * k;
+      last.x = e.clientX; last.y = e.clientY;
+      const c = this.camera, target = this.controls.target;
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(c.quaternion);
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(c.quaternion);
+      const q = new THREE.Quaternion().setFromAxisAngle(up, -dx)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(right, -dy));
+      c.position.sub(target).applyQuaternion(q).add(target);
+      c.quaternion.premultiply(q);
+      c.up.copy(up.applyQuaternion(q));
+    });
+    const end = (e) => { touches.delete(e.pointerId); if (last?.id === e.pointerId) last = null; };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
   }
 
   pick(clientX, clientY) {

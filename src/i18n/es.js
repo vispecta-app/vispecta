@@ -1733,4 +1733,11 @@ export default {
   'measure.laser.side': "A lo largo de la cara, lateral",
   'measure.laser.square': "Perpendicular a la cara",
   'help.laserFlip': "Láser: líneas en la cara hacia el otro lado",
+  'mi.lookFace': "Mirar de frente a una cara",
+  'mi.lookFaceDesc': "Girar la vista perpendicular a una cara pulsada",
+  'look.faceHint': "Haga clic en una cara para mirarla de frente – Esc para cancelar",
+  'ctx.lookFace': "Mirar de frente a esta cara",
+  'set.orbit': "Órbita",
+  'set.orbitTurntable': "Plato giratorio (arriba sigue arriba)",
+  'set.orbitFree': "Libre (cualquier dirección)",
 };

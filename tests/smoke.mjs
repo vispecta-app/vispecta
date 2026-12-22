@@ -2209,6 +2209,39 @@ ENDSEC;
       return { out, type: m?.type, metric, ftin, label, saved };
     }, meas.pts);
     check('measure: laser lines along a face and square off it; kept; ft-in re-labels and is remembered (#333)', laser.out.length && laser.out.every((r) => r.kinds && r.inFace && r.inBox && r.farOk) && laser.type === 'laser' && /[↕↔⊥] [\d.,]+ m/.test(laser.metric) && /\d' \d+/.test(laser.ftin) && /'/.test(laser.label) && laser.saved === 'ftin', JSON.stringify(laser));
+    // look at face (#322): the View menu mode, then a click on a face: the view direction is along the
+    // face normal and the clicked point is the pivot; free orbit turns the up vector, turntable levels it
+    const lookCam0 = await page2.evaluate(() => { const v = window.onlineIfc.viewer; return [v.camera.position.toArray(), v.controls.target.toArray()]; });
+    const face = await page2.evaluate((p) => { const h = window.onlineIfc.viewer.pick(...p); return [h.point.toArray(), h.normal.toArray()]; }, meas.pts[0]);
+    await page2.evaluate(() => document.querySelector('[data-action="look-face"]').click());
+    const lookHint = await page2.evaluate(() => !document.querySelector('#mode-hint').hidden);
+    await page2.mouse.click(...meas.pts[0]);
+    await page2.waitForFunction(() => !window.onlineIfc.viewer.flying);
+    const look = await page2.evaluate(([pt, nrm]) => {
+      const { viewer: v, state } = window.onlineIfc;
+      const P = v.controls.target.clone().fromArray(pt), n = P.clone().fromArray(nrm).normalize();
+      const dir = v.camera.getWorldDirection(P.clone());
+      return { deg: Math.acos(Math.min(1, Math.abs(dir.dot(n)))) * 180 / Math.PI, pivot: v.controls.target.distanceTo(P), mode: state.pickPlaneMode };
+    }, face);
+    check('look at face: view direction along the face normal (±1°), clicked point is the pivot (#322)', lookHint && look.deg < 1 && look.pivot < 0.05 && look.mode === false, JSON.stringify(look));
+    const orbit = await page2.evaluate(() => {
+      const sel = document.querySelector('#settings-orbit');
+      sel.value = 'free'; sel.dispatchEvent(new Event('change'));
+      return localStorage.getItem('vispecta.orbitMode');
+    });
+    const vb = await page2.evaluate(() => { const r = window.onlineIfc.viewer.renderer.domElement.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await page2.mouse.move(vb[0], vb[1]); await page2.mouse.down({ button: 'right' });
+    await page2.mouse.move(vb[0] + 80, vb[1] + 120, { steps: 6 }); await page2.mouse.up({ button: 'right' });
+    const orbited = await page2.evaluate(([pos, tgt]) => {
+      const v = window.onlineIfc.viewer;
+      const freeUp = v.camera.up.y;
+      const sel = document.querySelector('#settings-orbit');
+      sel.value = 'turntable'; sel.dispatchEvent(new Event('change'));
+      const out = { freeUp, up: v.camera.up.toArray(), saved: localStorage.getItem('vispecta.orbitMode'), rotate: v.controls.enableRotate };
+      v.camera.position.fromArray(pos); v.controls.target.fromArray(tgt); v.controls.update();
+      return out;
+    }, lookCam0);
+    check('orbit mode: free turns the up vector, turntable levels it again; remembered (#322)', orbit === 'free' && orbited.freeUp < 0.999 && orbited.up[1] === 1 && orbited.saved === 'turntable' && orbited.rotate, JSON.stringify({ orbit, ...orbited }));
     // ---------------------------------------------------------------- clash detection (#144)
     const clashRun = async (a, b, mode, val) => {
       await page2.evaluate(([a, b, mode, val]) => {

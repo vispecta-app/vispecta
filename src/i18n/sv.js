@@ -1733,4 +1733,11 @@ export default {
   'measure.laser.side': "Längs ytan, i sidled",
   'measure.laser.square': "Vinkelrätt mot ytan",
   'help.laserFlip': "Laser: linjer i ytan till andra sidan",
+  'mi.lookFace': "Se vinkelrätt mot yta",
+  'mi.lookFaceDesc': "Vrid vyn vinkelrätt mot en yta du klickar på",
+  'look.faceHint': "Klicka på en yta för att se rakt på den – Esc för att avbryta",
+  'ctx.lookFace': "Se vinkelrätt mot denna yta",
+  'set.orbit': "Rotation",
+  'set.orbitTurntable': "Skivtallrik (upp förblir upp)",
+  'set.orbitFree': "Fri (alla riktningar)",
 };
