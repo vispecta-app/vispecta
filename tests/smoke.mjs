@@ -611,6 +611,36 @@ async function main() {
       return { ok, n };
     });
     check('filters: property index with quantities worked out when read', pidx.ok && pidx.n > 300, `${pidx.n} elements`);
+    // ---------------------------------------------------------------- COBie (#347): the house as COBie 2.4 sheets, empty required cells marked, Excel and HTML
+    await page.evaluate(() => document.querySelector('[data-action="cobie"]').click());
+    await page.waitForSelector('#cobie-dialog[open] #cobie-table');
+    const cobieUi = await page.evaluate(() => {
+      const sel = document.querySelector('#cobie-sheet');
+      sel.value = String([...sel.options].findIndex((o) => o.textContent.startsWith('Space ')));
+      sel.dispatchEvent(new Event('change'));
+      const head = [...document.querySelectorAll('#cobie-table th')].map((x) => x.textContent);
+      return { sheets: sel.options.length, head: head.slice(0, 6).join('|'), rows: [...document.querySelectorAll('#cobie-table tbody tr')].map((r) => r.cells[0].textContent), miss: document.querySelectorAll('#cobie-table td.miss').length };
+    });
+    const [cbX] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('#cobie-xlsx').click())]);
+    const cbFf = await import('fflate');
+    const cbz = cbFf.unzipSync(new Uint8Array(fs.readFileSync(await cbX.path())));
+    const cbWb = cbFf.strFromU8(cbz['xl/workbook.xml']);
+    const cbSheet = (n) => cbFf.strFromU8(cbz[`xl/worksheets/sheet${n}.xml`]);
+    const [cbH] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('#cobie-html').click())]);
+    const cbHtml = fs.readFileSync(await cbH.path(), 'utf8');
+    await page.evaluate(() => document.querySelector('#cobie-dialog').close());
+    const cobie = {
+      ui: cobieUi,
+      names: [...cbWb.matchAll(/<sheet name="([^"]+)"/g)].map((x) => x[1]).join(','),
+      zone: /house - living space/.test(cbSheet(5)) && /living room,entry hall/.test(cbSheet(5)),
+      system: /house - chimney flue/.test(cbSheet(8)),
+      facility: /Single-family house/.test(cbSheet(2)) && /E-AAA:Single-family house/.test(cbSheet(2)) && /meters/.test(cbSheet(2)),
+      marked: /<c r="A1" t="inlineStr" s="2">/.test(cbSheet(4)) && /s="3"\/>/.test(cbSheet(4)),
+      html: /<th class="req">Name<\/th>/.test(cbHtml) && /class="miss"/.test(cbHtml) && /living room/.test(cbHtml),
+    };
+    check('COBie: the house sample as COBie 2.4 sheets, empty required cells marked, in Excel and HTML',
+      cobie.names === 'Contact,Facility,Floor,Space,Zone,Type,Component,System' && cobie.ui.sheets === 8 && cobie.ui.head === 'Name *|CreatedBy *|CreatedOn *|Category *|FloorName *|Description *'
+      && cobie.ui.rows.includes('living room') && cobie.ui.rows.includes('entry hall') && cobie.ui.miss > 0 && cobie.zone && cobie.system && cobie.facility && cobie.marked && cobie.html, JSON.stringify(cobie));
     // the Filters tab has the selection bar too: what the filter selected is counted there, and cleared with one click
     await page.evaluate(() => { const v = document.querySelector('#filters .rule input'); v.value = 'IfcSlab'; v.dispatchEvent(new Event('input')); });
     await page.waitForTimeout(300);
