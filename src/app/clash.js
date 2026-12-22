@@ -499,11 +499,10 @@ export async function clashIssues() {
     for (const [k, c] of list.entries()) {
       progress(t('clr.issuesMaking', { i: k + 1, n: list.length }), k / list.length);
       await show(c);
-      const loc = stationOf(c);
       issues.create({
         title: `${t('clash.clashNo', { n: results.indexOf(c) + 1 })}: ${c.names[0]} × ${c.names[1]}`,
-        description: `${valueLong(c)}${loc ? ` · ${formatStation(loc.station)}` : ''}\nA: ${c.a.model.name}\nB: ${c.b.model.name}`,
-        type: 'Clash', priority: 'Normal', assignedTo: c.assignee || '', labels: groups.get(c) ? [groups.get(c)] : [],
+        description: `${valueLong(c)}\nA: ${c.a.model.name}\nB: ${c.b.model.name}`,
+        type: 'Clash', priority: 'Normal', assignedTo: c.assignee || '', at: c.point ? viewer.toIfc(c.point.clone()) : null, labels: groups.get(c) ? [groups.get(c)] : [],
       });
     }
   });
