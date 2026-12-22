@@ -293,6 +293,7 @@ export default {
   'cmp.sheetChanges': 'Ændringer',
   'load.geometryN': 'Genererer geometri for {name}… ({done} / {total})',
   'tree.showMore': 'Vis {n} mere ({rest} tilbage)',
+  'tree.zones': 'Zoner', 'tree.systems': 'Systemer', 'tree.groups': 'Grupper', 'tree.types': 'Typer', 'sec.groups': 'Grupper og systemer',
   'tb.idsTitle': 'Tjek modellen mod en IDS-fil (informationskrav)',
   'ids.title': 'IDS-tjek',
   'ids.intro': 'Tjekker om modellen indeholder de informationer, en IDS-fil kræver (buildingSMART Information Delivery Specification), med IfcOpenShells ifctester.',

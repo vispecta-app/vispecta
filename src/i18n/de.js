@@ -293,6 +293,7 @@ export default {
   'cmp.sheetChanges': 'Änderungen',
   'load.geometryN': 'Geometrie für {name} wird erzeugt… ({done} / {total})',
   'tree.showMore': '{n} weitere zeigen ({rest} übrig)',
+  'tree.zones': 'Zonen', 'tree.systems': 'Systeme', 'tree.groups': 'Gruppen', 'tree.types': 'Typen', 'sec.groups': 'Gruppen und Systeme',
   'tb.idsTitle': 'Modell gegen eine IDS-Datei prüfen (Informationsanforderungen)',
   'ids.title': 'IDS-Prüfung',
   'ids.intro': 'Prüft, ob das Modell die von einer IDS-Datei geforderten Informationen enthält (buildingSMART Information Delivery Specification), mit ifctester von IfcOpenShell.',

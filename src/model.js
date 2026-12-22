@@ -826,6 +826,43 @@ export class IfcModel {
   }
 
   /**
+   * Zones, systems, other groups and types with their members (#329), read on first use.
+   * Returns { zones, systems, groups, types: [{ id, members }], of: Map(object -> [group ids]) }.
+   */
+  groupings() {
+    if (this._groupings?.version === this.version) return this._groupings;
+    const api = this.api, mid = this.modelID;
+    const out = { version: this.version, zones: [], systems: [], groups: [], types: [], of: new Map() };
+    const lines = (T) => {
+      const r = [];
+      try { const v = api.GetLineIDsWithType(mid, T); for (let i = 0; i < v.size(); i++) r.push(api.GetLine(mid, v.get(i), false)); } catch { /* type not in schema */ }
+      return r;
+    };
+    const byId = new Map();
+    const add = (list, gid, objs) => {
+      let g = byId.get(gid);
+      if (!g) { g = { id: gid, members: [] }; byId.set(gid, g); list.push(g); }
+      for (const o of objs || []) if (o?.value) g.members.push(o.value);
+    };
+    for (const rel of [...lines(WebIFC.IFCRELASSIGNSTOGROUP), ...lines(WebIFC.IFCRELASSIGNSTOGROUPBYFACTOR)]) {
+      const gid = rel?.RelatingGroup?.value;
+      if (!gid) continue;
+      const ty = this.typeName(gid);
+      add(ty === 'IfcZone' ? out.zones : /System|Circuit/.test(ty) ? out.systems : out.groups, gid, rel.RelatedObjects);
+      for (const o of rel.RelatedObjects || []) {
+        if (!o?.value) continue;
+        if (!out.of.has(o.value)) out.of.set(o.value, []);
+        out.of.get(o.value).push(gid);
+      }
+    }
+    for (const rel of lines(WebIFC.IFCRELDEFINESBYTYPE)) { const tid = rel?.RelatingType?.value; if (tid) add(out.types, tid, rel.RelatedObjects); }
+    for (const k of ['zones', 'systems', 'groups', 'types']) out[k].sort((a, b) => this.label(a.id).localeCompare(this.label(b.id)));
+    out.byId = byId;
+    this._groupings = out;
+    return out;
+  }
+
+  /**
    * Corrects a wrong length unit: the geometry is scaled by f, the origin moved accordingly.
    * Called through Viewer.setUnitFix, which places the model again.
    */
@@ -1119,6 +1156,13 @@ export class IfcModel {
       p = this.parent.get(p);
     }
     if (chain.length) sections.push({ title: t('sec.location'), rows: chain, open: true });
+
+    // Zones, systems and groups the element belongs to (#329)
+    try {
+      const gr = this.groupings();
+      const rows = (gr.of.get(id) || []).map((g) => [this.typeName(g), this.label(g), { link: g, ids: gr.byId.get(g).members.filter((x) => this.elementIds.has(x)) }]);
+      if (rows.length) sections.push({ title: t('sec.groups'), rows, open: true });
+    } catch (e) { console.warn(e); }
 
     // Instance property sets and quantities
     try {

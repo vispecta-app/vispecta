@@ -466,6 +466,7 @@ export default {
   'cmp.sheetChanges': 'Endringer',
   'load.geometryN': 'Lager geometri for {name}… ({done} / {total})',
   'tree.showMore': 'Vis {n} til ({rest} igjen)',
+  'tree.zones': 'Soner', 'tree.systems': 'Systemer', 'tree.groups': 'Grupper', 'tree.types': 'Typer', 'sec.groups': 'Grupper og systemer',
   'tb.idsTitle': 'Kontroller modellen mot en IDS-fil (informasjonskrav)',
   'ids.title': 'IDS-kontroll',
   'ids.intro': 'Kontrollerer om modellen inneholder informasjonen en IDS-fil krever (buildingSMART Information Delivery Specification), med ifctester fra IfcOpenShell.',
