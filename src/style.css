@@ -860,6 +860,7 @@ dialog td:first-child { color: var(--muted); }
 dialog > .chk, .merge-models .chk { color: var(--text); font-size: var(--fs); display: flex; margin: 5px 0; }
 dialog fieldset { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; margin: 8px 0; }
 dialog fieldset > .chk { color: var(--text); font-size: var(--fs); display: flex; margin: 3px 0; }
+#cmp-prop { width: calc(100% - 24px); margin: 0 0 3px 24px; }
 dialog { position: relative; }
 .dlg-x { position: absolute; top: 10px; right: 10px; margin: 0; z-index: 1; }
 dialog > h2 { padding-right: 36px; }
