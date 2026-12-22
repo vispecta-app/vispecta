@@ -1430,10 +1430,10 @@ async function main() {
     // axe-core with the rail sample loaded, beyond the start page (#204): the Views and Issues tabs, the
     // Settings and IDS dialogs
     await page2.evaluate(fs.readFileSync(path.join(ROOT, 'node_modules/axe-core/axe.min.js'), 'utf8'));
-    const axeRun = () => page2.evaluate(async () => {
-      const res = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, rules: { 'heading-order': { enabled: true } } });
+    const axeRun = (within = null) => page2.evaluate(async (q) => {
+      const res = await window.axe.run(q ? document.querySelector(q) : document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, rules: { 'heading-order': { enabled: true } } });
       return res.violations.filter((v) => ['serious', 'critical'].includes(v.impact) || v.id === 'heading-order').map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0].target.join(' ')}`);
-    });
+    }, within);
     const axe2 = {};
     for (const tab of ['views', 'issues']) {
       await page2.click(`.tab[data-tab="${tab}"]`);
@@ -1515,6 +1515,8 @@ async function main() {
     const madeOk = await xsdOk(made);
     check('IDS editor: a new IDS with a range and an enumeration validates against the IDS 1.0 XSD (#325)',
       madeOk === true && /<xs:minInclusive value="0"\/><xs:maxInclusive value="100"\/>/.test(made) && /<xs:enumeration value="A"\/><xs:enumeration value="B"\/>/.test(made), String(madeOk));
+    // the editor alone: toasts and the view cube behind the modal are not its targets (axe target-size)
+    axe2.idsEditor = await axeRun('#ids-editor');
     // an invalid IDS is not saved: a message says what is missing
     const invalid = await page2.evaluate(async () => {
       const name = document.querySelector('#idse-specs > details:last-child input');
@@ -1528,7 +1530,6 @@ async function main() {
       return { downloads, toast: [...document.querySelectorAll('#toasts-alert .toast')].pop()?.textContent };
     });
     check('IDS editor: an IDS with a missing specification name is not saved, and a message says why (#325)', invalid.downloads === 0 && /1/.test(invalid.toast || ''), JSON.stringify(invalid));
-    axe2.idsEditor = await axeRun();
     // "Check models" checks the ticked models against the IDS in the editor (the Python run is stood in for)
     const idseRun = await page2.evaluate(async () => {
       const { python } = window.onlineIfc, orig = python.runCodeResult;
