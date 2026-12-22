@@ -581,9 +581,21 @@
         <label class="field"><span data-i18n="drw.format"></span>
           <select id="drw-format"><option value="pdf">PDF</option><option value="svg">SVG</option><option value="dxf">DXF</option></select></label>
         <label class="field"><span data-i18n="drw.paper"></span>
-          <select id="drw-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option><option value="auto" data-i18n="drw.paperAuto"></option></select></label>
+          <select id="drw-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option><option value="auto" data-i18n="drw.paperAuto"></option><option value="tiles" data-i18n="drw.paperTiles"></option></select></label>
         <label class="field"><span data-i18n="drw.scale"></span><select id="drw-scale"></select></label>
       </div>
+      <fieldset class="tiles" id="drw-tiles" hidden>
+        <legend data-i18n="tile.legend"></legend>
+        <div class="grid3">
+          <label class="field"><span data-i18n="tile.cols"></span><input id="drw-tile-cols" type="number" min="1" max="8" step="1" value="2" /></label>
+          <label class="field"><span data-i18n="tile.rows"></span><input id="drw-tile-rows" type="number" min="1" max="8" step="1" value="2" /></label>
+          <label class="field"><span data-i18n="tile.orient"></span>
+            <select id="drw-tile-orient"><option value="landscape" data-i18n="tile.landscape" selected></option><option value="portrait" data-i18n="tile.portrait"></option></select></label>
+          <label class="field"><span data-i18n="tile.overlap"></span><input id="drw-tile-overlap" type="number" min="0" max="50" step="1" value="10" /></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="drw-tile-skip" /> <span data-i18n="tile.skip"></span></label>
+        <p class="muted small" id="drw-tile-info"></p>
+      </fieldset>
       <label class="chk"><input type="checkbox" id="drw-fill" checked /> <span data-i18n="drw.fill"></span></label>
       <label class="chk"><input type="checkbox" id="drw-hatch" checked /> <span data-i18n="drw.hatch"></span></label>
       <label class="field drw-inline"><span data-i18n="drw.lw"></span>
@@ -692,11 +704,23 @@
         <label class="field"><span data-i18n="prof.exag"></span>
           <select id="prof-exag"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10" selected>10×</option><option value="20">20×</option><option value="50">50×</option></select></label>
         <label class="field"><span data-i18n="drw.paper"></span>
-          <select id="prof-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option><option value="auto" data-i18n="drw.paperAuto"></option></select></label>
+          <select id="prof-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option><option value="auto" data-i18n="drw.paperAuto"></option><option value="tiles" data-i18n="drw.paperTiles"></option></select></label>
         <label class="field"><span data-i18n="drw.colors"></span>
           <select id="prof-colors"><option value="shown" data-i18n="drw.colShown" selected></option><option value="class" data-i18n="drw.colClass"></option><option value="original" data-i18n="drw.colOriginal"></option><option value="mono" data-i18n="drw.mono"></option></select></label>
         <label class="chk prof-fill"><input type="checkbox" id="prof-fill" checked /> <span data-i18n="drw.fill"></span></label>
       </div>
+      <fieldset class="tiles" id="prof-tiles" hidden>
+        <legend data-i18n="tile.legend"></legend>
+        <div class="grid3">
+          <label class="field"><span data-i18n="tile.cols"></span><input id="prof-tile-cols" type="number" min="1" max="8" step="1" value="2" /></label>
+          <label class="field"><span data-i18n="tile.rows"></span><input id="prof-tile-rows" type="number" min="1" max="8" step="1" value="2" /></label>
+          <label class="field"><span data-i18n="tile.orient"></span>
+            <select id="prof-tile-orient"><option value="landscape" data-i18n="tile.landscape" selected></option><option value="portrait" data-i18n="tile.portrait"></option></select></label>
+          <label class="field"><span data-i18n="tile.overlap"></span><input id="prof-tile-overlap" type="number" min="0" max="50" step="1" value="10" /></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="prof-tile-skip" /> <span data-i18n="tile.skip"></span></label>
+        <p class="muted small" id="prof-tile-info"></p>
+      </fieldset>
       <fieldset class="prof-sheet">
         <legend data-i18n="prof.sheets"></legend>
         <div class="grid3 prof-grid">

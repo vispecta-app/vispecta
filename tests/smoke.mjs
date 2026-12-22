@@ -261,6 +261,21 @@ async function main() {
     const svg = fs.readFileSync(await dl.path(), 'utf8');
     check('SVG drawing of the section', svg.includes('<svg') && svg.length > 2000, `${svg.length} bytes`);
     {
+      // A4 tiles in the drawing dialog (#314): a 2 × 5 grid gives a PDF of 10 A4 pages; a grid over 3 × 8 is put back
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await page.selectOption('#drw-paper', 'tiles');
+      const tset = (vals) => page.evaluate((v) => { for (const [q, x] of Object.entries(v)) { const el = document.querySelector(q); if (el.type === 'checkbox') el.checked = x; else el.value = x; el.dispatchEvent(new Event('change', { bubbles: true })); } }, vals);
+      await tset({ '#drw-format': 'pdf', '#drw-scale': 'fit', '#drw-tile-cols': '2', '#drw-tile-rows': '5', '#drw-tile-orient': 'landscape' });
+      await tset({ '#drw-tile-cols': '4' });
+      const tui = await page.evaluate(() => ({ shown: !document.querySelector('#drw-tiles').hidden, cols: document.querySelector('#drw-tile-cols').value, info: document.querySelector('#drw-tile-info').textContent }));
+      const [dlT] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
+      const tpdf = fs.readFileSync(await dlT.path(), 'latin1');
+      const a4 = [...tpdf.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].every((x) => Math.round(+x[1]) === 842 && Math.round(+x[2]) === 595);
+      check('drawing dialog: A4 tiles 2 × 5 give a PDF of 10 A4 pages, a 4-column grid is rejected (#314)',
+        tui.shown && tui.cols === '2' && tui.info === '2 × 5 A4 = 584 × 1010 mm' && /\/Count 10\b/.test(tpdf) && a4, JSON.stringify({ tui, count: tpdf.match(/\/Count \d+/)?.[0], a4 }));
+    }
+    {
       // a series of cross sections along the track: every page's cut lies inside the frame, also where
       // the track rises or falls along the series (the cuts were placed by the union of all heights)
       await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
@@ -1263,6 +1278,16 @@ async function main() {
       check('tiled printing: A4 grid with overlap, a point on the right sheet, the drawing shared by all pages (#311)',
         JSON.stringify(r) === '{"one":[297,210,1],"big":[610,2306,24],"wide":[2306,610],"t":[2,1,100,13],"scale":1000,"pages":24,"forms":1}' && tooMany, JSON.stringify(r));
     }
+    // A4 tiles (#314): a small drawing at a fixed scale on 3 × 3 tiles keeps only the sheets it or the title block touches;
+    // a profile at a fixed scale is split by the width of the whole strip
+    {
+      const sec = { bounds: { minX: 0, minY: 0, maxX: 100, maxY: 50 }, layers: new Map() };
+      const kept = layout(sec, { paper: { cols: 3, rows: 3, skipEmpty: true }, scale: 1000 }).grid.tiles.map((q) => `${q.col}${q.row}`).join();
+      const all = layout(sec, { paper: { cols: 3, rows: 3 }, scale: 1000 }).grid.tiles.length;
+      const strip = profileSheets(0, 5000, { paper: { cols: 5, rows: 1 }, scale: 1000 }), a4 = profileSheets(0, 5000, { paper: 'A4', scale: 1000 });
+      check('tiled printing: empty sheets left out on request; profile sheets as long as the tile strip (#314)',
+        kept === '11,02,12,22' && all === 9 && Math.round(strip[0].len) === 1401 && strip.length === 4 && a4.length === 20, JSON.stringify({ kept, all, strip: strip.length, len: strip[0].len, a4: a4.length }));
+    }
     // geometry bands (#293) at the bottom of the window; turning one off in the dialog removes its row
     const bandLabels = () => page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-bands .sv-band-label')].map((x) => x.textContent));
     const bands1 = await bandLabels();
@@ -1338,6 +1363,28 @@ async function main() {
     await profSet({ '#prof-hscale': 'fit', '#prof-tb-project': '', '#prof-overlap': '20', '#prof-vscale': '100' });
     check('profile window: export at a horizontal / vertical scale gives one PDF page per sheet, with the title block fields, too high sheets clipped (#294)',
       expItems.slice(0, 3).join() === 'PDF,SVG,DXF' && nSheets >= 2 && profPdf.includes('(SmokeProj)') && profPdf.includes(`(${nSheets} / ${nSheets})`) && profPdf.includes('1:500 / 1:50') && profPdf.includes(' re W n'), JSON.stringify({ expItems, nSheets, file: profDl.suggestedFilename() }));
+    {
+      // A4 tiles for the profile (#314): fitted on 2 × 5 tiles = 10 A4 pages; at 1:500 on a 5 × 1 strip each sheet is as long as
+      // the five tiles together, so there are fewer sheets than on A3, each cut into 5 pages
+      const profPdfNow = async () => {
+        await page2.evaluate(() => document.querySelector('.secview.sv-prof .sv-export').click());
+        const [d] = await Promise.all([page2.waitForEvent('download', { timeout: 120000 }), page2.evaluate(() => document.querySelector('.secview.sv-prof .sv-exp button').click())]);
+        return +(fs.readFileSync(await d.path()).toString('latin1').match(/\/Count (\d+)/) || [])[1];
+      };
+      await profSet({ '#prof-paper': 'tiles', '#prof-tile-cols': '2', '#prof-tile-rows': '5', '#prof-tile-orient': 'landscape', '#prof-hscale': 'fit' });
+      const fitPages = await profPdfNow();
+      await profSet({ '#prof-tile-rows': '1', '#prof-tile-cols': '5', '#prof-hscale': '500', '#prof-vscale': '50', '#prof-overlap': '10' });
+      const stripPages = await profPdfNow();
+      // the window's sheet view draws the tile grid as thin lines
+      const sheetBtn = () => page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-head button')].find((b) => (b.title || b.getAttribute('aria-label') || '').startsWith('Show as the drawing')).click());
+      await sheetBtn();
+      await page2.waitForSelector('.secview.sv-prof .sv-tiles rect', { timeout: 30000 }).catch(() => {});
+      const lines = await page2.evaluate(() => document.querySelectorAll('.secview.sv-prof .sv-tiles rect').length);
+      await sheetBtn();
+      await profSet({ '#prof-paper': 'A3', '#prof-hscale': 'fit', '#prof-overlap': '20', '#prof-vscale': '100' });
+      check('profile: A4 tiles 2 × 5 give 10 pages; at a scale a 5 × 1 strip makes fewer, longer sheets of 5 pages each (#314)',
+        fitPages === 10 && stripPages % 5 === 0 && stripPages / 5 >= 1 && stripPages / 5 < nSheets && lines === 5, JSON.stringify({ fitPages, stripPages, nSheets, lines }));
+    }
     await page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-head button')].at(-1).click());
     await page2.evaluate(() => document.querySelector('[data-action="station-close"]').click());
     // single-letter shortcuts can be turned off in Settings (#205)
