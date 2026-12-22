@@ -3,7 +3,7 @@
 import { t, fmtNum } from '../i18n.js';
 import { keyLabel } from '../filters.js';
 import { runIdsCheck, colorIdsResult, idsCsv, specSummary, IDS_EXAMPLES } from '../ids.js';
-import { compareModels, showComparison, clearComparison, comparisonCsv, geomText, summaryText, CMP_COLORS } from '../compare.js';
+import { compareModels, showComparison, clearComparison, comparisonCsv, comparisonHtml, comparisonXlsx, geomText, matchText, summaryText, CMP_COLORS, MATCH_KEYS } from '../compare.js';
 import { $, $$, download, ICONS, h, state, toast, viewer, withLoading } from './core.js';
 import { applySelection, python, refreshVisibilityUi, select } from '../main.js';
 import { modelTitle, renderModels } from './browser.js';
@@ -139,6 +139,9 @@ export function openCompareDialog() {
   const opts = viewer.models.map((m, i) => [String(m.uid), `${i + 1}. ${modelTitle(m)}`]);
   $('#cmp-old').replaceChildren(...opts.map(([v, l], i) => h('option', { value: v, text: l, selected: i === 0 })));
   $('#cmp-new').replaceChildren(...opts.map(([v, l], i) => h('option', { value: v, text: l, selected: i === opts.length - 1 })));
+  // property names to pick from, from the indexes already built
+  const keys = new Set(viewer.models.flatMap((m) => [...(m._pindex?.keys.keys() || [])]).filter((k) => !/^(calc:|attr:Model$)/.test(k)).map((k) => k.replace(/^(attr|pset):/, '')));
+  $('#cmp-prop-list').replaceChildren(...[...keys].sort().slice(0, 500).map((k) => h('option', { value: k })));
   $('#compare-dialog').showModal();
 }
 
@@ -146,6 +149,12 @@ export async function runCompare() {
   const oldM = viewer.models.find((m) => String(m.uid) === $('#cmp-old').value);
   const newM = viewer.models.find((m) => String(m.uid) === $('#cmp-new').value);
   if (!oldM || !newM || oldM === newM) return toast(t('cmp.pickTwo'));
+  const by = MATCH_KEYS.filter((k) => $(`#cmp-by-${k}`).checked);
+  const name = $('#cmp-prop').value.trim();
+  // "Pset_X.Y" is a property, a plain word an attribute (Name, ObjectType …)
+  const prop = /^(attr|pset):/.test(name) ? name : name.includes('.') ? `pset:${name}` : `attr:${name}`;
+  if (!by.length) return toast(t('cmp.noKey'));
+  if (by.includes('prop') && !name) return toast(t('cmp.noProp'));
   $('#compare-dialog').close();
   if (comparison) clearComparison(comparison);
   try {
@@ -154,7 +163,7 @@ export async function runCompare() {
         if (!m._pindex || m._pindex.version !== m.version) await m.buildPropertyIndex((f) => progress(t('flt.building', { name: m.name }), f * 0.6), { lang: document.documentElement.lang });
       }
       progress(t('cmp.running'), 0.6);
-      return compareModels(oldM, newM, (f) => progress(t('cmp.running'), 0.6 + 0.4 * f));
+      return compareModels(oldM, newM, (f) => progress(t('cmp.running'), 0.6 + 0.4 * f), { by, prop });
     });
   } catch (e) {
     console.error(e);
@@ -206,6 +215,7 @@ export function renderComparison() {
     if (ch.diffs.length > 12) lines.push(['…', t('cmp.moreDiffs', { n: ch.diffs.length - 12 })]);
     return h('table', { class: 'cmp-diffs' }, lines.map(([k, v]) => h('tr', {}, h('td', { text: k }), h('td', { text: v }))));
   };
+  const file = `comparison-${c.newM.name.replace(/\.ifc$/i, '')}`;
   const unchangedToggle = h('input', { type: 'checkbox', checked: c.showUnchanged });
   unchangedToggle.addEventListener('change', () => {
     c.showUnchanged = unchangedToggle.checked;
@@ -219,12 +229,15 @@ export function renderComparison() {
       h('button', { class: 'icon-btn', title: t('cmp.end'), html: ICONS.close, onclick: endComparison })),
     h('div', { class: 'muted small', text: `${c.oldM.name} → ${c.newM.name}` }),
     h('div', { class: 'cmp-summary', text: summaryText(c) }),
+    h('div', { class: 'muted small cmp-match', text: matchText(c) }),
     h('label', { class: 'chk' }, unchangedToggle, h('span', { text: t('cmp.showUnchanged') })),
     group('added', c.added, (id) => row(c.newM, id, null, 'added')),
     group('removed', c.removed, (id) => row(c.oldM, id, null, 'removed')),
     group('changed', c.changed, (ch) => row(c.newM, ch.b, diffTable(ch), 'changed')),
     h('div', { class: 'cmp-foot' },
-      h('button', { class: 'link', text: t('cmp.exportCsv'), onclick: () => download(`comparison-${c.newM.name.replace(/\.ifc$/i, '')}.csv`, comparisonCsv(c), 'text/csv;charset=utf-8') }),
+      h('button', { class: 'link', text: t('cmp.exportCsv'), onclick: () => download(`${file}.csv`, comparisonCsv(c), 'text/csv;charset=utf-8') }),
+      h('button', { class: 'link', text: t('cmp.exportXlsx'), onclick: () => download(`${file}.xlsx`, comparisonXlsx(c), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') }),
+      h('button', { class: 'link', text: t('cmp.exportHtml'), onclick: () => download(`${file}.html`, comparisonHtml(c, { snapshot: viewer.screenshot(), lang: document.documentElement.lang }), 'text/html;charset=utf-8') }),
       h('button', { class: 'link', text: t('cmp.end'), onclick: endComparison })),
   );
 }

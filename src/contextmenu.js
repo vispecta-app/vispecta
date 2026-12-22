@@ -101,6 +101,7 @@ export class ContextMenu {
       this.#opacityItem(sel),
       { label: t('ctx.zoom'), icon: 'zoom', kbd: 'F', run: () => this.ctx.fitIds(sel) },
     );
+    if (hit.normal) items.push({ label: t('ctx.lookFace'), icon: 'zoom', run: () => this.ctx.viewer.lookAtFace(hit.point, hit.normal) });
     const guid = guidOf(model, id);
     if (guid) items.push({ label: t('ctx.copyGuid'), icon: 'copy', run: () => { navigator.clipboard?.writeText(guid); this.ctx.toast(t('ctx.copied', { text: guid }), true); } });
 
