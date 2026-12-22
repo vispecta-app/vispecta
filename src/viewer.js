@@ -822,15 +822,27 @@ export class Viewer extends EventTarget {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
+    return this.#firstHit(this.raycaster);
+  }
+
+  /**
+   * The first visible element along a ray (viewer coordinates), as pick(): sections and hidden
+   * elements count; accept(model, id): only those elements.
+   */
+  raycast(origin, dir, far = Infinity, accept = null) {
+    return this.#firstHit(new THREE.Raycaster(origin, dir, 0, far), accept);
+  }
+
+  #firstHit(raycaster, accept = null) {
     const targets = [];
     for (const m of this.models) if (m.visible) targets.push(...m.pickTargets());
-    const hits = this.raycaster.intersectObjects(targets, false);
+    const hits = raycaster.intersectObjects(targets, false);
     const active = this.cuttingPlanes().map((p) => p.plane);
     for (const h of hits) {
       if (active.some((pl) => pl.distanceToPoint(h.point) < -1e-6)) continue; // cut away by a section
       const { model } = h.object.userData;
       const id = model.idFromHit(h.object, h.faceIndex);
-      if (model.hidden.has(id)) continue;
+      if (model.hidden.has(id) || (accept && !accept(model, id))) continue;
       const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
       return { model, id, point: h.point.clone(), normal, object: h.object, face: h.face };
     }

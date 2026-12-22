@@ -1726,4 +1726,11 @@ export default {
   'prof.note.hint.cloud': "Cliquer sur un coin du nuage",
   'prof.note.hint.cloud2': "Cliquer sur le coin opposé",
   'prof.note.hint.delete': "Cliquer sur une annotation pour la supprimer · Échap : arrêter",
+  'measure.laser': "Laser",
+  'measure.laserTitle': "Distances depuis une face : le long de celle-ci jusqu’à l’arête ou l’ouverture la plus proche, et perpendiculairement jusqu’à la surface opposée",
+  'measure.hint.laser': "Pointez une face : lignes le long de celle-ci jusqu’aux arêtes les plus proches et perpendiculairement. Un clic garde la mesure · Espace : autre côté.",
+  'measure.laser.vert': "Le long de la face, haut/bas",
+  'measure.laser.side': "Le long de la face, latéralement",
+  'measure.laser.square': "Perpendiculaire à la face",
+  'help.laserFlip': "Laser : lignes dans la face de l’autre côté",
 };

@@ -1576,7 +1576,8 @@ measure.addEventListener('change', renderMeasure);
 initNotes();
 for (const b of $$('#measure-modes [data-measure]')) b.addEventListener('click', () => setMeasureMode(measure.mode === b.dataset.measure ? null : b.dataset.measure));
 $('#measure-snap').addEventListener('change', (e) => { measure.snapOn = e.target.checked; });
-$('#measure-unit').addEventListener('change', (e) => { measure.unit = e.target.value; measure.refresh(); });
+$('#measure-unit').value = measure.unit;
+$('#measure-unit').addEventListener('change', (e) => measure.setUnit(e.target.value));
 {
   const inp = $('#coord-warn-m');
   inp.value = String(coordWarnM);

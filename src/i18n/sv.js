@@ -1726,4 +1726,11 @@ export default {
   'prof.note.hint.cloud': "Klicka i ett hörn av molnet",
   'prof.note.hint.cloud2': "Klicka i motsatt hörn",
   'prof.note.hint.delete': "Klicka på en kommentar för att ta bort den · Esc: sluta",
+  'measure.laser': "Laser",
+  'measure.laserTitle': "Avstånd från en yta: längs den till närmaste kant eller öppning, och vinkelrätt ut till ytan mittemot",
+  'measure.hint.laser': "Peka på en yta: linjer längs den till närmaste kanter och vinkelrätt ut. Klick behåller mätningen · Mellanslag: andra sidan.",
+  'measure.laser.vert': "Längs ytan, upp/ner",
+  'measure.laser.side': "Längs ytan, i sidled",
+  'measure.laser.square': "Vinkelrätt mot ytan",
+  'help.laserFlip': "Laser: linjer i ytan till andra sidan",
 };

@@ -1726,4 +1726,11 @@ export default {
   'prof.note.hint.cloud': "Klikk i et hjørne av skyen",
   'prof.note.hint.cloud2': "Klikk i motsatt hjørne",
   'prof.note.hint.delete': "Klikk på en kommentar for å slette den · Esc: stopp",
+  'measure.laser': "Laser",
+  'measure.laserTitle': "Avstander fra en flate: langs den til nærmeste kant eller åpning, og vinkelrett ut til flaten overfor",
+  'measure.hint.laser': "Pek på en flate: linjer langs den til nærmeste kanter og vinkelrett ut. Klikk beholder målingen · Mellomrom: andre siden.",
+  'measure.laser.vert': "Langs flaten, opp/ned",
+  'measure.laser.side': "Langs flaten, sideveis",
+  'measure.laser.square': "Vinkelrett på flaten",
+  'help.laserFlip': "Laser: linjer i flaten til den andre siden",
 };
