@@ -24,7 +24,8 @@ import { layerMesh, parseOffsets } from '../src/sublayer.js';
 import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
-import { profileSheets, seriesBounds, tileGrid, layout, toPdfPages } from '../src/drawing.js';
+import { profileSheets, seriesBounds, tileGrid, layout, toPdfPages, toDxf } from '../src/drawing.js';
+import { parseLayerMap, simplifyLine, aciOf } from '../src/dxflayers.js';
 import { envelope } from '../src/silhouette.js';
 import { planSheets, sheetSection, sectionInPlan } from '../src/plansheets.js';
 import { meshEdges } from '../src/edges.js';
@@ -314,6 +315,34 @@ async function main() {
       const a4 = [...tpdf.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].every((x) => Math.round(+x[1]) === 842 && Math.round(+x[2]) === 595);
       check('drawing dialog: A4 tiles 2 × 5 give a PDF of 10 A4 pages, a 4-column grid is rejected (#314)',
         tui.shown && tui.cols === '2' && tui.info === '2 × 5 A4 = 584 × 1010 mm' && /\/Count 10\b/.test(tpdf) && a4, JSON.stringify({ tui, count: tpdf.match(/\/Count \d+/)?.[0], a4 }));
+    }
+    {
+      // DXF layer standard in the drawing dialog (#337): a mapping file, Check counts the elements per rule, blocks per element
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await page.selectOption('#drw-paper', 'A3');
+      await page.selectOption('#drw-format', 'dxf');
+      // a class that the section cuts (the drawing only holds those)
+      const cls0 = await page.evaluate(() => [[...window.onlineIfc.secViewer.section.layers.keys()][0]]);
+      const office = { name: 'Office', rules: [{ key: 'Class', value: cls0[0], cut: { layer: 'S-OFFICE', color: '#ff0000', linetype: 'DASHED' } }], annotations: { '*': { layer: 'A-TEXT', color: 2 } } };
+      await page.setInputFiles('#dxl-file', { name: 'office.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(office)) });
+      await page.waitForFunction(() => document.querySelector('#dxl-info').textContent.includes('Office'));
+      await page.click('#dxl-check');
+      await page.waitForFunction(() => !document.querySelector('#dxl-result').hidden, null, { timeout: 30000 });
+      const ui337 = await page.evaluate(() => ({ shown: !document.querySelector('#drw-dxf').hidden, rows: [...document.querySelectorAll('#dxl-result li')].map((li) => li.textContent) }));
+      await page.evaluate(() => { const b = document.querySelector('#drw-dxf-blocks'); b.checked = true; b.dispatchEvent(new Event('change', { bubbles: true })); });
+      const [dlM] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
+      const dxfM = fs.readFileSync(await dlM.path(), 'latin1');
+      const inserts = (dxfM.match(/\r\nINSERT\r\n8\r\nS-OFFICE\r\n/g) || []).length;
+      // back to no mapping and no blocks for the checks after this one
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await page.evaluate(() => { const b = document.querySelector('#drw-dxf-blocks'); b.checked = false; b.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#dxl-clear').click(); });
+      const cleared = await page.evaluate(() => document.querySelector('#dxl-info').textContent);
+      await page.evaluate(() => document.querySelector('#drawing-dialog').close());
+      check('drawing dialog: a DXF layer mapping is checked per rule and puts the elements as blocks on the office layer (#337)',
+        ui337.shown && ui337.rows.length === 2 && ui337.rows[0].startsWith(`Class = ${cls0[0]} → S-OFFICE: `) && inserts > 0 && dxfM.includes('\r\nDASHED\r\n') && cleared.startsWith('No layer mapping'),
+        JSON.stringify({ ui337, cls: cls0[0], inserts, cleared }));
     }
     {
       // a series of cross sections along the track: every page's cut lies inside the frame, also where
@@ -1363,6 +1392,35 @@ async function main() {
       await page2.click('[data-background="theme"]');
       await page2.keyboard.press('Escape');
       check('background: a solid colour is used in screenshots and remembered (#321)', bg.px === '255,255,255,255' && bg.stored === 'solid' && bg.css === 'rgb(255, 255, 255)', JSON.stringify(bg));
+      // lighting (#344): head-light preset, ambient occlusion and ground shadow from the View menu, remembered;
+      // the effects are in still frames (screenshots) and left out while the camera moves
+      const lBefore = errors.length;
+      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('[data-light-preset="head"]');
+      await page2.click('[data-lighting="ao"]');
+      await page2.click('[data-lighting="shadow"]');
+      await page2.keyboard.press('Escape');
+      const lit = await page2.evaluate(() => {
+        const { viewer: v } = window.onlineIfc;
+        v._shadowAt = 0;
+        v.screenshot();
+        const dir = v.camera.position.clone().sub(v.controls.target).normalize();
+        const out = { stored: localStorage.getItem('onlineifc.lighting'), post: !!v._edl, ground: v.ground.visible, shadow: v.renderer.shadowMap.enabled, head: v.sun.position.distanceTo(dir) < 1e-6 };
+        // moving: a frame without the occlusion pass
+        v.movingUntil = performance.now() + 1000;
+        v._edl.mat.uniforms.aoOn.value = 7;
+        v.renderFrame();
+        out.movingSkipsAo = v._edl.mat.uniforms.aoOn.value === 7;
+        v.movingUntil = 0;
+        v.setLighting({ preset: 'two', ao: false, shadow: false });
+        localStorage.removeItem('onlineifc.lighting');
+        v.renderFrame({ still: true });
+        out.off = (!v._edl || !!v.edl) && !v.ground.visible;
+        return out;
+      });
+      const ls = JSON.parse(lit.stored || '{}');
+      check('lighting: head-light, ambient occlusion and ground shadow switch from the View menu, are remembered and dropped while moving (#344)',
+        ls.preset === 'head' && ls.ao && ls.shadow && lit.post && lit.ground && lit.shadow && lit.head && lit.movingSkipsAo && lit.off && errors.length === lBefore, `${JSON.stringify(lit)} ${errors.slice(lBefore).join(' | ')}`);
     }
     // IFC (#198): a file that fails in the geometry worker is not parsed again on the main thread; the error is
     // shown (a stand-in worker fails after it has started)
@@ -2833,6 +2891,29 @@ ENDSEC;
       lib.dwg_free(ptr);
       const segs = res.layers.find((l) => l.name === 'M')?.segs || [], xs = [];
       for (let i = 0; i < segs.length; i += 3) xs.push(segs[i]);
+      {
+        // DXF layer standard (#337): rules by class and property, annotation layers, blocks per element and
+        // simplification; the file is read back by LibreDWG with the blocks on their mapped layers
+        const mm = { modelID: 0 }, r1 = { m: mm, id: 1 }, r2 = { m: mm, id: 2 };
+        const sq = (x, y) => [[x, y], [x + 1, y], [x + 1, y + 1], [x + 0.5, y + 1.0001], [x, y + 1]];
+        const sec = { bounds: { minX: 0, minY: 0, maxX: 3, maxY: 1 }, marks: [{ text: 'Km 1', at: [0, 1.5], layer: 'ALIGNMENT_AXIS' }],
+          layers: new Map([['IfcRail', { loops: [sq(0, 0)], loopRefs: [r1], open: [], openRefs: [] }], ['IfcCourse', { loops: [sq(2, 0)], loopRefs: [r2], open: [], openRefs: [] }]]) };
+        const map = parseLayerMap({ name: 'Office', linetypes: { OWN_DASH: [4, -2] }, annotations: { '*': { layer: 'A-TEXT', color: 2 } },
+          rules: [{ key: 'Class', value: 'ifcrail', cut: { layer: 'S-RAIL', color: '#ff0000', linetype: 'OWN_DASH' } }, { key: 'Pset_X.Material', value: 'Concrete*', layer: 'K-CONCRETE', color: 3 }] });
+        const dataOf = (ref) => (ref.id === 2 ? { 'pset:Pset_X.Material': 'Concrete C35' } : {});
+        const dxf = toDxf(sec, { title: 'T', subtitle: 'S' }, { scale: 100, hatch: true, layerMap: map, dataOf, blocks: true, simplify: 0.001 });
+        const ptrM = lib.dwg_read_data(new TextEncoder().encode(dxf), Dwg_File_Type.DXF);
+        const back = flatten(lib.convert(ptrM));
+        lib.dwg_free(ptrM);
+        const segsOf = (n) => (back.layers.find((l) => l.name === n)?.segs.length || 0) / 3; // points, two per segment
+        let bad = '';
+        try { parseLayerMap({ rules: [{ key: 'Class', layer: 'X', linetype: 'NOPE' }] }); } catch (e) { bad = e.message; }
+        const plain = toDxf(sec, { title: 'T', subtitle: 'S' }, { scale: 100 });
+        const res337 = { rail: segsOf('S-RAIL'), concrete: segsOf('K-CONCRETE'), text: segsOf('A-TEXT') >= 0 && dxf.includes('\r\nA-TEXT\r\n'), inserts: back.types?.INSERT, ltype: dxf.includes('\r\nOWN_DASH\r\n'),
+          red: aciOf('#ff0000'), bad, simp: simplifyLine(sq(0, 0), 0.001, true).length, plain: plain.includes('\r\nIFCRAIL\r\n') && !plain.includes('INSERT') && !plain.includes('LTYPE') };
+        check('DXF layer standard: class and property rules, own linetype, annotation layer, one block per element read back by LibreDWG, simplified (#337)',
+          res337.rail === 8 && res337.concrete === 8 && res337.text && res337.inserts === 2 && res337.ltype && res337.red === 1 && /NOPE/.test(bad) && res337.simp === 4 && res337.plain, JSON.stringify(res337));
+      }
       check('DWG/DXF: mirrored arcs, circles and polylines (extrusion 0, 0, -1) in their place, not at -X', xs.length > 0 && Math.min(...xs) >= 699995 - 1e-6 && Math.max(...xs) <= 700020 + 1e-6, `${Math.min(...xs)}…${Math.max(...xs)}`);
       // arcs and ellipses with huge or infinite angles must not hang the worker (#196); a quarter arc keeps its 18 segments
       const ell = { type: 'ELLIPSE', layer: 'H', center: { x: 0, y: 0 }, majorAxisEndPoint: { x: 2, y: 0 }, axisRatio: 0.5 }, arc = { type: 'ARC', layer: 'Q', center: { x: 0, y: 0 }, radius: 1 };

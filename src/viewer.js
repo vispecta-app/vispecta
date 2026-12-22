@@ -23,6 +23,16 @@ const CAM_EPS_ROT = 1e-11;
 // at most one frame per this long (rAF runs at the screen's rate; 120 Hz screens get every second one)
 const MIN_FRAME_MS = 10;
 
+// Lighting (#344): presets for the directional lights (the hemisphere light is the ambient level)
+export const LIGHT_PRESETS = {
+  two: { sun: 1.6, fill: 0.5, dir: [0.6, 1, 0.4] }, // the light Vispecta always had
+  head: { sun: 1.8, fill: 0, dir: null }, // from the camera
+  top: { sun: 1.8, fill: 0, dir: [0, 1, 0] },
+};
+export const LIGHTING_DEFAULTS = { preset: 'two', intensity: 1, ambient: 1, ao: false, shadow: false, antialias: true };
+// direction of the light that casts the ground shadow: nearly straight down, so the shadow lies under the objects
+const SHADOW_DIR = new THREE.Vector3(0.25, 1, 0.15).normalize();
+
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 
 /** The axes of a box turned by `angle` (radians, counter-clockwise seen from above) about the vertical. */
@@ -40,8 +50,10 @@ export function boxPlanes({ center, half, angle = 0 }) {
 }
 
 export class Viewer extends EventTarget {
-  constructor(container) {
+  /** `antialias`: multisampling of the canvas, fixed when the renderer is made (#344). */
+  constructor(container, { antialias = true } = {}) {
     super();
+    this.antialias = antialias;
     this.container = container;
     this.models = [];
     this.renderStyle = 'shaded'; // #321
@@ -53,7 +65,7 @@ export class Viewer extends EventTarget {
 
     // No preserveDrawingBuffer (it costs on many GPUs, most on phones): everything that reads the
     // canvas – screenshot, issue snapshots, view thumbnails – renders a frame right before reading.
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.localClippingEnabled = false;
     renderer.setClearColor(0x000000, 0);
@@ -80,13 +92,31 @@ export class Viewer extends EventTarget {
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.sceneRadius = 10;
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 2.2));
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f99, 2.2);
+    this.scene.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(0.6, 1, 0.4);
     this.scene.add(sun);
+    this.sun = sun;
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(-0.5, 0.3, -0.8);
     this.scene.add(fill);
+    this.fill = fill;
+    // Ground shadow (#344): a light without intensity casts it onto a shadow-only plane under the
+    // models. Its map depends on the models, not on the camera, so it is drawn again only in still frames.
+    this.lighting = { ...LIGHTING_DEFAULTS, antialias };
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    this.shadowLight = new THREE.DirectionalLight(0xffffff, 0);
+    this.shadowLight.shadow.mapSize.setScalar(Math.min(4096, renderer.capabilities.maxTextureSize));
+    this.shadowLight.shadow.bias = -0.0005;
+    this.scene.add(this.shadowLight, this.shadowLight.target);
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.3 }));
+    this.ground.receiveShadow = true;
+    this.ground.visible = false;
+    this.ground.raycast = () => {}; // never picked or measured
+    this.scene.add(this.ground);
+    this.movingUntil = 0; // effects (#344) are left out of frames until then: the camera moves
 
     this.modelRoot = new THREE.Group();
     this.scene.add(this.modelRoot);
@@ -148,7 +178,14 @@ export class Viewer extends EventTarget {
       // the GPU at its limit and the view lags behind the mouse (Chrome draws at the screen's rate,
       // Safari at 60)
       if (now - lastRender < MIN_FRAME_MS) return;
-      if (!moved && !camMoved() && now > this.dirtyUntil && now - lastRender < IDLE_REDRAW_MS) return;
+      const camMove = moved || camMoved();
+      if (camMove) {
+        // like point thinning: effects come back in one more frame once the camera has stood 200 ms
+        this.movingUntil = now + 200;
+        clearTimeout(this._stillTimer);
+        this._stillTimer = setTimeout(() => this.invalidate(), 220);
+      }
+      if (!camMove && now > this.dirtyUntil && now - lastRender < IDLE_REDRAW_MS) return;
       lastPos.copy(this.camera.position);
       lastQuat.copy(this.camera.quaternion);
       lastOrtho = this.isOrtho ? this.orthoHeight : -1;
@@ -1211,6 +1248,9 @@ export class Viewer extends EventTarget {
   renderFrame({ still = false } = {}) {
     for (const fn of this.beforeRenderHooks) fn();
     this.cutlines.update({ still });
+    const effects = still || performance.now() >= this.movingUntil;
+    if (this.lighting.preset === 'head') this.sun.position.copy(this.camera.position).sub(this.controls.target).normalize();
+    if (this.lighting.shadow && effects) this.#updateShadow();
     // point clouds: fewer points while the camera moves; 200 ms after the last movement one more
     // frame is rendered with all points
     if (this.clouds.length) {
@@ -1227,11 +1267,59 @@ export class Viewer extends EventTarget {
       }
       for (const c of this.clouds) c.updateLod(moving);
     }
-    if (this.edl && this.clouds.some((c) => c.visible)) this.#renderEdl();
+    const edl = !!this.edl && this.clouds.some((c) => c.visible);
+    const ao = this.lighting.ao && effects;
+    if (edl || ao) this.#renderEdl(edl, ao);
     else {
-      this.#freeEdl();
+      if (!this.lighting.ao) this.#freeEdl(); // kept while the camera only moves
       this.renderer.render(this.scene, this.camera);
     }
+  }
+
+  /**
+   * Lighting of the view (#344), any of LIGHTING_DEFAULTS' keys: `preset` (LIGHT_PRESETS),
+   * `intensity` and `ambient` (factors), `ao` (ambient occlusion), `shadow` (ground shadow).
+   * `antialias` is only kept: it takes effect when the viewer is made again (a reload).
+   */
+  setLighting(patch) {
+    const L = Object.assign(this.lighting, patch);
+    if (!LIGHT_PRESETS[L.preset]) L.preset = 'two';
+    const P = LIGHT_PRESETS[L.preset];
+    this.hemi.intensity = 2.2 * L.ambient;
+    this.sun.intensity = P.sun * L.intensity;
+    this.fill.intensity = P.fill * L.intensity;
+    if (P.dir) this.sun.position.set(...P.dir);
+    const on = !!L.shadow;
+    if (this.renderer.shadowMap.enabled !== on) { // the materials are compiled again once
+      this.renderer.shadowMap.enabled = on;
+      this.shadowLight.castShadow = on;
+      this.ground.visible = false;
+      this._shadowAt = 0;
+    }
+    this.invalidate();
+  }
+
+  /** Fits the shadow light and the ground plane to the models and draws the shadow map (at most twice a second). */
+  #updateShadow() {
+    const now = performance.now();
+    if (now - (this._shadowAt || 0) < 500) return;
+    this._shadowAt = now;
+    const box = this.sceneBox({ clouds: false });
+    this.ground.visible = !box.isEmpty();
+    if (box.isEmpty()) return;
+    this.modelRoot.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    const R = Math.max(size.length() / 2, 0.5), margin = 0.3 * Math.max(size.x, size.z, 1);
+    const L = this.shadowLight, cam = L.shadow.camera;
+    L.target.position.copy(c);
+    L.position.copy(c).addScaledVector(SHADOW_DIR, 2 * R);
+    L.target.updateMatrixWorld();
+    L.updateMatrixWorld();
+    cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.near = R * 0.5; cam.far = R * 3.5;
+    cam.updateProjectionMatrix();
+    this.ground.position.set(c.x, box.min.y - 0.002 * Math.max(size.y, 1), c.z);
+    this.ground.scale.set(size.x + 2 * margin, 1, size.z + 2 * margin);
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   /** The EDL target is large (multisampled, half float, the size of the canvas): freed when not used. */
@@ -1248,31 +1336,64 @@ export class Viewer extends EventTarget {
    * Eye-dome lighting (#52): the scene is drawn into a target with a depth texture, and a pass
    * darkens each point pixel by how much nearer it is than its neighbours – edges and depth show in
    * dense clouds without normals. Points mark their pixels in the alpha channel, so models keep
-   * their own shading.
+   * their own shading. The same pass adds ambient occlusion (#344): from the depth alone, each pixel
+   * is darkened by how much of the geometry around it lies above its surface.
    */
-  #renderEdl() {
+  #renderEdl(edl = true, ao = false) {
     const r = this.renderer, size = r.getDrawingBufferSize(new THREE.Vector2());
     if (!this._edl) {
       // 8 bits per channel, stored as sRGB (the hardware converts on write and read): no banding in
       // the dark tones, and half the memory of a half-float target. The alpha channel stays linear
       // (it carries the point mark, 0.5).
-      const target = new THREE.WebGLRenderTarget(size.x, size.y, { samples: 4, type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace });
+      const target = new THREE.WebGLRenderTarget(size.x, size.y, { samples: this.antialias ? 4 : 0, type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace });
       target.depthTexture = new THREE.DepthTexture(size.x, size.y);
       const mat = new THREE.ShaderMaterial({
-        uniforms: { tColor: { value: target.texture }, tDepth: { value: target.depthTexture }, near: { value: 0.1 }, far: { value: 1000 }, ortho: { value: 0 }, px: { value: new THREE.Vector2() }, strength: { value: 1 }, radius: { value: 1.4 } },
+        uniforms: { tColor: { value: target.texture }, tDepth: { value: target.depthTexture }, near: { value: 0.1 }, far: { value: 1000 }, ortho: { value: 0 }, px: { value: new THREE.Vector2() }, strength: { value: 1 }, radius: { value: 1.4 },
+          edlOn: { value: 1 }, aoOn: { value: 0 }, invProj: { value: new THREE.Matrix4() }, p11: { value: 1 } },
         vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
         fragmentShader: `#include <packing>
           uniform sampler2D tColor; uniform sampler2D tDepth; uniform float near; uniform float far; uniform float ortho;
           uniform vec2 px; uniform float strength; uniform float radius; varying vec2 vUv;
+          uniform float edlOn; uniform float aoOn; uniform mat4 invProj; uniform float p11;
           float logZ(vec2 uv) {
             float d = texture2D(tDepth, uv).x;
             if (d >= 1.0) return 0.0;
             float z = ortho > 0.5 ? -orthographicDepthToViewZ(d, near, far) : -perspectiveDepthToViewZ(d, near, far);
             return log2(max(z, 1e-4));
           }
+          vec3 viewPos(vec2 uv) {
+            vec4 v = invProj * vec4(vec3(uv, texture2D(tDepth, uv).x) * 2.0 - 1.0, 1.0);
+            return v.xyz / v.w;
+          }
+          float occlusion(vec3 p) {
+            // the normal from the neighbour on the same surface (the nearer depth), not across an edge
+            vec3 l = viewPos(vUv - vec2(px.x, 0.0)), r = viewPos(vUv + vec2(px.x, 0.0));
+            vec3 d = viewPos(vUv - vec2(0.0, px.y)), u = viewPos(vUv + vec2(0.0, px.y));
+            vec3 dx = abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l;
+            vec3 dy = abs(u.z - p.z) < abs(p.z - d.z) ? u - p : p - d;
+            vec3 n = normalize(cross(dx, dy));
+            float wpp = (ortho > 0.5 ? 2.0 : -2.0 * p.z) / p11 * px.y; // metres per pixel
+            float R = clamp(1.5, 4.0 * wpp, 64.0 * wpp); // 1.5 m, at least 4 and at most 64 pixels
+            float rpx = R / wpp;
+            // depth resolution (24 bits) far from a perspective camera: a flat surface must not darken itself
+            float zErr = ortho > 0.5 ? 0.0 : p.z * p.z / near * 1.2e-7;
+            float rot = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+            float occ = 0.0;
+            for (int i = 0; i < 16; i++) {
+              float t = (float(i) + 0.5) / 16.0, a = float(i) * 2.39996 + rot;
+              vec2 suv = vUv + vec2(cos(a), sin(a)) * t * rpx * px;
+              if (texture2D(tDepth, suv).x >= 1.0) continue;
+              vec3 v = viewPos(suv) - p;
+              float len = length(v);
+              occ += max(0.0, (dot(n, v) - 2.0 * zErr) / max(len, 1e-6) - 0.1) * clamp(1.0 - len / (2.0 * R), 0.0, 1.0);
+            }
+            return clamp(1.0 - 2.5 * occ / 16.0, 0.0, 1.0);
+          }
           void main() {
             vec4 c = texture2D(tColor, vUv);
-            if (c.a > 0.4 && c.a < 0.6) {
+            if (edlOn < 0.5) {
+              if (aoOn > 0.5 && texture2D(tDepth, vUv).x < 1.0) c.rgb *= occlusion(viewPos(vUv));
+            } else if (c.a > 0.4 && c.a < 0.6) {
               float d0 = logZ(vUv), sum = 0.0;
               for (int i = 0; i < 8; i++) {
                 float a = float(i) * 0.785398;
@@ -1281,7 +1402,7 @@ export class Viewer extends EventTarget {
               }
               c.rgb *= exp(-sum / 8.0 * 300.0 * strength * 0.02);
               c.a = 1.0;
-            }
+            } else if (aoOn > 0.5 && texture2D(tDepth, vUv).x < 1.0) c.rgb *= occlusion(viewPos(vUv));
             gl_FragColor = c;
             #include <colorspace_fragment>
           }`,
@@ -1298,11 +1419,15 @@ export class Viewer extends EventTarget {
     e.mat.uniforms.ortho.value = cam.isOrthographicCamera ? 1 : 0;
     e.mat.uniforms.px.value.set(1 / size.x, 1 / size.y);
     e.mat.uniforms.strength.value = this.edlStrength ?? 1;
-    for (const c of this.clouds) c.edlMark.value = 1;
+    e.mat.uniforms.edlOn.value = edl ? 1 : 0;
+    e.mat.uniforms.aoOn.value = ao ? 1 : 0;
+    e.mat.uniforms.invProj.value.copy(cam.projectionMatrixInverse);
+    e.mat.uniforms.p11.value = cam.projectionMatrix.elements[5];
+    if (edl) for (const c of this.clouds) c.edlMark.value = 1;
     r.setRenderTarget(e.target);
     r.clear();
     r.render(this.scene, cam);
-    for (const c of this.clouds) c.edlMark.value = 0;
+    if (edl) for (const c of this.clouds) c.edlMark.value = 0;
     r.setRenderTarget(null);
     const clip = r.clippingPlanes;
     r.clippingPlanes = [];
