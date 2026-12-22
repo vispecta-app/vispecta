@@ -802,6 +802,8 @@ async function main() {
     const pyOk = await about();
     await page.evaluate(() => localStorage.removeItem('onlineifc.python'));
     const pyNone = await about();
+    const gh = await page.evaluate(() => { const a = document.querySelector('#about-github'); return a && a.href === 'https://github.com/vispecta-app/vispecta' && a.target === '_blank' && /noopener/.test(a.rel) && a.textContent.trim().length > 0; });
+    check('About dialog has a GitHub button to the repository', gh);
     check('Python override: http: and odd package names ignored, an override shown', /ignored \(pyodideBase, packages\)/.test(pyBad) && /another source.*mirror\.example\.com/.test(pyOk) && !/override/i.test(pyNone), `${pyBad.slice(-120)} | ${pyOk.slice(-80)}`);
 
     // ---------------------------------------------------------------- BCF and workspace files from others (code review)

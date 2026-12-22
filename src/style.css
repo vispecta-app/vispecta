@@ -914,6 +914,8 @@ dialog > h2 { padding-right: 36px; }
 
 .about-version { border: 1px solid var(--border); border-radius: var(--r); background: var(--panel-2); padding: 8px 10px; margin: 12px 0 8px; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
 .about-update { margin-top: 4px; color: var(--warn); font-weight: 600; }
+.about-links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.about-links .btn { text-decoration: none; }
 .about-sign { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; }
 .about-sign b { font-size: var(--fs-lg); }
 #help-dialog table { width: 100%; border-collapse: collapse; }

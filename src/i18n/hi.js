@@ -160,7 +160,7 @@ export default {
   'sel.opacity': 'पारदर्शिता', 'sel.opacityTitle': 'चुने हुए एलिमेंट को पारदर्शी बनाएँ', 'sel.opacityReset': 'ठोस',
   'sel.opacityResetTitle': 'चुने हुए एलिमेंट फिर से ठोस बनाएँ (कुछ न चुना हो तो सभी)',
   'about.title': 'Vispecta के बारे में',
-  'about.repo': 'अधिक जानकारी और सोर्स कोड: <a href="https://github.com/vispecta-app/vispecta" target="_blank" rel="noopener">GitHub – vispecta-app/vispecta</a>',
+  'about.github': 'GitHub पर सोर्स कोड',
   'about.privacy': 'आपकी IFC फ़ाइलें आपके ब्राउज़र में ही प्रोसेस होती हैं और कभी अपलोड नहीं होतीं।',
   'about.license': 'GNU AGPL-3.0 के तहत ओपन सोर्स: उपयोग मुफ़्त, व्यावसायिक रूप से भी; बदले गए संस्करण ओपन सोर्स ही रहने चाहिए। विचार, बग रिपोर्ट और योगदान GitHub पर स्वागत योग्य हैं।',
   'beta.title': 'Vispecta बीटा है – अभी सभी सुविधाएँ पूरी तरह परखी नहीं गई हैं। अधिक जानने के लिए क्लिक करें।',

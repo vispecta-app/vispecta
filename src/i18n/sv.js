@@ -384,7 +384,7 @@ export default {
   'sel.opacityReset': 'Massiv',
   'sel.opacityResetTitle': 'Gör de markerade elementen massiva igen (alla element om inget är markerat)',
   'about.title': 'Om Vispecta',
-  'about.repo': 'Mer information och källkoden: <a href="https://github.com/vispecta-app/vispecta" target="_blank" rel="noopener">GitHub – vispecta-app/vispecta</a>',
+  'about.github': 'Källkoden på GitHub',
   'about.privacy': 'Dina IFC-filer behandlas lokalt i din webbläsare och laddas aldrig upp.',
   'about.license': 'Öppen källkod under GNU AGPL-3.0: fri att använda, även kommersiellt; ändrade versioner måste förbli öppen källkod. Idéer, felrapporter och bidrag är välkomna på GitHub.',
   'beta.title': 'Vispecta är en beta – alla funktioner är inte fullt testade än. Klicka för mer.',
