@@ -997,7 +997,7 @@ export default {
   'pc.class.17': 'Tablero de puente',
   'pc.class.18': 'Ruido alto',
   'samples.rail': 'Línea ferroviaria de vía doble con un puente',
-  'samples.railInfo': 'Ficticio de 1 km, según las normas de Banedanmark · 9 disciplinas + nube de puntos · 5 MB',
+  'samples.railInfo': 'Ficticio de 1 km, según las normas de Banedanmark · 14 disciplinas + nube de puntos · 6 MB',
   'samples.grpTrack': 'Vía, catenaria y cables',
   'samples.grpCivil': 'Movimiento de tierras, drenaje y puente',
   'samples.grpLand': 'Terreno y paisaje',
