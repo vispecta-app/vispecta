@@ -1,6 +1,6 @@
 // A small XLSX writer (Office Open XML): sheets of numbers and texts, a bold first row, column
 // widths. No library: the format is a zip of a few XML files (fflate is in the app already).
-import { zipSync, strToU8 } from 'fflate';
+import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { escXml as esc } from './format.js';
 
 const col = (i) => { let s = ''; for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
@@ -43,4 +43,29 @@ export function writeXlsx(sheets, { title = '' } = {}) {
   files['xl/styles.xml'] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF99"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf fontId="1" applyFont="1"/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf fillId="3" applyFill="1"/></cellXfs></styleSheet>`);
   return zipSync(files, { level: 6 });
+}
+
+/** The first sheet of an .xlsx as rows of texts (numbers as Excel stores them). Needs DOMParser (browser). */
+export function readXlsx(bytes) {
+  const files = unzipSync(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+  const xml = (name) => files[name] && new DOMParser().parseFromString(strFromU8(files[name]), 'application/xml');
+  const all = (doc, tag) => [...(doc?.getElementsByTagNameNS('*', tag) || [])];
+  const text = (el) => all(el, 't').map((t) => t.textContent).join('');
+  const shared = all(xml('xl/sharedStrings.xml'), 'si').map(text);
+  const sheet = all(xml('xl/workbook.xml'), 'sheet')[0];
+  const rid = sheet && [...sheet.attributes].find((a) => a.localName === 'id' && a.prefix)?.value;
+  const target = all(xml('xl/_rels/workbook.xml.rels'), 'Relationship').find((r) => r.getAttribute('Id') === rid)?.getAttribute('Target');
+  const ws = xml(target ? (target.startsWith('/') ? target.slice(1) : `xl/${target}`) : 'xl/worksheets/sheet1.xml');
+  if (!ws) throw new Error('no sheet');
+  const colIndex = (ref) => [...ref.replace(/\d+$/, '')].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+  const rows = [];
+  for (const r of all(ws, 'row')) {
+    const cells = [];
+    for (const c of all(r, 'c')) {
+      const tp = c.getAttribute('t'), v = all(c, 'v')[0]?.textContent ?? '';
+      cells[c.getAttribute('r') ? colIndex(c.getAttribute('r')) : cells.length] = tp === 's' ? shared[+v] ?? '' : tp === 'inlineStr' ? text(c) : tp === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : v;
+    }
+    rows[(+r.getAttribute('r') || rows.length + 1) - 1] = Array.from(cells, (x) => x ?? '');
+  }
+  return Array.from(rows, (x) => x || []);
 }

@@ -851,6 +851,21 @@ body.sv-popup { margin: 0; height: 100vh; background: var(--bg); }
 .ids-reqs { margin: 4px 0; padding-left: 4px; list-style: none; font-size: var(--fs-sm); }
 .ids-reqs li.ok { color: var(--ok); }
 .ids-reqs li.bad { color: var(--danger); }
+/* #376: requirements filter the table of failing elements */
+.ids-panel:has(.ids-table) { width: 560px; max-width: calc(100% - 24px); }
+.ids-req { color: inherit; text-align: left; }
+.ids-reqs li.on { font-weight: 600; background: var(--panel-2); border-radius: var(--r-sm); }
+.ids-search { width: 100%; margin: 4px 0; }
+.ids-table { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); table-layout: fixed; }
+.ids-table th, .ids-table td { text-align: left; padding: 2px 4px; border-bottom: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ids-table th .link { font-weight: 600; color: inherit; }
+.ids-table tbody tr { cursor: pointer; }
+.ids-table tbody tr:hover, .ids-table tbody tr:focus-visible { background: var(--panel-2); }
+.ids-pager { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.ids-overview { max-height: 40vh; overflow: auto; }
+.ids-overview:empty { display: none; }
+.ids-ov-spec { padding: 6px 0; border-top: 1px solid var(--border); }
+.ids-ov-spec ul { margin: 2px 0; padding-left: 18px; }
 
 /* loading, messages */
 .loading { position: fixed; inset: 0; background: rgba(10, 15, 25, 0.35); display: flex; align-items: center; justify-content: center; z-index: 20; }
@@ -1355,6 +1370,8 @@ dialog.palette { width: min(560px, calc(100vw - 32px)); margin-top: 12vh; paddin
 #ids-editor { width: min(760px, calc(100vw - 32px)); }
 .idse-top, .idse-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .idse-row .field { flex: 1; min-width: 160px; }
+.idse-tbl { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; margin: 8px 0; }
+.idse-tbl ul { max-height: 160px; overflow: auto; margin: 4px 0; padding-left: 18px; }
 .idse-ifc { display: flex; gap: 10px; }
 .idse-ifc .chk { margin: 0; }
 details.idse-spec { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; margin: 8px 0; }
@@ -1366,6 +1383,10 @@ details.idse-spec > summary { cursor: pointer; font-weight: 600; }
 .idse-val > span { color: var(--muted); font-size: var(--fs-sm); }
 .idse-dt { width: 200px; }
 details.idse-spec > .idse-row:last-child { margin-top: 8px; }
+
+/* ============================================================ geotechnical strata (#374) */
+dialog.geo { position: fixed; inset: 56px 12px auto auto; margin: 0; width: min(520px, calc(100vw - 24px)); z-index: 40; }
+.geo .swatch-dot { display: inline-block; vertical-align: -1px; }
 
 /* ============================================================ dashboard (#372) */
 dialog.dash {

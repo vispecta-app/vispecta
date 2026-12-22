@@ -18,6 +18,8 @@ import { csvRow } from '../src/csv.js';
 import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { toggleFlags, flagsFromJSON } from '../src/flags.js';
 import { crossFilter, chartBars, toggleFilter, dueBucket } from '../src/dashboard.js';
+import { strataGroups } from '../src/geotech.js';
+import { layerMesh, parseOffsets } from '../src/sublayer.js';
 import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
@@ -28,6 +30,7 @@ import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
 import { parseQuery, queryMatches, fuzzyScore } from '../src/scenequery.js';
 import { comboOf, actionFor, conflictOf, effectiveKeys, keysFromJSON } from '../src/shortcuts.js';
+import { TEMPLATE as IDS_TEMPLATE, tableToSpecs, specsToTable, parseCsv } from '../src/idstable.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -1164,6 +1167,78 @@ async function main() {
       return { road: by('12-Road-bridge.ifc')?.alignments?.map((x) => `${x.name}:${Math.round(x.length)}`).join(), n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc'].map((n) => by(n)?.elementIds.size || 0), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
     });
     check('railway sample: surroundings (power line, road bridge with its alignment, strata, utilities) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && /^Kommunevej \(overført\):110$/.test(surround.road) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
+    // geotechnical strata (#374): grouped per soil type in Node; on the railway sample the dialog colours
+    // the four strata, makes them see-through, and its volumes per type match the element volumes (0.1 %);
+    // "Volumes in a range" opens the quantity takeoff for the strata only
+    {
+      const fm = { _pindex: { data: new Map([[1, { 'attr:Class': 'IfcGeotechnicalStratum', 'attr:Name': 'Sand', 'calc:volume': 2 }], [2, { 'attr:Class': 'IfcGeotechnicalStratum', 'attr:Name': 'Sand', 'calc:volume': 3 }],
+        [3, { 'attr:Class': 'IfcGeotechnicalStratum', 'calc:volume': 1 }], [4, { 'attr:Class': 'IfcWall', 'attr:Name': 'Sand', 'calc:volume': 9 }]]) } };
+      const sg = strataGroups([fm], 'attr:Name').map((g) => `${g.label}:${g.count}:${g.volume}`).join();
+      check('geotechnical strata: grouped per value, volumes summed, other classes left out (#374)', sg === ':1:1,Sand:2:5', sg);
+      await page2.evaluate(() => document.querySelector('[data-action="geotech"]').click());
+      await page2.waitForSelector('#geotech[open] #geo-table tbody tr', { timeout: 120000 });
+      const geo = await page2.evaluate(async () => {
+        const { viewer } = window.onlineIfc;
+        const m = viewer.models.find((x) => x.name === '13-Geotechnics.ifc');
+        const num = (s) => +s.replace(/[^\d,.-]/g, '').replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.');
+        const rows = [...document.querySelectorAll('#geo-table tbody tr')].map((tr) => num(tr.cells[2].textContent));
+        const ids = [...m._pindex.data].filter(([, d]) => d['attr:Class'] === 'IfcGeotechnicalStratum').map(([id]) => id);
+        const ref = m.sumQuantities(ids).volume, sum = rows.reduce((a, b) => a + b, 0);
+        const out = { rows: rows.length, sum, ref, colored: ids.every((id) => m.elementColor.has(id)), see: ids.every((id) => m.elementOpacity.get(id) < 1) };
+        document.querySelector('#geo-range').click();
+        await new Promise((r) => setTimeout(r, 500));
+        const q = document.querySelector('#qto-dialog');
+        out.qto = q.open && !!q.querySelector('.qto-only') && q.querySelectorAll('.qto-table tbody tr').length;
+        q.close();
+        document.querySelector('#geotech .dialog-btns .btn').click(); // original colours, closes
+        out.reset = !document.querySelector('#geotech[open]') && ids.every((id) => !m.elementColor.has(id) && !m.elementOpacity.has(id));
+        return out;
+      });
+      check('geotechnical strata: four types coloured and see-through, volumes per type = element volumes within 0.1 %, takeoff for strata only, reset (#374)',
+        geo.rows === 4 && geo.colored && geo.see && Math.abs(geo.sum - geo.ref) <= geo.ref * 0.001 && geo.qto === 4 && geo.reset, JSON.stringify(geo));
+    }
+    // soil layer from an offset (#375): in Node a closed mesh (its signed volume = thickness × area where the
+    // reference has heights) and the offset table; on the railway sample a 0.3 m layer under the terrain,
+    // its volume = 0.3 m × area, the same as its solid's volume, doubled at 0.6 m, kept in the project
+    {
+      const lm = layerMesh({ al: { poly: [[0, 0], [100, 0]], cum: [0, 100], length: 100 }, s0: 0, s1: 100, left: 5, right: 5, grid: 1, refZ: (x) => (x < 50 ? 10 : NaN), off: () => 0.3 });
+      let V = 0;
+      const P = (k) => [lm.xy[2 * k], lm.xy[2 * k + 1], lm.zs[k]];
+      for (let i = 0; i < lm.tris.length; i += 3) {
+        const [a, b, c] = [P(lm.tris[i]), P(lm.tris[i + 1]), P(lm.tris[i + 2])];
+        V += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+      }
+      const po = parseOffsets('0+000 0,3\n0+100;1.2', (x) => (/^0\+(\d+)$/.test(x) ? +x.slice(2) : null));
+      check('soil layer: closed mesh with volume = thickness × area, offsets by station parsed (#375)',
+        Math.abs(V - 49 * 10 * 0.3) < 1e-6 && JSON.stringify(po) === '[{"st":0,"off":0.3},{"st":100,"off":1.2}]' && parseOffsets('x 1', () => null).bad === 'x 1', JSON.stringify({ V, po }));
+      await page2.evaluate(() => document.querySelector('[data-action="sublayer"]').click());
+      await page2.waitForSelector('#sublayer[open] #sl-build');
+      const n0 = await page2.evaluate(() => window.onlineIfc.viewer.models.length);
+      await page2.evaluate(() => { document.querySelector('#sl-offset').value = '0.3'; document.querySelector('#sl-build').click(); });
+      await page2.waitForSelector('#sublayer #sl-total', { timeout: 120000 });
+      const sl1 = await page2.evaluate(() => {
+        const { viewer, projects } = window.onlineIfc;
+        const m = viewer.models.find((x) => x.layerDef);
+        const tot = document.querySelector('#sl-total').dataset;
+        const ids = [...m.elementIds];
+        return { n: viewer.models.length, ref: document.querySelector('#sl-ref').selectedOptions[0]?.textContent, cls: m.typeName(ids[0]), volume: +tot.volume, area: +tot.area,
+          solid: m.sumQuantities(ids).volume, saved: projects.ctx.getExtra().models.find((i) => i.name === m.name)?.layer?.offsets };
+      });
+      await page2.evaluate(() => { const o = document.querySelector('#sl-offset'); o.value = '0.6'; o.dispatchEvent(new Event('change', { bubbles: true })); });
+      await page2.waitForFunction((v) => +document.querySelector('#sl-total')?.dataset.volume > v * 1.5, sl1.volume, { timeout: 120000 });
+      const sl2 = await page2.evaluate(() => {
+        const { viewer } = window.onlineIfc;
+        const ms = viewer.models.filter((x) => x.layerDef);
+        const out = { n: viewer.models.length, layers: ms.length, volume: +document.querySelector('#sl-total').dataset.volume };
+        document.querySelector('#sublayer').close();
+        for (const m of ms) viewer.removeModel(m); // later checks see the sample as it was
+        return out;
+      });
+      check('soil layer: 0.3 m under the sample terrain, volume = 0.3 × area, = its solid, rebuilt at 0.6 m on change, saved in the project (#375)',
+        sl1.n === n0 + 1 && /Terrain/.test(sl1.ref) && /GeotechnicalStratum/i.test(sl1.cls) && sl1.area > 1000 && Math.abs(sl1.volume - 0.3 * sl1.area) < sl1.volume * 0.01
+        && Math.abs(sl1.solid - sl1.volume) < sl1.volume * 0.05 && sl1.saved === '0.3' && sl2.n === n0 + 1 && sl2.layers === 1 && Math.abs(sl2.volume - 2 * sl1.volume) < sl1.volume * 0.02,
+        JSON.stringify({ sl1, sl2 }));
+    }
     // render styles and background (#321): edges of a cube; the four styles on the railway sample from the View menu
     {
       const P = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1];
@@ -1835,7 +1910,129 @@ async function main() {
     check('IDS editor: "Check models" runs the IDS check on the ticked models and shows the results (#325)',
       idseRun.runs === idseRun.models && idseRun.runs > 0 && idseRun.title && idseRun.panel && idseRun.closed, JSON.stringify(idseRun));
     await page2.evaluate(() => document.querySelector('#ids-panel .cmp-head .icon-btn').click());
+    // IDS from a requirement table (#384): in Node, template -> specifications -> the same rows, bad rows
+    // listed by row number; in the editor, the downloaded template imports, exports as the same sheet,
+    // validates against the XSD and runs on the sample (Python stood in for as above)
+    {
+      const tt = tableToSpecs(IDS_TEMPLATE), back = specsToTable({ specs: tt.specs });
+      const bad = tableToSpecs(parseCsv(`${IDS_TEMPLATE[0].join(';')}\r\nA;;IFC9;IFCWALL\r\nB;;;wall\r\n;;;;;;;;;;;;;\r\nC;;;IFCWALL;;;;;;Name;;;maybe\r\n"D;1";;;IFCSLAB;;;;;;Name\r\n`));
+      check('IDS table: the template gives specifications and writes back as the same table; bad rows are named by row number (#384)',
+        tt.specs.length === 3 && !tt.errors.length && JSON.stringify(back.rows) === JSON.stringify(IDS_TEMPLATE) && !back.lost.length
+        && bad.errors.map((e) => `${e.row}:${e.key}`).join() === '2:idse.te.ifc,3:idse.te.class,5:idse.te.card' && bad.specs.length === 1 && bad.specs[0].attrs.name === 'D;1', JSON.stringify({ tt: tt.errors, back: back.lost, bad: bad.errors }));
+      await idseOpen('');
+      const [tplDl] = await Promise.all([page2.waitForEvent('download'), page2.click('#idse-tbl-template')]);
+      const tpl = fs.readFileSync(await tplDl.path());
+      await page2.setInputFiles('#idse-tbl-file', { name: 'reqs.xlsx', mimeType: 'application/octet-stream', buffer: tpl });
+      await page2.waitForSelector('#idse-tbl:not([hidden])');
+      const pre = await page2.evaluate(() => ({ specs: document.querySelectorAll('#idse-specs > details').length, sum: document.querySelector('#idse-tbl-sum').textContent, errs: document.querySelectorAll('#idse-tbl-errors li').length }));
+      await page2.click('#idse-tbl-replace');
+      const after = await page2.evaluate(() => [...document.querySelectorAll('#idse-specs > details > summary')].map((x) => x.textContent));
+      const [expDl] = await Promise.all([page2.waitForEvent('download'), page2.click('#idse-tbl-export')]);
+      const { unzipSync } = await import('fflate');
+      const sheet = (buf) => Buffer.from(unzipSync(new Uint8Array(buf))['xl/worksheets/sheet1.xml']).toString();
+      const sameSheet = sheet(fs.readFileSync(await expDl.path())) === sheet(tpl);
+      const tblIds = await idseSave();
+      const tblXsd = await xsdOk(tblIds);
+      await page2.setInputFiles('#idse-tbl-file', { name: 'bad.csv', mimeType: 'text/csv', buffer: Buffer.from(`${IDS_TEMPLATE[0].join(';')}\r\nA;;IFC9;IFCWALL\r\n`) });
+      await page2.waitForFunction(() => document.querySelector('#idse-tbl-errors li'));
+      const badUi = await page2.evaluate(() => ({ li: document.querySelector('#idse-tbl-errors li').textContent, off: document.querySelector('#idse-tbl-replace').disabled }));
+      await page2.click('#idse-tbl-cancel');
+      const tblRun = await page2.evaluate(async () => {
+        const { python } = window.onlineIfc, orig = python.runCodeResult;
+        const sent = [];
+        python.runCodeResult = async (code, { files }) => {
+          sent.push(files[0].text);
+          return { result: JSON.stringify({ title: 'IDS', status: true, specs: [{ name: 'Track elements', status: true, skipped: false, applicable: 0, pass: 0, fail: 0, cardinality: 'optional', requirements: [], failed: [], applicableIds: [] }] }) };
+        };
+        try {
+          document.querySelector('#idse-run').click();
+          await new Promise((r) => setTimeout(r, 300));
+        } finally { python.runCodeResult = orig; }
+        return { runs: sent.length, specs: (sent[0]?.match(/<ids:specification /g) || []).length, panel: !document.querySelector('#ids-panel').hidden };
+      });
+      await page2.evaluate(() => document.querySelector('#ids-panel .cmp-head .icon-btn').click());
+      check('IDS editor: the table template imports with a preview, exports as the same sheet, validates and runs on the sample; a bad CSV row is listed and nothing is taken (#384)',
+        pre.specs > 0 && pre.errs === 0 && /3/.test(pre.sum) && after.join('|') === 'Track elements|Track cross-section|Columns and footings' && sameSheet && tblXsd === true
+        && /2/.test(badUi.li) && badUi.off && tblRun.runs > 0 && tblRun.specs === 3 && tblRun.panel, JSON.stringify({ pre, after, sameSheet, tblXsd, badUi, tblRun }));
+    }
     await page2.click('.tab[data-tab="tree"]');
+    // IDS results (#376) in Node: ifctester checks requirement facets grouped by type, so the columns
+    // come from the facet at that place; the actual value is the quoted part of the reason
+    {
+      const { failRows } = await import('../src/ids.js');
+      const F = (type, parts, attrs = { cardinality: 'required' }) => ({ type, attrs, parts });
+      const facets = [F('attribute', { name: { simple: 'Name' } }), F('property', { propertySet: { simple: 'P' }, baseName: { simple: 'B' }, value: { base: 'xs:double', facets: [['minInclusive', '1']] } }), F('attribute', { name: { simple: 'Tag' } }, { cardinality: 'prohibited' })];
+      const rows = failRows({ requirements: [{ type: 'Attribute' }, { type: 'Attribute' }, { type: 'Property' }],
+        failed: [{ id: 1, gid: 'g', name: 'n', cls: 'IfcWall', reqs: [1, 2], reasons: ['The attribute value should not have met the requirement', 'The property value "0.5" does not match'] }] }, facets);
+      check('IDS viewer: expected and actual per failing requirement, matched to the facets in ifctester order (#376)',
+        rows.length === 2 && rows[0].prop === 'Attribute Tag' && rows[0].exp === 'absent' && rows[0].act === 'present' && rows[1].prop === 'Property P.B' && rows[1].exp === '≥ 1' && rows[1].act === '0.5', JSON.stringify(rows.map(({ f, ...r }) => r)));
+    }
+    // IDS result viewer (#376): the example's overview before checking; then 10,000 failing elements
+    // (a stood-in Python run) in a paged, searchable table that a requirement filters; issues per requirement
+    const idsView = await page2.evaluate(async () => {
+      const { python, viewer, state, issues } = window.onlineIfc, orig = python.runCodeResult;
+      const q = (s) => document.querySelector(s), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      q('[data-action="ids"]').click();
+      const sel = q('#ids-example');
+      sel.value = '04-rail-infrastructure.ids'; sel.dispatchEvent(new Event('change'));
+      q('[data-action="ids-overview"]').click();
+      for (let i = 0; i < 50 && !q('#ids-overview .ids-ov-spec'); i++) await sleep(50);
+      const ov = [...document.querySelectorAll('#ids-overview .ids-ov-spec')].map((x) => x.textContent);
+      const m = [...viewer.models].sort((a, b) => b.elementIds.size - a.elementIds.size)[0], ids = [...m.elementIds];
+      for (const c of document.querySelectorAll('#ids-models input')) c.checked = c.value === String(m.uid);
+      // element k fails the name (k % 3 != 1) and/or the container (k % 3 != 0)
+      const failed = Array.from({ length: 10000 }, (_, k) => {
+        const reqs = k % 3 === 0 ? [0] : k % 3 === 1 ? [1] : [0, 1];
+        return { id: ids[k % ids.length], gid: `G${k}`, name: `Sig ${k}`, cls: 'IfcSignal', reqs,
+          reasons: reqs.map((r) => (r ? 'The entity class "IFCBUILDING" does not meet the required IFC class' : 'The required attribute did not exist')) };
+      });
+      const nReq1 = failed.filter((f) => f.reqs.includes(1)).length;
+      const spec = (name, extra = {}) => ({ name, status: true, skipped: false, applicable: 0, pass: 0, fail: 0, cardinality: 'optional', requirements: [], failed: [], applicableIds: [], ...extra });
+      python.runCodeResult = async () => ({ result: JSON.stringify({ title: 'Rail', status: false, specs: [spec('Alignment'), spec('Referents'),
+        spec('Signals are named and in the railway', { status: false, applicable: 10000, fail: 10000, applicableIds: ids.slice(0, 10000),
+          requirements: [{ description: 'Name', status: false, fail: 6667, type: 'Attribute' }, { description: 'Railway', status: false, fail: nReq1, type: 'PartOf' }], failed }),
+        spec('No proxy elements')] }) });
+      try {
+        q('[data-action="ids-run"]').click();
+        for (let i = 0; i < 50 && q('#ids-panel').hidden; i++) await sleep(50);
+      } finally { python.runCodeResult = orig; }
+      const heads = document.querySelectorAll('#ids-panel .ids-spec-head');
+      let t0 = performance.now();
+      heads[2].click();
+      const openMs = performance.now() - t0;
+      const rows = () => document.querySelectorAll('#ids-panel .ids-table tbody tr').length;
+      const pager = () => q('#ids-panel .ids-pager span').textContent;
+      const out = { ov: ov.length, ovRail: ov[2]?.includes('IFCRAILWAY'), openMs: Math.round(openMs), rows: rows(), pager: pager(), nReq1 };
+      t0 = performance.now();
+      document.querySelectorAll('#ids-panel .ids-req')[1].click();
+      out.filterMs = Math.round(performance.now() - t0);
+      out.selected = state.selection.get(m)?.size || 0;
+      out.wantSel = new Set(failed.filter((f) => f.reqs.includes(1)).map((f) => f.id)).size;
+      out.pagerReq = pager();
+      out.allPartOf = [...document.querySelectorAll('#ids-panel .ids-table tbody tr')].every((r) => r.children[2].textContent === 'Part of' && /IFCRAILWAY/.test(r.children[3].textContent) && r.children[4].textContent === 'IFCBUILDING');
+      const search = q('#ids-panel .ids-search');
+      search.value = 'Sig 7777'; search.dispatchEvent(new Event('input'));
+      out.searched = rows();
+      out.searchFocus = document.activeElement === search || document.activeElement === document.body;
+      q('#ids-panel .ids-table th button').click();
+      out.sorted = q('#ids-panel .ids-table th').getAttribute('aria-sort');
+      // one issue per failing requirement, in the Issues tab
+      const before = issues.topics.length;
+      [...document.querySelectorAll('#ids-panel .cmp-foot .link')].find((b) => b.textContent === 'Issues (BCF)').click();
+      for (let i = 0; i < 60 && issues.topics.length < before + 2; i++) await sleep(100);
+      out.issues = issues.topics.length - before;
+      out.issueSel = issues.topics[0]?.viewpoints[0]?.selection?.length || 0;
+      issues.topics.splice(0, out.issues); issues.render();
+      q('#ids-panel .cmp-head .icon-btn').click();
+      q('.tab[data-tab="tree"]').click();
+      m.resetElementColors();
+      state.selection.clear();
+      return out;
+    });
+    check('IDS viewer: overview of an IDS before checking; 10,000 failing elements paged, a requirement filters and selects them, search, sort, one issue per requirement (#376)',
+      idsView.ov === 4 && idsView.ovRail && idsView.rows === 100 && /of 13,333$/.test(idsView.pager) && idsView.selected === idsView.wantSel && new RegExp(`of ${idsView.nReq1.toLocaleString('en')}$`).test(idsView.pagerReq)
+      && idsView.allPartOf && idsView.searched === 1 && idsView.sorted === 'ascending' && idsView.issues === 2 && idsView.issueSel > 0 && idsView.openMs < 1500 && idsView.filterMs < 1500, JSON.stringify(idsView));
+
     check('accessibility with the rail sample: Views, Issues, Settings, IDS, IDS editor (axe-core, #204)', Object.values(axe2).every((v) => !v.length), JSON.stringify(axe2).slice(0, 600));
     // Python (#150): a model whose load failed in the worker is sent again with the next run, and the
     // chosen model stays the active one (the build has no Python runtime: a stand-in worker answers)
@@ -2963,6 +3160,27 @@ ENDSEC;
     const dx = { head: dxHead.join('|'), rows: dxRows, vol: numIn(colOf('Volume')), st: numIn(colOf('Station')), again: dxAgain, same: dxCsvHead.join('|') === dxHead.join('|') };
     check('data export: one row per element with GlobalId, calculated volume and station; the same columns on re-export',
       dxRows > 100 && /GlobalId/.test(dx.head) && dx.vol > 50 && dx.st > 50 && dx.again.aln === '0' && dx.again.n === 6 && dx.same, JSON.stringify(dx));
+    // 3D mesh export (#377): GLB of the visible sample, parsed back (nodes named, GlobalId, colours, offset); STL size fits its triangles
+    {
+      const mxRun = async (fmt) => {
+        await page2.evaluate((f) => { document.querySelector('[data-action="mesh-export"]').click(); const s = document.querySelector('#mx-fmt'); s.value = f; s.dispatchEvent(new Event('change')); }, fmt);
+        const sizeText = await page2.$eval('#mx-size', (e) => e.textContent);
+        const [d] = await Promise.all([page2.waitForEvent('download', { timeout: 120000 }), page2.evaluate(() => document.querySelector('#mx-run').click())]);
+        return { buf: fs.readFileSync(await d.path()), sizeText, name: d.suggestedFilename() };
+      };
+      const glb = await mxRun('glb');
+      const jsonLen = glb.buf.readUInt32LE(12);
+      const gj = JSON.parse(glb.buf.subarray(20, 20 + jsonLen).toString('utf8'));
+      const named = gj.nodes.filter((n) => n.extras?.GlobalId?.length === 22).length;
+      const colours = new Set(gj.materials.map((m) => (m.pbrMetallicRoughness?.baseColorFactor || []).map((x) => x.toFixed(2)).join(','))).size;
+      const offset = gj.scenes[gj.scene ?? 0].extras?.vispectaOffset || gj.nodes.find((n) => n.extras?.vispectaOffset)?.extras.vispectaOffset;
+      const stl = await mxRun('stl');
+      const stlTris = stl.buf.readUInt32LE(80);
+      const mx = { magic: glb.buf.subarray(0, 4).toString(), name: glb.name, nodes: gj.nodes.length, named, meshes: gj.meshes.length, colours, offset, sizeText: glb.sizeText, bytes: glb.buf.length, stlTris, stlOk: stl.buf.length === 84 + 50 * stlTris, stlHead: stl.buf.subarray(0, 8).toString() };
+      await page2.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
+      check('3D mesh export: GLB parses back with one named node per element (GlobalId), several colours and the local offset; STL with its triangles',
+        mx.magic === 'glTF' && /\.glb$/.test(mx.name) && mx.named > 100 && mx.meshes >= mx.named && mx.colours > 2 && mx.offset?.length === 3 && mx.offset.some((x) => x !== 0) && mx.stlTris > 1000 && mx.stlOk && mx.stlHead !== 'solid ex', JSON.stringify(mx));
+    }
     // dashboard (#372): cross-filtering in Node (elements <-> BCF topics), then the panel on the railway
     // sample: a click on a class bar selects those elements in 3D, a chip shows the filter, clearing it deselects
     {

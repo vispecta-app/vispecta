@@ -52,7 +52,7 @@ import { initFloating } from './floating.js';
 import { setIdsColors } from './ids.js';
 import { showComparison, setCompareColors } from './compare.js';
 import { $, $$, EYE, EYE_OFF, ICONS, PALETTE, setCheck, addCloseX, download, h, state, toast, viewer, withLoading } from './app/core.js';
-import { chosenIds, comparison, dropStaleChecks, endComparison, openCompareDialog, openIdsDialog, renderComparison, runCompare, runIds } from './app/checks.js';
+import { chosenIds, comparison, dropStaleChecks, endComparison, idsProjectState, openCompareDialog, openIdsDialog, renderComparison, restoreIdsResults, runCompare, runIds, showIdsOverview } from './app/checks.js';
 import { openIdsEditor } from './app/idseditor.js';
 import { annotEdits, drawDims, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
 import { closeTracker, flipDriveDir, openTracker, sectionAtTracker, setDrivePlaying, tracker, trackerAlignmentsChanged } from './app/station.js';
@@ -71,7 +71,10 @@ import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCo
 import { openCopyPset } from './app/copypset.js';
 import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
 import { openDataExport } from './app/dataexport.js';
+import { openMeshExport } from './app/meshexport.js';
 import { openDashboard } from './app/dashboard.js';
+import { openGeotech } from './app/geotech.js';
+import { openSubLayer } from './app/sublayer.js';
 import { initShortcuts, openShortcuts, applyKeys, shortcutFor } from './app/shortcuts.js';
 import { initPalette } from './app/palette.js';
 import { queryMatches } from './scenequery.js';
@@ -797,6 +800,7 @@ document.addEventListener('click', (e) => {
     'drawing-run': () => exportDrawing(),
     'plan-outline': () => exportPlanOutline(),
     'ids-run': () => runIds(),
+    'ids-overview': () => showIdsOverview(),
     'ids-edit': async () => { const ids = await chosenIds(); if (ids !== false) openIdsEditor(ids?.text ?? null); },
     'compare-run': () => runCompare(),
     'box-select': () => setBoxSelect(!boxSelect.active),
@@ -832,6 +836,9 @@ document.addEventListener('click', (e) => {
     qto: () => qto.open(),
     cobie: () => openCobieDialog(),
     dashboard: () => openDashboard({ ensureIndex: () => filters.ensureIndex() }),
+    sublayer: () => openSubLayer(),
+    'mesh-export': () => openMeshExport(),
+    geotech: () => openGeotech({ ensureIndex: () => filters.ensureIndex(), setSelection: (map) => qto.ctx.setSelection(map), qto: (opts) => qto.open(opts) }),
     'data-export': () => openDataExport({ ensureIndex: () => filters.ensureIndex(), filterMatches: () => filters.matches() }),
     'toggle-xray': () => setXray(!state.xray),
     'storey-cut': () => { state.storeyCut = !state.storeyCut; renderStoreyItems(); if (state.storey) showStorey(state.storey); },
@@ -1894,7 +1901,8 @@ export const projects = new ProjectManager({
       alignments: (m.alignments || []).some((a) => a.alias || a.hidden) ? m.alignments.map((a) => ({ alias: a.alias || null, hidden: !!a.hidden })) : undefined,
       crs: m.crs !== m.crsDetected ? m.crs || null : undefined, // a coordinate system chosen by hand (#107)
       heightSys: m.heightSys !== m.heightSysDetected ? m.heightSys || null : undefined, // a height system chosen by hand (#230)
-      heightColors: m.terrain ? m.heightColors || false : undefined, contours: m.terrain ? m.contours || false : undefined })),
+      heightColors: m.terrain ? m.heightColors || false : undefined, contours: m.terrain ? m.contours || false : undefined,
+      layer: m.layerDef || undefined })), // a soil layer from an offset: how to build it again (#375)
     stationFormat: stationFormat.value, // the client's stationing format stays with the project (#29)
     annotEdits: annotEdits.size ? [...annotEdits] : undefined, // points chosen by hand (#48)
     drawDims: drawDims.size ? [...drawDims] : undefined, // dimensions and labels (#336)
@@ -1909,6 +1917,7 @@ export const projects = new ProjectManager({
     corridor: corridor.def ? { path: corridor.def.al.name, drawn: !!corridor.def.al.drawn, offsets: corridor.def.offsets, from: corridor.def.from, to: corridor.def.to } : null, // (#26)
     annotations: notes.items.length ? notes.toJSON() : undefined, // notes and arrows in the view (#130)
     clash: clashState(), // clash results with their status (#144)
+    ids: idsProjectState(), // the latest IDS check (#376)
     stationSets: stationSets.length ? setsToJSON() : undefined, // cross-section sets (#218)
     profileNotes: profNotes.length ? profNotesToJSON() : undefined, // texts, arrows and clouds in the profile (#295)
     workAreas: workAreasJSON(), // (#324)
@@ -1938,6 +1947,7 @@ export const projects = new ProjectManager({
       if (m.terrain && info && 'heightColors' in info) m.setHeightColors(info.heightColors || false);
       if (m.terrain && info && 'contours' in info && (info.contours || false) !== (m.contours || false)) setContours(m, info.contours || false);
       if (info && 'color' in info) m.setColor(info.color || null);
+      if (info?.layer) m.layerDef = info.layer;
       if (info && info.crs !== undefined) m.crs = info.crs || null; // chosen by hand; else as the file says
       if (info && info.heightSys !== undefined) m.heightSys = info.heightSys || null;
       const g = groupOf(m);
@@ -1960,6 +1970,7 @@ export const projects = new ProjectManager({
     notes.fromJSON(x?.annotations || []);
     profNotesFromJSON(x?.profileNotes);
     restoreClashes(x?.clash || null);
+    restoreIdsResults(x?.ids || null);
     renderModels();
   },
 });

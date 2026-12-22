@@ -26,6 +26,7 @@ export class QtoTable {
     this.group2 = NONE;
     this.extra = NONE; // an additional numeric property to sum (e.g. a Qto_ quantity)
     this.scope = 'visible';
+    this.only = null; // see open()
     this.sort = { col: 'label', dir: 1 };
     this.result = null;
     this.shareCache = new WeakMap(); // model -> {key, buckets, shares: Map(id -> clipShares)} (#249)
@@ -34,8 +35,13 @@ export class QtoTable {
     this.station = { al: null, from: '', to: '', left: '', right: '' };
   }
 
-  async open() {
+  /** only: a test of the index entry that limits the takeoff (e.g. the geotechnical strata, #374), told by onlyText. */
+  async open({ only = null, onlyText = '', group1 } = {}) {
     if (!this.ctx.viewer.models.length) return this.ctx.toast(t('msg.loadFirst'));
+    if (this.only && !only) this.group1 = 'attr:Class';
+    this.only = only;
+    this.onlyText = onlyText;
+    if (group1) { this.group1 = group1; this.group2 = NONE; }
     await this.ctx.ensureIndex();
     if (!this.#boundaryScope()) this.scope = this.ctx.state.selection.size ? 'selection' : 'visible';
     else this.#defaults();
@@ -155,7 +161,7 @@ export class QtoTable {
     let clipped = 0;
     for (const [m, id] of this.#elements()) {
       const d0 = m._pindex?.data.get(id);
-      if (!d0) continue;
+      if (!d0 || (this.only && !this.only(d0))) continue;
       let d = d0;
       if (bound) {
         if (m.hidden.has(id)) continue;
@@ -270,6 +276,7 @@ export class QtoTable {
     this.dialog.replaceChildren(
       h('h2', { id: 'qto-dialog-title', text: t('qto.title') }),
       h('p', { class: 'muted small', text: t('qto.intro') }),
+      this.only ? h('p', { class: 'small qto-only', text: this.onlyText }) : null,
       controls, bound,
       r.bound ? h('p', { class: 'small qto-bound-info', text: `${this.#boundText(r.bound)} ${t('qto.clipped', { n: fmtNum(r.total.count), clipped: fmtNum(r.clipped) })}` }) : null,
       table,
