@@ -1108,6 +1108,7 @@
           <select id="settings-orbit"><option value="turntable" data-i18n="set.orbitTurntable"></option><option value="free" data-i18n="set.orbitFree"></option></select></label>
         <label class="chk"><input type="checkbox" id="settings-edl" /> <span data-i18n="set.edl"></span></label>
         <label class="chk" data-i18n-title="set.singleKeysHint"><input type="checkbox" id="settings-single-keys" checked /> <span data-i18n="set.singleKeys"></span></label>
+        <div class="set-row"><button class="btn" type="button" id="settings-keys" data-i18n="keys.open"></button></div>
         <label class="field"><span data-i18n="set.budget"></span>
           <select id="settings-budget">
             <option value="auto" data-i18n="set.budgetAuto"></option>
@@ -1137,6 +1138,18 @@
       <p id="palette-status" class="muted small" role="status"></p>
       <p class="muted small" data-i18n="pal.hint"></p>
     </dialog>
+    <dialog id="keys-dialog" class="wide">
+      <h2 data-i18n="keys.title"></h2>
+      <input type="search" id="keys-filter" data-i18n-placeholder="keys.filter" data-i18n-aria-label="keys.filter" />
+      <p id="keys-status" class="muted small" role="status"></p>
+      <div class="keys-list"><table id="keys-table"></table></div>
+      <div class="dialog-btns">
+        <button class="btn" type="button" id="keys-import" data-i18n="keys.import"></button>
+        <input type="file" id="keys-file" accept=".json,application/json" hidden />
+        <button class="btn" type="button" id="keys-export" data-i18n="keys.export"></button>
+        <button class="btn" type="button" id="keys-reset" data-i18n="keys.reset"></button>
+      </div>
+    </dialog>
     <dialog id="help-dialog">
       <h2 data-i18n="help.title"></h2>
       <table>
@@ -1147,23 +1160,23 @@
         <tr><td data-i18n="help.ctrlClick"></td><td data-i18n="help.multi"></td></tr>
         <tr><td data-i18n="help.rightClick"></td><td data-i18n="help.rightClickDo"></td></tr>
         <tr><td>Esc</td><td data-i18n="help.esc"></td></tr>
-        <tr><td>F</td><td data-i18n="help.f"></td></tr>
-        <tr><td>H</td><td data-i18n="help.h"></td></tr>
-        <tr><td>B</td><td data-i18n="help.b"></td></tr>
-        <tr><td>I</td><td data-i18n="help.i"></td></tr>
-        <tr><td>Shift+H</td><td data-i18n="help.shiftH"></td></tr>
-        <tr><td>Shift+R</td><td data-i18n="help.shiftR"></td></tr>
-        <tr><td>E</td><td data-i18n="help.e"></td></tr>
-        <tr><td>M</td><td data-i18n="help.m"></td></tr>
+        <tr><td data-key-of="fit">F</td><td data-i18n="help.f"></td></tr>
+        <tr><td data-key-of="hide">H</td><td data-i18n="help.h"></td></tr>
+        <tr><td data-key-of="box-select">B</td><td data-i18n="help.b"></td></tr>
+        <tr><td data-key-of="isolate">I</td><td data-i18n="help.i"></td></tr>
+        <tr><td data-key-of="show-all">Shift+H</td><td data-i18n="help.shiftH"></td></tr>
+        <tr><td data-key-of="reset-view">Shift+R</td><td data-i18n="help.shiftR"></td></tr>
+        <tr><td data-key-of="toggle-edit">E</td><td data-i18n="help.e"></td></tr>
+        <tr><td data-key-of="toggle-measure">M</td><td data-i18n="help.m"></td></tr>
         <tr><td>Enter / Backspace</td><td data-i18n="help.measureKeys"></td></tr>
         <tr><td>Delete / Backspace</td><td data-i18n="help.measureDelete"></td></tr>
         <tr><td>Space</td><td data-i18n="help.laserFlip"></td></tr>
-        <tr><td>O</td><td data-i18n="help.o"></td></tr>
-        <tr><td>X</td><td data-i18n="help.x"></td></tr>
-        <tr><td>G</td><td data-i18n="help.g"></td></tr>
+        <tr><td data-key-of="toggle-ortho">O</td><td data-i18n="help.o"></td></tr>
+        <tr><td data-key-of="toggle-xray">X</td><td data-i18n="help.x"></td></tr>
+        <tr><td data-key-of="flag">G</td><td data-i18n="help.g"></td></tr>
         <tr><td>Page Up / Page Down</td><td data-i18n="help.pgUpDown"></td></tr>
-        <tr><td>W</td><td data-i18n="help.w"></td></tr>
-        <tr><td>Q</td><td data-i18n="help.q"></td></tr>
+        <tr><td data-key-of="walk">W</td><td data-i18n="help.w"></td></tr>
+        <tr><td data-key-of="qto">Q</td><td data-i18n="help.q"></td></tr>
         <tr><td>Ctrl+Enter</td><td data-i18n="help.ctrlEnter"></td></tr>
         <tr><td>Ctrl+K</td><td data-i18n="help.ctrlK"></td></tr>
       </table>

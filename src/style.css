@@ -920,6 +920,13 @@ dialog > h2 { padding-right: 36px; }
 .about-sign b { font-size: var(--fs-lg); }
 #help-dialog table { width: 100%; border-collapse: collapse; }
 #help-dialog td { padding: 4px 12px 4px 0; border-bottom: 1px solid var(--border); }
+/* keyboard shortcuts (#320) */
+#keys-filter { width: 100%; box-sizing: border-box; }
+.keys-list { max-height: 55vh; overflow: auto; margin: 8px 0; }
+#keys-table { width: 100%; border-collapse: collapse; }
+#keys-table td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--border); }
+#keys-table td:last-child { text-align: right; white-space: nowrap; }
+#keys-table .btn { min-width: 72px; font-family: var(--mono); } /* a key, like kbd */
 #projects-dialog .proj-list { max-height: 52vh; overflow: auto; margin-bottom: 8px; }
 #profile-dialog { width: min(960px, calc(100vw - 32px)); }
 .prof-row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }

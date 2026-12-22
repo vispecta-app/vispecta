@@ -250,6 +250,8 @@ Vispecta aims at WCAG 2.2 AA (#62).
 
 ## Shortcuts
 
+The keys below are the defaults. *Settings → Keyboard shortcuts* gives any command a key of your own (or none), flags a key that is already in use, and exports or imports the set as a small JSON file so an office can share one. Menus, tooltips and the in-app help show the keys in use.
+
 | Action | Shortcut |
 | --- | --- |
 | Move (pan) / select | Left mouse drag / click |

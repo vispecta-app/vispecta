@@ -26,6 +26,7 @@ import { meshEdges } from '../src/edges.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
 import { parseQuery, queryMatches, fuzzyScore } from '../src/scenequery.js';
+import { comboOf, actionFor, conflictOf, effectiveKeys, keysFromJSON } from '../src/shortcuts.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -2391,6 +2392,46 @@ async function main() {
       check('palette: Ctrl+K opens, finds and runs a command, hide/isolate queries with live count, undo, zero matches does nothing, Esc closes (#319)',
         pal.open === true && /Quantity/.test(pal.first) && pal.combobox && /36 elements/.test(pal.status) && pal.hid === 36 && pal.closed && pal.undone === 0
         && pal.isolated === 4 && /No matches/.test(pal.none) && pal.stillOpen && pal.esc && pal.ranQto, JSON.stringify(pal));
+    }
+    // custom keyboard shortcuts (#320): logic in Node, then give Quantity takeoff the X key on the railway sample
+    {
+      const k = effectiveKeys({ qto: 'Ctrl+Alt+P', 'toggle-xray': '' });
+      const imp = keysFromJSON(JSON.stringify({ type: 'vispecta-shortcuts', version: 1, keys: { qto: 'F', 'toggle-xray': 'X', fit: 'F', walk: 'Ctrl+K', foo: 'J', 'clear-planes': 'Shift++' } }), new Set(['qto', 'toggle-xray', 'fit', 'walk']));
+      check('shortcuts: key names, Shift+letter fallback, conflicts and reserved keys, import keeps one action per key',
+        comboOf({ key: 'h', shiftKey: true }) === 'Shift+H' && comboOf({ key: 'p', metaKey: true, altKey: true }) === 'Ctrl+Alt+P' && comboOf({ key: 'Shift', shiftKey: true }) === null
+        && actionFor(k, 'Shift+F') === 'fit' && actionFor(k, 'Shift+H') === 'show-all' && actionFor(k, 'Ctrl+Alt+P') === 'qto' && actionFor(k, 'X') === null
+        && conflictOf(k, 'qto', 'H') === 'hide' && conflictOf(k, 'qto', 'Ctrl+K') === 'reserved' && conflictOf(k, 'qto', 'J') === null
+        && imp.qto === 'F' && imp.fit === '' && !('toggle-xray' in imp) && !('walk' in imp) && !('foo' in imp), JSON.stringify(imp));
+      const ks = {};
+      await page2.evaluate(() => { document.activeElement?.blur(); document.querySelector('#settings-keys').click(); });
+      ks.open = await page2.evaluate(() => document.querySelector('#keys-dialog').open && document.querySelectorAll('#keys-table tr').length);
+      await page2.click('#keys-table [data-key-id="qto"]');
+      await page2.keyboard.press('x');
+      ks.conflict = await page2.textContent('#keys-status');
+      ks.notYet = await page2.evaluate(() => document.querySelector('#keys-table [data-key-id="toggle-xray"]').textContent);
+      await page2.keyboard.press('x');
+      ks.moved = await page2.evaluate(() => [...['qto', 'toggle-xray'].map((id) => document.querySelector(`#keys-table [data-key-id="${id}"]`).textContent),
+        document.querySelector('.menu-item[data-action="qto"] kbd')?.textContent, document.querySelector('[data-key-of="qto"]').textContent, localStorage.getItem('vispecta.shortcuts')]);
+      await page2.click('#keys-table [data-key-id="walk"]');
+      await page2.keyboard.press('Control+k');
+      ks.reserved = await page2.textContent('#keys-status');
+      await page2.keyboard.press('Escape');
+      ks.stillOpen = await page2.evaluate(() => document.querySelector('#keys-dialog').open);
+      await page2.evaluate(() => document.querySelector('#keys-dialog').close());
+      const xray0 = await page2.evaluate(() => window.onlineIfc.state.xray);
+      await page2.keyboard.press('x'); await page2.waitForTimeout(300);
+      ks.ranQto = await page2.evaluate(() => document.querySelector('#qto-dialog').open);
+      ks.xrayUntouched = (await page2.evaluate(() => window.onlineIfc.state.xray)) === xray0;
+      await page2.evaluate(() => document.querySelector('#qto-dialog').close());
+      await page2.setInputFiles('#keys-file', { name: 'office.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ type: 'vispecta-shortcuts', version: 1, keys: { fit: 'J' } })) });
+      await page2.waitForTimeout(200);
+      ks.imported = await page2.evaluate(() => [localStorage.getItem('vispecta.shortcuts'), document.querySelector('[data-action="fit"]').title]);
+      await page2.evaluate(() => document.querySelector('#keys-reset').click());
+      ks.reset = await page2.evaluate(() => [localStorage.getItem('vispecta.shortcuts'), document.querySelector('.menu-item[data-action="qto"] kbd')?.textContent, document.querySelector('[data-action="fit"]').title]);
+      check('shortcuts: dialog lists the commands, X for Quantity takeoff is flagged then moved, reserved Ctrl+K refused, X runs it, import, reset (#320)',
+        ks.open > 50 && /X-ray/.test(ks.conflict) && ks.notYet === 'X' && ks.moved[0] === 'X' && ks.moved[1] === '–' && ks.moved[2] === 'X' && ks.moved[3] === 'X'
+        && /"qto":"X"/.test(ks.moved[4]) && /Ctrl\+K/.test(ks.reserved) && ks.stillOpen && ks.ranQto && ks.xrayUntouched
+        && ks.imported[0] === '{"fit":"J"}' && /\(J\)$/.test(ks.imported[1]) && ks.reset[0] === null && ks.reset[1] === 'Q' && /\(F\)$/.test(ks.reset[2]), JSON.stringify(ks));
     }
     // editing an issue: title, description, labels, due date and an extra view, all in the BCF file
     const edit = await page2.evaluate(() => {
