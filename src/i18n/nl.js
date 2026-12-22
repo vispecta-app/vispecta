@@ -2216,6 +2216,8 @@ export default {
   'geo.range': "Volumes binnen een bereik …",
   'geo.none': "Geen geotechnische lagen (IfcGeotechnicalStratum) in de geladen modellen.",
   'geo.qtoNote': "Alleen geotechnische lagen.",
+  'geo.log': "Boorstaat",
+  'geo.logTop': "Bovenkant {z} m, {depth} m diep",
   'sl.menu': "Grondlaag uit een offset",
   'sl.menuDesc': "Een laag onder een oppervlak met een offset, met het volume",
   'sl.title': "Grondlaag uit een offset",

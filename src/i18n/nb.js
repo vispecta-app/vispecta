@@ -2216,6 +2216,8 @@ export default {
   'geo.range': "Volum i et område …",
   'geo.none': "Ingen geotekniske lag (IfcGeotechnicalStratum) i de innlastede modellene.",
   'geo.qtoNote': "Bare geotekniske lag.",
+  'geo.log': "Borelogg",
+  'geo.logTop': "Topp kote {z} m, {depth} m dyp",
   'sl.menu': "Jordlag fra en offset",
   'sl.menuDesc': "Et lag under en flate med en offset, med volumet",
   'sl.title': "Jordlag fra en offset",

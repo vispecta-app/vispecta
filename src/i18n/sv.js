@@ -2216,6 +2216,8 @@ export default {
   'geo.range': "Volymer inom ett område …",
   'geo.none': "Inga geotekniska lager (IfcGeotechnicalStratum) i de inlästa modellerna.",
   'geo.qtoNote': "Endast geotekniska lager.",
+  'geo.log': "Borrprofil",
+  'geo.logTop': "Överkant {z} m, {depth} m djup",
   'sl.menu': "Jordlager från en offset",
   'sl.menuDesc': "Ett lager under en yta med en offset, med dess volym",
   'sl.title': "Jordlager från en offset",

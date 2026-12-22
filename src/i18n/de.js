@@ -1763,6 +1763,8 @@ export default {
   'geo.range': "Volumen in einem Bereich …",
   'geo.none': "Keine geotechnischen Schichten (IfcGeotechnicalStratum) in den geladenen Modellen.",
   'geo.qtoNote': "Nur geotechnische Schichten.",
+  'geo.log': "Bohrprofil",
+  'geo.logTop': "Oberkante {z} m, {depth} m tief",
   'sl.menu': "Bodenschicht aus einem Versatz",
   'sl.menuDesc': "Eine Schicht unter einer Fläche mit Versatz, mit ihrem Volumen",
   'sl.title': "Bodenschicht aus einem Versatz",

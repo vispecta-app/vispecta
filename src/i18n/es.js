@@ -2216,6 +2216,8 @@ export default {
   'geo.range': "Volúmenes en un rango …",
   'geo.none': "No hay estratos geotécnicos (IfcGeotechnicalStratum) en los modelos cargados.",
   'geo.qtoNote': "Solo estratos geotécnicos.",
+  'geo.log': "Registro del sondeo",
+  'geo.logTop': "Boca a {z} m, {depth} m de profundidad",
   'sl.menu': "Capa de suelo por desplazamiento",
   'sl.menuDesc': "Una capa bajo una superficie con un desplazamiento, con su volumen",
   'sl.title': "Capa de suelo por desplazamiento",

@@ -1774,6 +1774,8 @@ const en = {
   'geo.range': "Volumes in a range …",
   'geo.none': "No geotechnical strata (IfcGeotechnicalStratum) in the loaded models.",
   'geo.qtoNote': "Geotechnical strata only.",
+  'geo.log': "Borehole log",
+  'geo.logTop': "Top {z} m, {depth} m deep",
   'sl.menu': "Soil layer from an offset",
   'sl.menuDesc': "A layer under a surface by an offset, with its volume",
   'sl.title': "Soil layer from an offset",

@@ -929,7 +929,7 @@ export class Viewer extends EventTarget {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
-    return this.#firstHit(this.raycaster);
+    return this.#firstHit(this.raycaster, null, true);
   }
 
   /**
@@ -940,7 +940,9 @@ export class Viewer extends EventTarget {
     return this.#firstHit(new THREE.Raycaster(origin, dir, 0, far), accept);
   }
 
-  #firstHit(raycaster, accept = null) {
+  /** throughSeeThrough: an element made see-through (#374: strata around a borehole) yields to what is behind it, if anything. */
+  #firstHit(raycaster, accept = null, throughSeeThrough = false) {
+    let seeThrough = null;
     const targets = [];
     for (const m of this.models) if (m.visible) targets.push(...m.pickTargets());
     const hits = raycaster.intersectObjects(targets, false);
@@ -951,9 +953,11 @@ export class Viewer extends EventTarget {
       const id = model.idFromHit(h.object, h.faceIndex);
       if (model.hidden.has(id) || (accept && !accept(model, id))) continue;
       const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
-      return { model, id, point: h.point.clone(), normal, object: h.object, face: h.face };
+      const hit = { model, id, point: h.point.clone(), normal, object: h.object, face: h.face };
+      if (throughSeeThrough && (model.elementOpacity.get(id) ?? 1) < 1) { seeThrough ||= hit; continue; }
+      return hit;
     }
-    return null;
+    return seeThrough;
   }
 
   /**

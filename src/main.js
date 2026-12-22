@@ -74,7 +74,8 @@ import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
 import { openDataExport } from './app/dataexport.js';
 import { openMeshExport } from './app/meshexport.js';
 import { openDashboard } from './app/dashboard.js';
-import { openGeotech } from './app/geotech.js';
+import { boreholePanel, openGeotech } from './app/geotech.js';
+import { boreholeOf } from './geotech.js';
 import { openSubLayer } from './app/sublayer.js';
 import { initShortcuts, openShortcuts, applyKeys, shortcutFor } from './app/shortcuts.js';
 import { initPalette } from './app/palette.js';
@@ -1457,6 +1458,9 @@ async function renderProps({ keepScroll = false } = {}) {
         data.guid ? h('div', { class: 'guid' }, h('span', { text: data.guid }), guidBtn) : null,
         viewer.models.length > 1 ? h('div', { class: 'muted', text: model.name }) : null,
       ));
+      // a borehole, or a layer of one: its log (#374)
+      const bh = boreholeOf(model, id);
+      if (bh !== null) parts.push(boreholePanel(model, bh, id, (l) => { select(model, [l], { activeId: l }); revealInTree(model, l); }));
       for (const sec of data.sections) parts.push(renderSection(model, id, sec));
     }
   }

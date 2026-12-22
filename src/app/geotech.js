@@ -2,13 +2,15 @@
 // of the user's choice), see through them (boreholes and the track stay visible) and read the volume
 // per type. Volumes inside a station range, the section box or a drawn area come from the quantity
 // takeoff, opened for the strata only.
+import * as THREE from 'three';
 import { t, fmtNum } from '../i18n.js';
 import { CATEGORICAL, keyLabel } from '../filters.js';
-import { STRATUM, strataGroups, strataKeys } from '../geotech.js';
+import { boreholeLog, isModelStratum, strataGroups, strataKeys } from '../geotech.js';
 import { $, ICONS, h, toast, viewer } from './core.js';
 
 let key = 'attr:Name', opacity = 0.6, groups = [];
 
+const m2 = (v) => v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const vol = (v) => v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
 
@@ -72,5 +74,29 @@ function render(dlg, ctx, keys) {
     h('div', { class: 'dialog-btns' },
       h('button', { class: 'btn', text: t('flt.resetColors'), onclick: () => { reset(); dlg.close(); } }),
       h('button', { class: 'btn primary', id: 'geo-range', text: t('geo.range'),
-        onclick: () => ctx.qto({ only: (d) => d['attr:Class'] === STRATUM, onlyText: t('geo.qtoNote'), group1: key }) })));
+        onclick: () => ctx.qto({ only: (d, m, id) => isModelStratum(m, id, d), onlyText: t('geo.qtoNote'), group1: key }) })));
+}
+
+/**
+ * The log of borehole bh as a column (properties panel): one band per layer, as high as the layer
+ * (at least one text line), in its colour in the 3D view; activeId is marked, pick(id) selects a layer.
+ * Null when the borehole has no parts with geometry.
+ */
+export function boreholePanel(model, bh, activeId, pick) {
+  const zOf = (id) => {
+    const b = model.getBox([id]);
+    return b.isEmpty() ? null : [viewer.toIfc(b.min).z, viewer.toIfc(b.max).z];
+  };
+  const log = boreholeLog(model, bh, zOf);
+  if (!log) return null;
+  const color = (id) => new THREE.Color(model.elementColor.get(id) ?? model.itemsOf(id)[0]?.[0].color ?? 0x999999).getHexString();
+  return h('section', { class: 'bh-log', 'aria-label': t('geo.log') },
+    h('div', { class: 'bh-head' }, h('strong', { text: `${t('geo.log')}: ${model.label(bh)}` }),
+      h('span', { class: 'muted small', text: t('geo.logTop', { z: m2(log.top), depth: m2(log.layers.at(-1).to) }) })),
+    h('ol', { class: 'bh-col' }, log.layers.map((l) => h('li', {},
+      h('button', { class: `bh-layer${l.id === activeId ? ' on' : ''}`, style: `min-height:${Math.max(20, Math.round((l.to - l.from) * 12))}px`,
+        'aria-pressed': String(l.id === activeId), onclick: () => pick(l.id) },
+      h('span', { class: 'bh-band', style: `background:#${color(l.id)}` }),
+      h('span', { class: 'bh-name', text: l.name }),
+      h('span', { class: 'bh-depth', text: `${m2(l.from)}–${m2(l.to)} m` }))))));
 }
