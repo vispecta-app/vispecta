@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { validateXML } from 'xmllint-wasm';
 import { writeArrayBuffer } from 'geotiff';
 import proj4 from 'proj4';
 import { stationAt, sAtStation, stationMarks, stationJumps, heightAt, verticalElements } from '../src/alignment-math.js';
@@ -1597,10 +1598,10 @@ async function main() {
     // axe-core with the rail sample loaded, beyond the start page (#204): the Views and Issues tabs, the
     // Settings and IDS dialogs
     await page2.evaluate(fs.readFileSync(path.join(ROOT, 'node_modules/axe-core/axe.min.js'), 'utf8'));
-    const axeRun = () => page2.evaluate(async () => {
-      const res = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, rules: { 'heading-order': { enabled: true } } });
+    const axeRun = (within = null) => page2.evaluate(async (q) => {
+      const res = await window.axe.run(q ? document.querySelector(q) : document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, rules: { 'heading-order': { enabled: true } } });
       return res.violations.filter((v) => ['serious', 'critical'].includes(v.impact) || v.id === 'heading-order').map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0].target.join(' ')}`);
-    });
+    }, within);
     const axe2 = {};
     for (const tab of ['views', 'issues']) {
       await page2.click(`.tab[data-tab="${tab}"]`);
@@ -1612,8 +1613,112 @@ async function main() {
       axe2[name] = await axeRun();
       await page2.evaluate((q) => document.querySelector(q).close(), `#${name}-dialog`);
     }
+    // IDS editor (#325): the four examples open and save without losing content, a new IDS made in the
+    // editor validates against the buildingSMART XSD, and "Check models" runs the check on it
+    const xsdDir = path.join(ROOT, 'tests/fixtures/ids-xsd');
+    const xsdOk = async (xml) => {
+      const r = await validateXML({ xml: [{ fileName: 'test.ids', contents: xml }], schema: [fs.readFileSync(path.join(xsdDir, 'ids.xsd'), 'utf8')],
+        preload: ['XMLSchema.xsd', 'datatypes.xsd', 'xml.xsd'].map((f) => ({ fileName: f, contents: fs.readFileSync(path.join(xsdDir, f), 'utf8') })) });
+      return r.valid || r.errors.map((e) => e.rawMessage).join(' | ').slice(0, 300);
+    };
+    const idseSave = async () => {
+      const [dl] = await Promise.all([page2.waitForEvent('download'), page2.click('#idse-save')]);
+      return fs.readFileSync(await dl.path(), 'utf8');
+    };
+    const idseOpen = async (example) => {
+      await page2.evaluate((ex) => {
+        if (!document.querySelector('#ids-dialog').open) document.querySelector('[data-action="ids"]').click();
+        const sel = document.querySelector('#ids-example');
+        sel.value = ex; sel.dispatchEvent(new Event('change'));
+        document.querySelector('[data-action="ids-edit"]').click();
+      }, example);
+      await page2.waitForSelector('#ids-editor[open]');
+      await page2.waitForFunction(() => document.querySelector('#loading').hidden && document.querySelector('#idse-psets').options.length);
+    };
+    const roundTrip = {};
+    for (const ex of fs.readdirSync(path.join(ROOT, 'public/examples/ids'))) {
+      await idseOpen(ex);
+      const saved = await idseSave();
+      const same = await page2.evaluate(([a, b]) => {
+        // element names, attributes and texts, in order, ignoring whitespace between elements
+        const canon = (el) => [el.localName, [...el.attributes].filter((x) => !x.name.startsWith('xmlns')).map((x) => `${x.name}=${x.value}`).sort(),
+          el.children.length ? '' : el.textContent.trim(), [...el.children].map(canon)];
+        const c = (s) => JSON.stringify(canon(new DOMParser().parseFromString(s, 'application/xml').documentElement));
+        return c(a) === c(b);
+      }, [fs.readFileSync(path.join(ROOT, 'public/examples/ids', ex), 'utf8'), saved]);
+      roundTrip[ex] = same && (await xsdOk(saved));
+      await page2.evaluate(() => document.querySelector('#ids-editor').close());
+    }
+    check('IDS editor: the four example files open and save without losing content, and validate against the IDS 1.0 XSD (#325)',
+      Object.keys(roundTrip).length === 4 && Object.values(roundTrip).every((v) => v === true), JSON.stringify(roundTrip));
+    // a new IDS: the pickers suggest names from the loaded models
+    await idseOpen('');
+    const picked = await page2.evaluate(() => {
+      const q = (s) => document.querySelector(s), opts = (id) => [...q(`#${id}`).options].map((o) => o.value);
+      const set = (el, v) => { el.value = v; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input')); };
+      q('#idse-new').click();
+      const empty = document.querySelectorAll('#idse-specs details').length;
+      set(q('#ids-editor [data-info="title"]'), 'Smoke test');
+      set(q('#ids-editor [data-info="date"]'), '2026-12-22');
+      q('#idse-add-spec').click();
+      const spec = () => q('#idse-specs > details:last-child');
+      const [classes, psets, props] = [opts('idse-classes'), opts('idse-psets'), opts('idse-props')];
+      const entityIn = spec().querySelector('.idse-facets .idse-val input');
+      set(entityIn, classes[0]);
+      // requirements: a property with a range, an attribute that is one of two values
+      set(spec().querySelectorAll('.idse-facets')[1].querySelector(':scope > select'), 'property');
+      const prop = spec().querySelectorAll('.idse-facets')[1].querySelector('.idse-facet');
+      const [pIn, bIn, vIn] = prop.querySelectorAll('.idse-val input');
+      set(pIn, psets[0]); set(bIn, props[0]);
+      set(prop.querySelectorAll('.idse-val select')[2], 'range'); set(vIn, '0..100');
+      set(spec().querySelectorAll('.idse-facets')[1].querySelector(':scope > select'), 'attribute');
+      const attr = spec().querySelectorAll('.idse-facets')[1].querySelectorAll('.idse-facet')[1];
+      set(attr.querySelector('.idse-val input'), 'Name');
+      set(attr.querySelectorAll('.idse-val select')[1], 'enum'); set(attr.querySelectorAll('.idse-val input')[1], 'A | B');
+      return { empty, classes: classes.length, ifc: classes.every((c) => /^IFC[A-Z0-9]+$/.test(c)), signal: classes.includes('IFCSIGNAL'), psets: psets.length, props: props.length, list: entityIn.getAttribute('list') };
+    });
+    const made = await idseSave();
+    check('IDS editor: class, property set and property pickers list names from the loaded models (#325)',
+      picked.empty === 0 && picked.classes > 0 && picked.ifc && picked.psets > 0 && picked.props > 0 && picked.list === 'idse-classes', JSON.stringify(picked));
+    const madeOk = await xsdOk(made);
+    check('IDS editor: a new IDS with a range and an enumeration validates against the IDS 1.0 XSD (#325)',
+      madeOk === true && /<xs:minInclusive value="0"\/><xs:maxInclusive value="100"\/>/.test(made) && /<xs:enumeration value="A"\/><xs:enumeration value="B"\/>/.test(made), String(madeOk));
+    // the editor alone: toasts and the view cube behind the modal are not its targets (axe target-size)
+    axe2.idsEditor = await axeRun('#ids-editor');
+    // an invalid IDS is not saved: a message says what is missing
+    const invalid = await page2.evaluate(async () => {
+      const name = document.querySelector('#idse-specs > details:last-child input');
+      name.value = ''; name.dispatchEvent(new Event('input'));
+      let downloads = 0;
+      const orig = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () { if (this.download) downloads++; else orig.call(this); };
+      document.querySelector('#idse-save').click();
+      HTMLAnchorElement.prototype.click = orig;
+      name.value = 'Spec'; name.dispatchEvent(new Event('input'));
+      return { downloads, toast: [...document.querySelectorAll('#toasts-alert .toast')].pop()?.textContent };
+    });
+    check('IDS editor: an IDS with a missing specification name is not saved, and a message says why (#325)', invalid.downloads === 0 && /1/.test(invalid.toast || ''), JSON.stringify(invalid));
+    // "Check models" checks the ticked models against the IDS in the editor (the Python run is stood in for)
+    const idseRun = await page2.evaluate(async () => {
+      const { python } = window.onlineIfc, orig = python.runCodeResult;
+      const sent = [];
+      python.runCodeResult = async (code, { files }) => {
+        sent.push(files[0].text);
+        return { result: JSON.stringify({ title: 'Smoke test', status: true, specs: [{ name: 'Spec', status: true, skipped: false, applicable: 0, pass: 0, fail: 0, cardinality: 'optional', requirements: [], failed: [], applicableIds: [] }] }) };
+      };
+      try {
+        document.querySelector('#idse-run').click();
+        await new Promise((r) => setTimeout(r, 300));
+      } finally { python.runCodeResult = orig; }
+      const panel = document.querySelector('#ids-panel');
+      return { runs: sent.length, models: document.querySelectorAll('#ids-models input:checked').length, title: sent[0]?.includes('<ids:title>Smoke test</ids:title>'),
+        panel: !panel.hidden, closed: !document.querySelector('#ids-editor').open && !document.querySelector('#ids-dialog').open };
+    });
+    check('IDS editor: "Check models" runs the IDS check on the ticked models and shows the results (#325)',
+      idseRun.runs === idseRun.models && idseRun.runs > 0 && idseRun.title && idseRun.panel && idseRun.closed, JSON.stringify(idseRun));
+    await page2.evaluate(() => document.querySelector('#ids-panel .cmp-head .icon-btn').click());
     await page2.click('.tab[data-tab="tree"]');
-    check('accessibility with the rail sample: Views, Issues, Settings, IDS (axe-core, #204)', Object.values(axe2).every((v) => !v.length), JSON.stringify(axe2).slice(0, 600));
+    check('accessibility with the rail sample: Views, Issues, Settings, IDS, IDS editor (axe-core, #204)', Object.values(axe2).every((v) => !v.length), JSON.stringify(axe2).slice(0, 600));
     // Python (#150): a model whose load failed in the worker is sent again with the next run, and the
     // chosen model stays the active one (the build has no Python runtime: a stand-in worker answers)
     const pyFail = await page2.evaluate(async () => {
