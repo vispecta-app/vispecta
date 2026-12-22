@@ -120,7 +120,7 @@ $('#sset-round').addEventListener('click', () => {
 });
 
 /** Value of an element's property for its label: 'Name', 'Tag', 'Pset_X.Mast' or just 'Mast'. */
-function labelOf(pindex, id, key) {
+export function labelOf(pindex, id, key) {
   const o = pindex?.data.get(id);
   if (!o) return '';
   const k = key.toLowerCase();

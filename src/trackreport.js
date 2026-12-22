@@ -2,7 +2,8 @@
 // vertical (gradients and roundings) and cant – and a list of stations every few metres with
 // coordinates, height, radius, gradient and cant. As CSV, Excel (.xlsx) and PDF.
 import { heightAt, pointAt, stationAt } from './alignment.js';
-import { pdfBytes, pdfStr } from './drawing.js';
+import { jpegObj, pdfBytes, pdfStr } from './drawing.js';
+import { logoSize, reportLogo } from './logo.js';
 import { writeXlsx } from './xlsx.js';
 import { csvField } from './csv.js';
 import { ABBR } from './format.js';
@@ -229,8 +230,13 @@ export function tablesToPdf(tables, { title = '', subtitle = '', dec = '.' } = {
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
   const kids = [];
+  // the report logo (#339) at the top right, above the header line; one image object for all pages
+  const logo = reportLogo();
+  const logoNo = logo ? objs.push(jpegObj(logo.jpeg)) : 0;
+  const [lw, lh] = logo ? logoSize(logo, 45, 10) : [0, 0];
   pages.forEach((pg, i) => {
     cur = pg;
+    if (logo) cur.push(`q ${(lw * k).toFixed(2)} 0 0 ${(lh * k).toFixed(2)} ${((W - m - lw) * k).toFixed(2)} ${((H - m - 8) * k).toFixed(2)} cm /Im2 Do Q`);
     text(m, m + 2, title, true, 12);
     if (subtitle) text(m, m + 7.5, subtitle, false, 8);
     line(m, m + 9.5, W - m, m + 9.5, 0.4);
@@ -239,7 +245,7 @@ export function tablesToPdf(tables, { title = '', subtitle = '', dec = '.' } = {
     const content = ['0 0 0 RG 0 0 0 rg 1 J 1 j', ...pg].join('\n');
     const no = objs.length + 1;
     kids.push(`${no} 0 R`);
-    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${(W * k).toFixed(2)} ${(H * k).toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${no + 1} 0 R >>`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${(W * k).toFixed(2)} ${(H * k).toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${logo ? ` /XObject << /Im2 ${logoNo} 0 R >>` : ''} >> /Contents ${no + 1} 0 R >>`);
     objs.push({ dict: `<< /Length ${content.length} >>`, stream: content });
   });
   objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;

@@ -139,6 +139,7 @@ export class ViewsPanel {
       current: this.capture('current'),
       views: this.views,
       issues: topics,
+      flags: this.ctx.flags?.() || [], // review flags (#334)
     }, null, 1);
   }
 
@@ -185,6 +186,7 @@ export class ViewsPanel {
       for (const tp of wsTopics) if (!have.has(tp.guid)) issues.topics.push(tp);
       issues.render();
     }
+    if (Array.isArray(ws.flags) && ws.flags.length) this.ctx.mergeFlags?.(ws.flags); // checked there
     if (ws.clouds.length || ws.cloudSlab) this.ctx.restoreClouds?.(ws.clouds, { slab: ws.cloudSlab });
     const loaded = new Set([...viewer.models, ...(viewer.clouds || [])].map((m) => m.name));
     const missing = [...ws.models, ...ws.clouds].map((m) => m.name).filter((n) => typeof n === 'string' && !loaded.has(n));

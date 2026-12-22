@@ -63,7 +63,7 @@
       <div class="brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle class="mark-dot" cx="32" cy="14" r="6"/><path class="mark-line" d="M6 30H19L28 48H36L45 30H58"/></svg><span class="brand-name">Vispecta</span><button class="beta-badge" data-action="about" data-i18n-title="beta.title">Beta</button></div>
 
       <label class="btn primary" data-i18n-title="tb.openTitle">
-        <input id="file-input" type="file" accept=".ifc,.IFC,.ifczip,.ifcxml,.json,.bcf,.bcfzip,.ids,.xml,.las,.laz,.e57,.ply,.xyz,.pts,.csv,.txt,.tif,.tiff,.tfw,.wld,.dwg,.dxf" multiple hidden />
+        <input id="file-input" type="file" accept=".ifc,.IFC,.ifczip,.ifcxml,.json,.bcf,.bcfzip,.ids,.xml,.las,.laz,.e57,.ply,.xyz,.pts,.ptx,.csv,.txt,.obj,.mtl,.png,.jpg,.jpeg,.tif,.tiff,.tfw,.wld,.dwg,.dxf" multiple hidden />
         <svg viewBox="0 0 24 24"><path d="M4 20h16M12 4v12m0 0-5-5m5 5 5-5"/></svg>
         <span data-i18n="tb.open"></span>
       </label>
@@ -201,6 +201,7 @@
         </button>
         <div class="menu-pop" data-pop="export" hidden>
           <button class="menu-item" data-action="plan-outline"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 6h9v4h7v8H4z" stroke-dasharray="3 2"/></svg></span><span class="mi-text"><b data-i18n="outl.menu"></b><small data-i18n="outl.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="data-export"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M10 10v9M15 13v4m0 0-2-2m2 2 2-2"/></svg></span><span class="mi-text"><b data-i18n="dx.menu"></b><small data-i18n="dx.menuDesc"></small></span></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="merge"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 4v5a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v3M18 4v5a4 4 0 0 1-4 4"/></svg></span><span class="mi-text"><b data-i18n="mi.merge"></b><small data-i18n="tb.mergeTitle"></small></span></button>
           <button class="menu-item" data-action="split"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 13h7v7h-7zM14 4l6 6M20 4l-6 6"/></svg></span><span class="mi-text"><b data-i18n="mi.split"></b><small data-i18n="split.menuTitle"></small></span></button>
@@ -283,6 +284,7 @@
           <div id="views"></div>
         </section>
         <section class="tab-body" id="tab-issues">
+          <div id="flags"></div>
           <div id="issues"></div>
         </section>
         <section class="tab-body" id="tab-filters">
@@ -333,7 +335,7 @@
               </section>
             </noscript>
             <label class="drop-zone" id="drop-zone">
-              <input id="file-input-2" type="file" accept=".ifc,.IFC,.ifczip,.ifcxml,.json,.bcf,.bcfzip,.ids,.xml,.las,.laz,.e57,.ply,.xyz,.pts,.csv,.txt,.tif,.tiff,.tfw,.wld,.dwg,.dxf" multiple hidden />
+              <input id="file-input-2" type="file" accept=".ifc,.IFC,.ifczip,.ifcxml,.json,.bcf,.bcfzip,.ids,.xml,.las,.laz,.e57,.ply,.xyz,.pts,.ptx,.csv,.txt,.obj,.mtl,.png,.jpg,.jpeg,.tif,.tiff,.tfw,.wld,.dwg,.dxf" multiple hidden />
               <svg class="mark drop-icon" viewBox="0 0 64 64" aria-hidden="true"><circle class="mark-dot" cx="32" cy="14" r="6"/><path class="mark-line" d="M6 30H19L28 48H36L45 30H58"/></svg>
               <h1 data-i18n="welcome.drop">Drag and drop IFC files here</h1>
               <p class="muted" data-i18n="welcome.or">or</p>
@@ -434,7 +436,10 @@
             </div>
             <div class="muted small" id="clash-summary"></div>
             <div class="clash-tools"><label class="field"><span data-i18n="clash.filter"></span><select id="clash-filter"></select></label>
-              <label class="chk"><input type="checkbox" id="clash-group" checked /> <span data-i18n="clash.grouped"></span></label></div>
+              <label class="chk"><input type="checkbox" id="clash-group" checked /> <span data-i18n="clash.grouped"></span></label>
+              <select id="clash-group-by" data-i18n-aria-label="clash.groupBy" data-i18n-title="clash.groupBy"><option value="a" data-i18n="clash.by.a"></option><option value="b" data-i18n="clash.by.b"></option><option value="classes" data-i18n="clash.by.classes"></option><option value="models" data-i18n="clash.by.models"></option><option value="station" data-i18n="clash.by.station"></option><option value="distance" data-i18n="clash.by.distance"></option><option value="property" data-i18n="clash.by.property"></option></select>
+              <input id="clash-group-param" type="text" size="8" hidden />
+              <select id="clash-group-al" data-i18n-aria-label="clash.groupAl" data-i18n-title="clash.groupAl" hidden></select></div>
             <div id="clash-list"></div>
             <div class="clash-foot">
               <button class="btn xs" data-action="clash-clouds" data-i18n="clash.clouds" data-i18n-title="clash.cloudsTitle"></button>
@@ -784,8 +789,8 @@
       <h2 data-i18n="clash.title"></h2>
       <p class="muted small" data-i18n="clash.intro"></p>
       <div class="clash-sets">
-        <div><h3 data-i18n="clash.setA"></h3><div id="clash-set-a"></div></div>
-        <div><h3 data-i18n="clash.setB"></h3><div id="clash-set-b"></div></div>
+        <div><h3 data-i18n="clash.setA"></h3><div id="clash-set-a"></div><label class="chk"><input type="checkbox" id="clash-asm-a" /> <span data-i18n="clash.assembly"></span></label></div>
+        <div><h3 data-i18n="clash.setB"></h3><div id="clash-set-b"></div><label class="chk"><input type="checkbox" id="clash-asm-b" /> <span data-i18n="clash.assembly"></span></label></div>
       </div>
       <div class="grid3">
         <label class="field"><span data-i18n="clash.type"></span><select id="clash-mode"><option value="hard" data-i18n="clash.mode.hard"></option><option value="clearance" data-i18n="clash.mode.clearance"></option></select></label>
@@ -793,6 +798,11 @@
         <label class="field" id="clash-buffer-row" hidden><span data-i18n="clash.buffer"></span><input id="clash-buffer" type="number" min="0" step="50" value="500" data-i18n-title="clash.bufferTitle" /></label>
       </div>
       <label class="chk"><input type="checkbox" id="clash-same" /> <span data-i18n="clash.sameModel"></span></label>
+      <details id="clash-exc"><summary data-i18n="clash.exceptions"></summary>
+        <p class="muted small" data-i18n="clash.excHint"></p>
+        <div id="clash-exc-list"></div>
+        <div class="clash-exc-add"><input id="clash-exc-a" type="text" placeholder="IfcPipeSegment" data-i18n-aria-label="clash.excA" /><span class="muted">×</span><input id="clash-exc-b" type="text" placeholder="IfcSleeve*" data-i18n-aria-label="clash.excB" /><button class="btn xs" type="button" data-action="clash-exc-add" data-i18n="clash.excAdd"></button></div>
+      </details>
       <div class="dialog-btns">
         <button class="btn" data-action="clash-results" data-i18n="clash.results"></button>
         <button class="btn primary" data-action="clash-run" data-i18n="clash.run"></button>
@@ -1009,6 +1019,18 @@
         <h3 data-i18n="set.crs"></h3>
         <button class="btn" type="button" data-action="crs-overview" data-i18n="set.crsOpen"></button>
       </section>
+      <section class="set-section" data-settings-section="reports">
+        <h3 data-i18n="set.reports"></h3>
+        <div class="field"><span data-i18n="set.logo"></span>
+          <div class="set-row">
+            <img id="report-logo-preview" class="report-logo-preview" alt="" hidden />
+            <button class="btn" type="button" id="report-logo-pick" data-i18n="set.logoChoose"></button>
+            <input type="file" id="report-logo-file" accept="image/png,image/jpeg,image/svg+xml,image/webp,image/gif" hidden />
+            <button class="btn" type="button" id="report-logo-remove" data-i18n="set.logoRemove" hidden></button>
+          </div>
+          <small class="muted" data-i18n="set.logoHint"></small>
+        </div>
+      </section>
       <section class="set-section" data-settings-section="view">
         <h3 data-i18n="set.view"></h3>
         <label class="field"><span data-i18n="tb.language"></span>
@@ -1067,6 +1089,7 @@
         <tr><td>Space</td><td data-i18n="help.laserFlip"></td></tr>
         <tr><td>O</td><td data-i18n="help.o"></td></tr>
         <tr><td>X</td><td data-i18n="help.x"></td></tr>
+        <tr><td>G</td><td data-i18n="help.g"></td></tr>
         <tr><td>Page Up / Page Down</td><td data-i18n="help.pgUpDown"></td></tr>
         <tr><td>W</td><td data-i18n="help.w"></td></tr>
         <tr><td>Q</td><td data-i18n="help.q"></td></tr>
