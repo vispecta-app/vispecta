@@ -78,7 +78,7 @@ function centroidWorld(model, q) {
 }
 
 /** Attributes for objects that are not in the property index (no geometry). */
-function basicAttrs(model, id) {
+export function basicAttrs(model, id) {
   const line = model.api.GetLine(model.modelID, id, false);
   const o = { 'attr:Class': model.typeName(id) };
   for (const k of ['Name', 'ObjectType', 'Tag', 'Description', 'LongName']) {

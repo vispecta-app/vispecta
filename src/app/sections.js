@@ -6,7 +6,7 @@ import { SectionViewer } from '../secview.js';
 import { SectionMarks, pointAt, heightAt, project, formatStation, parseStation, stationAt, sAtStation, stationMarks } from '../alignment.js';
 import { computeSection, planeAxes, layout, toSvg, withTileLines, AXIS_COLOR } from '../drawing.js';
 import { $, ICONS, h, markInvalid, toast, viewer } from './core.js';
-import { annotOptions, drawingOpts, editAnnotPoint, openDrawingDialog, planeLabel, renderAnnotClasses, resetAnnotPoints } from './drawing.js';
+import { addDim, annotOptions, dimOptions, drawingOpts, editAnnotPoint, removeDim, openDrawingDialog, planeLabel, renderAnnotClasses, resetAnnotPoints } from './drawing.js';
 import { planeStep } from './profile.js';
 import { drawnPaths } from './lines.js';
 import { renderStatus } from '../main.js';
@@ -16,6 +16,7 @@ import { today } from '../format.js';
 import { openSetOverview, openSetsDialog, setsFor, stepInSet } from './stationsets.js';
 import { createWorkArea } from './workarea.js';
 import { boxAxes } from '../viewer.js';
+import { DIM_CLICKS, DIM_COLOR, DIM_KINDS, LABEL_TEMPLATE, dimAt, dimMarks } from '../dims.js';
 
 // ====================================================================== sections
 export const AXIS_LABEL = { x: 'planes.x', y: 'planes.plan', z: 'planes.y', custom: 'planes.face' };
@@ -247,7 +248,7 @@ function openSecView(p, { popOut = false } = {}) {
       const plan = planeAxes(pl).horizontal;
       // the section window uses the classes chosen in the drawing dialog
       if (withPoints && !plan && !$('#ann-classes').children.length) renderAnnotClasses();
-      return computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: withPoints && !plan ? annotOptions({ force: true }) : null });
+      return computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: withPoints && !plan ? annotOptions({ force: true }) : null, dims: dimOptions() });
     },
     // with the set it steps through and the label of its station, e.g. the mast (#267)
     title: (pl) => [planeLabel(pl, viewer.planes.indexOf(pl)), pl.stepSet?.name, setItem(pl)?.label].filter(Boolean).join(' · '),
@@ -284,7 +285,7 @@ function openSecView(p, { popOut = false } = {}) {
     sheetSvg: (pl) => {
       const plan = planeAxes(pl).horizontal;
       if (pl.station) pl.stationLabel = `${t('st.axis')} ${stationText(pl)}`;
-      const section = computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions() });
+      const section = computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions(), dims: dimOptions() });
       if (!section.layers.size) return null;
       const opts = drawingOpts();
       const lay = layout(section, opts);
@@ -295,11 +296,78 @@ function openSecView(p, { popOut = false } = {}) {
     resetPoints: (pl) => resetAnnotPoints(pl),
     toggleCut: (pl) => togglePlaneCut(pl),
     onClose: () => viewer.setPlaneHighlight(null),
-    onPlane: (pl) => { viewer.setPlaneHighlight(pl); if (viewer.clouds.some((c) => c.stream)) setTimeout(refineClouds, 0); },
+    onPlane: (pl) => { viewer.setPlaneHighlight(pl); setDimTool(dimTool); if (viewer.clouds.some((c) => c.stream)) setTimeout(refineClouds, 0); },
+    // dimensions and labels (#336)
+    tool: () => dimTool,
+    toolKey: (key) => { if (key === 'Enter' && dimTool === 'chain' && dimPending.length >= 2) finishDim(secViewer.plane); else setDimTool(key === 'Escape' && !dimPending.length ? '' : dimTool); },
+    click: (pl, x, y) => dimClick(pl, x, y),
+    marks: () => dimLiveMarks(),
+    coordText: (pl, x, y) => [t('sv.coord', { x: x.toFixed(3), z: y.toFixed(3) }), dimTool && t(`dim.hint.${dimTool === 'delete' ? 'delete' : dimTool === 'label' && dimPending.length ? 'label2' : placing() ? 'place' : dimTool === 'chain' && dimPending.length >= 2 ? 'chain' : 'point'}`)].filter(Boolean).join(' · '),
   });
+  if (!secViewer.el.querySelector('.sv-dims')) {
+    dimSel = h('select', { class: 'sv-dims', title: t('dim.title'), 'aria-label': t('dim.title'), onchange: () => setDimTool(dimSel.value) },
+      ...['', ...DIM_KINDS, 'delete'].map((k) => h('option', { value: k, text: t(`dim.${k || 'off'}`) })));
+    dimTpl = h('input', { type: 'text', class: 'sv-dim-tpl', value: LABEL_TEMPLATE, title: t('dim.tplTitle'), 'aria-label': t('dim.tplTitle'), hidden: true });
+    secViewer.expBtn.parentElement.before(dimSel, dimTpl);
+  }
   secViewer.open(p);
   if (popOut && !secViewer.win) secViewer.popOut();
   viewer.setPlaneHighlight(p);
+}
+
+// ------------------------------------------------- dimensions and labels in the section window (#336)
+let dimTool = ''; // '' | a kind of DIM_KINDS | 'delete'
+let dimPending = []; // the points clicked so far
+let dimSel = null, dimTpl = null;
+function setDimTool(kind) {
+  dimTool = kind;
+  dimPending = [];
+  if (dimSel) dimSel.value = kind;
+  if (dimTpl) dimTpl.hidden = kind !== 'label';
+  secViewer?.el.classList.toggle('noting', !!kind);
+  secViewer?.render();
+}
+const dimsChanged = () => secViewer.update();
+/** The next click places the dimension line or the label's text (not snapped). */
+const placing = () => (['aligned', 'horizontal', 'vertical'].includes(dimTool) && dimPending.length === 2) || (dimTool === 'label' && dimPending.length === 1);
+function finishDim(pl) {
+  const it = { kind: dimTool, pts: dimPending.map((q) => q.p) };
+  if (dimTool === 'label') {
+    const ref = dimPending[0].ref;
+    it.guid = ref.m.api.GetLine(ref.m.modelID, ref.id, false)?.GlobalId?.value;
+    it.tpl = dimTpl.value.trim() || LABEL_TEMPLATE;
+    if (!it.guid) { toast(t('dim.noGuid')); dimPending = []; return secViewer.render(); }
+    // a property in the template needs the property index; drawn again once it is built
+    if (it.tpl.includes('.') && !ref.m._pindex) ref.m.buildPropertyIndex().then(dimsChanged, (e) => console.warn(e));
+  }
+  dimPending = [];
+  addDim(pl, it);
+  dimsChanged();
+}
+function dimClick(pl, x, y) {
+  if (!dimTool) return;
+  const px = secViewer.pxSize();
+  if (dimTool === 'delete') {
+    const hit = dimAt(secViewer.section?.dims?.items || [], [x, y], 8 * px);
+    if (hit) { removeDim(pl, hit.src || hit); dimsChanged(); }
+    return;
+  }
+  // points snap to the cut lines; a placement (dimension line, label text) goes where it is clicked
+  const sn = placing() ? null : secViewer.snap(x, y);
+  if (dimTool === 'label' && !dimPending.length && !sn?.ref) return toast(t('dim.noElement'));
+  const last = dimPending[dimPending.length - 1]?.p;
+  const p = sn ? [sn.x, sn.y] : [x, y];
+  if (dimTool === 'chain' && last && Math.hypot(p[0] - last[0], p[1] - last[1]) < 8 * px) return dimPending.length >= 2 ? finishDim(pl) : undefined;
+  dimPending.push({ p, ref: sn?.ref });
+  if (dimPending.length >= DIM_CLICKS[dimTool]) finishDim(pl); else secViewer.render();
+}
+function dimLiveMarks() {
+  const sec = secViewer?.section;
+  if (!sec) return [];
+  const k = 4.5 * secViewer.pxSize(); // as the live texts of the window: 4.5 px per paper mm
+  const out = sec.dims ? dimMarks(sec.dims.items, { ...sec.dims, ts: 1, k }) : [];
+  for (const { p } of dimPending) out.push({ text: '+', at: p, size: 4, anchor: 'middle', dy: 1.3, color: DIM_COLOR, live: true });
+  return out;
 }
 
 /**

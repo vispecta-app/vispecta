@@ -265,6 +265,36 @@ async function main() {
     const svg = fs.readFileSync(await dl.path(), 'utf8');
     check('SVG drawing of the section', svg.includes('<svg') && svg.length > 2000, `${svg.length} bytes`);
     {
+      // a horizontal dimension placed in the section window, snapped to the cut, goes into the SVG; undo takes it away (#336)
+      await page.evaluate(() => { const sel = document.querySelector('.secview .sv-dims'); sel.value = 'horizontal'; sel.dispatchEvent(new Event('change')); });
+      const spots = await page.evaluate(() => {
+        const sv = window.onlineIfc.secViewer, m = sv.svg.getScreenCTM(), r = sv.body.getBoundingClientRect();
+        const scr = (x, y) => { const q = new DOMPoint(x, -y).matrixTransform(m); return [q.x, q.y]; };
+        const inside = ([x, y]) => x > r.left + 20 && x < r.right - 20 && y > r.top + 20 && y < r.bottom - 20;
+        // two corners of one cut face, well apart on screen
+        for (const L of sv.section.layers.values()) for (const l of L.loops || []) {
+          const pts = l.map((q) => ({ q, s: scr(...q) })).filter((p) => inside(p.s));
+          for (const a of pts) for (const b of pts) if (Math.abs(a.s[0] - b.s[0]) > 60) return { a: a.s, b: b.s, d: Math.abs(a.q[0] - b.q[0]), place: [(a.s[0] + b.s[0]) / 2, Math.min(a.s[1], b.s[1]) - 30] };
+        }
+        return null;
+      });
+      if (spots) for (const q of [spots.a, spots.b, spots.place]) { await page.mouse.click(...q); await page.waitForTimeout(150); }
+      await page.waitForTimeout(500);
+      const want = spots ? spots.d.toFixed(3) : '-';
+      const live = await page.evaluate((w) => [...document.querySelectorAll('.secview .sv-svg > text')].some((x) => x.textContent === w), want);
+      await page.evaluate(() => { const sel = document.querySelector('.secview .sv-dims'); sel.value = ''; sel.dispatchEvent(new Event('change')); });
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await page.selectOption('#drw-format', 'svg');
+      const [dlDim] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
+      const svgDim = fs.readFileSync(await dlDim.path(), 'utf8');
+      const inSvg = svgDim.includes(`>${want}</text>`) && svgDim.includes('stroke="#1d3557"');
+      await page.evaluate(() => { window.onlineIfc.history.commit(); window.onlineIfc.history.undo(); });
+      await page.waitForTimeout(500);
+      const gone = await page.evaluate((w) => ![...document.querySelectorAll('.secview .sv-svg > text')].some((x) => x.textContent === w), want);
+      check('section window: a dimension snapped to the cut shows live and in the SVG, undo removes it (#336)', !!spots && live && inSvg && gone, JSON.stringify({ spots: !!spots, want, live, inSvg, gone }));
+    }
+    {
       // A4 tiles in the drawing dialog (#314): a 2 × 5 grid gives a PDF of 10 A4 pages; a grid over 3 × 8 is put back
       await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
       await page.waitForSelector('#drawing-dialog[open]');
