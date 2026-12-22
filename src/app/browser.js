@@ -8,8 +8,10 @@ import { CONTOUR_INTERVALS, openVolumeDialog, setContours, terrainLandXml } from
 import { cloudCard } from './clouds.js';
 import { cadCard, drawings } from './cad.js';
 import { crsChanged, crsRow } from './crs.js';
+import { moveText, openMoveDialog, setMove } from './move.js';
 import { csvRow } from '../csv.js';
 import { fmtBytes } from '../format.js';
+import { zipSync } from 'fflate';
 
 // ======================================================================= models
 /** File name with line-break opportunities after _ - . (long names without spaces wrap nicely). */
@@ -262,6 +264,8 @@ function modelCard(m) {
       h('button', { class: 'icon-btn', title: t('models.aliasTitle'), html: ICONS.edit, onclick: editAlias })),
     open ? h('div', { class: 'card-body' },
       h('div', { class: 'card-meta', text: `${fmtBytes(m.fileSize)}` }),
+      m.move ? h('div', { class: 'card-row' }, h('span', { class: 'badge-mod move-badge', text: moveText(m.move) }),
+        h('button', { class: 'btn xs', text: t('move.reset'), onclick: () => setMove(m, null) })) : null,
       changes,
       h('div', { class: 'card-row' }, h('label', { text: t('models.color') }), colorInput,
         h('button', { class: 'btn xs', onclick: () => { m.setColor(null); renderModels(); projects.touch?.(); }, text: t('models.original') })),
@@ -280,7 +284,9 @@ function modelCard(m) {
       m.alignments?.length ? h('div', { class: 'aln-list' }, h('div', { class: 'aln-head muted', text: t('aln.list', { n: m.alignments.length }) }), m.alignments.map(alignmentRow)) : null,
       h('div', { class: 'card-btns' },
         h('button', { class: 'btn sm', onclick: () => viewer.fitBox(m.getBox()), text: t('models.zoom') }),
+        h('button', { class: 'btn sm move-btn', onclick: () => openMoveDialog(m), text: t('move.open') }),
         h('button', { class: `btn sm${m.changes.length ? ' primary-outline' : ''}`, onclick: () => saveIfc(m), text: t('models.downloadIfc') }),
+        h('button', { class: 'btn sm', onclick: () => saveIfc(m, true), text: t('models.downloadIfczip') }),
         h('button', { class: 'btn sm', onclick: () => exportCsv(m), text: t('models.exportCsv') }),
         h('button', {
           class: 'btn sm danger',
@@ -306,9 +312,12 @@ function modelCard(m) {
   return card;
 }
 
-async function saveIfc(model) {
+async function saveIfc(model, zip = false) {
   const name = model.changes.length ? model.name.replace(/(\.ifc)?$/i, '_edited.ifc') : model.name;
-  download(name, await model.getBytes(), 'application/x-step');
+  const bytes = await model.getBytes();
+  // IFCZIP (#340): the same .ifc in a zip, often 5–10× smaller
+  if (zip) download(name.replace(/(\.ifc)?$/i, '.ifczip'), zipSync({ [name.replace(/(\.ifc)?$/i, '.ifc')]: bytes }), 'application/zip');
+  else download(name, bytes, 'application/x-step');
 }
 
 async function exportCsv(model) {

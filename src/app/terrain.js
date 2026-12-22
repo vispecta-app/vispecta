@@ -13,6 +13,7 @@ import { $, $$, download, h, markInvalid, state, toast, viewer, withLoading } fr
 import { allAlignments, alnLabel, clipSegment, secViewer } from './sections.js';
 import { modelTitle, renderModels } from './browser.js';
 import { crsChanged, crsFromRules } from './crs.js';
+import { modelMoves } from './move.js';
 import { afterModelsChanged, checkCoordinates, checkUnits, projects } from '../main.js';
 import { hasScene } from './clouds.js';
 import { readLandXmlAlignments, transformAlignments } from '../landxml-alignment.js';
@@ -527,6 +528,7 @@ export async function openIfcFiles(list, keys = null, { fit = true } = {}) {
         model.crs = model.crsDetected = normalizeCrs(model.georef?.map?.crs); // its map coordinate system (#107)
         model.heightSys = model.heightSysDetected = normalizeHeight(model.georef?.map?.vdatum); // and its height system (#230)
         if (!model.crs && !keys) model.crs = crsFromRules(file.name); // not when a project opens it (#228)
+        model.move = modelMoves.get(file.name) || null; // moved by hand before, under this file name (#326)
         viewer.addModel(model);
         checkUnits(model);
         if (key) projects.modelAdded(model, file, key);

@@ -61,6 +61,7 @@ import { groupOf, modelTitle, newModelGroup, renderModels } from './app/browser.
 import { crsChanged, openCrsOverview, projectCrsChosen, setProjectCrsChosen, updateCrsChip } from './app/crs.js';
 import { buildTerrain, openIfcFiles, openMeshFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
 import { plyHasFaces } from './mesh.js';
+import { endMovePick, modelMoves, movePick, movePickClick, movesFromJSON, movesToJSON, setMove } from './app/move.js';
 import { CLOUD_FILE, cloudSettings, cloudsChanged, fileHandles, fileId, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
 import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCorridorHits, showCorridor } from './app/corridor.js';
 import { openCopyPset } from './app/copypset.js';
@@ -157,7 +158,10 @@ narrow.addEventListener?.('change', restorePanels);
 
 async function openFiles(files) {
   const all = [...files];
-  const list = all.filter((f) => /\.ifc$/i.test(f.name));
+  const list = all.filter((f) => /\.(ifc|ifczip)$/i.test(f.name));
+  // ifcXML (#340): IfcOpenShell cannot read it either (0.8.5: "temporarily disabled", 0.9: not implemented), so say what to do instead of "cannot be opened"
+  const xmlIfcs = all.filter((f) => /\.ifcxml$/i.test(f.name));
+  if (xmlIfcs.length) toast(t('msg.ifcXml', { names: xmlIfcs.map((f) => f.name).join(', ') }));
   const workspaces = all.filter((f) => /\.json$/i.test(f.name));
   const bcfs = all.filter((f) => /\.(bcf|bcfzip)$/i.test(f.name));
   // .xml: an IDS file while the IDS dialog is open, else LandXML (surface -> terrain #45, alignments #174)
@@ -179,7 +183,7 @@ async function openFiles(files) {
     if (tif) tif.__world = await w.text();
   }
   const cads = all.filter((f) => CAD_FILE.test(f.name)); // DWG / DXF drawings (#135)
-  const rest = all.filter((f) => ![list, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads, meshes, meshParts].some((g) => g.includes(f)));
+  const rest = all.filter((f) => ![list, xmlIfcs, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads, meshes, meshParts].some((g) => g.includes(f)));
   if (rest.length) toast(t('msg.unknownFiles', { names: rest.map((f) => f.name).join(', ') }));
   if (!list.length && !workspaces.length && !bcfs.length && !idss.length && !clouds.length && !landxmls.length && !tiffs.length && !cads.length && !meshes.length) return;
   if (list.length) await openIfcFiles(list);
@@ -454,6 +458,7 @@ export async function loadBytes(name, data, { replace = null } = {}) {
     }
     if (state.active?.model === replace) state.active = { model, id: state.active.id };
     searchIndex.delete(replace);
+    if (model.move) crsChanged({ quiet: true }); // placed again with its move (#326)
   } else {
     viewer.addModel(model);
   }
@@ -564,6 +569,7 @@ export function applySelection() {
   renderSelBars();
   renderProps();
   renderStatus();
+  viewer.dispatchEvent(new Event('selectionchanged'));
 }
 
 /** Selection from tree/class rows: Ctrl/Cmd+click toggles a row, Shift+click selects a range. */
@@ -621,6 +627,7 @@ function selectionCount() {
 
 viewer.addEventListener('pick', ({ hit, originalEvent: e }) => {
   if (lineTool.active) { lineToolClick(hit, e); return; }
+  if (movePick.model) { movePickClick(hit); return; } // Move model: two points (#326)
   if (measure.mode && !state.pickPlaneMode) {
     // while measuring only a label selects a measurement: a click near its points starts a new one
     const id = measure.current ? null : measure.pickAt(e.clientX, e.clientY, true);
@@ -629,6 +636,11 @@ viewer.addEventListener('pick', ({ hit, originalEvent: e }) => {
     return;
   }
   if (notes.mode && !state.pickPlaneMode) { notesClick(e); return; }
+  if (state.pickPlaneMode === 'look') {
+    if (hit?.normal) viewer.lookAtFace(hit.point, hit.normal);
+    setPickPlaneMode(false);
+    return;
+  }
   if (state.pickPlaneMode) {
     if (hit?.normal) {
       // Put the plane 2 cm behind the face so the cut becomes visible.
@@ -770,7 +782,11 @@ document.addEventListener('click', (e) => {
     'compare-run': () => runCompare(),
     'plane-face': () => {
       if (!viewer.models.length) return toast(t('msg.loadFirst'));
-      setPickPlaneMode(!state.pickPlaneMode);
+      setPickPlaneMode(state.pickPlaneMode !== true);
+    },
+    'look-face': () => {
+      if (!viewer.models.length) return toast(t('msg.loadFirst'));
+      setPickPlaneMode(state.pickPlaneMode === 'look' ? false : 'look');
     },
     'section-box': () => {
       if (!viewer.models.length) return toast(t('msg.loadFirst'));
@@ -873,13 +889,15 @@ function dataUrlToBlob(url) {
   return new Blob([arr], { type: head.slice(5, head.indexOf(';')) });
 }
 
+// on: true (section through a face), 'look' (look at a face, #322) or false
 function setPickPlaneMode(on) {
   state.pickPlaneMode = on;
-  $('[data-action="plane-face"]').classList.toggle('on', on);
-  $('#viewport').classList.toggle('picking', on);
+  $('[data-action="plane-face"]').classList.toggle('on', on === true);
+  $('[data-action="look-face"]').classList.toggle('on', on === 'look');
+  $('#viewport').classList.toggle('picking', !!on);
   const hint = $('#mode-hint');
   hint.hidden = !on;
-  hint.textContent = t('planes.faceHint');
+  hint.textContent = t(on === 'look' ? 'look.faceHint' : 'planes.faceHint');
 }
 
 function setEditMode(on) {
@@ -981,6 +999,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); finishLineTool(false); return; }
     if (e.key === 'Backspace') { e.preventDefault(); lineTool.pts.pop(); updateAlignments(); return; }
   }
+  if (e.key === 'Escape' && movePick.model) { endMovePick(); return; }
   if (e.key === 'Escape' && tracker.playing) { setDrivePlaying(false); return; }
   if (e.target.closest('input, textarea, select, .cm-editor')) return;
   // with Ctrl or Cmd held a letter is the browser's (Ctrl+F find, Ctrl+H history ...): no letter
@@ -1661,6 +1680,7 @@ function openSettings(section = null) {
   try { theme = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
   $('#settings-theme').value = ['dark', 'light', 'black'].includes(theme) ? theme : 'auto';
   $('#settings-viewcube').checked = !viewCube.el.hidden;
+  $('#settings-orbit').value = viewer.orbitMode;
   $('#settings-edl').checked = !!viewer.edl;
   $('#settings-single-keys').checked = singleKeyShortcuts();
   let budget = null;
@@ -1685,6 +1705,12 @@ $('#settings-theme').addEventListener('change', (e) => {
   applyTheme();
 });
 $('#settings-viewcube').addEventListener('change', (e) => setViewCube(e.target.checked));
+const ORBIT_KEY = 'vispecta.orbitMode';
+try { viewer.setOrbitMode(localStorage.getItem(ORBIT_KEY)); } catch { /* ignore */ }
+$('#settings-orbit').addEventListener('change', (e) => {
+  viewer.setOrbitMode(e.target.value);
+  try { localStorage.setItem(ORBIT_KEY, viewer.orbitMode); } catch { /* ignore */ }
+});
 $('#settings-edl').addEventListener('change', (e) => { setEdl(e.target.checked); renderModels(); });
 $('#settings-single-keys').addEventListener('change', (e) => {
   try { localStorage.setItem(SINGLE_KEYS_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ }
@@ -1757,6 +1783,7 @@ export const projects = new ProjectManager({
     for (const c of [...viewer.clouds]) viewer.removeCloud(c); // a project holds its point clouds too (#52)
     for (const d of [...drawings]) removeDrawing(d, { quiet: true }); // and its drawings
     viewer.projectCrs = null; viewer.displayCrs = []; viewer.exportCrs = null; setProjectCrsChosen(false); // and its coordinate system (#107)
+    movesFromJSON(null); // and its models moved by hand (#326)
     state.selection.clear();
     state.treeKeys.clear();
     state.active = null;
@@ -1790,6 +1817,7 @@ export const projects = new ProjectManager({
     clash: clashState(), // clash results with their status (#144)
     stationSets: stationSets.length ? setsToJSON() : undefined, // cross-section sets (#218)
     profileNotes: profNotes.length ? profNotesToJSON() : undefined, // texts, arrows and clouds in the profile (#295)
+    modelMoves: movesToJSON(), // models moved by hand, per file name (#326)
   }),
   setExtra: (x) => {
     // drawing presets of the project join the ones in this browser (#51)
@@ -1822,6 +1850,8 @@ export const projects = new ProjectManager({
     viewer.displayCrs = Array.isArray(x?.displayCrs) ? x.displayCrs.filter((c) => typeof c === 'string').slice(0, 2) : [];
     viewer.exportCrs = typeof x?.exportCrs === 'string' ? x.exportCrs : null;
     restoreCloudSettings(x?.clouds || [], { slab: x?.cloudSlab });
+    movesFromJSON(x?.modelMoves);
+    for (const m of viewer.models) m.move = modelMoves.get(m.name) || null; // (#326)
     crsChanged({ quiet: true });
     updateAlignments();
     const cd = x?.corridor, cal = cd && allAlignments().find((a) => a.name === cd.path && !!a.drawn === cd.drawn);
@@ -2248,6 +2278,7 @@ function captureState() {
     models: viewer.models.map((m) => ({
       m, hidden: [...m.hidden], colors: [...m.elementColor], opac: [...m.elementOpacity],
       vis: m.ownVisible !== false, color: m.overrideColor ? m.overrideColor.getHex() : null, opacity: m.opacity, group: m.groupId || null,
+      move: m.move || null, // (#326)
     })),
     groups: state.modelGroups.map((g) => ({ ...g })),
     planes: viewer.planes.map((p) => ({
@@ -2265,7 +2296,7 @@ function captureState() {
   };
   const r = (x) => Math.round(x * 1e4) / 1e4;
   const key = JSON.stringify({
-    models: st.models.map((x) => [uidOf(x.m), x.hidden.length, x.hidden, x.colors, x.opac, x.vis, x.color, x.opacity, x.group]),
+    models: st.models.map((x) => [uidOf(x.m), x.hidden.length, x.hidden, x.colors, x.opac, x.vis, x.color, x.opacity, x.group, x.move]),
     groups: st.groups.map((g) => [g.id, g.name, g.visible]),
     planes: st.planes.map((p) => [p.axis, p.n.map(r), r(p.c), p.enabled, p.cut3d, p.boxPart, p.station ? [p.station.al.id || p.station.al.name, r(p.station.s)] : null]),
     measures: st.measures.map((m) => m.id),
@@ -2290,6 +2321,7 @@ function restoreState(st) {
     m.setColor(x.color);
     m.setOpacity(x.opacity);
     m.groupId = x.group;
+    if (JSON.stringify(m.move || null) !== JSON.stringify(x.move)) setMove(m, x.move); // (#326)
   }
   state.modelGroups = st.groups.map((g) => ({ ...g }));
   for (const m of viewer.models) { const g = state.modelGroups.find((x) => x.id === m.groupId); m.setGroupHidden(g ? !g.visible : false); }
@@ -2344,7 +2376,7 @@ function describeChange(a, b) {
   else if (dh < 0) out.push(t('undo.show', { n: fmtNum(-dh) }));
   const k = (s, f) => JSON.stringify(s.models.map(f));
   if (k(A, (x) => [x.colors, x.opac]) !== k(B, (x) => [x.colors, x.opac])) out.push(t('undo.colours'));
-  if (k(A, (x) => [x.vis, x.color, x.opacity, x.group]) !== k(B, (x) => [x.vis, x.color, x.opacity, x.group]) || JSON.stringify(A.groups) !== JSON.stringify(B.groups)) out.push(t('undo.models'));
+  if (k(A, (x) => [x.vis, x.color, x.opacity, x.group, x.move]) !== k(B, (x) => [x.vis, x.color, x.opacity, x.group, x.move]) || JSON.stringify(A.groups) !== JSON.stringify(B.groups)) out.push(t('undo.models'));
   if (A.planes.length < B.planes.length) out.push(t('undo.addSection'));
   else if (A.planes.length > B.planes.length) out.push(t('undo.removeSection'));
   else if (JSON.stringify(A.planes.map((p) => [p.n, p.c, p.enabled, p.cut3d])) !== JSON.stringify(B.planes.map((p) => [p.n, p.c, p.enabled, p.cut3d]))) out.push(t('undo.moveSection'));
