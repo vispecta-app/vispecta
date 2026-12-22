@@ -1287,4 +1287,11 @@ export default {
   'move.pickFrom': "Klik på et punkt på modellen (Esc: stop)",
   'move.pickTo': "Klik nu hvor punktet hører hjemme (Esc: stop)",
   'move.done': "{name}: {by}",
+  'measure.laser': "Laser",
+  'measure.laserTitle': "Afstande fra en flade: langs den til nærmeste kant eller åbning, og vinkelret ud til fladen overfor",
+  'measure.hint.laser': "Peg på en flade: linjer langs den til nærmeste kanter og vinkelret ud. Klik gemmer målingen · Mellemrum: anden side.",
+  'measure.laser.vert': "Langs fladen, op/ned",
+  'measure.laser.side': "Langs fladen, til siden",
+  'measure.laser.square': "Vinkelret på fladen",
+  'help.laserFlip': "Laser: linjer i fladen til den anden side",
 };

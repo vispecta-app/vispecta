@@ -1740,4 +1740,11 @@ export default {
   'move.pickFrom': "Klikk på et punkt på modellen (Esc: avbryt)",
   'move.pickTo': "Klikk nå der punktet hører hjemme (Esc: avbryt)",
   'move.done': "{name}: {by}",
+  'measure.laser': "Laser",
+  'measure.laserTitle': "Avstander fra en flate: langs den til nærmeste kant eller åpning, og vinkelrett ut til flaten overfor",
+  'measure.hint.laser': "Pek på en flate: linjer langs den til nærmeste kanter og vinkelrett ut. Klikk beholder målingen · Mellomrom: andre siden.",
+  'measure.laser.vert': "Langs flaten, opp/ned",
+  'measure.laser.side': "Langs flaten, sideveis",
+  'measure.laser.square': "Vinkelrett på flaten",
+  'help.laserFlip': "Laser: linjer i flaten til den andre siden",
 };

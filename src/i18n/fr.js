@@ -1740,4 +1740,11 @@ export default {
   'move.pickFrom': "Cliquez sur un point du modèle (Échap : arrêter)",
   'move.pickTo': "Cliquez maintenant là où ce point doit se trouver (Échap : arrêter)",
   'move.done': "{name}: {by}",
+  'measure.laser': "Laser",
+  'measure.laserTitle': "Distances depuis une face : le long de celle-ci jusqu’à l’arête ou l’ouverture la plus proche, et perpendiculairement jusqu’à la surface opposée",
+  'measure.hint.laser': "Pointez une face : lignes le long de celle-ci jusqu’aux arêtes les plus proches et perpendiculairement. Un clic garde la mesure · Espace : autre côté.",
+  'measure.laser.vert': "Le long de la face, haut/bas",
+  'measure.laser.side': "Le long de la face, latéralement",
+  'measure.laser.square': "Perpendiculaire à la face",
+  'help.laserFlip': "Laser : lignes dans la face de l’autre côté",
 };

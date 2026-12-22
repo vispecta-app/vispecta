@@ -1740,4 +1740,11 @@ export default {
   'move.pickFrom': "Klicka på en punkt på modellen (Esc: avbryt)",
   'move.pickTo': "Klicka nu där punkten hör hemma (Esc: avbryt)",
   'move.done': "{name}: {by}",
+  'measure.laser': "Laser",
+  'measure.laserTitle': "Avstånd från en yta: längs den till närmaste kant eller öppning, och vinkelrätt ut till ytan mittemot",
+  'measure.hint.laser': "Peka på en yta: linjer längs den till närmaste kanter och vinkelrätt ut. Klick behåller mätningen · Mellanslag: andra sidan.",
+  'measure.laser.vert': "Längs ytan, upp/ner",
+  'measure.laser.side': "Längs ytan, i sidled",
+  'measure.laser.square': "Vinkelrätt mot ytan",
+  'help.laserFlip': "Laser: linjer i ytan till andra sidan",
 };

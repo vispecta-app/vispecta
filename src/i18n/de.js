@@ -1287,4 +1287,11 @@ export default {
   'move.pickFrom': "Klicken Sie auf einen Punkt am Modell (Esc: Abbruch)",
   'move.pickTo': "Klicken Sie jetzt, wo der Punkt hingehört (Esc: Abbruch)",
   'move.done': "{name}: {by}",
+  'measure.laser': "Laser",
+  'measure.laserTitle': "Abstände von einer Fläche: entlang bis zur nächsten Kante oder Öffnung und senkrecht bis zur gegenüberliegenden Fläche",
+  'measure.hint.laser': "Auf eine Fläche zeigen: Linien entlang bis zu den nächsten Kanten und senkrecht davon. Klick behält die Messung · Leertaste: andere Seite.",
+  'measure.laser.vert': "Entlang der Fläche, auf/ab",
+  'measure.laser.side': "Entlang der Fläche, seitlich",
+  'measure.laser.square': "Senkrecht zur Fläche",
+  'help.laserFlip': "Laser: Linien in der Fläche zur anderen Seite",
 };

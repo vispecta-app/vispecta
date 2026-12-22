@@ -1740,4 +1740,11 @@ export default {
   'move.pickFrom': "Haz clic en un punto del modelo (Esc: parar)",
   'move.pickTo': "Ahora haz clic donde debe estar ese punto (Esc: parar)",
   'move.done': "{name}: {by}",
+  'measure.laser': "Láser",
+  'measure.laserTitle': "Distancias desde una cara: a lo largo de ella hasta el borde o hueco más cercano, y perpendicular hasta la superficie opuesta",
+  'measure.hint.laser': "Apunte a una cara: líneas a lo largo de ella hasta los bordes más cercanos y perpendicular. Un clic guarda la medición · Espacio: otro lado.",
+  'measure.laser.vert': "A lo largo de la cara, arriba/abajo",
+  'measure.laser.side': "A lo largo de la cara, lateral",
+  'measure.laser.square': "Perpendicular a la cara",
+  'help.laserFlip': "Láser: líneas en la cara hacia el otro lado",
 };
