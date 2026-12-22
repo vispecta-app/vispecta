@@ -1765,7 +1765,7 @@ function yieldToPage() {
   return new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
 }
 
-function rawIndexValue(v) {
+export function rawIndexValue(v) {
   if (v === null || v === undefined) return undefined;
   if (typeof v === 'object' && !Array.isArray(v)) {
     const x = '_representationValue' in v ? v._representationValue : v.value;

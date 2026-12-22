@@ -69,6 +69,7 @@ import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCo
 import { openCopyPset } from './app/copypset.js';
 import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
 import { openDataExport } from './app/dataexport.js';
+import { openCobieDialog } from './app/cobie.js';
 import { clearReportLogo, reportLogo, setReportLogo } from './logo.js';
 
 
@@ -818,6 +819,7 @@ document.addEventListener('click', (e) => {
     'toggle-ortho': () => { if (walk.active) walk.stop(); setOrtho(!viewer.isOrtho); },
     walk: () => walk.toggle(),
     qto: () => qto.open(),
+    cobie: () => openCobieDialog(),
     'data-export': () => openDataExport({ ensureIndex: () => filters.ensureIndex(), filterMatches: () => filters.matches() }),
     'toggle-xray': () => setXray(!state.xray),
     'storey-cut': () => { state.storeyCut = !state.storeyCut; renderStoreyItems(); if (state.storey) showStorey(state.storey); },
