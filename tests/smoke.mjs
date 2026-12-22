@@ -2178,6 +2178,37 @@ ENDSEC;
     }, meas.pts);
     check('measure: click a measurement in the view to select it, Delete removes it', measDel.picked && measDel.lineSel && measDel.afterInput && measDel.removed && measDel.selected === null, JSON.stringify(measDel));
     check('measure: the list is collapsed; a caret opens one measurement with its own copy button', meas.collapsed.items === 3 && meas.collapsed.tables === 0 && meas.opened.tables === 1 && meas.opened.copy && meas.opened.single, JSON.stringify({ c: meas.collapsed, o: meas.opened }));
+    // laser (#333): in-face lines end on the face plane inside the element, flipped ones are not shorter;
+    // a click keeps the reading; imperial units re-label it and are remembered
+    const laser = await page2.evaluate((pts) => {
+      const { measure, viewer } = window.onlineIfc;
+      measure.clear();
+      measure.setMode('laser');
+      const out = [];
+      for (const p of pts) {
+        const hit = viewer.pick(...p);
+        if (!hit?.normal) continue;
+        const near = measure.laser(hit);
+        measure.laserFar = true;
+        const far = measure.laser(hit);
+        measure.laserFar = false;
+        const n = hit.normal.clone().normalize(), box = hit.model.getBox([hit.id]).expandByScalar(0.002);
+        const P = near.points[0], len = (m, k) => (m.kinds.includes(k) ? P.distanceTo(m.points[m.kinds.indexOf(k) + 1]) : 0);
+        const inFace = near.kinds.map((k, i) => (k === 'square' ? 0 : Math.abs(near.points[i + 1].clone().sub(P).dot(n)))).every((d) => d < 1e-3);
+        const inBox = near.kinds.every((k, i) => k === 'square' || box.containsPoint(near.points[i + 1]));
+        out.push({ kinds: near.kinds.join(','), inFace, inBox, farOk: ['vert', 'side'].every((k) => len(far, k) >= len(near, k) - 1e-9) });
+      }
+      measure.handleClick(...pts[0]);
+      const m = measure.items.at(-1);
+      const metric = measure.rows().at(-1).value;
+      measure.setUnit('ftin');
+      const ftin = measure.rows().at(-1).value, label = m.objects?.labels[0]?.el.textContent;
+      const saved = localStorage.getItem('vispecta.measureUnit');
+      measure.setUnit('m');
+      measure.setMode(null); measure.clear();
+      return { out, type: m?.type, metric, ftin, label, saved };
+    }, meas.pts);
+    check('measure: laser lines along a face and square off it; kept; ft-in re-labels and is remembered (#333)', laser.out.length && laser.out.every((r) => r.kinds && r.inFace && r.inBox && r.farOk) && laser.type === 'laser' && /[↕↔⊥] [\d.,]+ m/.test(laser.metric) && /\d' \d+/.test(laser.ftin) && /'/.test(laser.label) && laser.saved === 'ftin', JSON.stringify(laser));
     // ---------------------------------------------------------------- clash detection (#144)
     const clashRun = async (a, b, mode, val) => {
       await page2.evaluate(([a, b, mode, val]) => {

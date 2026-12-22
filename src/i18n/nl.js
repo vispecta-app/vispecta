@@ -1726,4 +1726,11 @@ export default {
   'prof.note.hint.cloud': "Klik op een hoek van de wolk",
   'prof.note.hint.cloud2': "Klik op de tegenoverliggende hoek",
   'prof.note.hint.delete': "Klik op een annotatie om haar te verwijderen · Esc: stoppen",
+  'measure.laser': "Laser",
+  'measure.laserTitle': "Afstanden vanaf een vlak: erlangs tot de dichtstbijzijnde rand of opening, en haaks erop tot het vlak ertegenover",
+  'measure.hint.laser': "Wijs een vlak aan: lijnen erlangs tot de dichtstbijzijnde randen en haaks erop. Klik bewaart de meting · Spatie: andere kant.",
+  'measure.laser.vert': "Langs het vlak, op/neer",
+  'measure.laser.side': "Langs het vlak, zijwaarts",
+  'measure.laser.square': "Haaks op het vlak",
+  'help.laserFlip': "Laser: lijnen in het vlak naar de andere kant",
 };

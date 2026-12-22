@@ -1273,4 +1273,11 @@ export default {
   'prof.note.hint.cloud': "Klik i et hjørne af skyen",
   'prof.note.hint.cloud2': "Klik i det modsatte hjørne",
   'prof.note.hint.delete': "Klik på en annotering for at slette den · Esc: stop",
+  'measure.laser': "Laser",
+  'measure.laserTitle': "Afstande fra en flade: langs den til nærmeste kant eller åbning, og vinkelret ud til fladen overfor",
+  'measure.hint.laser': "Peg på en flade: linjer langs den til nærmeste kanter og vinkelret ud. Klik gemmer målingen · Mellemrum: anden side.",
+  'measure.laser.vert': "Langs fladen, op/ned",
+  'measure.laser.side': "Langs fladen, til siden",
+  'measure.laser.square': "Vinkelret på fladen",
+  'help.laserFlip': "Laser: linjer i fladen til den anden side",
 };
