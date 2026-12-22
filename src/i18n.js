@@ -744,7 +744,7 @@ const en = {
   'welcome.types': 'IFC models · DWG/DXF drawings · point clouds (.las/.laz/.e57/.ply/.xyz/.pts/.ptx) · meshes (.obj/.ply) · terrain (GeoTIFF .tif, LandXML surface) · LandXML alignments (converted to IFC 4.3) · BCF issues (.bcf/.bcfzip) · IDS (.ids) · workspace (.vispecta.json)',
   'drop.hint': 'Drop the files to open them',
   'msg.unknownFiles': 'These files cannot be opened here: {names}',
-  'models.downloadIfczip': 'Download IFCZIP', 'err.zipNoIfc': 'The zip contains no .ifc file.', 'err.zipManyIfc': 'The zip contains {n} .ifc files: put one model in each IFCZIP.', 'msg.ifcXml': 'ifcXML cannot be opened yet: {names}. Save it as IFC (STEP) or IFCZIP in the authoring tool.',
+  'models.downloadIfczip': 'Download IFCZIP', 'err.zipNoIfc': 'The zip contains no .ifc file.', 'err.zipManyIfc': 'The zip contains {n} .ifc files: put one model in each IFCZIP.', 'msg.ifcXml': "Converted from ifcXML to IFC: {names}. Check the model: not every ifcXML construct is read.", 'err.ifcXmlBad': "The file is not ifcXML of IFC2X3, IFC4 or IFC4X3.",
   'merge.text': 'Combine models into a single IFC file. The first model keeps its project, units and coordinate system. Sites, buildings and storeys with the same GlobalId are combined.',
   'merge.note': 'The models must use the same IFC schema. The merge runs directly on the files, so large models (several hundred MB) can be merged too. “Replace the source models” keeps only the merged model in the view; the sources are removed only once it has opened, so nothing is lost if opening fails.',
   'merge.progress': 'Merging {name} …',

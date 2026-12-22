@@ -1070,7 +1070,7 @@ export default {
   'welcome.types': 'Modelos IFC · planos DWG/DXF · nubes de puntos (.las/.laz/.e57/.ply/.xyz/.pts/.ptx) · mallas (.obj/.ply) · terreno (GeoTIFF .tif, superficie LandXML) · ejes LandXML (convertidos a IFC 4.3) · incidencias BCF (.bcf/.bcfzip) · IDS (.ids) · espacio de trabajo (.vispecta.json)',
   'drop.hint': 'Suelta los archivos para abrirlos',
   'msg.unknownFiles': 'Estos archivos no se pueden abrir aquí: {names}',
-  'models.downloadIfczip': 'Descargar IFCZIP', 'err.zipNoIfc': 'El zip no contiene ningún archivo .ifc.', 'err.zipManyIfc': 'El zip contiene {n} archivos .ifc: un solo modelo por IFCZIP.', 'msg.ifcXml': 'ifcXML aún no se puede abrir: {names}. Guárdelo como IFC (STEP) o IFCZIP en el programa de origen.',
+  'models.downloadIfczip': 'Descargar IFCZIP', 'err.zipNoIfc': 'El zip no contiene ningún archivo .ifc.', 'err.zipManyIfc': 'El zip contiene {n} archivos .ifc: un solo modelo por IFCZIP.', 'msg.ifcXml': "Convertido de ifcXML a IFC: {names}. Revise el modelo: no se lee todo el ifcXML.", 'err.ifcXmlBad': "El archivo no es ifcXML de IFC2X3, IFC4 o IFC4X3.",
   'merge.text': 'Combinar modelos en un solo archivo IFC. El primer modelo conserva su proyecto, sus unidades y su sistema de coordenadas. Los emplazamientos, edificios y plantas con el mismo GlobalId se combinan.',
   'merge.note': 'Los modelos deben usar el mismo esquema IFC. La combinación se hace directamente sobre los archivos, así que también se pueden combinar modelos grandes (varios cientos de MB). “Sustituir los modelos de origen” deja solo el modelo combinado en la vista; los modelos de origen se quitan solo cuando este se ha abierto, así que no se pierde nada si falla la apertura.',
   'merge.progress': 'Combinando {name} …',

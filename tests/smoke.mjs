@@ -3112,8 +3112,26 @@ ENDSEC;
     ]);
     await page2.waitForTimeout(1500);
     const zipToasts = await page2.evaluate(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' | '));
-    check('IFCZIP: the zipped bridge opens with the same elements and properties, two .ifc and ifcXML get a message',
-      ifczip.same && ifczip.step.startsWith('ISO-10303-21') && /2 \.ifc files/.test(zipToasts) && /ifcXML cannot be opened yet: model\.ifcxml/.test(zipToasts), JSON.stringify({ ...ifczip, zipToasts }));
+    check('IFCZIP: the zipped bridge opens with the same elements and properties, two .ifc and an empty ifcXML get a message',
+      ifczip.same && ifczip.step.startsWith('ISO-10303-21') && /2 \.ifc files/.test(zipToasts) && !/Converted/.test(zipToasts) && /not ifcXML of IFC2X3, IFC4 or IFC4X3/.test(zipToasts), JSON.stringify({ ...ifczip, zipToasts }));
+    // ---------------------------------------------------------------- ifcXML (#340): IFC4 and IFC2X3 ifcXML converted to STEP
+    await page2.setInputFiles('#file-input', ['wall.ifcxml', 'wall-ifc2x3.ifcxml'].map((f) => path.join(ROOT, 'tests/fixtures', f)));
+    await page2.waitForFunction(() => ['wall.ifc', 'wall-ifc2x3.ifc'].every((n) => window.onlineIfc.viewer.models.some((m) => m.name === n)), null, { timeout: 60000 });
+    await idle(page2);
+    const ifcXml = await page2.evaluate(async () => {
+      const v = window.onlineIfc.viewer, a = v.models.find((m) => m.name === 'wall.ifc'), b = v.models.find((m) => m.name === 'wall-ifc2x3.ifc');
+      const rows = (await a.exportRows()).rows.map((r) => `${r.Class}|${r.Name}|${r.Storey}|${r['Calculated quantities.Volume (m³)']}`).sort();
+      const props = async (m, id) => (await m.api.properties.getPropertySets(m.modelID, id, true, false)).flatMap((ps) => ps.HasProperties.map((p) => `${ps.Name.value}.${p.Name.value}=${p.NominalValue.value}`));
+      const wall = (m, cls) => [...m.elementIds].find((id) => m.typeName(id) === cls);
+      const out = { schemas: [a.schema, b.schema], rows, propsA: await props(a, wall(a, 'IfcWall')), wallB: b.api.GetLine(b.modelID, 10)?.Tag?.value, propsB: await props(b, 10),
+        bytes: new TextDecoder().decode((await a.getBytes()).subarray(0, 20)), toasts: [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' | ') };
+      v.removeModel(a); v.removeModel(b);
+      return out;
+    });
+    check('ifcXML: IFC4 and IFC2X3 ifcXML open as converted IFC with spatial tree, geometry and properties',
+      ifcXml.schemas.join() === 'IFC4,IFC2X3' && ifcXml.rows.join() === "IfcBuildingElementProxy|Kegle|Ground floor|0.167,IfcWall|Støttevæg 'A'|Ground floor|4.5"
+      && ifcXml.propsA.join() === 'Pset_WallCommon.Reference=W-01,Pset_WallCommon.IsExternal=true,Pset_WallCommon.ThermalTransmittance=0.25'
+      && ifcXml.wallB === 'W-2' && ifcXml.propsB.join() === 'Pset_WallCommon.LoadBearing=false' && ifcXml.bytes.startsWith('ISO-10303-21') && /Converted from ifcXML to IFC: wall\.ifcxml\./.test(ifcXml.toasts) && /Converted from ifcXML to IFC: wall-ifc2x3\.ifcxml/.test(ifcXml.toasts), JSON.stringify(ifcXml));
     // ---------------------------------------------------------------- track parameters and report (#137)
     await page2.evaluate(() => { window.onlineIfc.viewer.fitAll?.(); document.querySelector('[data-action="toggle-trackparams"]').click(); });
     await page2.waitForTimeout(1500);
@@ -4269,7 +4287,7 @@ ENDSEC;
     server.close();
   }
   // errors that are expected: the bad files (IFC, the BCF "zip bomb") are logged by the loaders on purpose
-  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large|simulated: out of memory|stand-in crash|Broken COPC hierarchy|\.ifc files: put one model/i.test(e));
+  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large|simulated: out of memory|stand-in crash|Broken COPC hierarchy|\.ifc files: put one model|not ifcXML of IFC2X3/i.test(e));
   check('no page errors and no console errors', unexpected.length === 0, unexpected.slice(0, 5).join(' | '));
   console.log(`\n${failed ? 'FAILED' : 'OK'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   process.exit(failed ? 1 : 0);
