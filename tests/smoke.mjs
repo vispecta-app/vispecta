@@ -19,6 +19,7 @@ import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { toggleFlags, flagsFromJSON } from '../src/flags.js';
 import { crossFilter, chartBars, toggleFilter, dueBucket } from '../src/dashboard.js';
 import { strataGroups } from '../src/geotech.js';
+import { layerMesh, parseOffsets } from '../src/sublayer.js';
 import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
@@ -1195,6 +1196,48 @@ async function main() {
       });
       check('geotechnical strata: four types coloured and see-through, volumes per type = element volumes within 0.1 %, takeoff for strata only, reset (#374)',
         geo.rows === 4 && geo.colored && geo.see && Math.abs(geo.sum - geo.ref) <= geo.ref * 0.001 && geo.qto === 4 && geo.reset, JSON.stringify(geo));
+    }
+    // soil layer from an offset (#375): in Node a closed mesh (its signed volume = thickness × area where the
+    // reference has heights) and the offset table; on the railway sample a 0.3 m layer under the terrain,
+    // its volume = 0.3 m × area, the same as its solid's volume, doubled at 0.6 m, kept in the project
+    {
+      const lm = layerMesh({ al: { poly: [[0, 0], [100, 0]], cum: [0, 100], length: 100 }, s0: 0, s1: 100, left: 5, right: 5, grid: 1, refZ: (x) => (x < 50 ? 10 : NaN), off: () => 0.3 });
+      let V = 0;
+      const P = (k) => [lm.xy[2 * k], lm.xy[2 * k + 1], lm.zs[k]];
+      for (let i = 0; i < lm.tris.length; i += 3) {
+        const [a, b, c] = [P(lm.tris[i]), P(lm.tris[i + 1]), P(lm.tris[i + 2])];
+        V += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+      }
+      const po = parseOffsets('0+000 0,3\n0+100;1.2', (x) => (/^0\+(\d+)$/.test(x) ? +x.slice(2) : null));
+      check('soil layer: closed mesh with volume = thickness × area, offsets by station parsed (#375)',
+        Math.abs(V - 49 * 10 * 0.3) < 1e-6 && JSON.stringify(po) === '[{"st":0,"off":0.3},{"st":100,"off":1.2}]' && parseOffsets('x 1', () => null).bad === 'x 1', JSON.stringify({ V, po }));
+      await page2.evaluate(() => document.querySelector('[data-action="sublayer"]').click());
+      await page2.waitForSelector('#sublayer[open] #sl-build');
+      const n0 = await page2.evaluate(() => window.onlineIfc.viewer.models.length);
+      await page2.evaluate(() => { document.querySelector('#sl-offset').value = '0.3'; document.querySelector('#sl-build').click(); });
+      await page2.waitForSelector('#sublayer #sl-total', { timeout: 120000 });
+      const sl1 = await page2.evaluate(() => {
+        const { viewer, projects } = window.onlineIfc;
+        const m = viewer.models.find((x) => x.layerDef);
+        const tot = document.querySelector('#sl-total').dataset;
+        const ids = [...m.elementIds];
+        return { n: viewer.models.length, ref: document.querySelector('#sl-ref').selectedOptions[0]?.textContent, cls: m.typeName(ids[0]), volume: +tot.volume, area: +tot.area,
+          solid: m.sumQuantities(ids).volume, saved: projects.ctx.getExtra().models.find((i) => i.name === m.name)?.layer?.offsets };
+      });
+      await page2.evaluate(() => { const o = document.querySelector('#sl-offset'); o.value = '0.6'; o.dispatchEvent(new Event('change', { bubbles: true })); });
+      await page2.waitForFunction((v) => +document.querySelector('#sl-total')?.dataset.volume > v * 1.5, sl1.volume, { timeout: 120000 });
+      const sl2 = await page2.evaluate(() => {
+        const { viewer } = window.onlineIfc;
+        const ms = viewer.models.filter((x) => x.layerDef);
+        const out = { n: viewer.models.length, layers: ms.length, volume: +document.querySelector('#sl-total').dataset.volume };
+        document.querySelector('#sublayer').close();
+        for (const m of ms) viewer.removeModel(m); // later checks see the sample as it was
+        return out;
+      });
+      check('soil layer: 0.3 m under the sample terrain, volume = 0.3 × area, = its solid, rebuilt at 0.6 m on change, saved in the project (#375)',
+        sl1.n === n0 + 1 && /Terrain/.test(sl1.ref) && /GeotechnicalStratum/i.test(sl1.cls) && sl1.area > 1000 && Math.abs(sl1.volume - 0.3 * sl1.area) < sl1.volume * 0.01
+        && Math.abs(sl1.solid - sl1.volume) < sl1.volume * 0.05 && sl1.saved === '0.3' && sl2.n === n0 + 1 && sl2.layers === 1 && Math.abs(sl2.volume - 2 * sl1.volume) < sl1.volume * 0.02,
+        JSON.stringify({ sl1, sl2 }));
     }
     // render styles and background (#321): edges of a cube; the four styles on the railway sample from the View menu
     {
