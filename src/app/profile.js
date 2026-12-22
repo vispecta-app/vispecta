@@ -2,9 +2,10 @@
 // and driving along an alignment.
 import { t, fmtNum } from '../i18n.js';
 import { heightAt, formatStation, parseStation, stationAt, sAtStation, stationMarks, verticalElements } from '../alignment.js';
-import { computeSection, computeProfile, setProfileBands, layout, seriesBounds, toSvg, toPdfPages, toDxf, renderBackground, profileSheets } from '../drawing.js';
+import { computeSection, computeProfile, setProfileBands, layout, seriesBounds, toSvg, toPdfPages, toDxf, renderBackground, profileSheets, withTileLines } from '../drawing.js';
 import { $, $$, download, h, markInvalid, toast, viewer, withLoading } from './core.js';
 import { annotOptions } from './drawing.js';
+import { paperOf, tileIds, wireTiles } from './tiles.js';
 import { allAlignments, alnLabel, renderPlanes, secViewer, sectionLetter, setStationPlane } from './sections.js';
 import { hasScene, streamAlong } from './clouds.js';
 import { today } from '../format.js';
@@ -66,8 +67,15 @@ function profileRange() {
 
 // scale, sheets and title block (#294): remembered in this browser
 const SHEET_KEY = 'vispecta.profSheet';
-const SHEET_IDS = { h: '#prof-hscale', v: '#prof-vscale', overlap: '#prof-overlap', project: '#prof-tb-project', number: '#prof-tb-number', rev: '#prof-tb-rev', drawn: '#prof-tb-drawn' };
-try { const o = JSON.parse(localStorage.getItem(SHEET_KEY) || 'null'); if (o) for (const [k, id] of Object.entries(SHEET_IDS)) if (o[k] != null) $(id).value = String(o[k]); } catch { /* ignore */ }
+const SHEET_IDS = { h: '#prof-hscale', v: '#prof-vscale', overlap: '#prof-overlap', project: '#prof-tb-project', number: '#prof-tb-number', rev: '#prof-tb-rev', drawn: '#prof-tb-drawn',
+  paper: '#prof-paper', ...Object.fromEntries(tileIds('prof').map((x) => [x, `#${x}`])) }; // the paper and A4 tiles too (#314)
+const fieldVal = (el) => (el.type === 'checkbox' ? el.checked : el.value);
+try {
+  const o = JSON.parse(localStorage.getItem(SHEET_KEY) || 'null');
+  if (o) for (const [k, id] of Object.entries(SHEET_IDS)) if (o[k] != null) { if ($(id).type === 'checkbox') $(id).checked = o[k] === true; else $(id).value = String(o[k]); }
+} catch { /* ignore */ }
+if (!$('#prof-paper').value) $('#prof-paper').value = 'A3';
+wireTiles('prof');
 if (!$('#prof-hscale').value) $('#prof-hscale').value = 'fit';
 if (!$('#prof-vscale').value) $('#prof-vscale').value = '100';
 
@@ -87,7 +95,7 @@ for (const id of Object.values(SHEET_IDS)) {
   $(id).addEventListener('change', () => {
     profileResult = null;
     sheetUi();
-    try { localStorage.setItem(SHEET_KEY, JSON.stringify(Object.fromEntries(Object.entries(SHEET_IDS).map(([k, i]) => [k, $(i).value])))); } catch { /* ignore */ }
+    try { localStorage.setItem(SHEET_KEY, JSON.stringify(Object.fromEntries(Object.entries(SHEET_IDS).map(([k, i]) => [k, fieldVal($(i))])))); } catch { /* ignore */ }
   });
 }
 
@@ -100,7 +108,7 @@ function titleFields(i = 0, n = 1) {
 
 function profileOpts() {
   const colors = $('#prof-colors').value, fields = titleFields();
-  return { paper: $('#prof-paper').value, scale: 'fit', fill: $('#prof-fill').checked, mono: colors === 'mono', colors, ...(fields.length ? { fields } : {}) };
+  return { paper: paperOf('prof'), scale: 'fit', fill: $('#prof-fill').checked, mono: colors === 'mono', colors, ...(fields.length ? { fields } : {}) };
 }
 
 function profileInfo(al, from, to, exag, n) {
@@ -326,7 +334,7 @@ export async function exportProfile(fmt) {
   const r = profileResult || (await computeProfileNow());
   if (r) await exportRange(r.al, r.s0, r.s1, r.info.exag, fmt, { section: r.section, info: r.info });
 }
-for (const id of ['#prof-from', '#prof-to', '#prof-exag', '#prof-colors', '#prof-paper', '#prof-fill']) $(id).addEventListener('change', () => { profileResult = null; });
+for (const id of ['#prof-from', '#prof-to', '#prof-exag', '#prof-colors', '#prof-paper', '#prof-fill', ...tileIds('prof').map((x) => `#${x}`)]) $(id).addEventListener('change', () => { profileResult = null; });
 
 // ------------------------------------------------------------------ profile window (#291)
 // The longitudinal profile live in a window like the section window: stations along, real heights up,
@@ -398,7 +406,7 @@ export async function openProfileViewer() {
       if (!sec) return null;
       const fixed = fixedScale();
       const [pg] = fixed ? profilePages(p.al, p.s0, p.s1, windowExag(p), { only: (sh) => sheetAt(sh, p.cursor) }) : profilePages(p.al, p.s0, p.s1, p.exag, { section: sec });
-      return pg ? toSvg(pg.section, pg.lay, pg.info, pg.opts) : null;
+      return pg ? withTileLines(toSvg(pg.section, pg.lay, pg.info, pg.opts), pg.lay) : null;
     },
     // export from the window (#294): with the scale, sheets and title block of the dialog
     exportItems: (p) => [

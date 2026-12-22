@@ -1191,7 +1191,8 @@ const FIELDS_H = 8; // mm: the row of title block fields
  * the end of the one before it.
  */
 export function profileSheets(s0, s1, { paper = 'A3', scale = 1000, overlap = 0, labelMm = 14 } = {}) {
-  const [W] = PAPERS[paper] || PAPERS.A3;
+  // paper: a size name, or a tile spec (#314) whose assembled width makes one sheet
+  const W = paper && typeof paper === 'object' ? tileGrid(paper).W : (PAPERS[paper] || PAPERS.A3)[0];
   const len = ((W - 2 * 15 - labelMm) * scale) / 1000;
   const ov = Math.min(Math.max(overlap || 0, 0), len / 2);
   const out = [];
@@ -1251,6 +1252,11 @@ export function layout(section, opts) {
   const dw = (wM * 1000) / scale, dh = (hM * 1000) / scale;
   if (!W) { W = Math.ceil(dw + 2 * margin); H = Math.ceil(dh + 2 * margin + title + padT + padB); }
   const ox = (W - dw) / 2, oy = margin + padT + (H - 2 * margin - title - padT - padB - dh) / 2;
+  if (grid && opts.paper.skipEmpty) {
+    // shortcut: a sheet counts as empty when it misses the drawing's box and the title block; frame lines alone do not keep it
+    const boxes = [[ox, oy - padT, dw, dh + padT + padB], [margin / 2, H - margin / 2 - title, W - margin, title]];
+    grid.tiles = grid.tiles.filter((t) => boxes.some(([x, y, w, h]) => x < t.x + grid.tw && x + w > t.x && y < t.y + grid.th && y + h > t.y));
+  }
   return {
     W, H, scale, margin, title, fieldsH, ...(grid && { grid }),
     // metres -> paper mm (y down)
@@ -1473,6 +1479,13 @@ function legendSvg(section, lay, ty, opts) {
 }
 
 /** Minimal PDF 1.4 with vector paths, Helvetica text and an optional JPEG background. */
+/** An SVG sheet with the A4 tiles of its layout (#314) drawn over it as thin dashed lines, for the sheet view only. */
+export function withTileLines(svg, lay) {
+  if (!svg || !lay?.grid) return svg;
+  const g = lay.grid, r = g.tiles.map((t) => `<rect x="${t.x}" y="${t.y}" width="${g.tw}" height="${g.th}"/>`).join('');
+  return svg.replace(/<\/svg>\s*$/, `<g class="sv-tiles" fill="none" stroke="#1f6feb" stroke-width="0.3" stroke-dasharray="4 2">${r}</g></svg>`);
+}
+
 export function toPdf(section, lay, info, opts) {
   return toPdfPages([{ section, lay, info, opts }]);
 }
