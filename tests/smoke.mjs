@@ -27,6 +27,7 @@ import { meshEdges } from '../src/edges.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
 import { parseQuery, queryMatches, fuzzyScore } from '../src/scenequery.js';
+import { comboOf, actionFor, conflictOf, effectiveKeys, keysFromJSON } from '../src/shortcuts.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -1119,12 +1120,20 @@ async function main() {
       await pc.context().close();
     }
 
-    // ---------------------------------------------------------------- railway sample: 9 discipline models and a LAZ survey
+    // ---------------------------------------------------------------- railway sample: 14 discipline models and a LAZ survey
     const page2 = await newPage(browser, base, errors);
     await page2.click('[data-sample="rail"]');
-    await page2.waitForFunction(() => window.onlineIfc.viewer.models.length === 9 && window.onlineIfc.viewer.clouds.length === 1, null, { timeout: 180000 });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.length === 14 && window.onlineIfc.viewer.clouds.length === 1, null, { timeout: 180000 });
     await idle(page2);
     const rail = await page2.evaluate(() => ({ cloud: window.onlineIfc.viewer.clouds[0].placement, terrain: window.onlineIfc.viewer.models.filter((m) => m.terrain).length }));
+    // the sample's surroundings: strata, a road bridge and a power line as elements; breaklines (IfcAnnotation curves) drawn as lines
+    const surround = await page2.evaluate(() => {
+      const by = (n) => window.onlineIfc.viewer.models.find((m) => m.name === n);
+      const bl = by('15-Breaklines.ifc'), seg = bl?.group.children.find((o) => o.userData.annotation);
+      const box = seg && (seg.geometry.computeBoundingBox(), seg.updateWorldMatrix(true, false), seg.geometry.boundingBox.clone().applyMatrix4(seg.matrixWorld)), all = window.onlineIfc.viewer.models.find((m) => m.name === '08-Terrain.ifc')?.getBox();
+      return { n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc'].map((n) => by(n)?.elementIds.size || 0), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
+    });
+    check('railway sample: surroundings (power line, road bridge, strata, utilities) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
     // render styles and background (#321): edges of a cube; the four styles on the railway sample from the View menu
     {
       const P = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1];
@@ -1198,6 +1207,11 @@ async function main() {
       } finally { window.Worker = RealWorker; }
       return { toast: [...document.querySelectorAll('.toast')].map((x) => x.textContent).find((x) => x.includes('crash.ifc')) || '', added: viewer.models.length - n0 };
     });
+    // toasts are put in live regions: errors in role=alert, the rest in role=status (#202); read while the toast is shown
+    const live = await page2.evaluate(() => ({
+      err: [...document.querySelectorAll('.toast')].find((x) => x.textContent.includes('crash.ifc'))?.parentElement.getAttribute('role'),
+      status: document.querySelector('#toasts-status')?.getAttribute('role'),
+    }));
     check('IFC: a file that fails in the worker is not parsed again on the main thread (#198)', /stand-in crash/.test(ifcFail.toast) && ifcFail.added === 0, JSON.stringify(ifcFail));
     // Structure tree with the keyboard (#199): one tab stop, arrows move and open, Enter selects, Shift+F10 opens
     // the menu with focus on it, Escape gives the focus back
@@ -1250,11 +1264,6 @@ async function main() {
       return { n: all.length, unique: new Set(names).size, named: names.every((x) => /^Show\/hide.*: \S/.test(x)), pressed: all.every((x) => ['true', 'false'].includes(x.getAttribute('aria-pressed'))), before, after };
     });
     check('tree: each show/hide button is named after its row and says if it is shown (#200)', eyes.n > 10 && eyes.unique > eyes.n / 2 && eyes.named && eyes.pressed && eyes.before === 'true' && eyes.after === 'false', JSON.stringify(eyes));
-    // toasts are put in live regions: errors in role=alert, the rest in role=status (#202)
-    const live = await page2.evaluate(() => ({
-      err: [...document.querySelectorAll('.toast')].find((x) => x.textContent.includes('crash.ifc'))?.parentElement.getAttribute('role'),
-      status: document.querySelector('#toasts-status')?.getAttribute('role'),
-    }));
     check('toasts are announced: errors as alert, others as status (#202)', live.err === 'alert' && live.status === 'status', JSON.stringify(live));
     // tangent points: one dumbbell per inner boundary of the horizontal elements, switchable in Settings
     const tang = await page2.evaluate(() => {
@@ -1307,6 +1316,9 @@ async function main() {
       nPl2 === nPl && stSec.n === nPl + 1 && stSec.st === '12+215.000' && cab.label && cab.st !== '12+215.000', JSON.stringify({ nPl, stSec, cab }));
     await page2.evaluate(() => document.querySelector('[data-action="station-close"]').click());
     // the profile window (#291): the live cut along the path with stations along and real heights up; a click moves the station marker
+    // without the power line high above and the ground model deep below, which would squeeze the profile into a thin strip
+    const surroundVis = (on) => page2.evaluate((v) => { for (const m of window.onlineIfc.viewer.models) if (/^1[13]-/.test(m.name)) m.setVisible(v); }, on);
+    await surroundVis(false);
     await page2.evaluate(() => document.querySelector('[data-action="profile"]').click());
     await page2.waitForSelector('#profile-dialog[open]');
     await page2.evaluate(() => { const sel = document.querySelector('#prof-path'); sel.value = sel.options[0].value; sel.dispatchEvent(new Event('change')); });
@@ -1427,6 +1439,7 @@ async function main() {
     check('profile window: text, arrow and cloud notes placed by clicks, shown, exported to SVG, saved in the project and deleted by a click (#295)',
       pvNotes.texts.join() === 'SmokeNote,CloudNote' && pvNotes.saved === 'text:SmokeNote,arrow:,cloud:CloudNote' && noteSvg.includes('>SmokeNote</text>') && noteSvg.includes('>CloudNote</text>') && afterDel === 2,
       JSON.stringify({ pvNotes, afterDel, svg: noteSvg.includes('SmokeNote') }));
+    await surroundVis(true);
     // scale and sheets (#294): at 1:500 / 1:50 the profile is split into A3 sheets; the window exports them as one PDF with the title block;
     // the masts are higher than the sheet, so the cut is clipped to the drawing area around the profile line
     const profSet = (vals) => page2.evaluate((v) => { for (const [id, x] of Object.entries(v)) { const el = document.querySelector(id); el.value = x; el.dispatchEvent(new Event('change')); } }, vals);
@@ -2082,7 +2095,8 @@ async function main() {
         for (let i = 0; i < T.length; i += 9) {
           const a = new V3(T[i], T[i + 1], T[i + 2]), b = new V3(T[i + 3], T[i + 4], T[i + 5]), c = new V3(T[i + 6], T[i + 7], T[i + 8]);
           const area = b.clone().sub(a).cross(c.clone().sub(a)).length();
-          if (area > big) { big = area; const s = v.toScreen(a.add(b).add(c).multiplyScalar(1 / 3)); face = s ? { x: rect.left + s.x, y: rect.top + s.y } : null; }
+          const s = v.toScreen(a.clone().add(b).add(c).multiplyScalar(1 / 3)); // on screen (the ground model's faces reach far beyond it)
+          if (area > big && s && s.x > 40 && s.y > 40 && s.x < W - 40 && s.y < H - 40) { big = area; face = { x: rect.left + s.x, y: rect.top + s.y }; }
         }
       }
       return { corners: apart.slice(0, 8), face };
@@ -2389,9 +2403,50 @@ async function main() {
       await page2.keyboard.press('Enter'); await page2.waitForTimeout(300);
       pal.ranQto = await page2.evaluate(() => document.querySelector('#qto-dialog').open);
       await page2.evaluate(() => document.querySelector('#qto-dialog').close());
+      // 36 OCS masts + the 2 wall piers of the road bridge
       check('palette: Ctrl+K opens, finds and runs a command, hide/isolate queries with live count, undo, zero matches does nothing, Esc closes (#319)',
-        pal.open === true && /Quantity/.test(pal.first) && pal.combobox && /36 elements/.test(pal.status) && pal.hid === 36 && pal.closed && pal.undone === 0
+        pal.open === true && /Quantity/.test(pal.first) && pal.combobox && /38 elements/.test(pal.status) && pal.hid === 38 && pal.closed && pal.undone === 0
         && pal.isolated === 4 && /No matches/.test(pal.none) && pal.stillOpen && pal.esc && pal.ranQto, JSON.stringify(pal));
+    }
+    // custom keyboard shortcuts (#320): logic in Node, then give Quantity takeoff the X key on the railway sample
+    {
+      const k = effectiveKeys({ qto: 'Ctrl+Alt+P', 'toggle-xray': '' });
+      const imp = keysFromJSON(JSON.stringify({ type: 'vispecta-shortcuts', version: 1, keys: { qto: 'F', 'toggle-xray': 'X', fit: 'F', walk: 'Ctrl+K', foo: 'J', 'clear-planes': 'Shift++' } }), new Set(['qto', 'toggle-xray', 'fit', 'walk']));
+      check('shortcuts: key names, Shift+letter fallback, conflicts and reserved keys, import keeps one action per key',
+        comboOf({ key: 'h', shiftKey: true }) === 'Shift+H' && comboOf({ key: 'p', metaKey: true, altKey: true }) === 'Ctrl+Alt+P' && comboOf({ key: 'Shift', shiftKey: true }) === null
+        && actionFor(k, 'Shift+F') === 'fit' && actionFor(k, 'Shift+H') === 'show-all' && actionFor(k, 'Ctrl+Alt+P') === 'qto' && actionFor(k, 'X') === null
+        && conflictOf(k, 'qto', 'H') === 'hide' && conflictOf(k, 'qto', 'Ctrl+K') === 'reserved' && conflictOf(k, 'qto', 'J') === null
+        && imp.qto === 'F' && imp.fit === '' && !('toggle-xray' in imp) && !('walk' in imp) && !('foo' in imp), JSON.stringify(imp));
+      const ks = {};
+      await page2.evaluate(() => { document.activeElement?.blur(); document.querySelector('#settings-keys').click(); });
+      ks.open = await page2.evaluate(() => document.querySelector('#keys-dialog').open && document.querySelectorAll('#keys-table tr').length);
+      await page2.click('#keys-table [data-key-id="qto"]');
+      await page2.keyboard.press('x');
+      ks.conflict = await page2.textContent('#keys-status');
+      ks.notYet = await page2.evaluate(() => document.querySelector('#keys-table [data-key-id="toggle-xray"]').textContent);
+      await page2.keyboard.press('x');
+      ks.moved = await page2.evaluate(() => [...['qto', 'toggle-xray'].map((id) => document.querySelector(`#keys-table [data-key-id="${id}"]`).textContent),
+        document.querySelector('.menu-item[data-action="qto"] kbd')?.textContent, document.querySelector('[data-key-of="qto"]').textContent, localStorage.getItem('vispecta.shortcuts')]);
+      await page2.click('#keys-table [data-key-id="walk"]');
+      await page2.keyboard.press('Control+k');
+      ks.reserved = await page2.textContent('#keys-status');
+      await page2.keyboard.press('Escape');
+      ks.stillOpen = await page2.evaluate(() => document.querySelector('#keys-dialog').open);
+      await page2.evaluate(() => document.querySelector('#keys-dialog').close());
+      const xray0 = await page2.evaluate(() => window.onlineIfc.state.xray);
+      await page2.keyboard.press('x'); await page2.waitForTimeout(300);
+      ks.ranQto = await page2.evaluate(() => document.querySelector('#qto-dialog').open);
+      ks.xrayUntouched = (await page2.evaluate(() => window.onlineIfc.state.xray)) === xray0;
+      await page2.evaluate(() => document.querySelector('#qto-dialog').close());
+      await page2.setInputFiles('#keys-file', { name: 'office.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ type: 'vispecta-shortcuts', version: 1, keys: { fit: 'J' } })) });
+      await page2.waitForTimeout(200);
+      ks.imported = await page2.evaluate(() => [localStorage.getItem('vispecta.shortcuts'), document.querySelector('[data-action="fit"]').title]);
+      await page2.evaluate(() => document.querySelector('#keys-reset').click());
+      ks.reset = await page2.evaluate(() => [localStorage.getItem('vispecta.shortcuts'), document.querySelector('.menu-item[data-action="qto"] kbd')?.textContent, document.querySelector('[data-action="fit"]').title]);
+      check('shortcuts: dialog lists the commands, X for Quantity takeoff is flagged then moved, reserved Ctrl+K refused, X runs it, import, reset (#320)',
+        ks.open > 50 && /X-ray/.test(ks.conflict) && ks.notYet === 'X' && ks.moved[0] === 'X' && ks.moved[1] === '–' && ks.moved[2] === 'X' && ks.moved[3] === 'X'
+        && /"qto":"X"/.test(ks.moved[4]) && /Ctrl\+K/.test(ks.reserved) && ks.stillOpen && ks.ranQto && ks.xrayUntouched
+        && ks.imported[0] === '{"fit":"J"}' && /\(J\)$/.test(ks.imported[1]) && ks.reset[0] === null && ks.reset[1] === 'Q' && /\(F\)$/.test(ks.reset[2]), JSON.stringify(ks));
     }
     // editing an issue: title, description, labels, due date and an extra view, all in the BCF file
     const edit = await page2.evaluate(() => {
@@ -2554,7 +2609,7 @@ ENDSEC;
       return { id: !!id, closed, n: viewer.drawings.length, models: viewer.models.length, layerOff: !!dw && !dw.layers[1].on && !dw.layers[1].obj.visible, opacity: dw?.opacity, lineOpacity: ln?.opacity };
     });
     await idle(page2);
-    check('drawings are saved in the project and come back with their layers and transparency', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 9 && projDw.layerOff && projDw.opacity === 0.4 && projDw.lineOpacity === 0.4, JSON.stringify(projDw));
+    check('drawings are saved in the project and come back with their layers and transparency', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 14 && projDw.layerOff && projDw.opacity === 0.4 && projDw.lineOpacity === 0.4, JSON.stringify(projDw));
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; while (v.drawings.length) { const d = v.drawings.pop(); d.dispose(); } });
     // no room for an edited model, an issue made while a save is running, and the project open in another tab
     const projSafe = await page2.evaluate(async () => {

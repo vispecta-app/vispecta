@@ -36,7 +36,7 @@ import { openQcDialog, qcCsv, runQc } from './app/qc.js';
 import { clashActions, clashState, restoreClashes } from './app/clash.js';
 import { exportTrack, openTrackReport, renderTrackParams, toggleTrackParams, trackParamsShown } from './app/track.js';
 import { boxSelect, initBoxSelect, setBoxSelect } from './app/boxselect.js';
-import { closeNotes, initNotes, notes, notesActions, notesCancel, notesClick, toggleNotes } from './app/notes.js';
+import { closeNotes, initNotes, notes, notesActions, notesCancel, notesClick } from './app/notes.js';
 import { ContextMenu } from './contextmenu.js';
 import { layersView, openInspector } from './app/inspect.js';
 import { renderVersion } from './version.js';
@@ -72,6 +72,7 @@ import { openCopyPset } from './app/copypset.js';
 import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
 import { openDataExport } from './app/dataexport.js';
 import { openDashboard } from './app/dashboard.js';
+import { initShortcuts, openShortcuts, applyKeys, shortcutFor } from './app/shortcuts.js';
 import { initPalette } from './app/palette.js';
 import { queryMatches } from './scenequery.js';
 import { openCobieDialog } from './app/cobie.js';
@@ -108,6 +109,7 @@ $('#lang-select').addEventListener('change', async (e) => {
   // the language is loaded first (a small file); when that fails (offline), the current one stays
   if (!(await setLang(e.target.value))) { e.target.value = getLang(); return; }
   applyStaticTranslations();
+  applyKeys();
   python.translate();
   measure.refresh();
   viewCube.relabel();
@@ -116,6 +118,7 @@ $('#lang-select').addEventListener('change', async (e) => {
 });
 for (const d of $$('dialog')) addCloseX(d);
 applyStaticTranslations();
+initShortcuts();
 // roles, keyboard use and names for screen readers (#62)
 const a11y = initA11y({ t, canvas: viewer.renderer.domElement, closeMenus: () => closeMenus() });
 // Safari on iPhone/iPad clips a fixed pop-up to its sideways-scrolling toolbar, so the menus seemed to open
@@ -250,9 +253,10 @@ const SAMPLES = {
   },
   rail: {
     dir: 'samples/double-track-railway/',
-    files: ['01-Alignment', '02-Track', '03-Earthworks', '04-Drainage', '05-Bridge', '06-Overhead-line', '07-Cables', '08-Terrain', '09-Landscape'],
+    files: ['01-Alignment', '02-Track', '03-Earthworks', '04-Drainage', '05-Bridge', '06-Overhead-line', '07-Cables', '08-Terrain', '09-Landscape',
+      '11-Power-line', '12-Road-bridge', '13-Geotechnics', '14-Utilities', '15-Breaklines'],
     clouds: ['10-Survey.laz'],
-    groups: [['samples.grpTrack', /^0[1267]-/], ['samples.grpCivil', /^0[345]-/], ['samples.grpLand', /^0[89]-/]],
+    groups: [['samples.grpTrack', /^0[1267]-/], ['samples.grpCivil', /^(0[345]|1[245])-/], ['samples.grpLand', /^(0[89]|1[13])-/]],
     // the bridge at 12+195–12+215, from the north-west, a little above the line
     focus: { station: 12205, back: 28, side: 30, up: 9 },
   },
@@ -1051,8 +1055,9 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && tracker.playing) { setDrivePlaying(false); return; }
   if (e.target.closest('input, textarea, select, .cm-editor')) return;
   // with Ctrl or Cmd held a letter is the browser's (Ctrl+F find, Ctrl+H history ...): no letter
-  // shortcut then, only Ctrl+O to open a file (#155)
-  if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key) && e.key.toLowerCase() !== 'o') return;
+  // shortcut then, only Ctrl+O to open a file (#155) and keys the user gave an action (#320)
+  const action = shortcutFor(e);
+  if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key) && e.key.toLowerCase() !== 'o' && !action) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && measure.selected != null && !measure.current) {
     e.preventDefault();
     measure.remove(measure.selected);
@@ -1068,23 +1073,19 @@ document.addEventListener('keydown', (e) => {
     else if (measure.cancel()) { /* handled by the measure tool */ }
     else if (notesCancel()) { /* handled by the annotations */ }
     else clearSelection();
-  } else if (e.key === 'f' || e.key === 'F') fitSelection();
-  else if (e.key === 'H' && e.shiftKey) showAll();
-  else if (e.key === 'R' && e.shiftKey && !e.ctrlKey && !e.metaKey) resetView(); // (#40)
-  else if (e.key === 'h') hideSelected();
-  else if ((e.key === 'b' || e.key === 'B') && !e.ctrlKey && !e.metaKey) setBoxSelect(!boxSelect.active);
-  else if (e.key === 'i' || e.key === 'I') isolateSelected();
-  else if (e.key === 'e' || e.key === 'E') setEditMode(!state.editMode);
-  else if (e.key === 'm' || e.key === 'M') setMeasureMode(measure.mode ? null : lastMeasureMode);
-  else if ((e.key === 'n' || e.key === 'N') && !e.ctrlKey && !e.metaKey) toggleNotes();
-  else if ((e.key === 'o' || e.key === 'O') && !e.ctrlKey && !e.metaKey) { if (!walk.active) setOrtho(!viewer.isOrtho); }
-  else if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey) walk.toggle();
-  else if ((e.key === 'x' || e.key === 'X') && !e.ctrlKey && !e.metaKey) setXray(!state.xray);
-  else if ((e.key === 'q' || e.key === 'Q') && !e.ctrlKey && !e.metaKey) qto.open();
-  else if ((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey) flagSelected(); // review flags (#334)
-  else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); stepStorey(e.key === 'PageUp' ? 1 : -1); }
+  } else if (action) {
+    if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // not the browser's own Ctrl+… then
+    runShortcut(action);
+  } else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); stepStorey(e.key === 'PageUp' ? 1 : -1); }
   else if ((e.ctrlKey || e.metaKey) && e.key === 'o') { e.preventDefault(); $('#file-input').click(); }
 });
+
+// A key runs its action as its button does (#320); G (flags) has no button, and O does nothing while walking.
+const KEY_ONLY = { flag: () => flagSelected(), 'toggle-ortho': () => { if (!walk.active) setOrtho(!viewer.isOrtho); } };
+function runShortcut(id) {
+  if (KEY_ONLY[id]) KEY_ONLY[id]();
+  else $(`[data-action="${CSS.escape(id)}"]`)?.click();
+}
 
 // ========================================================================= tabs
 for (const tab of $$('.tab')) {
@@ -1780,6 +1781,7 @@ $('#settings-orbit').addEventListener('change', (e) => {
   try { localStorage.setItem(ORBIT_KEY, viewer.orbitMode); } catch { /* ignore */ }
 });
 $('#settings-edl').addEventListener('change', (e) => { setEdl(e.target.checked); renderModels(); });
+$('#settings-keys').addEventListener('click', () => openShortcuts());
 $('#settings-single-keys').addEventListener('change', (e) => {
   try { localStorage.setItem(SINGLE_KEYS_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ }
 });

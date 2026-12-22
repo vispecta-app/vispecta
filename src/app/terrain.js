@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { loadIfcFile } from '../ifc.js';
 import { t, fmtNum, decimalSign } from '../i18n.js';
 import { BUILD } from '../version.js';
-import { readAlignments, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
+import { readAlignments, readAnnotationLines, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
 import { crsName, normalizeCrs, customDefs } from '../crs.js';
 import { normalizeHeight } from '../heights.js';
 import { contourLines, planLength } from '../contours.js';
@@ -534,11 +534,19 @@ export async function openIfcFiles(list, keys = null, { fit = true } = {}) {
         if (key) projects.modelAdded(model, file, key);
         try { model.alignments = await readAlignments(model); } catch (e) { console.warn('alignments', e); model.alignments = []; }
         for (const a of model.alignments) a.ifcName = a.name; // the name in the file; an alias replaces `name` (#89)
+        try { model.annotationLines = readAnnotationLines(model); } catch (e) { console.warn('annotation lines', e); }
+        if (model.annotationLines) { // e.g. breaklines: drawn with the model, not pickable
+          const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(model.annotationLines, 3));
+          const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc2185b }));
+          lines.raycast = () => {};
+          lines.userData.annotation = true;
+          model.group.add(lines);
+        }
         // a jump in the chainage: say so, the stations are not unique (#151, #160)
         for (const a of model.alignments) { const jump = stationJumpText(a); if (jump) toast(jump); }
         // tell when the file is cut off or has nothing to show, instead of silently showing less
         if (model.truncated) toast(t('msg.truncated', { name: file.name, n: fmtNum(model.elementIds.size) }));
-        else if (!model.elementIds.size && !model.alignments.length) toast(t('msg.noGeometry', { name: file.name }));
+        else if (!model.elementIds.size && !model.alignments.length && !model.annotationLines) toast(t('msg.noGeometry', { name: file.name }));
         // Build the picking index (BVH) in the background so the first click is instant
         // (not for a model that was closed again in the meantime: that would cost seconds for nothing)
         setTimeout(() => { if (!viewer.models.includes(model)) return; try { model.pickTargets(); } catch { /* built on first pick instead */ } }, 300);
