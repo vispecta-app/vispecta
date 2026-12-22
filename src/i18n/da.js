@@ -1312,4 +1312,11 @@ export default {
   'measure.laser.side': "Langs fladen, til siden",
   'measure.laser.square': "Vinkelret på fladen",
   'help.laserFlip': "Laser: linjer i fladen til den anden side",
+  'mi.lookFace': "Se vinkelret på flade",
+  'mi.lookFaceDesc': "Drej visningen vinkelret mod en flade, du klikker på",
+  'look.faceHint': "Klik på en flade for at se lige på den – Esc for at afbryde",
+  'ctx.lookFace': "Se vinkelret på denne flade",
+  'set.orbit': "Rotation",
+  'set.orbitTurntable': "Drejeskive (op forbliver op)",
+  'set.orbitFree': "Fri (alle retninger)",
 };

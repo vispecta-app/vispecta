@@ -1765,4 +1765,11 @@ export default {
   'measure.laser.side': "Le long de la face, latéralement",
   'measure.laser.square': "Perpendiculaire à la face",
   'help.laserFlip': "Laser : lignes dans la face de l’autre côté",
+  'mi.lookFace': "Vue face à la face",
+  'mi.lookFaceDesc': "Tourner la vue perpendiculairement à une face cliquée",
+  'look.faceHint': "Cliquez sur une face pour la regarder de face – Échap pour annuler",
+  'ctx.lookFace': "Regarder cette face de face",
+  'set.orbit': "Orbite",
+  'set.orbitTurntable': "Plateau tournant (le haut reste en haut)",
+  'set.orbitFree': "Libre (toutes directions)",
 };

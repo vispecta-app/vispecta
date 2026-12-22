@@ -1765,4 +1765,11 @@ export default {
   'measure.laser.side': "Langs flaten, sideveis",
   'measure.laser.square': "Vinkelrett på flaten",
   'help.laserFlip': "Laser: linjer i flaten til den andre siden",
+  'mi.lookFace': "Se vinkelrett på flate",
+  'mi.lookFaceDesc': "Drei visningen vinkelrett mot en flate du klikker på",
+  'look.faceHint': "Klikk på en flate for å se rett på den – Esc for å avbryte",
+  'ctx.lookFace': "Se vinkelrett på denne flaten",
+  'set.orbit': "Rotasjon",
+  'set.orbitTurntable': "Dreieskive (opp forblir opp)",
+  'set.orbitFree': "Fri (alle retninger)",
 };

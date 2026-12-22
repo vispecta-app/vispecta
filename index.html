@@ -87,6 +87,7 @@
           <button class="menu-item" data-view="top"><span class="mi-icon"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/><path d="M12 2v3"/></svg></span><span class="mi-text"><b data-i18n="mi.top"></b><small data-i18n="mi.topDesc"></small></span></button>
           <button class="menu-item" data-view="front"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M5 20V9l7-5 7 5v11z"/></svg></span><span class="mi-text"><b data-i18n="mi.front"></b><small data-i18n="mi.frontDesc"></small></span></button>
           <button class="menu-item" data-view="right"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10l8-6v16zM12 4l8 6v10h-8"/></svg></span><span class="mi-text"><b data-i18n="mi.side"></b><small data-i18n="mi.sideDesc"></small></span></button>
+          <button class="menu-item" data-action="look-face"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M16 4v16M4 12h9M10 9l3 3-3 3"/></svg></span><span class="mi-text"><b data-i18n="mi.lookFace"></b><small data-i18n="mi.lookFaceDesc"></small></span></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="fit-all"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span><span class="mi-text"><b data-i18n="mi.fitAll"></b><small data-i18n="mi.fitAllDesc"></small></span></button>
           <button class="menu-item" data-action="fit"><span class="mi-icon"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></span><span class="mi-text"><b data-i18n="mi.fitSel"></b><small data-i18n="mi.fitSelDesc"></small></span><kbd>F</kbd></button>
@@ -1013,6 +1014,8 @@
         <label class="field"><span data-i18n="set.theme"></span>
           <select id="settings-theme"><option value="auto" data-i18n="set.themeAuto"></option><option value="light" data-i18n="set.themeLight"></option><option value="dark" data-i18n="set.themeDark"></option><option value="black" data-i18n="set.themeBlack"></option></select></label>
         <label class="chk"><input type="checkbox" id="settings-viewcube" checked /> <span data-i18n="mi.viewcube"></span></label>
+        <label class="field"><span data-i18n="set.orbit"></span>
+          <select id="settings-orbit"><option value="turntable" data-i18n="set.orbitTurntable"></option><option value="free" data-i18n="set.orbitFree"></option></select></label>
         <label class="chk"><input type="checkbox" id="settings-edl" /> <span data-i18n="set.edl"></span></label>
         <label class="chk" data-i18n-title="set.singleKeysHint"><input type="checkbox" id="settings-single-keys" checked /> <span data-i18n="set.singleKeys"></span></label>
         <label class="field"><span data-i18n="set.budget"></span>

@@ -1312,4 +1312,11 @@ export default {
   'measure.laser.side': "Entlang der Fläche, seitlich",
   'measure.laser.square': "Senkrecht zur Fläche",
   'help.laserFlip': "Laser: Linien in der Fläche zur anderen Seite",
+  'mi.lookFace': "Senkrecht auf Fläche blicken",
+  'mi.lookFaceDesc': "Ansicht senkrecht auf eine angeklickte Fläche drehen",
+  'look.faceHint': "Klicken Sie auf eine Fläche, um senkrecht darauf zu blicken – Esc zum Abbrechen",
+  'ctx.lookFace': "Senkrecht auf diese Fläche blicken",
+  'set.orbit': "Orbit",
+  'set.orbitTurntable': "Drehteller (oben bleibt oben)",
+  'set.orbitFree': "Frei (jede Richtung)",
 };

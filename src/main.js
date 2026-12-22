@@ -630,6 +630,11 @@ viewer.addEventListener('pick', ({ hit, originalEvent: e }) => {
     return;
   }
   if (notes.mode && !state.pickPlaneMode) { notesClick(e); return; }
+  if (state.pickPlaneMode === 'look') {
+    if (hit?.normal) viewer.lookAtFace(hit.point, hit.normal);
+    setPickPlaneMode(false);
+    return;
+  }
   if (state.pickPlaneMode) {
     if (hit?.normal) {
       // Put the plane 2 cm behind the face so the cut becomes visible.
@@ -771,7 +776,11 @@ document.addEventListener('click', (e) => {
     'compare-run': () => runCompare(),
     'plane-face': () => {
       if (!viewer.models.length) return toast(t('msg.loadFirst'));
-      setPickPlaneMode(!state.pickPlaneMode);
+      setPickPlaneMode(state.pickPlaneMode !== true);
+    },
+    'look-face': () => {
+      if (!viewer.models.length) return toast(t('msg.loadFirst'));
+      setPickPlaneMode(state.pickPlaneMode === 'look' ? false : 'look');
     },
     'section-box': () => {
       if (!viewer.models.length) return toast(t('msg.loadFirst'));
@@ -874,13 +883,15 @@ function dataUrlToBlob(url) {
   return new Blob([arr], { type: head.slice(5, head.indexOf(';')) });
 }
 
+// on: true (section through a face), 'look' (look at a face, #322) or false
 function setPickPlaneMode(on) {
   state.pickPlaneMode = on;
-  $('[data-action="plane-face"]').classList.toggle('on', on);
-  $('#viewport').classList.toggle('picking', on);
+  $('[data-action="plane-face"]').classList.toggle('on', on === true);
+  $('[data-action="look-face"]').classList.toggle('on', on === 'look');
+  $('#viewport').classList.toggle('picking', !!on);
   const hint = $('#mode-hint');
   hint.hidden = !on;
-  hint.textContent = t('planes.faceHint');
+  hint.textContent = t(on === 'look' ? 'look.faceHint' : 'planes.faceHint');
 }
 
 function setEditMode(on) {
@@ -1663,6 +1674,7 @@ function openSettings(section = null) {
   try { theme = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
   $('#settings-theme').value = ['dark', 'light', 'black'].includes(theme) ? theme : 'auto';
   $('#settings-viewcube').checked = !viewCube.el.hidden;
+  $('#settings-orbit').value = viewer.orbitMode;
   $('#settings-edl').checked = !!viewer.edl;
   $('#settings-single-keys').checked = singleKeyShortcuts();
   let budget = null;
@@ -1687,6 +1699,12 @@ $('#settings-theme').addEventListener('change', (e) => {
   applyTheme();
 });
 $('#settings-viewcube').addEventListener('change', (e) => setViewCube(e.target.checked));
+const ORBIT_KEY = 'vispecta.orbitMode';
+try { viewer.setOrbitMode(localStorage.getItem(ORBIT_KEY)); } catch { /* ignore */ }
+$('#settings-orbit').addEventListener('change', (e) => {
+  viewer.setOrbitMode(e.target.value);
+  try { localStorage.setItem(ORBIT_KEY, viewer.orbitMode); } catch { /* ignore */ }
+});
 $('#settings-edl').addEventListener('change', (e) => { setEdl(e.target.checked); renderModels(); });
 $('#settings-single-keys').addEventListener('change', (e) => {
   try { localStorage.setItem(SINGLE_KEYS_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ }

@@ -1765,4 +1765,11 @@ export default {
   'measure.laser.side': "Langs het vlak, zijwaarts",
   'measure.laser.square': "Haaks op het vlak",
   'help.laserFlip': "Laser: lijnen in het vlak naar de andere kant",
+  'mi.lookFace': "Loodrecht op vlak kijken",
+  'mi.lookFaceDesc': "Draai het beeld loodrecht op een aangeklikt vlak",
+  'look.faceHint': "Klik op een vlak om er recht op te kijken – Esc om te annuleren",
+  'ctx.lookFace': "Loodrecht op dit vlak kijken",
+  'set.orbit': "Orbit",
+  'set.orbitTurntable': "Draaitafel (boven blijft boven)",
+  'set.orbitFree': "Vrij (elke richting)",
 };
