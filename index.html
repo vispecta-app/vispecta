@@ -980,7 +980,19 @@
       <div class="idse-top">
         <button class="btn sm" id="idse-new" data-i18n="idse.new"></button>
         <button class="btn sm" id="idse-open" data-i18n="idse.open"></button><input id="idse-file" type="file" accept=".ids,.xml" hidden />
+        <button class="btn sm" id="idse-tbl-import" data-i18n="idse.tbl.import"></button><input id="idse-tbl-file" type="file" accept=".xlsx,.csv,.txt" hidden />
+        <button class="btn sm" id="idse-tbl-export" data-i18n="idse.tbl.export"></button>
+        <button class="btn sm" id="idse-tbl-template" data-i18n="idse.tbl.template"></button>
       </div>
+      <section id="idse-tbl" class="idse-tbl" hidden aria-live="polite">
+        <p id="idse-tbl-sum"></p>
+        <ul id="idse-tbl-errors" class="small"></ul>
+        <div class="idse-row">
+          <button class="btn sm primary" id="idse-tbl-replace" data-i18n="idse.tbl.replace"></button>
+          <button class="btn sm" id="idse-tbl-append" data-i18n="idse.tbl.append"></button>
+          <button class="btn sm" id="idse-tbl-cancel" data-i18n="common.cancel"></button>
+        </div>
+      </section>
       <fieldset class="idse-info">
         <legend data-i18n="idse.info"></legend>
         <div class="grid2">
