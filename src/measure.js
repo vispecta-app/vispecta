@@ -1060,15 +1060,12 @@ export function elementQuantities(viewer, model, id) {
 export function elementTriangles(model, id) {
   model.group.updateMatrixWorld(true);
   const M = model.group.matrixWorld, v = new THREE.Vector3(), out = [];
-  for (const b of model.buckets) {
+  for (const [b, it] of model.itemsOf(id)) {
     const P = b.positions, I = b.index;
-    for (const it of b.items) {
-      if (it.id !== id) continue;
-      for (let k = it.start; k < it.start + it.count; k++) {
-        const vi = I[k] * 3;
-        v.set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(M);
-        out.push(v.x, v.y, v.z);
-      }
+    for (let k = it.start; k < it.start + it.count; k++) {
+      const vi = I[k] * 3;
+      v.set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(M);
+      out.push(v.x, v.y, v.z);
     }
   }
   return new Float32Array(out);

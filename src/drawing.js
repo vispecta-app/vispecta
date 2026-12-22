@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { stationAt, stationMarks } from './alignment-math.js';
 import { escXml } from './format.js';
+import { bucketBox } from './ifc-geometry.js';
 import { logoSize, reportLogo } from './logo.js';
 import { topAlong } from './profilebands.js';
 import { envelope } from './silhouette.js';
@@ -76,8 +77,7 @@ export function computeSection(viewer, entry, { marks = [], annot = null } = {})
     for (const b of m.buckets) {
       const P = b.positions, I = b.index;
       // only buckets and elements whose box the plane crosses (#226: a series has up to 500 sections)
-      if (!b.geometry.boundingBox) b.geometry.computeBoundingBox();
-      if (!plane.intersectsBox(box.copy(b.geometry.boundingBox).applyMatrix4(mw))) continue;
+      if (!plane.intersectsBox(box.copy(bucketBox(b)).applyMatrix4(mw))) continue;
       const boxes = itemBoxes(b);
       const origCol = `#${b.color.getHexString()}`;
       for (let n = 0; n < b.items.length; n++) {
@@ -671,8 +671,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
     for (const b of m.buckets) {
       const P = b.positions, I = b.index;
       const origCol = `#${b.color.getHexString()}`;
-      if (!b.geometry.boundingBox) b.geometry.computeBoundingBox();
-      if (!touches(...planBox([...b.geometry.boundingBox.min.toArray(), ...b.geometry.boundingBox.max.toArray()], 0, M))) continue;
+      if (!touches(...planBox([...bucketBox(b).min.toArray(), ...bucketBox(b).max.toArray()], 0, M))) continue;
       const boxes = itemBoxes(b);
       for (let n = 0; n < b.items.length; n++) {
         const it = b.items[n];
@@ -770,8 +769,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
       const M = inv.clone().multiply(m.group.matrixWorld);
       for (const b of m.buckets) {
         const P = b.positions, I = b.index;
-        if (!b.geometry.boundingBox) b.geometry.computeBoundingBox();
-        if (!touches(...planBox([...b.geometry.boundingBox.min.toArray(), ...b.geometry.boundingBox.max.toArray()], 0, M), W)) continue;
+        if (!touches(...planBox([...bucketBox(b).min.toArray(), ...bucketBox(b).max.toArray()], 0, M), W)) continue;
         const boxes = itemBoxes(b);
         for (let n = 0; n < b.items.length; n++) {
           const it = b.items[n];
