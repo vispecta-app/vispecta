@@ -1645,7 +1645,8 @@ async function main() {
         [...document.querySelectorAll('#flags button')].find((x) => x.textContent === 'Issue per flag').click();
         const made = issues.topics.slice(0, issues.topics.length - before);
         const out = { issues: made.length, selection: made.map((tp) => tp.viewpoints[0].selection.length).join(), snap: made.every((tp) => tp.viewpoints[0].snapshot?.length > 0) };
-        issues.topics = issues.topics.filter((tp) => !made.includes(tp));
+        issues.topics.splice(0, made.length); // in place: the setter revokes the thumbnails the list is still loading
+        issues.render();
         flags.length = 0;
         return out;
       }));
