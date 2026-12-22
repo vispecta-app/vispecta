@@ -1238,6 +1238,8 @@ async function main() {
     await page2.evaluate(() => window.onlineIfc.history.commit());
     const deg = () => page2.evaluate(() => window.onlineIfc.viewer.sectionBoxFrame()?.angle * 180 / Math.PI);
     const typed = await deg();
+    // the whole box in view, so its handle is on screen
+    await page2.evaluate(() => { const v = window.onlineIfc.viewer, b = v.sceneBox(); v.fitBox(b.clone().expandByVector(b.getSize(new v.camera.position.constructor()).multiplyScalar(0.5))); });
     await idle(page2);
     const hb = await page2.evaluate(() => { const b = document.querySelector('.box-handle'); const r = b.getBoundingClientRect(); return b.hidden ? null : { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
     if (hb) { await page2.mouse.move(hb.x, hb.y); await page2.mouse.down(); await page2.mouse.move(hb.x - 60, hb.y + 80); await page2.mouse.up(); }

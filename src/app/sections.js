@@ -59,7 +59,8 @@ const handlePoint = (f) => f.center.clone().addScaledVector(boxAxes(f.angle)[0],
 viewer.beforeRenderHooks.push(() => {
   const f = viewer.sectionBoxFrame();
   const q = f && viewer.toScreen(handlePoint(f));
-  boxHandle.hidden = !q;
+  const el = viewer.renderer.domElement;
+  boxHandle.hidden = !q || q.x < 0 || q.y < 0 || q.x > el.clientWidth || q.y > el.clientHeight; // off the view: no handle
   if (q) { boxHandle.style.left = `${q.x}px`; boxHandle.style.top = `${q.y}px`; }
 });
 boxHandle.addEventListener('pointerdown', (e) => {
