@@ -466,6 +466,7 @@ export default {
   'cmp.sheetChanges': 'Cambios',
   'load.geometryN': 'Generando la geometría de {name}… ({done} / {total})',
   'tree.showMore': 'Mostrar {n} más (quedan {rest})',
+  'tree.zones': 'Zonas', 'tree.systems': 'Sistemas', 'tree.groups': 'Grupos', 'tree.types': 'Tipos', 'sec.groups': 'Grupos y sistemas',
   'tb.idsTitle': 'Comprobar el modelo con un archivo IDS (requisitos de información)',
   'ids.title': 'Comprobación IDS',
   'ids.intro': 'Comprueba si el modelo contiene la información que exige un archivo IDS (buildingSMART Information Delivery Specification), con ifctester de IfcOpenShell.',

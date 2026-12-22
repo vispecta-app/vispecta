@@ -1129,10 +1129,23 @@ function renderTree() {
   }
   const ul = h('ul');
   for (const m of viewer.models) {
-    const modelNode = { expressID: -1, children: [m.tree] };
+    const modelNode = { expressID: -1, children: [m.tree, ...groupBranches(m)] };
     ul.append(treeNode(m, modelNode, { open: true, label: modelTitle(m), rootModel: true }));
   }
   root.append(h('div', { class: 'tree' }, ul));
+}
+
+/** Zones, Systems, Groups and Types under a model (#329): virtual nodes, only when the model has them. */
+function groupBranches(m) {
+  const gr = m.groupings();
+  const nodeOf = (id, key, depth) => {
+    const sub = depth < 4 ? gr.byId.get(id)?.members : null; // nested systems/groups, guarded against cycles
+    return { expressID: id, key: `${key}:${id}`, children: (sub || []).map((x) => nodeOf(x, `${key}:${id}`, depth + 1)) };
+  };
+  return ['zones', 'systems', 'groups', 'types'].filter((k) => gr[k].length).map((k) => {
+    const key = `${m.uid}:br:${k}`;
+    return { expressID: -2, key, label: t(`tree.${k}`), cls: '', count: gr[k].length, children: gr[k].map((g) => nodeOf(g.id, key, 0)) };
+  });
 }
 
 function treeNode(model, node, { open = false, label = null, cls = null, rootModel = false, groupKey = null, groupChildren = null } = {}) {
@@ -1142,16 +1155,17 @@ function treeNode(model, node, { open = false, label = null, cls = null, rootMod
   const ids = groupChildren ? groupChildren.flatMap((c) => descendantIds(model, c)) : descendantIds(model, node);
 
   const caret = h('span', { class: 'caret', text: hasKids ? '▸' : '' });
-  const typeName = rootModel ? 'Model' : cls ?? model.typeName(id);
-  const text = label ?? model.label(id);
+  const typeName = rootModel ? 'Model' : cls ?? node.cls ?? model.typeName(id);
+  const text = label ?? node.label ?? model.label(id);
+  const virtual = rootModel || !!groupChildren || id < 0; // no IFC entity of its own
   // every eye says whose it is, and aria-pressed whether it is shown (#200)
   const eye = h('button', { class: 'eye', title: t('tree.toggleVisibility'), 'aria-label': `${t('tree.toggleVisibility')}: ${text}` });
   const row = h('div', { class: `node${rootModel ? ' model-root' : ''}` },
     caret,
     ids.length ? eye : h('span', { class: 'eye' }),
     h('span', { class: 'lbl', text }),
-    !rootModel && !groupChildren && text !== typeName ? h('span', { class: 'cls', text: typeName }) : null,
-    groupChildren ? h('span', { class: 'count', text: String(groupChildren.length) }) : null,
+    !virtual && text !== typeName ? h('span', { class: 'cls', text: typeName }) : null,
+    groupChildren || node.count ? h('span', { class: 'count', text: String(node.count ?? groupChildren.length) }) : null,
   );
   const li = h('li', {}, row);
   let childUl = null;
@@ -1174,11 +1188,11 @@ function treeNode(model, node, { open = false, label = null, cls = null, rootMod
   };
   caret.addEventListener('click', (e) => { e.stopPropagation(); expanded ? collapse() : expand(); });
   row.addEventListener('dblclick', (e) => { e.stopPropagation(); const b = model.getBox(ids); if (!b.isEmpty()) viewer.fitBox(b); });
-  const key = groupKey ?? (rootModel ? `${model.uid}:model` : `${model.uid}:${id}`);
+  const key = groupKey ?? node.key ?? (rootModel ? `${model.uid}:model` : `${model.uid}:${id}`);
   const rowKey = `tree:${key}`;
   row.dataset.key = rowKey;
-  const entry = { row, expand, ids, eye, model, selfId: rootModel || groupChildren ? null : id };
-  row.addEventListener('click', (e) => rowClick(e, rowKey, entry, rootModel || groupChildren ? null : id));
+  const entry = { row, expand, ids, eye, model, selfId: virtual ? null : id };
+  row.addEventListener('click', (e) => rowClick(e, rowKey, entry, virtual ? null : id));
   eye.addEventListener('click', (e) => {
     e.stopPropagation();
     eyeClick(model, ids, rowKey);
@@ -1199,7 +1213,7 @@ function renderChildren(model, node, children, ul, isGroup) {
     const more = () => {
       const end = Math.min(children.length, shown + CHUNK);
       const frag = document.createDocumentFragment();
-      for (; shown < end; shown++) frag.append(treeNode(model, children[shown], { open: node.expressID === -1 }));
+      for (; shown < end; shown++) frag.append(treeNode(model, children[shown], { open: node.expressID === -1 && !children[shown].label }));
       ul.append(frag);
       if (shown < children.length) {
         const btn = h('li', {}, h('button', { class: 'link tree-more', text: t('tree.showMore', { n: fmtNum(Math.min(CHUNK, children.length - shown)), rest: fmtNum(children.length - shown) }) }));
@@ -1474,7 +1488,7 @@ function renderSection(model, elementId, sec) {
       const a = h('a', { text: v });
       a.addEventListener('click', () => {
         const node = findNode(model.tree, meta.link);
-        const ids = node ? descendantIds(model, node) : [];
+        const ids = meta.ids ?? (node ? descendantIds(model, node) : []);
         select(model, ids.length ? ids : [meta.link], { activeId: meta.link });
         revealInTree(model, meta.link);
       });

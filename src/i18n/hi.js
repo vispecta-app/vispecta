@@ -229,6 +229,7 @@ export default {
   'cmp.summary': '{added} जोड़े · {removed} हटाए · {changed} बदले · {unchanged} अपरिवर्तित',
   'load.geometryN': '{name} की ज्यामिति बन रही है… ({done} / {total})',
   'tree.showMore': '{n} और दिखाएँ ({rest} बाकी)',
+  'tree.zones': 'ज़ोन', 'tree.systems': 'सिस्टम', 'tree.groups': 'समूह', 'tree.types': 'प्रकार', 'sec.groups': 'समूह और सिस्टम',
   'tb.idsTitle': 'मॉडल को IDS फ़ाइल (सूचना आवश्यकताएँ) के विरुद्ध जाँचें',
   'ids.title': 'IDS जाँच',
   'ids.intro': 'IfcOpenShell के ifctester से जाँचता है कि मॉडल में IDS फ़ाइल (buildingSMART Information Delivery Specification) द्वारा आवश्यक जानकारी है या नहीं।',

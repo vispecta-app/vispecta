@@ -466,6 +466,7 @@ export default {
   'cmp.sheetChanges': 'Wijzigingen',
   'load.geometryN': 'Geometrie maken voor {name}… ({done} / {total})',
   'tree.showMore': 'Nog {n} tonen ({rest} over)',
+  'tree.zones': 'Zones', 'tree.systems': 'Systemen', 'tree.groups': 'Groepen', 'tree.types': 'Typen', 'sec.groups': 'Groepen en systemen',
   'tb.idsTitle': 'Het model controleren met een IDS-bestand (informatie-eisen)',
   'ids.title': 'IDS-controle',
   'ids.intro': 'Controleert of het model de informatie bevat die een IDS-bestand vraagt (buildingSMART Information Delivery Specification), met ifctester van IfcOpenShell.',

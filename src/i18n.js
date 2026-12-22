@@ -306,6 +306,7 @@ const en = {
   'cmp.sheetChanges': 'Changes',
   'load.geometryN': 'Generating geometry for {name}… ({done} / {total})',
   'tree.showMore': 'Show {n} more ({rest} left)',
+  'tree.zones': 'Zones', 'tree.systems': 'Systems', 'tree.groups': 'Groups', 'tree.types': 'Types', 'sec.groups': 'Groups and systems',
   'tb.idsTitle': 'Check the model against an IDS file (information requirements)',
   'ids.title': 'IDS check',
   'ids.intro': 'Checks whether the model contains the information required by an IDS file (buildingSMART Information Delivery Specification), using IfcOpenShell\'s ifctester.',

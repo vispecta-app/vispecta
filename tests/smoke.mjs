@@ -175,6 +175,29 @@ async function main() {
     });
     check('picking index (BVH) built in the IFC worker, picks like three.js', bvh.fromWorker === bvh.buckets && bvh.hits > 20 && bvh.same === bvh.n, JSON.stringify(bvh));
 
+    // ---------------------------------------------------------------- zones, systems and types in the tree (#329)
+    const grp = await page.evaluate(async () => {
+      const { viewer, state } = window.onlineIfc;
+      const hvac = viewer.models.find((m) => /Hvac/.test(m.name));
+      const branches = [...document.querySelectorAll('#tree .node[data-key*=":br:"]')].map((r) => r.dataset.key.split(':br:')[1]).filter((k) => !k.includes(':'));
+      const sysRow = document.querySelector(`#tree .node[data-key="tree:${hvac.uid}:br:systems"]`);
+      sysRow.querySelector('.caret').click();
+      const row = sysRow.closest('li').querySelector(':scope > ul .node');
+      row.click();
+      const sel = state.selection.get(hvac)?.size || 0;
+      await new Promise((r) => setTimeout(r, 600));
+      const propsClass = document.querySelector('#props')?.textContent.includes('IfcDistributionSystem');
+      row.querySelector('button.eye').click();
+      const hidden = [...state.selection.get(hvac)].every((x) => hvac.isHidden(x));
+      row.querySelector('button.eye').click();
+      const member = [...state.selection.get(hvac)][0];
+      const groupsSec = (await hvac.getElementData(member)).sections.find((s) => s.title === 'Groups and systems');
+      return { branches: [...new Set(branches)].sort().join(','), sel, propsClass, hidden, groupsSec: groupsSec?.rows.length || 0 };
+    });
+    check('tree shows Zones, Systems and Types branches when a model has them (#329)', /systems/.test(grp.branches) && /zones/.test(grp.branches) && /types/.test(grp.branches), grp.branches);
+    check('system row selects its elements, shows the system in properties, eye hides them (#329)', grp.sel > 0 && grp.propsClass && grp.hidden, JSON.stringify(grp));
+    check('properties of an element list its groups and systems (#329)', grp.groupsSec > 0, JSON.stringify(grp));
+
     // ---------------------------------------------------------------- station section on Track, section window, SVG
     await page.evaluate(() => document.querySelector('[data-action="plane-station"]').click());
     await page.waitForSelector('.plane-row.station select');
