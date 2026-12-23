@@ -6,6 +6,7 @@
 // Needs Chromium for Playwright: `npx playwright install chromium` (CI: `--with-deps`).
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -3699,6 +3700,47 @@ ENDSEC;
       await page2.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
       check('3D mesh export: GLB parses back with one named node per element (GlobalId), several colours and the local offset; STL with its triangles',
         mx.magic === 'glTF' && /\.glb$/.test(mx.name) && mx.named > 100 && mx.meshes >= mx.named && mx.colours > 2 && mx.offset?.length === 3 && mx.offset.some((x) => x !== 0) && mx.stlTris > 1000 && mx.stlOk && mx.stlHead !== 'solid ex', JSON.stringify(mx));
+      // offline HTML viewer (#349): the file opens on its own, makes no request, lists the elements and picks one
+      const hx = await mxRun('html');
+      const hp = await page2.context().newPage();
+      const requests = [];
+      hp.on('request', (r) => { if (!/^(data|file):/.test(r.url())) requests.push(r.url()); });
+      const hxFile = path.join(os.tmpdir(), 'vispecta-viewer.html');
+      fs.writeFileSync(hxFile, hx.buf);
+      await hp.goto(`file://${hxFile}`);
+      await hp.waitForFunction(() => window.vispectaViewer, null, { timeout: 60000 });
+      const hv = await hp.evaluate(() => {
+        const r = document.querySelector('#c').getBoundingClientRect();
+        const v = window.vispectaViewer;
+        for (let k = 0; k < 9 && !document.querySelector('#info b'); k++) v.pickAt(r.left + r.width * (0.3 + 0.05 * k), r.top + r.height / 2);
+        const before = document.querySelector('#info').textContent;
+        document.querySelectorAll('#tree button')[5].click();
+        return { elements: v.elements, triangles: v.triangles, buttons: document.querySelectorAll('#tree button').length, picked: before, listed: document.querySelector('#info').textContent, csp: !!document.querySelector('meta[http-equiv="Content-Security-Policy"]') };
+      });
+      await hp.close();
+      await page2.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
+      check('3D export as offline HTML: opens without requests, one list entry per element, click picks an element, list selects one',
+        /\.html$/.test(hx.name) && hv.csp && !requests.length && hv.elements >= mx.named && hv.buttons === hv.elements && hv.triangles > 1000 && hv.picked.length > 0 && /GlobalId: .{22}/.test(hv.listed), JSON.stringify({ ...hv, requests, name: hx.name }));
+      // 3D PDF (#349): a 3D annotation with the U3D stream and the current view; the U3D blocks add up to the
+      // sizes in its header, one base mesh per element. Acrobat itself cannot run here.
+      const px = await mxRun('pdf');
+      fs.writeFileSync(path.join(os.tmpdir(), 'vispecta-3d.pdf'), px.buf);
+      const ptxt = px.buf.toString('latin1');
+      const sm = ptxt.match(/\/Subtype \/U3D [^>]*\/Length (\d+) >>\nstream\n/);
+      const u3 = sm ? (await import('node:zlib')).inflateSync(px.buf.subarray(sm.index + sm[0].length, sm.index + sm[0].length + +sm[1])) : Buffer.alloc(0);
+      const blocks = {};
+      let bp = 0, firstMesh = -1;
+      while (bp + 12 <= u3.length) {
+        const ty = u3.readUInt32LE(bp).toString(16), ds = u3.readUInt32LE(bp + 4), ms = u3.readUInt32LE(bp + 8);
+        if (ty === 'ffffff3b' && firstMesh < 0) firstMesh = bp;
+        blocks[ty] = (blocks[ty] || 0) + 1;
+        bp += 12 + Math.ceil(ds / 4) * 4 + Math.ceil(ms / 4) * 4;
+      }
+      const pv = { name: px.name, head: ptxt.slice(0, 8), annot: /\/Subtype \/3D \/Rect/.test(ptxt), c2w: (ptxt.match(/\/C2W \[([^\]]+)\]/)?.[1] || '').split(' ').length, sizeText: px.sizeText,
+        u3d: u3.subarray(0, 4).toString('latin1'), end: bp === u3.length, decl: u3.length ? u3.readUInt32LE(20) === firstMesh : false, file: u3.length ? u3.readUInt32LE(24) === u3.length : false, blocks };
+      await page2.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
+      check('3D export as 3D PDF: PDF 1.6 with a 3D annotation, the view and a U3D stream whose blocks match its header, one mesh per element',
+        /\.pdf$/.test(pv.name) && pv.head === '%PDF-1.6' && pv.annot && pv.c2w === 12 && /Acrobat/.test(pv.sizeText) && pv.u3d === 'U3D\0' && pv.end && pv.decl && pv.file && pv.blocks.ffffff3b >= mx.named, JSON.stringify(pv));
     }
     // dashboard (#372): cross-filtering in Node (elements <-> BCF topics), then the panel on the railway
     // sample: a click on a class bar selects those elements in 3D, a chip shows the filter, clearing it deselects
