@@ -3494,6 +3494,12 @@ ENDSEC;
       ifcXml.schemas.join() === 'IFC4,IFC2X3' && ifcXml.rows.join() === "IfcBuildingElementProxy|Kegle|Ground floor|0.167,IfcWall|Støttevæg 'A'|Ground floor|4.5"
       && ifcXml.propsA.join() === 'Pset_WallCommon.Reference=W-01,Pset_WallCommon.IsExternal=true,Pset_WallCommon.ThermalTransmittance=0.25'
       && ifcXml.wallB === 'W-2' && ifcXml.propsB.join() === 'Pset_WallCommon.LoadBearing=false' && ifcXml.bytes.startsWith('ISO-10303-21') && /Converted from ifcXML to IFC: wall\.ifcxml\./.test(ifcXml.toasts) && /Converted from ifcXML to IFC: wall-ifc2x3\.ifcxml/.test(ifcXml.toasts), JSON.stringify(ifcXml));
+    {
+      const { stepStr, guid } = await import('../src/step.js');
+      const txt = "Spor 2 'A' \\ æ 🚆", enc = stepStr(txt), g = guid();
+      check('STEP writers share one string encoder: quotes, backslash, æ and an emoji (as \\X4\\); GlobalIds are 22 characters (audit 4)',
+        enc === "'Spor 2 ''A'' \\\\ \\X2\\00E6\\X0\\ \\X4\\0001F686\\X0\\'" && g.length === 22 && /^[0-9A-Za-z_$]+$/.test(g), enc);
+    }
     // ---------------------------------------------------------------- track parameters and report (#137)
     await page2.evaluate(() => { window.onlineIfc.viewer.fitAll?.(); document.querySelector('[data-action="toggle-trackparams"]').click(); });
     await page2.waitForTimeout(1500);

@@ -25,6 +25,7 @@ import { fromArrayBuffer, fromBlob } from 'geotiff';
 import { addDefs, converter, normalizeCrs } from './crs.js';
 import { geoAffine, readOrthophoto } from './raster.js';
 import { faceColours, meshIfc, parseMtl, parseObj, parsePly } from './mesh.js';
+import { guid, stepStr } from './step.js';
 
 /**
  * The conversion into the project's coordinate system (#107): crs = {to, defs, from?} from the app,
@@ -300,16 +301,7 @@ function fromLandXml({ landxml, toIfc, maxEdge, name, georef, crs }) {
 }
 
 // ------------------------------------------------------------------ IFC writer
-const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
-function guid() {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  let n = 0n;
-  for (const x of b) n = (n << 8n) | BigInt(x);
-  let s = '';
-  for (let i = 0; i < 22; i++) { s = B64[Number(n & 63n)] + s; n >>= 6n; }
-  return s;
-}
-const str = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/[^\x20-\x7e]/g, (c) => `\\X2\\${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}\\X0\\`)}'`;
+const str = stepStr;
 const num = (x) => {
   if (!Number.isFinite(x)) return '0.';
   const s = String(Math.round(x * 1000) / 1000);

@@ -7,6 +7,7 @@
 // IFC2X3 ifcXML2 layout (every attribute a child element).
 import { WebIFC, loadWebIfc } from './webifc.js';
 import { t } from './i18n.js';
+import { stepStr } from './step.js';
 
 const SCHEMAS = [null, 'IFC2X3', 'IFC4', 'IFC4X3'];
 const STEP_SCHEMA = [null, 'IFC2X3', 'IFC4', 'IFC4X3_ADD2'];
@@ -66,17 +67,7 @@ function entityDef(s, name) {
   return def;
 }
 
-const step = (str) => {
-  let out = "'";
-  for (const ch of str) {
-    const c = ch.codePointAt(0);
-    if (ch === "'") out += "''";
-    else if (ch === '\\') out += '\\\\';
-    else if (c >= 32 && c < 127) out += ch;
-    else out += c > 0xffff ? `\\X4\\${c.toString(16).toUpperCase().padStart(8, '0')}\\X0\\` : `\\X2\\${c.toString(16).toUpperCase().padStart(4, '0')}\\X0\\`;
-  }
-  return out + "'";
-};
+const step = stepStr;
 const real = (x) => {
   const n = Number(x);
   if (!Number.isFinite(n)) return '$';
