@@ -1875,4 +1875,5 @@ export default {
   'drw.depth': "Sichttiefe (m)",
   'drw.depthHint': "Kanten der Elemente hinter dem Schnitt bis zu dieser Entfernung zeichnen (0 = aus)",
   'drw.hiddenLines': "Verdeckte Kanten gestrichelt",
+  'drw.colRules': "Linienregeln aus dem Layerstandard",
 };

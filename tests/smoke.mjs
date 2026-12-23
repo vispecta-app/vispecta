@@ -347,6 +347,24 @@ async function main() {
         JSON.stringify({ ui337, cls: cls0[0], inserts, cleared }));
     }
     {
+      // line rules (#335): the layer standard's rules style the SVG: colour, weight, linetype, no fill
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      const cls0 = await page.evaluate(() => [...window.onlineIfc.secViewer.section.layers.keys()][0]);
+      const rules = { name: 'Pens', rules: [{ key: 'Class', value: cls0, cut: { layer: 'S-PEN', color: '#ff0000', linetype: 'DASHED', weight: 0.7 }, fill: false }] };
+      await page.setInputFiles('#dxl-file', { name: 'pens.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(rules)) });
+      await page.waitForFunction(() => document.querySelector('#dxl-info').textContent.includes('Pens'));
+      await page.evaluate(() => { for (const [q, v] of [['#drw-format', 'svg'], ['#drw-colors', 'rules']]) { const el = document.querySelector(q); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); } });
+      const ui = await page.evaluate(() => ({ shown: !document.querySelector('#drw-dxf').hidden, blocks: !document.querySelector('#drw-dxf-blocks').closest('label').hidden }));
+      const [dlR] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
+      const svgR = fs.readFileSync(await dlR.path(), 'utf8');
+      const ruled = svgR.match(/<path d="[^"]+" stroke="#ff0000" stroke-width="0\.7" stroke-dasharray="5 2\.5" fill="none"/g)?.length || 0;
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await page.evaluate(() => { const el = document.querySelector('#drw-colors'); el.value = 'shown'; el.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#dxl-clear').click(); document.querySelector('#drawing-dialog').close(); });
+      check('drawing dialog: line rules of the layer standard give the SVG colour, weight and linetype, unfilled (#335)', ui.shown && !ui.blocks && ruled > 0, JSON.stringify({ ui, ruled, cls: cls0 }));
+    }
+    {
       // view depth (#335): the SVG gets the edges seen behind the cut (and dashed hidden ones), the DXF their own layers
       await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
       await page.waitForSelector('#drawing-dialog[open]');
