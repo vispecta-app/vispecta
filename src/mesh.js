@@ -7,6 +7,8 @@
 // one face set with its own surface style.
 // shortcut: a texture is baked to one colour per triangle, upgrade to UV textures in IfcModel if photo detail is needed.
 
+import { guid, stepStr } from './step.js';
+
 const LEVELS = 8; // steps per colour channel: at most 512 face sets (draw calls)
 const GREY = [0.75, 0.75, 0.75];
 
@@ -193,13 +195,7 @@ export function faceColours(mesh, mtl = null, textures = new Map()) {
   return keys;
 }
 
-function guid() {
-  const C = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
-  let s = C[Math.floor(Math.random() * 4)];
-  for (let i = 0; i < 21; i++) s += C[Math.floor(Math.random() * 64)];
-  return s;
-}
-const str = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/[^\x20-\x7e]/g, (c) => `\\X2\\${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}\\X0\\`)}'`;
+const str = stepStr;
 const num = (x) => {
   if (!Number.isFinite(x)) return '0.';
   const s = String(Math.round(x * 1e4) / 1e4);

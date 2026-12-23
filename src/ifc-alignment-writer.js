@@ -6,17 +6,9 @@
 // Pset_Stationing for the start station and every station equation, and one per design speed change. The curve segments follow
 // IfcOpenShell's alignment mapping (ifcopenshell.api.alignment), as scripts/make-sample-alignment.py.
 import { walk } from './landxml-alignment.js';
+import { guid, stepStr } from './step.js';
 
-const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
-function guid() {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  let n = 0n;
-  for (const x of b) n = (n << 8n) | BigInt(x);
-  let s = '';
-  for (let i = 0; i < 22; i++) { s = B64[Number(n & 63n)] + s; n >>= 6n; }
-  return s;
-}
-const str = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/[^\x20-\x7e]/g, (c) => `\\X2\\${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}\\X0\\`)}'`;
+const str = stepStr;
 const real = (x) => {
   const v = Number.isFinite(+x) ? +x : 0;
   const s = String(Math.abs(v) < 1e-12 ? 0 : v).replace(/^(-?\d+)(?=e)/, '$1.').replace('e', 'E');
