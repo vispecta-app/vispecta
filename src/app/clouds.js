@@ -9,7 +9,8 @@ import { secViewer } from './sections.js';
 import { breakableName, inlineEdit, renderModels } from './browser.js';
 import { crsChanged, crsRow, crsFromRules, projectCrsChosen } from './crs.js';
 import { openTerrainDialog } from './terrain.js';
-import { afterModelsChanged, projects, renderStatus } from '../main.js';
+import { projects, renderStatus } from '../main.js';
+import { afterModelsChanged } from './files.js';
 
 // ------------------------------------------------------------- point clouds (#27)
 export const CLOUD_FILE = /\.(las|laz|e57|ply|xyz|pts|ptx|csv|txt)$/i;

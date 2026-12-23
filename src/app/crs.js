@@ -7,7 +7,9 @@ import { secViewer } from './sections.js';
 import { renderModels } from './browser.js';
 import { cloudsChanged } from './clouds.js';
 import { HEIGHT_SYSTEMS, heightSystemsIn } from '../heights.js';
-import { projects, updateAlignments, measure } from '../main.js';
+import { projects } from '../main.js';
+import { updateAlignments } from './files.js';
+import { measure } from './measure.js';
 import { loadRules, saveRules, ruleCrs, rememberCrs } from '../crsrules.js';
 
 // ------------------------------------------------- coordinate systems (#107)
