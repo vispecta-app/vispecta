@@ -535,6 +535,7 @@ export async function openIfcFiles(list, keys = null, { fit = true } = {}) {
         if (!model.crs && !keys) model.crs = crsFromRules(file.name); // not when a project opens it (#228)
         model.move = modelMoves.get(file.name) || null; // moved by hand before, under this file name (#326)
         viewer.addModel(model);
+        if (/\.ifcxml$/i.test(file.name)) toast(t('msg.ifcXml', { names: file.name })); // converted to IFC on loading (#340)
         checkUnits(model);
         if (key) projects.modelAdded(model, file, key);
         try { model.alignments = await readAlignments(model); } catch (e) { console.warn('alignments', e); model.alignments = []; }

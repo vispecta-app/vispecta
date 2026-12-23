@@ -1070,7 +1070,7 @@ export default {
   'welcome.types': 'IFC-modeller · DWG/DXF-tegninger · punktskyer (.las/.laz/.e57/.ply/.xyz/.pts/.ptx) · mesh (.obj/.ply) · terreng (GeoTIFF .tif, LandXML-flate) · LandXML-linjeføringer (konverteres til IFC 4.3) · BCF-saker (.bcf/.bcfzip) · IDS (.ids) · arbeidsområde (.vispecta.json)',
   'drop.hint': 'Slipp filene for å åpne dem',
   'msg.unknownFiles': 'Disse filene kan ikke åpnes her: {names}',
-  'models.downloadIfczip': 'Last ned IFCZIP', 'err.zipNoIfc': 'Zip-filen inneholder ingen .ifc-fil.', 'err.zipManyIfc': 'Zip-filen inneholder {n} .ifc-filer: legg én modell i hver IFCZIP.', 'msg.ifcXml': 'ifcXML kan ikke åpnes ennå: {names}. Lagre den som IFC (STEP) eller IFCZIP i programmet den kommer fra.',
+  'models.downloadIfczip': 'Last ned IFCZIP', 'err.zipNoIfc': 'Zip-filen inneholder ingen .ifc-fil.', 'err.zipManyIfc': 'Zip-filen inneholder {n} .ifc-filer: legg én modell i hver IFCZIP.', 'msg.ifcXml': "Konvertert fra ifcXML til IFC: {names}. Kontroller modellen: ikke alt i ifcXML leses.", 'err.ifcXmlBad': "Filen er ikke ifcXML for IFC2X3, IFC4 eller IFC4X3.",
   'merge.text': 'Slå sammen modeller til én IFC-fil. Den første modellen beholder prosjektet, enhetene og koordinatsystemet sitt. Tomter, bygninger og etasjer med samme GlobalId slås sammen.',
   'merge.note': 'Modellene må bruke samme IFC-skjema. Sammenslåingen skjer direkte på filene, så også store modeller (flere hundre MB) kan slås sammen. «Erstatt kildemodellene» beholder bare den sammenslåtte modellen i visningen; kildemodellene fjernes først når den er åpnet, så ingenting går tapt hvis åpningen mislykkes.',
   'merge.progress': 'Slår sammen {name} …',
