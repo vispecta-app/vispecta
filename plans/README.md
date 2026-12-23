@@ -64,3 +64,18 @@ Fixed directly (clear defects against decisions already taken):
 - **DEC-6:** clash element names in the dark theme (2.3:1 and 2.5:1) and the coordinate warning colour (raw orange instead of `--warn`).
 
 Left as deliberate exceptions: `‹ › − +` in the section window and plane steps, `⠿` drag grip, `▸ ▾` disclosure carets, `▲ ▼` sort markers, `✓ ✗` inside running text and the filled IDS badges.
+
+## Fourth run (2026-12-23)
+
+Same canon (`public-2026.11.06-1`, checksum `2ff9cedd…8ab78f`), detector unslop 1.0.3, at commit `5664ee4`. Covers the UI added since the third run (`9621a1a`): dashboard, 4D schedule, geotechnical strata, review flags, IDS editor and results table, entity inspector, command palette, shortcuts list, data export, contact sheet, profile bands and the black theme. Topics read over MCP directly; no detector bindings, so every finding is judgement. Rendered in Chromium on the railway sample.
+
+Fixed directly (no owner decision needed):
+- **J-12 / US-004:** the profile *Bands* disclosure showed no marker at all (`display: flex` on the summary); the IDS editor specs, clash exceptions, annotation format and the inspector used the browser triangle. All now share the house `▸` marker (one `:is(…)` selector next to the existing rule) and a smoke check covers it.
+- **DEC-1 (side stripe):** review flag rows marked their colour with a 4px left border; they now use the house `.swatch-dot`.
+- **DEC-3 / J-10 / TY-1:** the dashboard figures were framed stat cards that do nothing on click, at a raw 20px with tabular figures. Now unframed figures at `--fs-xl`, plain numerals.
+- **US-004:** the dashboard repeated the colour-blind palette in four rules that `:root[data-cvd]` already sets through `--ok`/`--bad`; removed. The 4D bars had the 3D colours as raw hex; they now read `ACTIVE`/`REMOVING` from `schedule.js`, like the legend.
+- **ST-1:** the dashboard filter chip drew `✕` as text; now `ICONS.close`. The IDS results table sorted with `▴ ▾`; now the house `▲ ▼`.
+- **US-004 (radii) / KR-1:** off-scale radii (6px, 7px, 4px) on the contact sheet, data-export list, palette rows and inspector step now use `--r`/`--r-sm`; the thumbnail inside the contact-sheet card is concentric (8 − 6 = 2px).
+- **TY-1:** tabular figures removed from the contact-sheet captions. The token comment now names every place that keeps them (dashboard number column, borehole depths, station coordinates, the playing 4D date) and the key buttons in the shortcuts list that use `--mono` like `kbd`.
+
+Checked and found clean, or discarded on verification: copy (sentence case, no placeholders, proper names like COPC/EPSG/IFCZIP), `.mg-ghost` and `.sv-more` shadows (real layers), the section-box handle colour (matches the 3D box), profile band and plan-sheet colours (paper/export colours), the black theme tokens (definitions), laser glyphs `↕ ↔ ⊥` and `✓ ✗` in running text, `⋯` in the section window (same exception as its `‹ › − +`), J-3a padding hits (dense system).

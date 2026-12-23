@@ -123,7 +123,8 @@ export function renderFlags() {
   const rows = flags.map((f) => {
     const note = h('input', { type: 'text', value: f.note, placeholder: t('flag.notePh'), 'aria-label': t('flag.notePh') });
     note.addEventListener('change', () => { f.note = note.value.trim(); changed(); });
-    return h('div', { class: 'flag-row', style: `border-left-color:#${FLAG_COLORS[f.color].toString(16).padStart(6, '0')}` },
+    return h('div', { class: 'flag-row' },
+      h('span', { class: 'swatch-dot', style: `background:#${FLAG_COLORS[f.color].toString(16).padStart(6, '0')}` }),
       colourSelect(f.color, (c) => { f.color = c; changed(); }, t('flag.colour')),
       h('button', { class: 'link flag-name', text: label(f), title: `${f.cls} · ${f.model}`, onclick: () => {
         const map = elementsOf([f]);

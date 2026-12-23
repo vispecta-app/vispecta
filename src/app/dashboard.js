@@ -247,7 +247,7 @@ function render() {
   measureSel.addEventListener('change', () => { measure = measureSel.value; render(); });
 
   const chips = Object.entries(filters).map(([k, v]) => h('button', { class: 'dash-chip', title: t('dash.removeFilter'), onclick: () => pick(k, v) },
-    `${TITLES[k]()}: ${valueLabel(k, v)} `, h('span', { 'aria-hidden': 'true', text: '✕' })));
+    `${TITLES[k]()}: ${valueLabel(k, v)}`, h('span', { 'aria-hidden': 'true', html: ICONS.close })));
   const charts = (keys) => h('div', { class: 'dash-grid' }, keys.map(chart));
   const keys = chartKeys();
   const [scopeSel, scopeFields] = scopeControls(dlg);
