@@ -1392,38 +1392,54 @@ for nm, a_, sg in (('south', a_s - 0.10, -1), ('north', a_n - 0.10, 1)):
     zb_ = lambda v: zr(v, sg * e_) + 0.25
     element('IfcPlate', f'Protection screen {nm} over the tracks (h = 2.0 m, steel plate)', xloft(fr_rb, [(v, [(a_ - 0.005, zb_(v)), (a_ + 0.005, zb_(v)), (a_ + 0.005, zb_(v) + 2.0), (a_ - 0.005, zb_(v) + 2.0)]) for v in vs_]),
             rb_sup, st_scr, 'USERDEFINED', 'PROTECTIONSCREEN', psets={'Vispecta_RoadBridge': {'Purpose': 'Protection against touching the overhead contact line (25 kV)', 'Height_m': 2.0, **antaget}})
-# screen roofs over the tracks on both bridge faces, after the horizontal type Banedanmark uses (e.g. DAV Nordic): a
-# hot-dip galvanised steel frame (S355) of cantilever brackets every 2 m bolted to the edge beam face, each with a
-# strut below, and edge members along the bridge, carrying aluminium checker plate panels with a 100 mm
-# upstand at the free edge. Horizontal, 1.50 m out from the bridge face, 0.10 m below the top of the edge beam.
-ST_OUT, ST_PAN = 1.50, 2.0
-st_stf = style('Screen roof frame (steel, hot-dip galvanised)', (0.60, 0.62, 0.64)); st_alu = style('Screen roof panel (aluminium checker plate)', (0.80, 0.82, 0.84))
-v_st = [scr_v[0] + ST_PAN * i for i in range(int(round((scr_v[1] - scr_v[0]) / ST_PAN)) + 1)]
+# screen roofs over the tracks on both bridge faces, after DAV Nordic's (photos from Rasmus): a row of separate
+# panels side by side along the bridge, each a hot-dip galvanised steel frame with a perforated plate infill,
+# slightly arched across its width (a scalloped outer edge), falling outwards; steel brackets under the panel
+# joints, fixed to the edge beam face with a strut below; a yellow high-voltage warning sign near the outer edge
+# of every panel. Panels 1.25 m wide, 2.00 m out from the bridge face, falling 1:6. All dimensions assumed.
+ST_OUT, ST_PAN, ST_FALL, ST_ARCH = 2.00, 1.25, 1 / 6, 0.05
+st_stf = style('Screen roof frame (steel, hot-dip galvanised)', (0.60, 0.62, 0.64))
+st_per = style('Screen roof panel (perforated plate)', (0.74, 0.76, 0.78))
+st_warn = style('Warning sign (yellow)', (0.98, 0.80, 0.05))
+n_pan = int(round((scr_v[1] - scr_v[0]) / ST_PAN))
+v_st = [scr_v[0] + ST_PAN * i for i in range(n_pan + 1)]
 for nm, sg in (('south', -1), ('north', 1)):
-    zt_ = lambda v: zr(v, sg * e_) + 0.15                     # top of the panels: 0.10 m below the edge beam top
     a0_, a1_ = sg * RB_W, sg * (RB_W + ST_OUT)
-    am_ = lambda a: sorted((a0_ + sg * a, a0_ + sg * (a + 0.10)))
-    frame_ = []
-    for v in v_st:   # brackets (RHS 100 x 100) and struts down to the edge beam face
-        frame_.append(pbox(P_rb, v - 0.05, v + 0.05, *sorted((a0_, a1_)), zt_(v) - 0.106, zt_(v) - 0.006))
-        frame_.append(cyl(P_rb(v, a0_, zt_(v) - 0.50), P_rb(v, a0_ + sg * 0.95, zt_(v) - 0.10), 0.035, 8))
-        frame_.append(pbox(P_rb, v - 0.12, v + 0.12, *sorted((a0_, a0_ + sg * 0.015)), zt_(v) - 0.56, zt_(v) - 0.006))   # base plate
-    for a_off in (0.0, ST_OUT - 0.10):   # edge members along the bridge
-        b0, b1 = am_(a_off)
-        frame_.append(xloft(fr_rb, [(v, [(b0, zt_(v) - 0.106), (b1, zt_(v) - 0.106), (b1, zt_(v) - 0.006), (b0, zt_(v) - 0.006)]) for v in v_st]))
-    pans = []
-    for v0, v1 in zip(v_st, v_st[1:]):   # one panel per bay, 6 mm, 10 mm joints; the upstand at the free edge
-        vs_p = [v0 + 0.005, v1 - 0.005]
-        pans.append(xloft(fr_rb, [(v, [(a0_, zt_(v) - 0.006), (a1_, zt_(v) - 0.006), (a1_, zt_(v)), (a0_, zt_(v))][::sg]) for v in vs_p]))
-        pans.append(xloft(fr_rb, [(v, [(a1_ - sg * 0.006, zt_(v)), (a1_, zt_(v)), (a1_, zt_(v) + 0.10), (a1_ - sg * 0.006, zt_(v) + 0.10)][::sg]) for v in vs_p]))
-    ps_ = {'Purpose': 'Keeps people and objects away from the overhead contact line (25 kV)', 'Cantilever_m': ST_OUT, 'Slope': 'Horizontal', **antaget}
-    a_st = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Screen roof {nm} over the tracks ({ST_OUT:.2f} m out from the bridge face)', predefined_type='USERDEFINED')
+    # top of the frame: 0.10 m below the edge beam top at the bridge face, falling outwards
+    zt_ = lambda v, a: zr(v, sg * e_) + 0.15 - (abs(a) - RB_W) * ST_FALL
+    rect = lambda v, b0, b1, d0, d1: [(b0, zt_(v, b0) - d1), (b1, zt_(v, b1) - d1), (b1, zt_(v, b1) - d0), (b0, zt_(v, b0) - d0)][::sg]
+    A = lambda x: a0_ + sg * x   # offset x out from the bridge face
+    frame_, infill, signs = [], [], []
+    for p0, p1 in zip(v_st, v_st[1:]):
+        q0, q1 = p0 + 0.01, p1 - 0.01   # 20 mm joints between the panels
+        # panel frame (60 x 60): the two sides across, the inner and outer edges along, arched like the infill
+        for c0, c1 in ((q0, q0 + 0.06), (q1 - 0.06, q1)):
+            frame_.append(xloft(fr_rb, [(v, rect(v, a0_, a1_, 0.0, 0.06)) for v in (c0, c1)]))
+        vs_p = [q0 + (q1 - q0) * i / 8 for i in range(9)]
+        arch = lambda v: ST_ARCH * math.sin(math.pi * (v - q0) / (q1 - q0))
+        for x0, x1 in ((0.0, 0.06), (ST_OUT - 0.06, ST_OUT)):
+            b0, b1 = A(x0), A(x1)
+            frame_.append(xloft(fr_rb, [(v, [(a_, z_ + arch(v)) for a_, z_ in rect(v, b0, b1, 0.0, 0.06)]) for v in vs_p]))
+        infill.append(xloft(fr_rb, [(v, [(a_, z_ + arch(v)) for a_, z_ in rect(v, A(0.06), A(ST_OUT - 0.06), 0.03, 0.033)]) for v in vs_p]))
+        # warning sign: a yellow triangle (side 0.20 m) lying on the panel, 0.25 m from the outer edge
+        vc, x_s = (q0 + q1) / 2, ST_OUT - 0.25
+        signs.append(xloft(fr_rb, [(vc - 0.10, [(a_, z_ + arch(vc)) for a_, z_ in rect(vc, A(x_s - 0.005), A(x_s + 0.005), -0.004, 0.0)]),
+                                   (vc + 0.10, [(a_, z_ + arch(vc)) for a_, z_ in rect(vc, A(x_s - 0.10), A(x_s + 0.10), -0.004, 0.0)])]))
+    for v in v_st:   # brackets (RHS 100 x 100) under the joints, a strut and a base plate on the edge beam face
+        frame_.append(xloft(fr_rb, [(v_, rect(v_, a0_, A(ST_OUT - 0.10), 0.06, 0.16)) for v_ in (v - 0.05, v + 0.05)]))
+        frame_.append(cyl(P_rb(v, a0_, zt_(v, a0_) - 0.55), P_rb(v, A(1.20), zt_(v, A(1.20)) - 0.16), 0.035, 8))
+        frame_.append(pbox(P_rb, v - 0.12, v + 0.12, *sorted((a0_, A(0.015))), zt_(v, a0_) - 0.60, zt_(v, a0_) - 0.06))
+    ps_ = {'Purpose': 'Keeps people and objects away from the overhead contact line (25 kV)', 'Cantilever_m': ST_OUT, 'Fall_outwards': '1:6',
+           'PanelWidth_m': ST_PAN, 'Panels': n_pan, **antaget}
+    a_st = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Screen roof {nm} over the tracks ({n_pan} panels, {ST_OUT:.2f} m out from the bridge face)', predefined_type='USERDEFINED')
     a_st.ObjectType = 'SCREENROOF'
     run('geometry.edit_object_placement', product=a_st); run('spatial.assign_container', products=[a_st], relating_structure=rb_sup); fagtag(a_st)
-    place(a_st, [element('IfcMember', f'Screen roof {nm}: steel frame (brackets every {ST_PAN:.0f} m, struts, edge members)', merge(*frame_), rb_sup, st_stf, 'MEMBER',
+    place(a_st, [element('IfcMember', f'Screen roof {nm}: steel frames and brackets', merge(*frame_), rb_sup, st_stf, 'MEMBER',
                          psets={'Vispecta_RoadBridge': {**ps_, 'Material': 'Steel S355, hot-dip galvanised (EN ISO 1461)', 'Execution': 'EXC3'}}),
-                 element('IfcPlate', f'Screen roof {nm}: panels ({len(v_st) - 1} × {ST_PAN:.0f} m, aluminium checker plate 6 mm, 100 mm upstand)', merge(*pans), rb_sup, st_alu, 'USERDEFINED', 'SCREENROOF',
-                         psets={'Vispecta_RoadBridge': {**ps_, 'Material': 'Aluminium checker plate'}})])
+                 element('IfcPlate', f'Screen roof {nm}: perforated panels ({n_pan} × {ST_PAN:.2f} m, slightly arched)', merge(*infill), rb_sup, st_per, 'USERDEFINED', 'SCREENROOF',
+                         psets={'Vispecta_RoadBridge': {**ps_, 'Material': 'Perforated plate (aluminium)'}}),
+                 element('IfcSign', f'Screen roof {nm}: high-voltage warning signs ({n_pan})', merge(*signs), rb_sup, st_warn, 'WARNING',
+                         psets={'Vispecta_RoadBridge': {'Text': 'Danger: high voltage (25 kV)', **antaget}})])
 # gullies on the low (south) side every 10 m on the deck
 for j, v in enumerate([v for v in range(math.ceil(v_d0 + 2), math.floor(v_d1 - 2) + 1) if v % 10 == 0]):
     element('IfcWasteTerminal', f'Gully {j + 1} (cast iron 300 × 500)', pbox(P_rb, v - 0.25, v + 0.25, CW0 + 0.02, CW0 + 0.32, zs(v, CW0) - 0.30, zr(v, CW0) + 0.002), rb_sup, st_gully, 'GULLYTRAP')
