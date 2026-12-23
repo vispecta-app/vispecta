@@ -1,6 +1,7 @@
 {
-  "comment": "The Python runtime the site serves itself (see fetch-python.mjs). Update the versions together: ifctester must match IfcOpenShell.",
+  "comment": "The Python runtime the site serves itself (see fetch-python.mjs). Update the versions together: ifctester must match IfcOpenShell. rulePackages (from the Pyodide distribution, loaded only for the EXPRESS rules of the schema validation) must match RULE_PACKAGES in src/config.js.",
   "pyodidePackages": ["micropip", "numpy", "shapely", "python-dateutil", "typing-extensions", "sqlite3"],
+  "rulePackages": ["pytest"],
   "wheels": [
     { "file": "lark-1.3.1-py3-none-any.whl", "sha256": "c629b661023a014c37da873b4ff58a817398d12635d3bbb2c5a03be7fe5d1e12", "urls": ["https://files.pythonhosted.org/packages/82/3d/14ce75ef66813643812f3093ab17e46d3a206942ce7376d31ec2d36229e7/lark-1.3.1-py3-none-any.whl"] },
     { "file": "isodate-0.7.2-py3-none-any.whl", "sha256": "28009937d8031054830160fce6d409ed342816b543597cece116d966c6d99e15", "urls": ["https://files.pythonhosted.org/packages/15/aa/0aca39a37d3c7eb941ba736ede56d689e7be91cab5d9ca846bde3999eba6/isodate-0.7.2-py3-none-any.whl"] },
