@@ -83,6 +83,7 @@ import { initShortcuts, openShortcuts, applyKeys, shortcutFor } from './app/shor
 import { initPalette } from './app/palette.js';
 import { queryMatches } from './scenequery.js';
 import { openCobieDialog } from './app/cobie.js';
+import { presentClick, renderPresentation } from './app/present.js';
 import { clearReportLogo, reportLogo, setReportLogo } from './logo.js';
 
 
@@ -646,6 +647,7 @@ function selectionCount() {
 }
 
 viewer.addEventListener('pick', ({ hit, originalEvent: e }) => {
+  if (presentClick(hit)) return; // placing a scale figure (#345)
   if (lineTool.active) { lineToolClick(hit, e); return; }
   if (movePick.model) { movePickClick(hit); return; } // Move model: two points (#326)
   if (measure.mode && !state.pickPlaneMode) {
@@ -906,7 +908,7 @@ function toggleMenu(btn) {
   const open = pop.hidden;
   closeMenus();
   if (!open) return;
-  if (pop.dataset.pop === 'view') { renderColorStyles(); renderRenderStyles(); renderBackgrounds(); renderLighting(); }
+  if (pop.dataset.pop === 'view') { renderColorStyles(); renderRenderStyles(); renderBackgrounds(); renderLighting(); renderPresentation(); }
   if (pop.dataset.pop === 'storeys') renderStoreyItems();
   const r = btn.getBoundingClientRect();
   pop.hidden = false;

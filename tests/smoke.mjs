@@ -1539,6 +1539,61 @@ async function main() {
       const ls = JSON.parse(lit.stored || '{}');
       check('lighting: head-light, ambient occlusion and ground shadow switch from the View menu, are remembered and dropped while moving (#344)',
         ls.preset === 'head' && ls.ao && ls.shadow && lit.post && lit.ground && lit.shadow && lit.head && lit.movingSkipsAo && lit.off && errors.length === lBefore, `${JSON.stringify(lit)} ${errors.slice(lBefore).join(' | ')}`);
+      // presentation aids (#345): explode, split view, hover highlight and a scale figure, all display only.
+      // Without the mouse (clicks on elements, a synthetic hover and pick): the checks that follow depend on where it was left.
+      const pBefore = errors.length;
+      await page2.$eval('.menu-btn[data-menu="view"]', (el) => el.click());
+      await page2.$eval('[data-present="explode"]', (el) => { el.value = '0.5'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+      await page2.$eval('[data-present="split"]', (el) => el.click());
+      await page2.$eval('[data-present="hover"]', (el) => el.click());
+      await page2.keyboard.press('Escape');
+      await page2.waitForTimeout(400);
+      const pv = await page2.evaluate(() => {
+        const { viewer: v } = window.onlineIfc, out = {};
+        const bs = v.models.flatMap((m) => m.buckets);
+        const plain = bs.find((b) => !b.inst && b.pos0), inst = bs.find((b) => b.inst0);
+        out.moved = !!plain && plain.geometry.getAttribute('position').array !== plain.positions && plain.positions === plain.pos0.array;
+        out.instMoved = !inst || (inst.inst !== inst.inst0 && inst.inst.matrices.some((x, i) => x !== inst.inst0.matrices[i]));
+        out.split = !!v.split && v.renderer.domElement.style.width === '50%';
+        const pl = v.container.querySelector('.split-plan');
+        out.plan = !!pl && pl.width > 0 && [...pl.getContext('2d').getImageData(0, 0, pl.width, pl.height).data].some((x) => x > 0);
+        // a point over an element, for hover and the figure
+        const r = v.renderer.domElement.getBoundingClientRect();
+        for (let i = 1; i < 20 && !out.at; i++) for (let j = 1; j < 20 && !out.at; j++) {
+          const x = r.left + (r.width * i) / 20, y = r.top + (r.height * j) / 20;
+          if (document.elementFromPoint(x, y) === v.renderer.domElement && v.pick(x, y)) out.at = { x, y };
+        }
+        return out;
+      });
+      if (pv.at) {
+        await page2.evaluate((p) => window.onlineIfc.viewer.renderer.domElement.dispatchEvent(new PointerEvent('pointermove', { clientX: p.x, clientY: p.y, bubbles: true, pointerType: 'mouse' })), pv.at);
+        await page2.waitForTimeout(150);
+      }
+      pv.hovered = await page2.evaluate(() => { let n = 0; window.onlineIfc.viewer.modelRoot.traverse((o) => { if (o.material?.color?.getHex() === 0x2cc8bc) n++; }); return n; });
+      await page2.$eval('.menu-btn[data-menu="view"]', (el) => el.click());
+      await page2.$eval('[data-present="figure"]', (el) => el.click());
+      if (pv.at) await page2.evaluate((p) => { const v = window.onlineIfc.viewer; v.dispatchEvent(Object.assign(new Event('pick'), { hit: v.pick(p.x, p.y), originalEvent: new MouseEvent('click', { clientX: p.x, clientY: p.y }) })); }, pv.at);
+      await page2.waitForTimeout(200);
+      pv.figure = await page2.evaluate(() => {
+        const f = window.onlineIfc.viewer.scene.children.find((o) => o.userData.scaleFigure);
+        if (!f) return null;
+        const top = Math.max(...f.children.map((c) => { c.geometry.computeBoundingBox(); return c.position.y + c.geometry.boundingBox.max.y; }));
+        const bottom = Math.min(...f.children.map((c) => c.position.y + c.geometry.boundingBox.min.y));
+        return +(top - bottom).toFixed(2);
+      });
+      await page2.$eval('.menu-btn[data-menu="view"]', (el) => el.click());
+      await page2.$eval('[data-present="explode"]', (el) => { el.value = '0'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+      await page2.$eval('[data-present="split"]', (el) => el.click());
+      await page2.$eval('[data-present="hover"]', (el) => el.click());
+      await page2.$eval('[data-present="figure-clear"]', (el) => el.click());
+      pv.off = await page2.evaluate(() => {
+        const { viewer: v } = window.onlineIfc, bs = v.models.flatMap((m) => m.buckets);
+        return !v.split && !v.container.querySelector('.split-plan') && !v.scene.children.some((o) => o.userData.scaleFigure)
+          && bs.every((b) => (b.inst ? !b.inst0 || b.inst === b.inst0 : !b.pos0 && b.geometry.getAttribute('position').array === b.positions))
+          && localStorage.getItem('vispecta.hover') === '0';
+      });
+      check('presentation: explode moves only the shown geometry, split view draws a plan, hover highlights, a 1.8 m figure is placed, and all turn off again (#345)',
+        pv.moved && pv.instMoved && pv.split && pv.plan && pv.at && pv.hovered > 0 && pv.figure === 1.8 && pv.off && errors.length === pBefore, `${JSON.stringify(pv)} ${errors.slice(pBefore).join(' | ')}`);
     }
     // IFC (#198): a file that fails in the geometry worker is not parsed again on the main thread; the error is
     // shown (a stand-in worker fails after it has started)

@@ -179,7 +179,7 @@ export async function loadIfcFile(file, opts = {}) {
     // in positions0), and it is applied again when the model is opened from the cache.
     if (cache && !cached) {
       const m = model;
-      setTimeout(() => cache.put({ buckets: m.buckets.map((b) => (b.inst ? { color: b.color, opacity: b.opacity, inst: b.inst } : { ...b, positions: b.positions0 || b.positions })), spaceIds, coordMatrix, heights, schema, tree: m.tree }), 1500);
+      setTimeout(() => cache.put({ buckets: m.buckets.map((b) => (b.inst ? { color: b.color, opacity: b.opacity, inst: b.inst0 || b.inst } : { ...b, positions: b.positions0 || b.positions })), spaceIds, coordMatrix, heights, schema, tree: m.tree }), 1500);
     }
   } catch (e) {
     try { if (model) model.dispose(); else api.CloseModel(modelID); } catch { /* already closed */ }
