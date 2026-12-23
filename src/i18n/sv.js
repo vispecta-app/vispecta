@@ -2327,4 +2327,7 @@ export default {
   'dxl.blocks': "Ett block per element",
   'dxl.simplify': "Förenkla (mm)",
   'dxl.simplifyTitle': "Utelämna punkter som ligger närmare linjen än detta (0 = exakt)",
+  'drw.depth': "Siktdjup (m)",
+  'drw.depthHint': "Rita kanterna på elementen bakom snittet upp till detta avstånd (0 = av)",
+  'drw.hiddenLines': "Dolda linjer streckade",
 };

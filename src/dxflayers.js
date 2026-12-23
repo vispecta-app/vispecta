@@ -30,7 +30,7 @@ const str = (v, max = 200) => (typeof v === 'string' || typeof v === 'number' ? 
 
 /**
  * The mapping from a parsed JSON file (an untrusted file: everything is checked and bounded):
- * {name, linetypes: {NAME: [mm …]}, rules: [{key, value, test, cut: style, fill: style}], annotations: {LAYER: style}},
+ * {name, linetypes: {NAME: [mm …]}, rules: [{key, value, test, cut: style, fill: style, visible: style, hidden: style}], annotations: {LAYER: style}},
  * style = {layer, aci, ltype}. Throws when the file is not a layer mapping.
  */
 export function parseLayerMap(data) {
@@ -50,7 +50,9 @@ export function parseLayerMap(data) {
     const cut = style(r.cut || r, 7);
     if (!cut) throw new Error(`rule ${i + 1}: no layer`);
     const value = r.value === undefined || r.value === null ? null : str(r.value);
-    return { key: str(r.key), value, test: valueTest(value), cut, fill: style(r.fill, 8) || { layer: dxfName(`${cut.layer}_HATCH`), aci: 8, ltype: 'CONTINUOUS' } };
+    // the edges seen behind the cut and the hidden ones (#335), optional: else <cut layer>_VISIBLE / _HIDDEN
+    const visible = style(r.visible, cut.aci), hidden = r.hidden ? style({ linetype: 'HIDDEN', ...r.hidden }, cut.aci) : null;
+    return { key: str(r.key), value, test: valueTest(value), cut, fill: style(r.fill, 8) || { layer: dxfName(`${cut.layer}_HATCH`), aci: 8, ltype: 'CONTINUOUS' }, visible, hidden };
   });
   const annotations = {};
   for (const [k, v] of Object.entries(data.annotations && typeof data.annotations === 'object' ? data.annotations : {}).slice(0, 100)) {

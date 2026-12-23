@@ -1872,4 +1872,7 @@ export default {
   'dxl.blocks': "Én blok pr. element",
   'dxl.simplify': "Forenkl (mm)",
   'dxl.simplifyTitle': "Udelad punkter, der ligger tættere end dette på linjen (0 = præcis)",
+  'drw.depth': "Synsdybde (m)",
+  'drw.depthHint': "Tegn kanterne af elementerne bag snittet op til denne afstand (0 = fra)",
+  'drw.hiddenLines': "Skjulte linjer stiplet",
 };

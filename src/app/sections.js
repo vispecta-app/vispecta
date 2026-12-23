@@ -6,7 +6,7 @@ import { SectionViewer } from '../secview.js';
 import { SectionMarks, pointAt, heightAt, project, formatStation, parseStation, stationAt, sAtStation, stationMarks } from '../alignment.js';
 import { computeSection, planeAxes, layout, toSvg, withTileLines, AXIS_COLOR } from '../drawing.js';
 import { $, ICONS, h, markInvalid, toast, viewer } from './core.js';
-import { addDim, annotOptions, dimOptions, drawingOpts, editAnnotPoint, removeDim, openDrawingDialog, planeLabel, renderAnnotClasses, resetAnnotPoints } from './drawing.js';
+import { addDim, annotOptions, dimOptions, drawingOpts, editAnnotPoint, removeDim, openDrawingDialog, planeLabel, projOptions, renderAnnotClasses, resetAnnotPoints } from './drawing.js';
 import { planeStep } from './profile.js';
 import { drawnPaths } from './lines.js';
 import { renderStatus } from '../main.js';
@@ -248,7 +248,7 @@ function openSecView(p, { popOut = false } = {}) {
       const plan = planeAxes(pl).horizontal;
       // the section window uses the classes chosen in the drawing dialog
       if (withPoints && !plan && !$('#ann-classes').children.length) renderAnnotClasses();
-      return computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: withPoints && !plan ? annotOptions({ force: true }) : null, dims: dimOptions() });
+      return computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: withPoints && !plan ? annotOptions({ force: true }) : null, dims: dimOptions(), proj: projOptions() });
     },
     // with the set it steps through and the label of its station, e.g. the mast (#267)
     title: (pl) => [planeLabel(pl, viewer.planes.indexOf(pl)), pl.stepSet?.name, setItem(pl)?.label].filter(Boolean).join(' · '),
@@ -285,7 +285,7 @@ function openSecView(p, { popOut = false } = {}) {
     sheetSvg: (pl) => {
       const plan = planeAxes(pl).horizontal;
       if (pl.station) pl.stationLabel = `${t('st.axis')} ${stationText(pl)}`;
-      const section = computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions(), dims: dimOptions() });
+      const section = computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions(), dims: dimOptions(), proj: projOptions() });
       if (!section.layers.size) return null;
       const opts = drawingOpts();
       const lay = layout(section, opts);

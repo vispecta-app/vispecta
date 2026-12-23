@@ -1872,4 +1872,7 @@ export default {
   'dxl.blocks': "Ein Block je Element",
   'dxl.simplify': "Vereinfachen (mm)",
   'dxl.simplifyTitle': "Punkte auslassen, die näher als dieser Wert an der Linie liegen (0 = exakt)",
+  'drw.depth': "Sichttiefe (m)",
+  'drw.depthHint': "Kanten der Elemente hinter dem Schnitt bis zu dieser Entfernung zeichnen (0 = aus)",
+  'drw.hiddenLines': "Verdeckte Kanten gestrichelt",
 };

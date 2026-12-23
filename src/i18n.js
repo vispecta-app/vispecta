@@ -1883,6 +1883,7 @@ const en = {
   'dxl.blocks': "One block per element",
   'dxl.simplify': "Simplify (mm)",
   'dxl.simplifyTitle': "Leave out points closer than this to the line (0 = exact)",
+  'drw.depth': 'View depth (m)', 'drw.depthHint': 'Draw the edges of the elements behind the cut up to this distance (0 = off)', 'drw.hiddenLines': 'Hidden lines dashed',
 };
 
 // The other languages: loaded when chosen. A key missing in one of them is shown in English.

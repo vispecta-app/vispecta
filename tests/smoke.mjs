@@ -27,6 +27,7 @@ import { fingerprint } from '../src/store.js';
 import { profileSheets, seriesBounds, tileGrid, layout, toPdfPages, toDxf } from '../src/drawing.js';
 import { parseLayerMap, simplifyLine, aciOf } from '../src/dxflayers.js';
 import { envelope } from '../src/silhouette.js';
+import { projectEdges } from '../src/hiddenline.js';
 import { planSheets, sheetSection, sectionInPlan } from '../src/plansheets.js';
 import { meshEdges } from '../src/edges.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
@@ -344,6 +345,26 @@ async function main() {
       check('drawing dialog: a DXF layer mapping is checked per rule and puts the elements as blocks on the office layer (#337)',
         ui337.shown && ui337.rows.length === 2 && ui337.rows[0].startsWith(`Class = ${cls0[0]} → S-OFFICE: `) && inserts > 0 && dxfM.includes('\r\nDASHED\r\n') && cleared.startsWith('No layer mapping'),
         JSON.stringify({ ui337, cls: cls0[0], inserts, cleared }));
+    }
+    {
+      // view depth (#335): the SVG gets the edges seen behind the cut (and dashed hidden ones), the DXF their own layers
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      const setD = (vals) => page.evaluate((v) => { for (const [q, x] of Object.entries(v)) { const el = document.querySelector(q); if (el.type === 'checkbox') el.checked = x; else el.value = x; el.dispatchEvent(new Event('change', { bubbles: true })); } }, vals);
+      await setD({ '#drw-format': 'svg', '#drw-depth': '20', '#drw-hidden': true });
+      const [dlP] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
+      const svgP = fs.readFileSync(await dlP.path(), 'utf8');
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await setD({ '#drw-format': 'dxf' });
+      const [dlPx] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
+      const dxfP = fs.readFileSync(await dlPx.path(), 'latin1');
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await setD({ '#drw-depth': '0', '#drw-hidden': false });
+      await page.evaluate(() => document.querySelector('#drawing-dialog').close());
+      const pr = { vis: (svgP.match(/class="projected"[^>]*stroke-width="0\.18"/g) || []).length, hid: (svgP.match(/class="projected"[^>]*stroke-dasharray/g) || []).length, layer: /\r\n2\r\n[A-Z_]+_VISIBLE\r\n/.test(dxfP), ltype: /\r\nLTYPE\r\n2\r\nHIDDEN\r\n/.test(dxfP) };
+      check('drawing dialog: a view depth puts the edges behind the cut into the SVG (hidden ones dashed) and on own DXF layers (#335)', pr.vis > 0 && pr.hid > 0 && pr.layer && pr.ltype, JSON.stringify(pr));
     }
     {
       // a series of cross sections along the track: every page's cut lies inside the frame, also where
@@ -3211,6 +3232,23 @@ ENDSEC;
       const cut = envelope([90, 0, 120, 0, 120, 1], 0, 100, 5)[0];
       check('profile silhouettes: a mast is its rectangle, an element past the end is clipped to the range (#296)',
         JSON.stringify(mast) === '[[[10,8],[10.3,8],[10.3,0],[10,0]]]' && Math.max(...cut.map((p) => p[0])) === 100 && Math.min(...cut.map((p) => p[1])) === 0, JSON.stringify({ mast, cut }));
+    }
+    // projected edges behind the cut (#335): a box behind another is partly hidden, flush boxes have no seam,
+    // what lies behind a cut face is hidden by it, the cut face's own outline is seen
+    {
+      const box = (x0, x1, y0, y1, d0, d1) => {
+        const v = []; for (const z of [d0, d1]) for (const y of [y0, y1]) for (const x of [x0, x1]) v.push([x, y, z]);
+        return [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]].flatMap((f) => [...v[f[0]], ...v[f[1]], ...v[f[2]], ...v[f[0]], ...v[f[2]], ...v[f[3]]]);
+      };
+      const own = Int32Array.from({ length: 24 }, (_, i) => (i < 12 ? 0 : 1));
+      const len = (r, e, k) => +(r.get(e)?.[k] || []).reduce((a, [p, q]) => a + Math.hypot(q[0] - p[0], q[1] - p[1]), 0).toFixed(4); // 0.1 mm
+      const behind = projectEdges(new Float64Array([...box(0, 1, 0, 1, 1, 2), ...box(0.5, 1.5, 0.5, 1.5, 3, 4)]), own, { depth: 10 });
+      const flush = projectEdges(new Float64Array([...box(0, 1, 0, 1, 1, 2), ...box(1, 2, 0, 1, 1, 2)]), own, { depth: 10 });
+      const cut = projectEdges(new Float64Array([...box(0, 1, 0, 1, -1, 1), ...box(0.2, 0.8, 0.2, 0.8, 3, 4)]), own, { depth: 10, caps: new Map([[0, [[[0, 0], [1, 0], [1, 1], [0, 1]]]]]) });
+      const shallow = projectEdges(new Float64Array([...box(0, 1, 0, 1, 1, 2), ...box(0.5, 1.5, 0.5, 1.5, 3, 4)]), own, { depth: 2.5 });
+      const r = { behind: [len(behind, 1, 'vis'), len(behind, 1, 'hid')], flush: [len(flush, 0, 'vis'), len(flush, 1, 'vis')], cut: [len(cut, 0, 'vis'), len(cut, 1, 'vis'), len(cut, 1, 'hid')], shallow: shallow.has(1) };
+      check('projected edges: hidden behind a box and behind a cut face, no seam between flush boxes, limited by the view depth (#335)',
+        JSON.stringify(r) === JSON.stringify({ behind: [6, 2], flush: [6, 6], cut: [4, 0, 4.8], shallow: false }), JSON.stringify(r));
     }
     // sheets of a long profile at a fixed scale (#294): A3 at 1:1000 is 376 m beside the height labels, 20 m overlap
     {
