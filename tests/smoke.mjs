@@ -30,7 +30,7 @@ import { envelope } from '../src/silhouette.js';
 import { projectEdges } from '../src/hiddenline.js';
 import { planSheets, sheetSection, sectionInPlan } from '../src/plansheets.js';
 import { TITLE_BLOCKS, parseTitleBlocks, titleBlocksJson, sheetPdf, scalesText } from '../src/sheets.js';
-import { drawingForm } from '../src/drawing.js';
+import { drawingForm, hatchOf, stratumLabels } from '../src/drawing.js';
 import { meshEdges } from '../src/edges.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
@@ -1361,6 +1361,21 @@ async function main() {
         geo.rows === 4 && geo.colored && geo.see && Math.abs(geo.sum - geo.ref) <= geo.ref * 0.001 && geo.qto === 4 && geo.reset, JSON.stringify(geo));
     }
 
+    // soil layers in sections and profiles (#374): each stratum hatched by its soil type (clay lines, sand dots,
+    // rock crossed lines, other 45°) and labelled with its name amid its face; borehole layers get no label
+    {
+      const names = { 1: 'Moræneler (ML)', 2: 'Postglacialt sand', 3: 'Kalk', 4: 'Fyld', 5: 'Moræneler (boring)', 9: 'B1' };
+      const m = { nameOf: (id) => names[id], typeName: (id) => (id === 9 ? 'IfcBorehole' : 'IfcGeotechnicalStratum'), parent: new Map([[5, 9]]) };
+      const sq = [[0, 0], [10, 0], [10, 4], [0, 4]];
+      const kinds = [1, 2, 3, 4].map((id) => hatchOf('IfcGeotechnicalStratum', [sq], [{ m, id }], 1));
+      const flat = (sg) => sg.every(([a, b]) => Math.abs(a[1] - b[1]) < 1e-9), len = (sg) => Math.max(...sg.map(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1])));
+      const L = { loops: [sq, sq.map(([x, y]) => [x + 20, y])], loopRefs: [{ m, id: 1 }, { m, id: 5 }] };
+      const lab = stratumLabels(L);
+      const h = { clay: flat(kinds[0]) && kinds[0].length >= 3, sand: flat(kinds[1]) && len(kinds[1]) < 0.2 && kinds[1].length > 20, rock: !flat(kinds[2]) && kinds[2].some(([a, b]) => Math.abs(a[0] - b[0]) < 1e-9),
+        other: kinds[3].every(([a, b]) => Math.abs(Math.abs(b[1] - a[1]) - Math.abs(b[0] - a[0])) < 1e-6), wall: hatchOf('IfcWall', [sq], [{ m, id: 1 }], 1).length === kinds[3].length,
+        label: lab.length === 1 && lab[0].text === 'Moræneler (ML)' && lab[0].at.join() === '5,2' };
+      check('soil layers: hatch per soil type (clay lines, sand dots, rock crossed, other 45°), labels amid the face, none on borehole layers (#374)', Object.values(h).every(Boolean), JSON.stringify(h));
+    }
     // borehole logs (#374): the log of a borehole from its parts, top down, in Node; on the railway sample a
     // click through the see-through strata picks a borehole layer and shows the log of B1 in the properties panel
     {
@@ -1711,6 +1726,18 @@ async function main() {
     await page2.evaluate(() => document.querySelector('[data-action="station-section"]').click());
     await idle(page2);
     const stSec = await page2.evaluate(() => ({ n: window.onlineIfc.viewer.planes.length, st: [...document.querySelectorAll('.plane-row.station .val input')].at(-1)?.value }));
+    // the cross section through the ground model (#374), moved to 12+300 (at the stream the strata are cut open):
+    // its strata hatched per soil type in the section window, each labelled
+    await page2.fill('.plane-row.station:last-child .val input', '12+300');
+    await page2.press('.plane-row.station:last-child .val input', 'Enter');
+    await page2.waitForFunction(() => window.onlineIfc.secViewer?.section?.layers.get('IfcGeotechnicalStratum')?.loops?.length, null, { timeout: 20000 }).catch(() => {});
+    const soil = await page2.evaluate(() => {
+      const sec = window.onlineIfc.secViewer?.section, L = sec?.layers.get('IfcGeotechnicalStratum');
+      const texts = [...document.querySelectorAll('.secview .sv-svg > text')].map((x) => x.textContent);
+      return { loops: L?.loops?.length || 0, hatch: document.querySelector('.secview .sv-soil')?.getAttribute('d')?.length || 0,
+        labels: ['Postglacialt sand (SU)', 'Moræneler (ML)', 'Smeltevandssand (DS)', 'Kalk (bryozokalk)'].filter((n) => texts.includes(n)).length };
+    });
+    check('soil layers: the cross section at 12+300 shows the four strata hatched and labelled in the section window (#374)', soil.loops >= 4 && soil.hatch > 1000 && soil.labels === 4, JSON.stringify(soil));
     await page2.evaluate(() => [...document.querySelectorAll('.plane-row.station')].at(-1).querySelector('.pl-head button:last-child').click());
     await page2.evaluate(() => document.querySelector('[data-action="drive-play"]').click());
     await page2.waitForTimeout(300);
