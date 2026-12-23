@@ -10,6 +10,14 @@ import { converter } from './crs.js';
 
 let uid = 1;
 
+// shortcut: a fixed total for all orthophotos open at once (#251); measure real GPU memory if users hit it
+export const ORTHO_BUDGET = 64e6;
+
+/** The texture side for the next orthophoto when usedPx pixels are already open: the rest of the budget, 1024–gpuMax. */
+export function orthoMaxSize(usedPx, gpuMax = 4096) {
+  return Math.min(gpuMax, 4096, Math.max(1024, Math.floor(Math.sqrt(Math.max(0, ORTHO_BUDGET - usedPx)))));
+}
+
 export class Orthophoto {
   /** data: what readOrthophoto (raster.js) returns. */
   constructor(viewer, name, data) {
@@ -101,6 +109,7 @@ export class Orthophoto {
       for (const m of terrains) {
         m.group.updateMatrixWorld(true);
         for (const b of m.buckets) {
+          if (b.inst) continue; // (repeated objects on a terrain model are not draped)
           M.copy(toMap).multiply(b.mesh.matrixWorld);
           const P = b.geometry.getAttribute('position'), uv = new Float32Array(P.count * 2);
           let inside = false;

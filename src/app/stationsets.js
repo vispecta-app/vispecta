@@ -6,10 +6,12 @@ import { t } from '../i18n.js';
 import { formatStation, parseStation, project, stationAt, sAtStation } from '../alignment.js';
 import { parseStationList, roundStations, stationListText, stationSetCsv, nextInSet } from '../stationsets.js';
 import { guidOf } from '../bcf.js';
-import { $, download, h, state, toast, viewer, withLoading } from './core.js';
-import { allAlignments, alnLabel } from './sections.js';
+import { $, ICONS, download, h, state, toast, viewer, withLoading } from './core.js';
+import { allAlignments, alnLabel, renderPlanes, setStationPlane } from './sections.js';
+import { computeSection, sectionPaths, seriesBounds } from '../drawing.js';
 import { drawnPaths } from './lines.js';
 import { projects } from '../main.js';
+import { openDrawingDialog } from './drawing.js';
 
 /** {name, al, items: [{s, st, label, guid}]} – items in station order (by distance along the alignment). */
 export const stationSets = [];
@@ -53,7 +55,7 @@ function renderSet() {
   $('#sset-name').value = cur?.name || '';
   $('#sset-text').value = cur ? stationListText(cur.items, formatStation) : '';
   $('#sset-info').textContent = cur ? t('sset.count', { n: cur.items.length }) : t('sset.empty');
-  for (const id of ['#sset-del', '#sset-csv', '#sset-recompute']) $(id).disabled = !cur;
+  for (const id of ['#sset-del', '#sset-csv', '#sset-series', '#sset-overview', '#sset-recompute']) $(id).disabled = !cur;
   $('#sset-recompute').disabled = !cur?.items.some((it) => it.guid);
 }
 
@@ -118,7 +120,7 @@ $('#sset-round').addEventListener('click', () => {
 });
 
 /** Value of an element's property for its label: 'Name', 'Tag', 'Pset_X.Mast' or just 'Mast'. */
-function labelOf(pindex, id, key) {
+export function labelOf(pindex, id, key) {
   const o = pindex?.data.get(id);
   if (!o) return '';
   const k = key.toLowerCase();
@@ -137,11 +139,43 @@ function placeElement(al, model, id, pindex, key, maxDist) {
   return { item: { s: r.s, st: r.station, label, guid: guidOf(model, id) }, far: r.dist > maxDist ? r.dist : 0 };
 }
 
+const selected = () => [...state.selection].filter(([m, ids]) => viewer.models.includes(m) && ids.size);
+
+// pick mode (#316): the dialog steps aside (its fields kept) so elements can be selected in the model
+// browser or the view; Enter / Done adds them, Esc / ✕ goes back without a change
+const pickBar = h('div', { class: 'float le-bar', hidden: true });
+$('#viewport').append(pickBar);
+const pickText = h('span', { class: 'le-text', 'aria-live': 'polite' });
+const pickCount = () => { pickText.textContent = t('sset.pickHint', { n: selected().reduce((n, [, ids]) => n + ids.size, 0) }); };
+const pickKey = (e) => {
+  if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  if (e.key === 'Enter') { e.preventDefault(); endPick(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); endPick(false); }
+};
+function startPick() {
+  pickBar.replaceChildren(pickText,
+    h('button', { class: 'btn sm primary', type: 'button', title: t('sset.pickDoneTitle'), html: ICONS.check, onclick: () => endPick(true) }, t('sset.pickDone')),
+    h('button', { class: 'icon-btn', type: 'button', title: t('sset.pickCancel'), 'aria-label': t('sset.pickCancel'), html: ICONS.close, onclick: () => endPick(false) }));
+  pickCount();
+  pickBar.hidden = false;
+  $('#sset-dialog').close();
+  viewer.addEventListener('selectionchanged', pickCount);
+  document.addEventListener('keydown', pickKey, true);
+}
+async function endPick(add) {
+  if (pickBar.hidden) return;
+  if (add && !selected().length) return toast(t('sset.noSelection')); // stay in pick mode
+  pickBar.hidden = true;
+  viewer.removeEventListener('selectionchanged', pickCount);
+  document.removeEventListener('keydown', pickKey, true);
+  $('#sset-dialog').showModal();
+  if (add) await addSelected();
+}
+$('#sset-elements').addEventListener('click', startPick);
+
 // from model elements: the selection (a filter, a class in the model browser …) projected onto the alignment
-$('#sset-elements').addEventListener('click', async () => {
+async function addSelected() {
   const al = dialogAl();
-  const sel = [...state.selection].filter(([m, ids]) => viewer.models.includes(m) && ids.size);
-  if (!sel.length) return toast(t('sset.noSelection'));
+  const sel = selected();
   const key = $('#sset-label').value.trim();
   const maxDist = Math.max(+String($('#sset-maxdist').value).replace(',', '.') || 0, 0) || Infinity;
   const items = [], far = [];
@@ -159,7 +193,7 @@ $('#sset-elements').addEventListener('click', async () => {
   const set = ensureSet();
   set.items = set.items.filter((x) => !x.guid || !items.some((it) => it.guid === x.guid));
   putItems(items, { extra: far.length ? [t('sset.far', { n: far.length, list: far.slice(0, 6).join(', ') })] : [] });
-});
+}
 
 /**
  * Recompute (instead of an automatic update when the model changes): elements of the set get the
@@ -192,6 +226,81 @@ $('#sset-csv').addEventListener('click', () => {
   if (!cur) return;
   download(`${cur.name.replace(/[^\w.-]+/g, '_')}.csv`, `\ufeff${stationSetCsv(cur.items, formatStation)}`, 'text/csv');
 });
+// the series of this set: the 2D drawing dialog for a cross section on its alignment, set preselected (#264)
+$('#sset-series').addEventListener('click', () => {
+  if (!cur) return;
+  const plane = planeFor(cur);
+  if (!plane) return toast(t('sset.seriesNoPlane'));
+  const set = cur;
+  $('#sset-dialog').close();
+  openDrawingDialog(plane, set);
+});
+$('#sset-overview').addEventListener('click', () => { if (cur) { const set = cur; $('#sset-dialog').close(); openSetOverview(set); } });
+
+/** The cross section that shows a set: one on its alignment, preferably one stepping through it. */
+function planeFor(set) {
+  const on = viewer.planes.filter((p) => p.enabled && p.station?.al === set.al);
+  return on.find((p) => p.stepSet === set) || on[0] || null;
+}
+
+const OVERVIEW_MAX = 200; // shortcut: every cut is computed up front, fine for masts along a few km; page it if sets get longer
+/** Contact sheet of a set (#263): the cut at every station at one scale; a click moves the station section there. */
+export async function openSetOverview(set) {
+  const plane = planeFor(set);
+  if (!plane) return toast(t('sset.seriesNoPlane'));
+  if (!set.items.length) return toast(t('sset.empty'));
+  const al = set.al, s0 = plane.station.s, items = set.items.slice(0, OVERVIEW_MAX), cuts = [];
+  try {
+    await withLoading(async (progress) => {
+      for (let i = 0; i < items.length; i++) {
+        progress(t('ser.progress', { i: i + 1, n: items.length, st: formatStation(items[i].st) }), i / items.length);
+        await new Promise((r) => setTimeout(r, 0));
+        setStationPlane(plane, al, items[i].s);
+        cuts.push(computeSection(viewer, plane, {}));
+      }
+    });
+  } catch (e) {
+    console.error(e);
+    return toast(t('drw.failed', { error: e.message || e }));
+  } finally {
+    setStationPlane(plane, al, s0);
+    renderPlanes();
+  }
+  const bounds = seriesBounds(cuts.map((c) => c.bounds));
+  const NS = 'http://www.w3.org/2000/svg';
+  const thumb = (cut, b) => {
+    const svg = document.createElementNS(NS, 'svg');
+    if (Number.isFinite(b.minX)) {
+      const pad = 0.05 * Math.max(b.maxX - b.minX, b.maxY - b.minY, 1);
+      svg.setAttribute('viewBox', `${b.minX - pad} ${-b.maxY - pad} ${b.maxX - b.minX + 2 * pad} ${b.maxY - b.minY + 2 * pad}`);
+      for (const p of sectionPaths(cut)) {
+        const el = document.createElementNS(NS, 'path');
+        for (const [k, v] of Object.entries({ d: p.d, fill: p.fill, stroke: p.stroke, 'stroke-width': 1, 'fill-rule': 'evenodd', 'vector-effect': 'non-scaling-stroke' })) el.setAttribute(k, v);
+        svg.append(el);
+      }
+    }
+    svg.setAttribute('aria-hidden', 'true');
+    return svg;
+  };
+  const dlg = h('dialog', { class: 'xwide sset-sheet-dialog', 'aria-labelledby': 'sset-sheet-title' },
+    h('form', { method: 'dialog', class: 'dlg-x' }, h('button', { class: 'icon-btn', html: ICONS.close, title: t('common.close'), 'aria-label': t('common.close') })),
+    h('h2', { id: 'sset-sheet-title', text: t('sset.overviewTitle', { name: set.name }) }),
+    h('p', { class: 'muted small', text: t('sset.overviewHint') }),
+    set.items.length > items.length ? h('p', { class: 'muted small', text: t('sset.overviewMax', { n: items.length }) }) : null,
+    h('div', { class: 'sset-sheet' }, items.map((it, i) => {
+      const caption = `${formatStation(it.st)}${it.label ? ` · ${it.label}` : ''}`;
+      return h('button', { type: 'button', class: 'sset-thumb', title: caption, onclick: () => {
+        plane.stepSet = set;
+        setStationPlane(plane, al, it.s);
+        renderPlanes();
+        dlg.close();
+      } }, thumb(cuts[i], bounds[i]), h('span', { text: caption }));
+    })));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 $('#sset-import').addEventListener('click', () => $('#sset-file').click());
 $('#sset-file').addEventListener('change', async () => {
   const f = $('#sset-file').files[0];
@@ -215,3 +324,25 @@ export function setsFromJSON(list) {
     if (al) stationSets.push({ name: x.name, al, items: (x.items || []).map((it) => ({ s: it.s, st: it.st, label: it.label || '', guid: it.guid || '' })) });
   }
 }
+
+// A replaced model (e.g. after a Python script) brings new alignment objects: its sets move to the
+// alignment of the same name; the sets of a removed model go with it (#254).
+viewer.addEventListener('modelremoved', ({ model }) => {
+  const gone = new Set(model.alignments || []);
+  if (!stationSets.some((x) => gone.has(x.al))) return;
+  const als = viewer.models.flatMap((m) => m.alignments || []);
+  for (let i = stationSets.length - 1; i >= 0; i--) {
+    const set = stationSets[i];
+    if (!gone.has(set.al)) continue;
+    const al = als.find((a) => a.name === set.al.name);
+    if (al) {
+      set.al = al;
+      for (const it of set.items) it.s = sAtStation(al, it.st, it.s);
+      sortItems(set);
+    } else {
+      stationSets.splice(i, 1);
+      if (cur === set) cur = null;
+    }
+  }
+  touch();
+});

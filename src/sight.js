@@ -38,7 +38,7 @@ export async function sightCheck(viewer, al, opts) {
   const objs = [];
   for (const m of viewer.models) if (m.visible) objs.push(...m.pickTargets());
   const rc = new THREE.Raycaster();
-  const planes = viewer.cuttingPlanes?.().map((p) => p.plane) || [];
+  const planes = viewer.clipPlanes?.() || [];
   const samples = [];
   const n = Math.floor((range - near) / step) + 1;
   for (let k = 0; k < n; k++) {

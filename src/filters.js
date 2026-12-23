@@ -3,11 +3,13 @@
 import { t, fmtNum } from './i18n.js';
 import { EYE, EYE_OFF, ICONS } from './icons.js';
 
-const CATEGORICAL = [0x4e79a7, 0xf28e2b, 0xe15759, 0x76b7b2, 0x59a14f, 0xedc948, 0xb07aa1, 0xff9da7, 0x9c755f, 0x2f9e44, 0x1c7ed6, 0xe8590c,
+export const CATEGORICAL = [0x4e79a7, 0xf28e2b, 0xe15759, 0x76b7b2, 0x59a14f, 0xedc948, 0xb07aa1, 0xff9da7, 0x9c755f, 0x2f9e44, 0x1c7ed6, 0xe8590c,
   0x845ef7, 0x0ca678, 0xd6336c, 0x868e96];
 const RAMP = [0x2c7bb6, 0x00a6ca, 0x00ccbc, 0x90eb9d, 0xf9d057, 0xf29e2e, 0xe76818, 0xd7191c];
 const MAX_CATEGORIES = 16;
 const NO_VALUE_COLOR = 0xb4b9bf;
+// a.push(...b) overflows the stack past ~120k ids (one class on a long railway), so one by one
+const append = (a, b) => { for (const x of b) a.push(x); return a; };
 
 const ATTR_LABEL = {
   'attr:Model': 'csv.model', 'attr:Class': 'prop.class', 'attr:Name': 'csv.name', 'attr:Storey': 'csv.storey', 'attr:Type': 'sec.type',
@@ -177,7 +179,7 @@ export class FilterPanel {
         const gi = Math.min(n - 1, Math.floor((v - min) / step));
         for (const [m, ids] of byModel) {
           if (!groups[gi].ids.has(m)) groups[gi].ids.set(m, []);
-          groups[gi].ids.get(m).push(...ids);
+          append(groups[gi].ids.get(m), ids);
         }
       }
       groups = groups.filter((g) => g.ids.size);
@@ -196,7 +198,7 @@ export class FilterPanel {
       groups = list.map(([v, byModel], i) => ({ label: fmtVal(v), color: CATEGORICAL[i % CATEGORICAL.length], ids: byModel, hidden: false }));
       if (rest.length) {
         const ids = new Map();
-        for (const [, byModel] of rest) for (const [m, l] of byModel) { if (!ids.has(m)) ids.set(m, []); ids.get(m).push(...l); }
+        for (const [, byModel] of rest) for (const [m, l] of byModel) { if (!ids.has(m)) ids.set(m, []); append(ids.get(m), l); }
         groups.push({ label: t('flt.other', { n: rest.length }), color: 0x495057, ids, hidden: false });
       }
     }
@@ -213,7 +215,7 @@ export class FilterPanel {
       const fade = [];
       for (const g of this.legend.groups) {
         const ids = g.ids.get(m) || [];
-        if (g.missing && this.toneDown) fade.push(...ids);
+        if (g.missing && this.toneDown) append(fade, ids);
         else for (const id of ids) colors.set(id, g.color);
       }
       m.setElementColors(colors);
@@ -228,7 +230,7 @@ export class FilterPanel {
   #applyLegendVisibility() {
     for (const m of this.ctx.viewer.models) {
       const hide = [], show = [];
-      for (const g of this.legend.groups) (g.hidden ? hide : show).push(...(g.ids.get(m) || []));
+      for (const g of this.legend.groups) append(g.hidden ? hide : show, g.ids.get(m) || []);
       if (show.length) m.show(show);
       if (hide.length) m.hide(hide);
     }

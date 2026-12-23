@@ -63,7 +63,7 @@
       <div class="brand"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle class="mark-dot" cx="32" cy="14" r="6"/><path class="mark-line" d="M6 30H19L28 48H36L45 30H58"/></svg><span class="brand-name">Vispecta</span><button class="beta-badge" data-action="about" data-i18n-title="beta.title">Beta</button></div>
 
       <label class="btn primary" data-i18n-title="tb.openTitle">
-        <input id="file-input" type="file" accept=".ifc,.IFC,.json,.bcf,.bcfzip,.ids,.xml,.las,.laz,.e57,.ply,.xyz,.pts,.csv,.txt,.tif,.tiff,.tfw,.wld,.dwg,.dxf" multiple hidden />
+        <input id="file-input" type="file" accept=".ifc,.IFC,.ifczip,.ifcxml,.json,.bcf,.bcfzip,.ids,.xml,.las,.laz,.e57,.ply,.xyz,.pts,.ptx,.csv,.txt,.obj,.mtl,.png,.jpg,.jpeg,.tif,.tiff,.tfw,.wld,.dwg,.dxf" multiple hidden />
         <svg viewBox="0 0 24 24"><path d="M4 20h16M12 4v12m0 0-5-5m5 5 5-5"/></svg>
         <span data-i18n="tb.open"></span>
       </label>
@@ -87,6 +87,7 @@
           <button class="menu-item" data-view="top"><span class="mi-icon"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/><path d="M12 2v3"/></svg></span><span class="mi-text"><b data-i18n="mi.top"></b><small data-i18n="mi.topDesc"></small></span></button>
           <button class="menu-item" data-view="front"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M5 20V9l7-5 7 5v11z"/></svg></span><span class="mi-text"><b data-i18n="mi.front"></b><small data-i18n="mi.frontDesc"></small></span></button>
           <button class="menu-item" data-view="right"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10l8-6v16zM12 4l8 6v10h-8"/></svg></span><span class="mi-text"><b data-i18n="mi.side"></b><small data-i18n="mi.sideDesc"></small></span></button>
+          <button class="menu-item" data-action="look-face"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M16 4v16M4 12h9M10 9l3 3-3 3"/></svg></span><span class="mi-text"><b data-i18n="mi.lookFace"></b><small data-i18n="mi.lookFaceDesc"></small></span></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="fit-all"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span><span class="mi-text"><b data-i18n="mi.fitAll"></b><small data-i18n="mi.fitAllDesc"></small></span></button>
           <button class="menu-item" data-action="fit"><span class="mi-icon"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></span><span class="mi-text"><b data-i18n="mi.fitSel"></b><small data-i18n="mi.fitSelDesc"></small></span><kbd>F</kbd></button>
@@ -98,6 +99,18 @@
           <div class="menu-sep"></div>
           <div class="menu-head" data-i18n="cs.title"></div>
           <div id="color-style-items"></div>
+          <div class="menu-sep"></div>
+          <div class="menu-head" data-i18n="rs.title"></div>
+          <div id="render-style-items"></div>
+          <div class="menu-sep"></div>
+          <div class="menu-head" data-i18n="bgc.title"></div>
+          <div id="background-items"></div>
+          <div class="menu-sep"></div>
+          <div class="menu-head" data-i18n="lt.title"></div>
+          <div id="lighting-items"></div>
+          <div class="menu-sep"></div>
+          <div class="menu-head" data-i18n="pv.title"></div>
+          <div id="present-items"></div>
         </div>
       </div>
 
@@ -119,11 +132,12 @@
           <button class="menu-item" data-plane="x"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M12 2v20M5 7h14v12H5"/></svg></span><span class="mi-text"><b data-i18n="mi.secX"></b><small data-i18n="mi.secXDesc"></small></span></button>
           <button class="menu-item" data-plane="z"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M7 9h10v10H7"/></svg></span><span class="mi-text"><b data-i18n="mi.secY"></b><small data-i18n="mi.secYDesc"></small></span></button>
           <button class="menu-item" data-action="plane-face"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 18 10 6h10l-6 12zM12 12l-4 8"/></svg></span><span class="mi-text"><b data-i18n="mi.face"></b><small data-i18n="mi.faceDesc"></small></span></button>
+          <button class="menu-item" data-action="plane-line"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M5 19 19 5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M9 21V9M15 15V3"/></svg></span><span class="mi-text"><b data-i18n="mi.line"></b><small data-i18n="mi.lineDesc"></small></span></button>
           <button class="menu-item" data-action="section-box"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg></span><span class="mi-text"><b data-i18n="mi.box"></b><small data-i18n="mi.boxDesc"></small></span></button>
           <button class="menu-item" data-action="plane-station"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12M12 5v14M9 12h6"/></svg></span><span class="mi-text"><b data-i18n="st.menu"></b><small data-i18n="st.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="station-sets"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12"/><path d="M6 13v8M12 9v10M18 5v10"/></svg></span><span class="mi-text"><b data-i18n="sset.menu"></b><small data-i18n="sset.menuDesc"></small></span></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="drawing"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 15h16M9 15v5"/></svg></span><span class="mi-text"><b data-i18n="mi.drawing"></b><small data-i18n="mi.drawingDesc"></small></span></button>
-          <button class="menu-item" data-action="plan-outline"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 6h9v4h7v8H4z" stroke-dasharray="3 2"/></svg></span><span class="mi-text"><b data-i18n="outl.menu"></b><small data-i18n="outl.menuDesc"></small></span></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="clear-planes"><span class="mi-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span><span class="mi-text"><b data-i18n="mi.clearSections"></b></span></button>
         </div>
@@ -134,9 +148,13 @@
           <svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span data-i18n="tb.visibility"></span><span class="caret-down">▾</span>
         </button>
         <div class="menu-pop" data-pop="visibility" hidden>
+          <button class="menu-item" data-action="box-select"><span class="mi-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H4z" stroke-dasharray="3 2"/><path d="M13 13l7 7M13 13v5M13 13h5"/></svg></span><span class="mi-text"><b data-i18n="mi.boxSelect"></b><small data-i18n="mi.boxSelectDesc"></small></span><kbd>B</kbd></button>
+          <div class="menu-sep"></div>
           <button class="menu-item" data-action="hide"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7c1.6 0 3-.4 4.3-1"/></svg></span><span class="mi-text"><b data-i18n="mi.hide"></b><small data-i18n="mi.hideDesc"></small></span><kbd>H</kbd></button>
           <button class="menu-item" data-action="isolate"><span class="mi-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M3 3h4M17 3h4M3 21h4M17 21h4"/></svg></span><span class="mi-text"><b data-i18n="mi.isolate"></b><small data-i18n="mi.isolateDesc"></small></span><kbd>I</kbd></button>
           <button class="menu-item" data-action="toggle-xray"><span class="mi-icon mi-check" id="xray-check"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/></svg></span><span class="mi-text"><b data-i18n="mi.xray"></b><small data-i18n="mi.xrayDesc"></small></span><kbd>X</kbd></button>
+          <button class="menu-item" data-action="sel-transparent"><span class="mi-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg></span><span class="mi-text"><b data-i18n="ctx.transparent"></b><small data-i18n="mi.transparentDesc"></small></span></button>
+          <button class="menu-item" data-action="sel-opacity-reset"><span class="mi-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg></span><span class="mi-text"><b data-i18n="mi.solid"></b><small data-i18n="sel.opacityResetTitle"></small></span></button>
           <button class="menu-item" data-action="show-all"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="mi-text"><b data-i18n="mi.showAll"></b><small data-i18n="mi.showAllDesc"></small></span><kbd>⇧H</kbd></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="toggle-spaces"><span class="mi-icon mi-check" id="spaces-check"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/></svg></span><span class="mi-text"><b data-i18n="mi.spaces"></b><small data-i18n="mi.spacesDesc"></small></span></button>
@@ -148,19 +166,24 @@
           <svg viewBox="0 0 24 24"><path d="M3 19c6-1 9-7 18-14M7 14.5l1.6 2.2M12 10l1.6 2.2M17 5.8l1.6 2.2"/></svg><span data-i18n="tb.alignment"></span><span class="caret-down">▾</span>
         </button>
         <div class="menu-pop" data-pop="alignment" hidden>
+          <div class="menu-head" data-i18n="aln.grpView"></div>
           <button class="menu-item" data-action="toggle-alignments"><span class="mi-icon mi-check" id="alignments-check" data-on="1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l3 3 5-6"/></svg></span><span class="mi-text"><b data-i18n="mi.alignments"></b><small data-i18n="mi.alignmentsDesc"></small></span></button>
           <button class="menu-item" data-action="toggle-trackparams"><span class="mi-icon mi-check" id="trackparams-check"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/></svg></span><span class="mi-text"><b data-i18n="trk.params"></b><small data-i18n="trk.paramsDesc"></small></span></button>
-          <button class="menu-item" data-action="trackreport"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8 11h8M8 15h8M8 19h5"/></svg></span><span class="mi-text"><b data-i18n="trk.menu"></b><small data-i18n="trk.menuDesc"></small></span></button>
-          <button class="menu-item" data-action="settings" data-settings="stationing"><span class="mi-icon"><svg viewBox="0 0 24 24" class="ic-gear" aria-hidden="true"><path d="M10.42 4.57L10.54 1.60A10.5 10.5 0 0 1 13.46 1.60L13.58 4.57A7.6 7.6 0 0 1 16.14 5.63L16.14 5.63L18.32 3.61A10.5 10.5 0 0 1 20.39 5.68L18.37 7.86A7.6 7.6 0 0 1 19.43 10.42L19.43 10.42L22.40 10.54A10.5 10.5 0 0 1 22.40 13.46L19.43 13.58A7.6 7.6 0 0 1 18.37 16.14L18.37 16.14L20.39 18.32A10.5 10.5 0 0 1 18.32 20.39L16.14 18.37A7.6 7.6 0 0 1 13.58 19.43L13.58 19.43L13.46 22.40A10.5 10.5 0 0 1 10.54 22.40L10.42 19.43A7.6 7.6 0 0 1 7.86 18.37L7.86 18.37L5.68 20.39A10.5 10.5 0 0 1 3.61 18.32L5.63 16.14A7.6 7.6 0 0 1 4.57 13.58L4.57 13.58L1.60 13.46A10.5 10.5 0 0 1 1.60 10.54L4.57 10.42A7.6 7.6 0 0 1 5.63 7.86L5.63 7.86L3.61 5.68A10.5 10.5 0 0 1 5.68 3.61L7.86 5.63A7.6 7.6 0 0 1 10.42 4.57Z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="mi-text"><b data-i18n="set.stationingMenu"></b><small data-i18n="set.stationingMenuDesc"></small></span></button>
-          <div class="menu-sep"></div>
-          <button class="menu-item" data-action="plane-station"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12M12 5v14M9 12h6"/></svg></span><span class="mi-text"><b data-i18n="st.menu"></b><small data-i18n="st.menuDesc"></small></span></button>
-          <button class="menu-item" data-action="corridor"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20C8 14 12 10 20 4" stroke-dasharray="3 2"/><path d="M8 20c3-4 7-8 12-12M4 16C7 11 10 8 16 4"/></svg></span><span class="mi-text"><b data-i18n="cor.menu"></b><small data-i18n="cor.menuDesc"></small></span></button>
-          <button class="menu-item" data-action="station-sets"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12"/><path d="M6 13v8M12 9v10M18 5v10"/></svg></span><span class="mi-text"><b data-i18n="sset.menu"></b><small data-i18n="sset.menuDesc"></small></span></button>
-          <button class="menu-item" data-action="sight"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M19 3v5M17 5h4"/></svg></span><span class="mi-text"><b data-i18n="sight.menu"></b><small data-i18n="sight.menuDesc"></small></span></button>
-          <button class="menu-item" data-action="profile"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 4-7 5 5M3 21h18"/></svg></span><span class="mi-text"><b data-i18n="prof.menu"></b><small data-i18n="prof.menuDesc"></small></span></button>
-          <button class="menu-item" data-action="drive"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 21l3-18M18 21l-3-18M7.5 12h9M8.5 6h7M6.8 17h10.4"/></svg></span><span class="mi-text"><b data-i18n="drive.menu"></b><small data-i18n="drive.menuDesc"></small></span></button>
-          <div class="menu-sep"></div>
+          <div class="menu-head" data-i18n="aln.grpGoTo"></div>
+          <button class="menu-item" data-action="station"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 21l3-18M18 21l-3-18M7.5 12h9M8.5 6h7M6.8 17h10.4"/></svg></span><span class="mi-text"><b data-i18n="drive.menu"></b><small data-i18n="drive.menuDesc"></small></span></button>
           <button class="menu-item" data-action="draw-line"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 19 10 9l5 5 5-9"/><circle cx="4" cy="19" r="1.5"/><circle cx="10" cy="9" r="1.5"/><circle cx="15" cy="14" r="1.5"/><circle cx="20" cy="5" r="1.5"/></svg></span><span class="mi-text"><b data-i18n="line.menu"></b><small data-i18n="line.menuDesc"></small></span></button>
+          <div class="menu-head" data-i18n="aln.grpSections"></div>
+          <button class="menu-item" data-action="plane-station"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12M12 5v14M9 12h6"/></svg></span><span class="mi-text"><b data-i18n="st.menu"></b><small data-i18n="st.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="station-sets"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12"/><path d="M6 13v8M12 9v10M18 5v10"/></svg></span><span class="mi-text"><b data-i18n="sset.menu"></b><small data-i18n="sset.menuDesc"></small></span></button>
+          <div class="menu-head" data-i18n="aln.grpAnalyse"></div>
+          <button class="menu-item" data-action="profile"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 4-7 5 5M3 21h18"/></svg></span><span class="mi-text"><b data-i18n="prof.menu"></b><small data-i18n="prof.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="corridor"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20C8 14 12 10 20 4" stroke-dasharray="3 2"/><path d="M8 20c3-4 7-8 12-12M4 16C7 11 10 8 16 4"/></svg></span><span class="mi-text"><b data-i18n="cor.menu"></b><small data-i18n="cor.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="sight"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M19 3v5M17 5h4"/></svg></span><span class="mi-text"><b data-i18n="sight.menu"></b><small data-i18n="sight.menuDesc"></small></span></button>
+          <div class="menu-head" data-i18n="aln.grpReport"></div>
+          <button class="menu-item" data-action="trackreport"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8 11h8M8 15h8M8 19h5"/></svg></span><span class="mi-text"><b data-i18n="trk.menu"></b><small data-i18n="trk.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="plansheets"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 7l7-3 4 3 7-3v13l-7 3-4-3-7 3z"/><path d="M5 15c4-1 8-5 14-8" stroke-dasharray="2 2"/></svg></span><span class="mi-text"><b data-i18n="psh.menu"></b><small data-i18n="psh.menuDesc"></small></span></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" data-action="settings" data-settings="stationing"><span class="mi-icon"><svg viewBox="0 0 24 24" class="ic-gear" aria-hidden="true"><path d="M10.42 4.57L10.54 1.60A10.5 10.5 0 0 1 13.46 1.60L13.58 4.57A7.6 7.6 0 0 1 16.14 5.63L16.14 5.63L18.32 3.61A10.5 10.5 0 0 1 20.39 5.68L18.37 7.86A7.6 7.6 0 0 1 19.43 10.42L19.43 10.42L22.40 10.54A10.5 10.5 0 0 1 22.40 13.46L19.43 13.58A7.6 7.6 0 0 1 18.37 16.14L18.37 16.14L20.39 18.32A10.5 10.5 0 0 1 18.32 20.39L16.14 18.37A7.6 7.6 0 0 1 13.58 19.43L13.58 19.43L13.46 22.40A10.5 10.5 0 0 1 10.54 22.40L10.42 19.43A7.6 7.6 0 0 1 7.86 18.37L7.86 18.37L5.68 20.39A10.5 10.5 0 0 1 3.61 18.32L5.63 16.14A7.6 7.6 0 0 1 4.57 13.58L4.57 13.58L1.60 13.46A10.5 10.5 0 0 1 1.60 10.54L4.57 10.42A7.6 7.6 0 0 1 5.63 7.86L5.63 7.86L3.61 5.68A10.5 10.5 0 0 1 5.68 3.61L7.86 5.63A7.6 7.6 0 0 1 10.42 4.57Z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="mi-text"><b data-i18n="set.stationingMenu"></b><small data-i18n="set.stationingMenuDesc"></small></span></button>
         </div>
       </div>
 
@@ -177,15 +200,42 @@
           <svg viewBox="0 0 24 24"><path d="M14.5 5.5a4 4 0 0 0-5.3 5.3L3 17l4 4 6.2-6.2a4 4 0 0 0 5.3-5.3L16 12l-4-4z"/></svg><span data-i18n="tb.tools"></span><span class="caret-down">▾</span>
         </button>
         <div class="menu-pop" data-pop="tools" hidden>
-          <button class="menu-item" data-action="merge"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 4v5a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v3M18 4v5a4 4 0 0 1-4 4"/></svg></span><span class="mi-text"><b data-i18n="mi.merge"></b><small data-i18n="tb.mergeTitle"></small></span></button>
-          <button class="menu-item" data-action="split"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 13h7v7h-7zM14 4l6 6M20 4l-6 6"/></svg></span><span class="mi-text"><b data-i18n="mi.split"></b><small data-i18n="split.menuTitle"></small></span></button>
+          <div class="menu-head" data-i18n="tools.grpCheck"></div>
           <button class="menu-item" data-action="compare"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M8 3v18M16 3v18M3 8h5M16 16h5M3 16h5M16 8h5"/></svg></span><span class="mi-text"><b data-i18n="mi.compare"></b><small data-i18n="tb.compareTitle"></small></span></button>
           <button class="menu-item" data-action="clash"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 8h11v8H3zM10 4h11v8H10z"/><path d="M10 8h4v4h-4z" fill="currentColor" stroke="none"/></svg></span><span class="mi-text"><b data-i18n="clash.menu"></b><small data-i18n="clash.menuDesc"></small></span></button>
           <button class="menu-item" data-action="qc"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><span class="mi-text"><b data-i18n="qc.menu"></b><small data-i18n="qc.menuDesc"></small></span></button>
           <button class="menu-item" data-action="ids"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span><span class="mi-text"><b data-i18n="mi.ids"></b><small data-i18n="tb.idsTitle"></small></span></button>
+          <button class="menu-item" data-action="ids-edit"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg></span><span class="mi-text"><b data-i18n="idse.menu"></b><small data-i18n="idse.menuDesc"></small></span></button>
+          <div class="menu-head" data-i18n="tools.grpData"></div>
           <button class="menu-item" data-action="qto"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/></svg></span><span class="mi-text"><b data-i18n="mi.qto"></b><small data-i18n="qto.buttonTitle"></small></span><kbd>Q</kbd></button>
+          <button class="menu-item" data-action="dashboard"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="mi-text"><b data-i18n="dash.menu"></b><small data-i18n="dash.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="schedule" hidden><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 9h16M8 3v4M16 3v4"/><path d="M7 13h5M10 16h6"/></svg></span><span class="mi-text"><b data-i18n="sch.menu"></b><small data-i18n="sch.menuDesc"></small></span></button>
+          <div class="menu-head" data-i18n="tools.grpGround"></div>
+          <button class="menu-item" data-action="terrain"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18l5-7 4 4 3-5 6 8z"/><path d="M6 6h.01M10 4h.01M14 6h.01M18 4h.01"/></svg></span><span class="mi-text"><b data-i18n="ter.menu"></b><small data-i18n="ter.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="volume"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 14c4-3 6 3 9 0s5-3 9 0M3 19h18"/><path d="M12 4v6m-3-3 3 3 3-3"/></svg></span><span class="mi-text"><b data-i18n="vol.menu"></b><small data-i18n="vol.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="geotech"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 12c4-2 8 2 12 0s4-1 6 0M3 17h18M8 3v18"/></svg></span><span class="mi-text"><b data-i18n="geo.menu"></b><small data-i18n="geo.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="sublayer"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 8c4-2 8 2 12 0s4-1 6 0M3 14c4-2 8 2 12 0s4-1 6 0M12 3v4M12 10v3M9 5l3 2 3-2"/></svg></span><span class="mi-text"><b data-i18n="sl.menu"></b><small data-i18n="sl.menuDesc"></small></span></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="toggle-python"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M8 7 3 12l5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></span><span class="mi-text"><b data-i18n="mi.python"></b><small data-i18n="tb.pythonTitle"></small></span></button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menu-btn" data-menu="export" data-i18n-title="tb.exportTitle">
+          <svg viewBox="0 0 24 24"><path d="M4 20h16M12 16V4m0 0-5 5m5-5 5 5"/></svg><span data-i18n="tb.export"></span><span class="caret-down">▾</span>
+        </button>
+        <div class="menu-pop" data-pop="export" hidden>
+          <div class="menu-head" data-i18n="exp.grpData"></div>
+          <button class="menu-item" data-action="data-export"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M10 10v9M15 13v4m0 0-2-2m2 2 2-2"/></svg></span><span class="mi-text"><b data-i18n="dx.menu"></b><small data-i18n="dx.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="cobie"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M4 14h16M9 9v11"/><path d="M14 17l1.5 1.5L19 15"/></svg></span><span class="mi-text"><b data-i18n="cobie.menu"></b><small data-i18n="cobie.menuDesc"></small></span></button>
+          <div class="menu-head" data-i18n="exp.grpDrawings"></div>
+          <button class="menu-item" data-action="plan-outline"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 6h9v4h7v8H4z" stroke-dasharray="3 2"/></svg></span><span class="mi-text"><b data-i18n="outl.menu"></b><small data-i18n="outl.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="drawing"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 15h16M9 15v5"/></svg></span><span class="mi-text"><b data-i18n="mi.drawing"></b><small data-i18n="mi.drawingDesc"></small></span></button>
+          <button class="menu-item" data-action="plansheets"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 7l7-3 4 3 7-3v13l-7 3-4-3-7 3z"/><path d="M5 15c4-1 8-5 14-8" stroke-dasharray="2 2"/></svg></span><span class="mi-text"><b data-i18n="psh.menu"></b><small data-i18n="psh.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="sheets"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM5 6h7v6H5zM14 6h5v6h-5zM13 15h8"/></svg></span><span class="mi-text"><b data-i18n="sht.menu"></b><small data-i18n="sht.menuDesc"></small></span></button>
+          <div class="menu-head" data-i18n="exp.grpModels"></div>
+          <button class="menu-item" data-action="mesh-export"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12 4 7.5"/></svg></span><span class="mi-text"><b data-i18n="mx.menu"></b><small data-i18n="mx.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="merge"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 4v5a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v3M18 4v5a4 4 0 0 1-4 4"/></svg></span><span class="mi-text"><b data-i18n="mi.merge"></b><small data-i18n="tb.mergeTitle"></small></span></button>
+          <button class="menu-item" data-action="split"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 13h7v7h-7zM14 4l6 6M20 4l-6 6"/></svg></span><span class="mi-text"><b data-i18n="mi.split"></b><small data-i18n="split.menuTitle"></small></span></button>
         </div>
       </div>
 
@@ -265,6 +315,7 @@
           <div id="views"></div>
         </section>
         <section class="tab-body" id="tab-issues">
+          <div id="flags"></div>
           <div id="issues"></div>
         </section>
         <section class="tab-body" id="tab-filters">
@@ -315,7 +366,7 @@
               </section>
             </noscript>
             <label class="drop-zone" id="drop-zone">
-              <input id="file-input-2" type="file" accept=".ifc,.IFC,.json,.bcf,.bcfzip,.ids,.xml,.las,.laz,.e57,.ply,.xyz,.pts,.csv,.txt,.tif,.tiff,.tfw,.wld,.dwg,.dxf" multiple hidden />
+              <input id="file-input-2" type="file" accept=".ifc,.IFC,.ifczip,.ifcxml,.json,.bcf,.bcfzip,.ids,.xml,.las,.laz,.e57,.ply,.xyz,.pts,.ptx,.csv,.txt,.obj,.mtl,.png,.jpg,.jpeg,.tif,.tiff,.tfw,.wld,.dwg,.dxf" multiple hidden />
               <svg class="mark drop-icon" viewBox="0 0 64 64" aria-hidden="true"><circle class="mark-dot" cx="32" cy="14" r="6"/><path class="mark-line" d="M6 30H19L28 48H36L45 30H58"/></svg>
               <h1 data-i18n="welcome.drop">Drag and drop IFC files here</h1>
               <p class="muted" data-i18n="welcome.or">or</p>
@@ -341,15 +392,24 @@
             <p class="small"><a class="welcome-about" href="./about/" data-i18n="welcome.about">What is Vispecta? →</a></p>
           </div>
           <div class="float tool-hint" id="tool-hint" hidden></div>
-          <div class="float drive-panel" id="drive-panel" hidden>
-            <b data-i18n="drive.title"></b>
-            <select id="drive-path" data-i18n-title="st.alignment"></select>
-            <input id="drive-station" class="station-input" type="text" inputmode="decimal" data-i18n-title="drive.stationTitle" />
-            <button class="btn sm primary" id="drive-play" data-action="drive-play" data-i18n-title="drive.play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
-            <button class="btn sm" data-action="drive-dir" id="drive-dir" data-i18n-title="drive.dir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button>
-            <label><select id="drive-speed"><option value="5">5</option><option value="20">20</option><option value="40">40</option><option value="80" selected>80</option><option value="120">120</option><option value="200">200</option></select> km/h</label>
-            <label><span data-i18n="drive.eye"></span> <input id="drive-eye" type="number" step="0.5" value="3.5" /> m</label>
-            <button class="icon-btn" data-action="drive-close" data-i18n-title="common.close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          <div class="float station-panel" id="station-panel" hidden>
+            <div class="float-head">
+              <b data-i18n="stn.title"></b>
+              <select id="station-path" data-i18n-title="stt.alignment"></select>
+              <input id="station-input" class="station-input" type="text" inputmode="decimal" data-i18n-title="drive.stationTitle" />
+              <button class="icon-btn" data-action="station-close" data-i18n-title="common.close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            </div>
+            <dl id="station-xyz" aria-live="polite"></dl>
+            <div class="station-row">
+              <button class="btn sm" data-action="station-section" data-i18n-title="stn.sectionTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18c5-1 8-6 18-12M12 5v14M9 12h6"/></svg><span data-i18n="stn.section"></span></button>
+              <span class="station-drive">
+                <button class="btn sm primary" id="drive-play" data-action="drive-play" data-i18n-title="drive.play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+                <button class="btn sm" data-action="drive-dir" id="drive-dir" data-i18n-title="drive.dir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button>
+                <label><select id="drive-speed"><option value="5">5</option><option value="20">20</option><option value="40">40</option><option value="80" selected>80</option><option value="120">120</option><option value="200">200</option></select> km/h</label>
+                <label><span data-i18n="drive.eye"></span> <input id="drive-eye" type="number" step="0.5" value="3.5" /> m</label>
+              </span>
+            </div>
+            <p class="small muted" data-i18n="stt.hint"></p>
           </div>
           <div class="float planes-panel" id="planes-panel" hidden>
             <div class="float-head">
@@ -361,7 +421,7 @@
             <div class="planes-opts">
               <label class="planes-step" data-i18n-title="planes.stepHint"><span data-i18n="planes.step"></span>
                 <input type="number" id="plane-step" min="0.001" step="any" value="1" /> m</label>
-              <label class="planes-step" data-i18n-title="planes.widthHint"><span data-i18n="planes.width"></span>
+              <label class="planes-step" id="plane-width" data-i18n-title="planes.widthHint"><span data-i18n="planes.width"></span>
                 <input type="number" id="plane-wl" min="0" step="any" placeholder="∞" data-i18n-title="planes.widthLeft" />
                 <span aria-hidden="true">|</span>
                 <input type="number" id="plane-wr" min="0" step="any" placeholder="∞" data-i18n-title="planes.widthRight" /> m</label>
@@ -383,6 +443,7 @@
               <button data-measure="spot" data-i18n="measure.spot" data-i18n-title="measure.spotTitle"></button>
               <button data-measure="objects" data-i18n="measure.objects" data-i18n-title="measure.objectsTitle"></button>
               <button data-measure="element" data-i18n="measure.element2" data-i18n-title="measure.elementTitle"></button>
+              <button data-measure="laser" data-i18n="measure.laser" data-i18n-title="measure.laserTitle"></button>
             </div>
             <div class="measure-opts">
               <label class="chk"><input type="checkbox" id="measure-snap" checked /> <span data-i18n="measure.snapLabel"></span></label>
@@ -406,7 +467,10 @@
             </div>
             <div class="muted small" id="clash-summary"></div>
             <div class="clash-tools"><label class="field"><span data-i18n="clash.filter"></span><select id="clash-filter"></select></label>
-              <label class="chk"><input type="checkbox" id="clash-group" checked /> <span data-i18n="clash.grouped"></span></label></div>
+              <label class="chk"><input type="checkbox" id="clash-group" checked /> <span data-i18n="clash.grouped"></span></label>
+              <select id="clash-group-by" data-i18n-aria-label="clash.groupBy" data-i18n-title="clash.groupBy"><option value="a" data-i18n="clash.by.a"></option><option value="b" data-i18n="clash.by.b"></option><option value="classes" data-i18n="clash.by.classes"></option><option value="models" data-i18n="clash.by.models"></option><option value="station" data-i18n="clash.by.station"></option><option value="distance" data-i18n="clash.by.distance"></option><option value="property" data-i18n="clash.by.property"></option></select>
+              <input id="clash-group-param" type="text" size="8" hidden />
+              <select id="clash-group-al" data-i18n-aria-label="clash.groupAl" data-i18n-title="clash.groupAl" hidden></select></div>
             <div id="clash-list"></div>
             <div class="clash-foot">
               <button class="btn xs" data-action="clash-clouds" data-i18n="clash.clouds" data-i18n-title="clash.cloudsTitle"></button>
@@ -447,7 +511,10 @@
           <div class="float cmp-panel ids-panel" id="ids-panel" hidden></div>
           <div class="mode-hint" id="mode-hint" hidden></div>
           <div class="statusbar" id="statusbar"></div>
-          <button class="crs-chip" id="crs-chip" type="button" hidden></button>
+          <div class="status-chips">
+            <select class="area-chip" id="area-chip" data-i18n-title="area.title" data-i18n-aria-label="area.title" hidden></select>
+            <button class="crs-chip" id="crs-chip" type="button" hidden></button>
+          </div>
         </div>
 
         <section class="py-panel" id="py-panel" hidden>
@@ -543,21 +610,50 @@
         <label class="field"><span data-i18n="drw.format"></span>
           <select id="drw-format"><option value="pdf">PDF</option><option value="svg">SVG</option><option value="dxf">DXF</option></select></label>
         <label class="field"><span data-i18n="drw.paper"></span>
-          <select id="drw-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option><option value="auto" data-i18n="drw.paperAuto"></option></select></label>
+          <select id="drw-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option><option value="auto" data-i18n="drw.paperAuto"></option><option value="tiles" data-i18n="drw.paperTiles"></option></select></label>
         <label class="field"><span data-i18n="drw.scale"></span><select id="drw-scale"></select></label>
       </div>
+      <fieldset class="tiles" id="drw-tiles" hidden>
+        <legend data-i18n="tile.legend"></legend>
+        <div class="grid3">
+          <label class="field"><span data-i18n="tile.cols"></span><input id="drw-tile-cols" type="number" min="1" max="8" step="1" value="2" /></label>
+          <label class="field"><span data-i18n="tile.rows"></span><input id="drw-tile-rows" type="number" min="1" max="8" step="1" value="2" /></label>
+          <label class="field"><span data-i18n="tile.orient"></span>
+            <select id="drw-tile-orient"><option value="landscape" data-i18n="tile.landscape" selected></option><option value="portrait" data-i18n="tile.portrait"></option></select></label>
+          <label class="field"><span data-i18n="tile.overlap"></span><input id="drw-tile-overlap" type="number" min="0" max="50" step="1" value="10" /></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="drw-tile-skip" /> <span data-i18n="tile.skip"></span></label>
+        <label class="chk"><input type="checkbox" id="drw-tile-key" checked /> <span data-i18n="tile.key"></span></label>
+        <p class="muted small" id="drw-tile-info"></p>
+      </fieldset>
       <label class="chk"><input type="checkbox" id="drw-fill" checked /> <span data-i18n="drw.fill"></span></label>
       <label class="chk"><input type="checkbox" id="drw-hatch" checked /> <span data-i18n="drw.hatch"></span></label>
       <label class="field drw-inline"><span data-i18n="drw.lw"></span>
         <select id="drw-lw"><option value="0.25" data-i18n="drw.lwThin"></option><option value="0.35" selected data-i18n="drw.lwNormal"></option><option value="0.5" data-i18n="drw.lwThick"></option></select></label>
+      <label class="field drw-inline" data-i18n-title="drw.depthHint"><span data-i18n="drw.depth"></span><input id="drw-depth" type="number" min="0" max="200" step="0.5" value="0" /></label>
+      <label class="chk"><input type="checkbox" id="drw-hidden" /> <span data-i18n="drw.hiddenLines"></span></label>
       <label class="chk"><input type="checkbox" id="drw-bg" checked /> <span data-i18n="drw.background"></span></label>
       <label class="field"><span data-i18n="drw.colors"></span>
         <select id="drw-colors">
           <option value="shown" data-i18n="drw.colShown" selected></option>
           <option value="class" data-i18n="drw.colClass"></option>
           <option value="original" data-i18n="drw.colOriginal"></option>
+          <option value="rules" data-i18n="drw.colRules"></option>
           <option value="mono" data-i18n="drw.mono"></option>
         </select></label>
+      <fieldset class="dxf-layers" id="drw-dxf" hidden>
+        <legend data-i18n="dxl.legend"></legend>
+        <div class="preset-row">
+          <button type="button" class="btn sm" id="dxl-load" data-i18n="dxl.load" data-i18n-title="dxl.loadTitle"></button>
+          <button type="button" class="btn sm" id="dxl-check" data-i18n="dxl.check" data-i18n-title="dxl.checkTitle"></button>
+          <button type="button" class="btn sm" id="dxl-clear" data-i18n="dxl.clear"></button>
+          <input type="file" id="dxl-file" accept=".json,application/json" hidden />
+        </div>
+        <p class="muted small" id="dxl-info"></p>
+        <ul class="small" id="dxl-result" hidden></ul>
+        <label class="chk"><input type="checkbox" id="drw-dxf-blocks" /> <span data-i18n="dxl.blocks"></span></label>
+        <label class="field drw-inline"><span data-i18n="dxl.simplify"></span><input id="drw-dxf-simplify" type="number" min="0" step="1" value="0" data-i18n-title="dxl.simplifyTitle" /></label>
+      </fieldset>
       <fieldset class="series" id="drw-series" hidden>
         <label class="chk"><input type="checkbox" id="ser-on" /> <b data-i18n="ser.on"></b></label>
         <div class="ser-src">
@@ -654,17 +750,115 @@
         <label class="field"><span data-i18n="prof.exag"></span>
           <select id="prof-exag"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10" selected>10×</option><option value="20">20×</option><option value="50">50×</option></select></label>
         <label class="field"><span data-i18n="drw.paper"></span>
-          <select id="prof-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option><option value="auto" data-i18n="drw.paperAuto"></option></select></label>
+          <select id="prof-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option><option value="auto" data-i18n="drw.paperAuto"></option><option value="tiles" data-i18n="drw.paperTiles"></option></select></label>
         <label class="field"><span data-i18n="drw.colors"></span>
           <select id="prof-colors"><option value="shown" data-i18n="drw.colShown" selected></option><option value="class" data-i18n="drw.colClass"></option><option value="original" data-i18n="drw.colOriginal"></option><option value="mono" data-i18n="drw.mono"></option></select></label>
         <label class="chk prof-fill"><input type="checkbox" id="prof-fill" checked /> <span data-i18n="drw.fill"></span></label>
       </div>
+      <fieldset class="tiles" id="prof-tiles" hidden>
+        <legend data-i18n="tile.legend"></legend>
+        <div class="grid3">
+          <label class="field"><span data-i18n="tile.cols"></span><input id="prof-tile-cols" type="number" min="1" max="8" step="1" value="2" /></label>
+          <label class="field"><span data-i18n="tile.rows"></span><input id="prof-tile-rows" type="number" min="1" max="8" step="1" value="2" /></label>
+          <label class="field"><span data-i18n="tile.orient"></span>
+            <select id="prof-tile-orient"><option value="landscape" data-i18n="tile.landscape" selected></option><option value="portrait" data-i18n="tile.portrait"></option></select></label>
+          <label class="field"><span data-i18n="tile.overlap"></span><input id="prof-tile-overlap" type="number" min="0" max="50" step="1" value="10" /></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="prof-tile-skip" /> <span data-i18n="tile.skip"></span></label>
+        <label class="chk"><input type="checkbox" id="prof-tile-key" checked /> <span data-i18n="tile.key"></span></label>
+        <p class="muted small" id="prof-tile-info"></p>
+      </fieldset>
+      <fieldset class="prof-sheet">
+        <legend data-i18n="prof.sheets"></legend>
+        <div class="grid3 prof-grid">
+          <label class="field"><span data-i18n="prof.hscale"></span>
+            <select id="prof-hscale" data-i18n-title="prof.hscaleTitle"><option value="fit" data-i18n="prof.scaleFit" selected></option><option value="200">1:200</option><option value="500">1:500</option><option value="1000">1:1000</option><option value="2000">1:2000</option><option value="5000">1:5000</option><option value="10000">1:10000</option></select></label>
+          <label class="field"><span data-i18n="prof.vscale"></span>
+            <select id="prof-vscale" data-i18n-title="prof.vscaleTitle"><option value="10">1:10</option><option value="20">1:20</option><option value="50">1:50</option><option value="100" selected>1:100</option><option value="200">1:200</option><option value="500">1:500</option><option value="1000">1:1000</option></select></label>
+          <label class="field"><span data-i18n="prof.overlap"></span><input id="prof-overlap" type="number" min="0" step="any" value="20" data-i18n-title="prof.overlapTitle" /></label>
+          <label class="field"><span data-i18n="prof.tb.project"></span><input id="prof-tb-project" type="text" /></label>
+          <label class="field"><span data-i18n="prof.tb.number"></span><input id="prof-tb-number" type="text" /></label>
+          <label class="field"><span data-i18n="prof.tb.rev"></span><input id="prof-tb-rev" type="text" /></label>
+          <label class="field"><span data-i18n="prof.tb.drawn"></span><input id="prof-tb-drawn" type="text" /></label>
+        </div>
+      </fieldset>
+      <details class="prof-layers" id="prof-layers">
+        <summary data-i18n-title="prof.bandsTitle"><span data-i18n="prof.bands"></span> <span class="badge" id="prof-layers-count"></span></summary>
+        <div class="prof-layers-tools">
+          <input class="search" id="prof-layers-filter" type="search" data-i18n-placeholder="prof.layersFilter" data-i18n-aria-label="prof.layersFilter" />
+          <button class="btn sm" type="button" id="prof-layers-all" data-i18n="prof.layersAll"></button>
+          <button class="btn sm" type="button" id="prof-layers-none" data-i18n="prof.layersNone"></button>
+        </div>
+        <div class="prof-layers-list" id="prof-layers-list"></div>
+      </details>
       <div class="prof-preview" id="prof-preview"><p class="muted small" data-i18n="prof.previewHint"></p></div>
       <div class="dialog-btns">
         <button class="btn" data-action="prof-export" data-fmt="dxf">DXF</button>
         <button class="btn" data-action="prof-export" data-fmt="svg">SVG</button>
         <button class="btn" data-action="prof-export" data-fmt="pdf">PDF</button>
+        <button class="btn" data-action="prof-window" data-i18n="prof.window" data-i18n-title="prof.windowTitle"></button>
         <button class="btn primary" data-action="prof-show" data-i18n="prof.show"></button>
+      </div>
+    </dialog>
+
+    <dialog id="plansheet-dialog" class="wide">
+      <h2 data-i18n="psh.title"></h2>
+      <p class="muted small" data-i18n="psh.intro"></p>
+      <label class="field"><span data-i18n="prof.path"></span><select id="psh-path"></select></label>
+      <div class="grid3 prof-grid">
+        <label class="field"><span data-i18n="prof.from"></span><input id="psh-from" type="text" inputmode="decimal" /></label>
+        <label class="field"><span data-i18n="prof.to"></span><input id="psh-to" type="text" inputmode="decimal" /></label>
+        <label class="field"><span data-i18n="drw.paper"></span>
+          <select id="psh-paper"><option value="A4">A4</option><option value="A3" selected>A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option></select></label>
+        <label class="field"><span data-i18n="psh.scale"></span>
+          <select id="psh-scale"><option value="200">1:200</option><option value="500">1:500</option><option value="1000" selected>1:1000</option><option value="2000">1:2000</option><option value="5000">1:5000</option></select></label>
+        <label class="field"><span data-i18n="prof.overlap"></span><input id="psh-overlap" type="number" min="0" step="any" value="20" /></label>
+      </div>
+      <div class="grid3 prof-grid">
+        <label class="field"><span data-i18n="prof.tb.project"></span><input id="psh-tb-project" type="text" /></label>
+        <label class="field"><span data-i18n="prof.tb.number"></span><input id="psh-tb-number" type="text" /></label>
+        <label class="field"><span data-i18n="prof.tb.rev"></span><input id="psh-tb-rev" type="text" /></label>
+        <label class="field"><span data-i18n="prof.tb.drawn"></span><input id="psh-tb-drawn" type="text" /></label>
+      </div>
+      <div id="psh-list" class="psh-list"></div>
+      <div class="dialog-btns">
+        <button class="btn" data-action="psh-export" data-fmt="dxf">DXF</button>
+        <button class="btn" data-action="psh-export" data-fmt="pdf">PDF</button>
+        <button class="btn primary" data-action="psh-show" id="psh-show" aria-pressed="false" data-i18n="psh.show"></button>
+      </div>
+    </dialog>
+
+    <dialog id="sheets-dialog" class="wide">
+      <h2 data-i18n="sht.title"></h2>
+      <p class="muted small" data-i18n="sht.intro"></p>
+      <div class="grid3 prof-grid">
+        <label class="field"><span data-i18n="sht.sheet"></span><select id="sht-sel"></select></label>
+        <label class="field"><span data-i18n="sht.name"></span><input id="sht-name" type="text" /></label>
+        <label class="field"><span data-i18n="drw.paper"></span>
+          <select id="sht-paper"><option value="A4">A4</option><option value="A3">A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option></select></label>
+        <label class="field"><span data-i18n="sht.orient"></span>
+          <select id="sht-orient"><option value="landscape" data-i18n="sht.landscape"></option><option value="portrait" data-i18n="sht.portrait"></option></select></label>
+        <label class="field"><span data-i18n="sht.block"></span><select id="sht-block"></select></label>
+      </div>
+      <div class="preset-row">
+        <button type="button" class="btn sm" id="sht-new" data-i18n="sht.new"></button>
+        <button type="button" class="btn sm" id="sht-delete" data-i18n="sht.delete"></button>
+        <button type="button" class="btn sm" id="sht-blocks-export" data-i18n="sht.blocksExport"></button>
+        <button type="button" class="btn sm" id="sht-blocks-import" data-i18n="sht.blocksImport"></button>
+        <input type="file" id="sht-blocks-file" accept=".json,application/json" hidden />
+      </div>
+      <div id="sht-fields" class="grid3 prof-grid"></div>
+      <table id="sht-items" class="psh-list"></table>
+      <div class="preset-row">
+        <label class="field"><span data-i18n="sht.addSection"></span><select id="sht-add-plane"></select></label>
+        <button type="button" class="btn sm" id="sht-add-section" data-i18n="sht.add"></button>
+        <label class="field"><span data-i18n="sht.addView"></span><select id="sht-add-view"></select></label>
+        <button type="button" class="btn sm" id="sht-add-view-btn" data-i18n="sht.add"></button>
+      </div>
+      <svg id="sht-preview" class="sht-preview" role="img" data-i18n-aria-label="sht.preview"></svg>
+      <p id="sht-fit" class="warn small" data-i18n="sht.tooBig" hidden></p>
+      <div class="dialog-btns">
+        <button class="btn primary" data-action="sht-pdf">PDF</button>
       </div>
     </dialog>
 
@@ -722,6 +916,8 @@
       <div class="dialog-btns">
         <button class="btn" id="sset-import" type="button" data-i18n="sset.import"></button>
         <button class="btn" id="sset-csv" type="button" data-i18n="sset.export"></button>
+        <button class="btn" id="sset-series" type="button" data-i18n="sset.series" data-i18n-title="sset.seriesTitle"></button>
+        <button class="btn" id="sset-overview" type="button" data-i18n="sset.overview" data-i18n-title="sset.overviewBtnTitle"></button>
         <button class="btn" id="sset-recompute" type="button" data-i18n="sset.recompute" data-i18n-title="sset.recomputeTitle"></button>
       </div>
     </dialog>
@@ -730,8 +926,8 @@
       <h2 data-i18n="clash.title"></h2>
       <p class="muted small" data-i18n="clash.intro"></p>
       <div class="clash-sets">
-        <div><h3 data-i18n="clash.setA"></h3><div id="clash-set-a"></div></div>
-        <div><h3 data-i18n="clash.setB"></h3><div id="clash-set-b"></div></div>
+        <div><h3 data-i18n="clash.setA"></h3><div id="clash-set-a"></div><label class="chk"><input type="checkbox" id="clash-asm-a" /> <span data-i18n="clash.assembly"></span></label></div>
+        <div><h3 data-i18n="clash.setB"></h3><div id="clash-set-b"></div><label class="chk"><input type="checkbox" id="clash-asm-b" /> <span data-i18n="clash.assembly"></span></label></div>
       </div>
       <div class="grid3">
         <label class="field"><span data-i18n="clash.type"></span><select id="clash-mode"><option value="hard" data-i18n="clash.mode.hard"></option><option value="clearance" data-i18n="clash.mode.clearance"></option></select></label>
@@ -739,6 +935,11 @@
         <label class="field" id="clash-buffer-row" hidden><span data-i18n="clash.buffer"></span><input id="clash-buffer" type="number" min="0" step="50" value="500" data-i18n-title="clash.bufferTitle" /></label>
       </div>
       <label class="chk"><input type="checkbox" id="clash-same" /> <span data-i18n="clash.sameModel"></span></label>
+      <details id="clash-exc"><summary data-i18n="clash.exceptions"></summary>
+        <p class="muted small" data-i18n="clash.excHint"></p>
+        <div id="clash-exc-list"></div>
+        <div class="clash-exc-add"><input id="clash-exc-a" type="text" placeholder="IfcPipeSegment" data-i18n-aria-label="clash.excA" /><span class="muted">×</span><input id="clash-exc-b" type="text" placeholder="IfcSleeve*" data-i18n-aria-label="clash.excB" /><button class="btn xs" type="button" data-action="clash-exc-add" data-i18n="clash.excAdd"></button></div>
+      </details>
       <div class="dialog-btns">
         <button class="btn" data-action="clash-results" data-i18n="clash.results"></button>
         <button class="btn primary" data-action="clash-run" data-i18n="clash.run"></button>
@@ -866,9 +1067,54 @@
         <small class="muted" id="ids-example-desc"></small>
       </div>
       <div class="field"><span data-i18n="ids.models"></span><div id="ids-models" class="merge-models"></div></div>
+      <div id="ids-overview" class="ids-overview" aria-live="polite"></div>
       <p class="muted small" data-i18n="ids.note"></p>
       <div class="dialog-btns">
+        <button class="btn" data-action="ids-overview" data-i18n="ids.ov.btn"></button>
+        <button class="btn" data-action="ids-edit" data-i18n="idse.edit"></button>
         <button class="btn primary" data-action="ids-run" data-i18n="ids.run"></button>
+      </div>
+    </dialog>
+
+    <dialog id="ids-editor" class="wide">
+      <h2 data-i18n="idse.title"></h2>
+      <p class="muted small" data-i18n="idse.intro"></p>
+      <div class="idse-top">
+        <button class="btn sm" id="idse-new" data-i18n="idse.new"></button>
+        <button class="btn sm" id="idse-open" data-i18n="idse.open"></button><input id="idse-file" type="file" accept=".ids,.xml" hidden />
+        <button class="btn sm" id="idse-tbl-import" data-i18n="idse.tbl.import"></button><input id="idse-tbl-file" type="file" accept=".xlsx,.csv,.txt" hidden />
+        <button class="btn sm" id="idse-tbl-export" data-i18n="idse.tbl.export"></button>
+        <button class="btn sm" id="idse-tbl-template" data-i18n="idse.tbl.template"></button>
+      </div>
+      <section id="idse-tbl" class="idse-tbl" hidden aria-live="polite">
+        <p id="idse-tbl-sum"></p>
+        <ul id="idse-tbl-errors" class="small"></ul>
+        <div class="idse-row">
+          <button class="btn sm primary" id="idse-tbl-replace" data-i18n="idse.tbl.replace"></button>
+          <button class="btn sm" id="idse-tbl-append" data-i18n="idse.tbl.append"></button>
+          <button class="btn sm" id="idse-tbl-cancel" data-i18n="common.cancel"></button>
+        </div>
+      </section>
+      <fieldset class="idse-info">
+        <legend data-i18n="idse.info"></legend>
+        <div class="grid2">
+          <label class="field"><span data-i18n="idse.f.title"></span><input data-info="title" /></label>
+          <label class="field"><span data-i18n="idse.f.version"></span><input data-info="version" /></label>
+          <label class="field"><span data-i18n="idse.f.author"></span><input data-info="author" type="email" placeholder="name@example.com" /></label>
+          <label class="field"><span data-i18n="idse.f.date"></span><input data-info="date" type="date" /></label>
+          <label class="field"><span data-i18n="idse.f.purpose"></span><input data-info="purpose" /></label>
+          <label class="field"><span data-i18n="idse.f.milestone"></span><input data-info="milestone" /></label>
+        </div>
+        <label class="field"><span data-i18n="idse.f.description"></span><input data-info="description" /></label>
+        <label class="field"><span data-i18n="idse.f.copyright"></span><input data-info="copyright" /></label>
+      </fieldset>
+      <div id="idse-specs"></div>
+      <button class="btn sm" id="idse-add-spec" data-i18n="idse.addSpec"></button>
+      <datalist id="idse-classes"></datalist><datalist id="idse-psets"></datalist><datalist id="idse-props"></datalist><datalist id="idse-attrs"></datalist>
+      <datalist id="idse-types"><option value="IFCLABEL"></option><option value="IFCTEXT"></option><option value="IFCIDENTIFIER"></option><option value="IFCBOOLEAN"></option><option value="IFCLOGICAL"></option><option value="IFCINTEGER"></option><option value="IFCREAL"></option><option value="IFCLENGTHMEASURE"></option><option value="IFCAREAMEASURE"></option><option value="IFCVOLUMEMEASURE"></option><option value="IFCMASSMEASURE"></option><option value="IFCPOSITIVELENGTHMEASURE"></option><option value="IFCPLANEANGLEMEASURE"></option><option value="IFCTHERMALTRANSMITTANCEMEASURE"></option><option value="IFCDATE"></option></datalist>
+      <div class="dialog-btns">
+        <button class="btn" id="idse-save" data-i18n="idse.save"></button>
+        <button class="btn primary" id="idse-run" data-i18n="idse.run"></button>
       </div>
     </dialog>
 
@@ -877,6 +1123,15 @@
       <p class="muted small" data-i18n="cmp.intro"></p>
       <label class="field"><span data-i18n="cmp.oldModel"></span><select id="cmp-old"></select></label>
       <label class="field"><span data-i18n="cmp.newModel"></span><select id="cmp-new"></select></label>
+      <fieldset class="cmp-by">
+        <legend data-i18n="cmp.matchCol"></legend>
+        <label class="chk"><input type="checkbox" id="cmp-by-guid" checked /> <span data-i18n="cmp.by.guid"></span></label>
+        <label class="chk"><input type="checkbox" id="cmp-by-tag" /> <span data-i18n="cmp.by.tag"></span></label>
+        <label class="chk"><input type="checkbox" id="cmp-by-prop" /> <span data-i18n="cmp.by.prop"></span></label>
+        <input type="text" id="cmp-prop" list="cmp-prop-list" data-i18n-aria-label="cmp.by.prop" placeholder="Pset_Name.Property" />
+        <datalist id="cmp-prop-list"></datalist>
+        <label class="chk"><input type="checkbox" id="cmp-by-geom" /> <span data-i18n="cmp.by.geom"></span></label>
+      </fieldset>
       <label class="chk"><input type="checkbox" id="cmp-unchanged" checked /> <span data-i18n="cmp.showUnchanged"></span></label>
       <div class="dialog-btns">
         <button class="btn primary" data-action="compare-run" data-i18n="cmp.run"></button>
@@ -917,6 +1172,7 @@
             <label id="station-custom-wrap" hidden><input type="number" id="station-custom" min="0.1" step="any" value="15" /> m</label>
           </div>
         </div>
+        <label class="chk"><input type="checkbox" id="tangent-marks" checked /> <span data-i18n="aln.tangentMarks"></span></label>
       </section>
       <section class="set-section" data-settings-section="sections">
         <h3 data-i18n="set.sections"></h3>
@@ -932,7 +1188,7 @@
       </section>
       <section class="set-section" data-settings-section="measure">
         <h3 data-i18n="set.measure"></h3>
-        <label class="field"><span data-i18n="set.unit"></span><select id="measure-unit"><option value="m">m</option><option value="mm">mm</option></select></label>
+        <label class="field"><span data-i18n="set.unit"></span><select id="measure-unit"><option value="m">m</option><option value="mm">mm</option><option value="ft">ft</option><option value="ftin">ft-in</option></select></label>
         <div class="field"><span data-i18n="measure.spotLabelShows"></span>
           <div class="set-row">
             <label class="chk"><input type="checkbox" data-spot-show="x" /> X</label>
@@ -941,15 +1197,34 @@
           </div>
         </div>
       </section>
+      <section class="set-section" data-settings-section="crs">
+        <h3 data-i18n="set.crs"></h3>
+        <button class="btn" type="button" data-action="crs-overview" data-i18n="set.crsOpen"></button>
+      </section>
+      <section class="set-section" data-settings-section="reports">
+        <h3 data-i18n="set.reports"></h3>
+        <div class="field"><span data-i18n="set.logo"></span>
+          <div class="set-row">
+            <img id="report-logo-preview" class="report-logo-preview" alt="" hidden />
+            <button class="btn" type="button" id="report-logo-pick" data-i18n="set.logoChoose"></button>
+            <input type="file" id="report-logo-file" accept="image/png,image/jpeg,image/svg+xml,image/webp,image/gif" hidden />
+            <button class="btn" type="button" id="report-logo-remove" data-i18n="set.logoRemove" hidden></button>
+          </div>
+          <small class="muted" data-i18n="set.logoHint"></small>
+        </div>
+      </section>
       <section class="set-section" data-settings-section="view">
         <h3 data-i18n="set.view"></h3>
         <label class="field"><span data-i18n="tb.language"></span>
           <select id="settings-lang"><option value="en">English</option><option value="da">Dansk</option><option value="de">Deutsch</option><option value="sv">Svenska</option><option value="nb">Norsk</option><option value="nl">Nederlands</option><option value="fr">Français</option><option value="es">Español</option><option value="hi">हिन्दी</option></select></label>
         <label class="field"><span data-i18n="set.theme"></span>
-          <select id="settings-theme"><option value="auto" data-i18n="set.themeAuto"></option><option value="light" data-i18n="set.themeLight"></option><option value="dark" data-i18n="set.themeDark"></option></select></label>
+          <select id="settings-theme"><option value="auto" data-i18n="set.themeAuto"></option><option value="light" data-i18n="set.themeLight"></option><option value="dark" data-i18n="set.themeDark"></option><option value="black" data-i18n="set.themeBlack"></option></select></label>
         <label class="chk"><input type="checkbox" id="settings-viewcube" checked /> <span data-i18n="mi.viewcube"></span></label>
+        <label class="field"><span data-i18n="set.orbit"></span>
+          <select id="settings-orbit"><option value="turntable" data-i18n="set.orbitTurntable"></option><option value="free" data-i18n="set.orbitFree"></option></select></label>
         <label class="chk"><input type="checkbox" id="settings-edl" /> <span data-i18n="set.edl"></span></label>
         <label class="chk" data-i18n-title="set.singleKeysHint"><input type="checkbox" id="settings-single-keys" checked /> <span data-i18n="set.singleKeys"></span></label>
+        <div class="set-row"><button class="btn" type="button" id="settings-keys" data-i18n="keys.open"></button></div>
         <label class="field"><span data-i18n="set.budget"></span>
           <select id="settings-budget">
             <option value="auto" data-i18n="set.budgetAuto"></option>
@@ -968,12 +1243,29 @@
       <p data-i18n="about.hobby"></p>
       <p class="about-sign"><span data-i18n="about.thanks"></span><b data-i18n="about.author"></b></p>
       <div class="about-version" id="about-version"></div>
-      <p class="small"><a href="./about/" data-i18n="about.page">More about Vispecta: features, privacy and questions →</a></p>
+      <p class="about-links"><a class="btn" id="about-github" href="https://github.com/vispecta-app/vispecta" target="_blank" rel="noopener" data-i18n="about.github">Source on GitHub</a><a class="small" href="./about/" data-i18n="about.page">More about Vispecta: features, privacy and questions →</a></p>
       <p class="muted small" data-i18n="about.license"></p>
-      <p class="muted small" data-i18n-html="about.repo"></p>
       <p class="muted small" data-i18n="about.privacy"></p>
     </dialog>
 
+    <dialog id="palette-dialog" class="palette" data-i18n-aria-label="pal.title">
+      <input id="palette-input" type="text" role="combobox" aria-expanded="false" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" autofocus data-i18n-placeholder="pal.placeholder" data-i18n-aria-label="pal.title" />
+      <ul id="palette-list" role="listbox" data-i18n-aria-label="pal.title"></ul>
+      <p id="palette-status" class="muted small" role="status"></p>
+      <p class="muted small" data-i18n="pal.hint"></p>
+    </dialog>
+    <dialog id="keys-dialog" class="wide">
+      <h2 data-i18n="keys.title"></h2>
+      <input type="search" id="keys-filter" data-i18n-placeholder="keys.filter" data-i18n-aria-label="keys.filter" />
+      <p id="keys-status" class="muted small" role="status"></p>
+      <div class="keys-list"><table id="keys-table"></table></div>
+      <div class="dialog-btns">
+        <button class="btn" type="button" id="keys-import" data-i18n="keys.import"></button>
+        <input type="file" id="keys-file" accept=".json,application/json" hidden />
+        <button class="btn" type="button" id="keys-export" data-i18n="keys.export"></button>
+        <button class="btn" type="button" id="keys-reset" data-i18n="keys.reset"></button>
+      </div>
+    </dialog>
     <dialog id="help-dialog">
       <h2 data-i18n="help.title"></h2>
       <table>
@@ -984,20 +1276,25 @@
         <tr><td data-i18n="help.ctrlClick"></td><td data-i18n="help.multi"></td></tr>
         <tr><td data-i18n="help.rightClick"></td><td data-i18n="help.rightClickDo"></td></tr>
         <tr><td>Esc</td><td data-i18n="help.esc"></td></tr>
-        <tr><td>F</td><td data-i18n="help.f"></td></tr>
-        <tr><td>H</td><td data-i18n="help.h"></td></tr>
-        <tr><td>I</td><td data-i18n="help.i"></td></tr>
-        <tr><td>Shift+H</td><td data-i18n="help.shiftH"></td></tr>
-        <tr><td>Shift+R</td><td data-i18n="help.shiftR"></td></tr>
-        <tr><td>E</td><td data-i18n="help.e"></td></tr>
-        <tr><td>M</td><td data-i18n="help.m"></td></tr>
+        <tr><td data-key-of="fit">F</td><td data-i18n="help.f"></td></tr>
+        <tr><td data-key-of="hide">H</td><td data-i18n="help.h"></td></tr>
+        <tr><td data-key-of="box-select">B</td><td data-i18n="help.b"></td></tr>
+        <tr><td data-key-of="isolate">I</td><td data-i18n="help.i"></td></tr>
+        <tr><td data-key-of="show-all">Shift+H</td><td data-i18n="help.shiftH"></td></tr>
+        <tr><td data-key-of="reset-view">Shift+R</td><td data-i18n="help.shiftR"></td></tr>
+        <tr><td data-key-of="toggle-edit">E</td><td data-i18n="help.e"></td></tr>
+        <tr><td data-key-of="toggle-measure">M</td><td data-i18n="help.m"></td></tr>
         <tr><td>Enter / Backspace</td><td data-i18n="help.measureKeys"></td></tr>
-        <tr><td>O</td><td data-i18n="help.o"></td></tr>
-        <tr><td>X</td><td data-i18n="help.x"></td></tr>
+        <tr><td>Delete / Backspace</td><td data-i18n="help.measureDelete"></td></tr>
+        <tr><td>Space</td><td data-i18n="help.laserFlip"></td></tr>
+        <tr><td data-key-of="toggle-ortho">O</td><td data-i18n="help.o"></td></tr>
+        <tr><td data-key-of="toggle-xray">X</td><td data-i18n="help.x"></td></tr>
+        <tr><td data-key-of="flag">G</td><td data-i18n="help.g"></td></tr>
         <tr><td>Page Up / Page Down</td><td data-i18n="help.pgUpDown"></td></tr>
-        <tr><td>W</td><td data-i18n="help.w"></td></tr>
-        <tr><td>Q</td><td data-i18n="help.q"></td></tr>
+        <tr><td data-key-of="walk">W</td><td data-i18n="help.w"></td></tr>
+        <tr><td data-key-of="qto">Q</td><td data-i18n="help.q"></td></tr>
         <tr><td>Ctrl+Enter</td><td data-i18n="help.ctrlEnter"></td></tr>
+        <tr><td>Ctrl+K</td><td data-i18n="help.ctrlK"></td></tr>
       </table>
       <p class="muted" data-i18n="help.note"></p>
     </dialog>

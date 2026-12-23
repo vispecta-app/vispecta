@@ -94,10 +94,27 @@ export function stationRegions(al, s0, s1, lo = null, hi = null) {
 /** Plan bounding box [x0, y0, x1, y1] of points. */
 const bbox = (pts) => pts.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [Infinity, Infinity, -Infinity, -Infinity]);
 
-/** A boundary prepared for clipping: regions with their boxes, and the plan area. */
+/**
+ * A boundary prepared for clipping: regions with their boxes, the plan area, and a coarse grid over
+ * the box whose cells list the regions touching them (#249: wide station regions overlap in their boxes).
+ */
 export function makeBoundary(regions) {
   const rs = regions.map((r) => ({ r, b: bbox(r) }));
-  return { regions: rs, box: bbox(regions.flat()), area: regions.reduce((s, r) => s + planArea(r), 0) };
+  const box = bbox(regions.flat()), G = 256;
+  const cell = Math.max(box[2] - box[0], box[3] - box[1]) / G || 1;
+  const nx = Math.max(1, Math.ceil((box[2] - box[0]) / cell)), ny = Math.max(1, Math.ceil((box[3] - box[1]) / cell));
+  const cells = new Array(nx * ny);
+  const ci = (v, o, n) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / cell)));
+  rs.forEach(({ r, b }, k) => {
+    for (let j = ci(b[1], box[1], ny); j <= ci(b[3], box[1], ny); j++) {
+      // the region is convex: its part in a row of cells spans one x interval
+      const y0 = box[1] + j * cell, strip = clipHalf(clipHalf(r, 0, 1, y0 - 1e-9), 0, -1, -(y0 + cell + 1e-9));
+      if (!strip.length) continue;
+      const sb = bbox(strip);
+      for (let i = ci(sb[0], box[0], nx); i <= ci(sb[2], box[0], nx); i++) (cells[j * nx + i] ||= []).push(k);
+    }
+  });
+  return { regions: rs, box, area: regions.reduce((s, r) => s + planArea(r), 0), grid: { cell, nx, ny, cells, ci, seen: new Float64Array(rs.length), stamp: 0 } };
 }
 
 /**
@@ -127,10 +144,18 @@ export function clipSums(P, boundary) {
     add(full, tri, up);
     const tb = bbox(tri), B = boundary.box;
     if (tb[2] < B[0] || tb[0] > B[2] || tb[3] < B[1] || tb[1] > B[3]) continue;
-    for (const { r, b } of boundary.regions) {
-      if (tb[2] < b[0] || tb[0] > b[2] || tb[3] < b[1] || tb[1] > b[3]) continue;
-      const part = clipToRegion(tri, r);
-      if (part.length) add(inside, part, up);
+    const g = boundary.grid, { nx, ny, cells, ci, seen } = g, stamp = ++g.stamp; // stamp: per triangle, across calls
+    for (let j = ci(tb[1], B[1], ny); j <= ci(tb[3], B[1], ny); j++) {
+      for (let x = ci(tb[0], B[0], nx); x <= ci(tb[2], B[0], nx); x++) {
+        for (const k of cells[j * nx + x] || []) {
+          if (seen[k] === stamp) continue; // already clipped against this region
+          seen[k] = stamp;
+          const { r, b } = boundary.regions[k];
+          if (tb[2] < b[0] || tb[0] > b[2] || tb[3] < b[1] || tb[1] > b[3]) continue;
+          const part = clipToRegion(tri, r);
+          if (part.length) add(inside, part, up);
+        }
+      }
     }
   }
   return { full, inside };

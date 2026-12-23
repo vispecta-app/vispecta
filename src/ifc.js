@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { IfcModel } from './model.js';
 import { buildGeometry, OPEN_SETTINGS } from './ifc-geometry.js';
 import { t } from './i18n.js';
+import { unzipSync } from 'fflate';
+import { isXml, ifcXmlToStep } from './ifcxml.js';
+import { findSignatures, verifySignatures } from './signature.js';
 
 let apiPromise = null;
 
@@ -54,24 +57,44 @@ export function prettyRawName(raw) {
  */
 export async function loadIfcFile(file, opts = {}) {
   const { onProgress = () => {} } = opts;
+  // time per stage, for the model statistics (#342)
+  const times = {};
+  let tLast = performance.now();
+  const lap = (stage) => { const n = performance.now(); times[stage] = (times[stage] || 0) + n - tLast; tLast = n; };
   // web-ifc on the main thread (loaded with the first model) while the worker builds the geometry
   const apiReady = getApi();
   apiReady.catch(() => {}); // (an error is thrown where it is awaited)
 
-  const name = file.name;
+  let name = file.name;
   onProgress(t('load.reading', { name }), 0.05);
   // The source is kept as a File/Blob (read again only when needed), not as bytes in memory.
-  const src = file.data ?? file; // {name, data: Uint8Array | Blob} or a File
-  const sourceBlob = src instanceof Uint8Array ? new Blob([src]) : src;
+  let src = file.data ?? file; // {name, data: Uint8Array | Blob} or a File
+  let sourceBlob = src instanceof Uint8Array ? new Blob([src]) : src;
   let data = src instanceof Uint8Array ? src : new Uint8Array(await src.arrayBuffer());
+  // IFCZIP (#340), by its bytes: a project stores the zip under the model's .ifc name
+  if (data[0] === 0x50 && data[1] === 0x4b && data[2] === 0x03 && data[3] === 0x04) {
+    data = unzipIfc(data);
+    src = sourceBlob = new Blob([data]); // the model and "Download IFC" use the unzipped .ifc
+    name = name.replace(/\.ifczip$/i, '.ifc');
+  }
+  // ifcXML (#340), also by its bytes: converted to STEP, which the model then keeps
+  if (isXml(data)) {
+    data = await ifcXmlToStep(data, name.replace(/\.ifcxml$/i, '.ifc'));
+    src = sourceBlob = new Blob([data]);
+    name = name.replace(/\.ifcxml$/i, '.ifc');
+  }
   const fileSize = data.byteLength;
+  lap('read');
   await nextFrame();
 
   // Is it an IFC (STEP) file at all, and is it complete? web-ifc opens anything: text gives a
   // cryptic error, and a file cut off halfway loads as a smaller model without a word.
   const ascii = (bytes) => String.fromCharCode(...bytes);
   if (!fileSize || !/ISO-10303-21\s*;/.test(ascii(data.subarray(0, 2048)))) throw new Error(t('err.notIfc'));
-  const truncated = !/END-ISO-10303-21\s*;/.test(ascii(data.subarray(Math.max(0, fileSize - 2048))));
+  // signature sections (#348) follow END-ISO-10303-21; checked now, as the bytes may go to the worker
+  const sigAt = findSignatures(data)[0]?.at ?? fileSize;
+  const truncated = !/END-ISO-10303-21\s*;/.test(ascii(data.subarray(Math.max(0, sigAt - 2048), sigAt)));
+  const signatures = sigAt < fileSize ? verifySignatures(data) : null;
 
   // Geometry prepared earlier for exactly this file (project cache): skip the slow geometry step.
   const cache = opts.geometryCache || null;
@@ -79,6 +102,7 @@ export async function loadIfcFile(file, opts = {}) {
   if (cache) {
     onProgress(t('load.cached', { name }), 0.15);
     try { cached = await cache.get(); } catch { cached = null; }
+    lap('cache');
   }
 
   // The geometry in a worker (#58), so the page stays responsive: the worker gets the bytes, and
@@ -91,6 +115,7 @@ export async function loadIfcFile(file, opts = {}) {
       data = null;
       geo = await geometryInWorker(bytes, (frac, msg) => onProgress(msg || t('load.geometry', { name }), frac), name);
       geoFromWorker = true;
+      lap('geometry');
     } catch (e) {
       // only a worker that never started falls back (#58): one that failed on this file would freeze the
       // page and could break the shared web-ifc instance of the other models (#198)
@@ -107,6 +132,7 @@ export async function loadIfcFile(file, opts = {}) {
   const api = await apiReady;
   const modelID = api.OpenModel(data, OPEN_SETTINGS);
   data = null; // web-ifc has its own copy now
+  lap('parse');
   if (modelID < 0) throw new Error(t('err.notIfc'));
 
   // Everything after OpenModel: on an error the model is closed again, or its memory in web-ifc
@@ -114,9 +140,9 @@ export async function loadIfcFile(file, opts = {}) {
   let model = null;
   try {
     const schema = api.GetModelSchema(modelID);
-    let merged, spaceIds, coordMatrix;
+    let merged, spaceIds, coordMatrix, heights;
     if (cached && cached.schema === schema) {
-      ({ buckets: merged, spaceIds, coordMatrix } = cached);
+      ({ buckets: merged, spaceIds, coordMatrix, heights } = cached);
     } else {
       cached = null; // nothing usable stored
       if (!geo) {
@@ -127,27 +153,33 @@ export async function loadIfcFile(file, opts = {}) {
           progress: (done, total) => onProgress(t('load.geometryN', { name, done: done.toLocaleString(), total: total.toLocaleString() }), 0.3 + 0.45 * (done / (total || 1))),
           pause: nextFrame,
         });
+        lap('geometry');
       }
       onProgress(t('load.building', { name }), 0.85);
       merged = geo.buckets.map((b) => ({ ...b, color: new THREE.Color(b.color[0], b.color[1], b.color[2]) }));
       spaceIds = new Set(geo.spaceIds);
       coordMatrix = new THREE.Matrix4().fromArray(geo.coordMatrix);
+      heights = geo.heights;
     }
 
     model = new IfcModel({ name, api, modelID, buckets: merged, schema, fileSize, coordMatrix, spaceIds, sourceBlob });
     model.fromCache = !!cached;
     model.geometrySource = cached ? 'cache' : geoFromWorker ? 'worker' : 'main'; // (#58)
+    model.signatures = signatures ? await signatures : null; // [{ status, signer, issuer, … }] (#348)
+    model.heights = heights || null; // {lifted, sweeps}: elements moved to the alignment's height, and solids along it that may be wrong (#406)
     model.truncated = truncated; // the file has no END-ISO-10303-21: it was cut off, the model is incomplete
 
     onProgress(t('load.structure', { name }), 0.9);
     await nextFrame();
     await model.loadStructure(cached?.tree || null);
+    lap('structure');
+    model.loadTimes = times;
     // save geometry and structure for next time (in the background). The positions as loaded: a
     // coordinate conversion may have moved them in place by then (warpPositions keeps the originals
     // in positions0), and it is applied again when the model is opened from the cache.
     if (cache && !cached) {
       const m = model;
-      setTimeout(() => cache.put({ buckets: m.buckets.map((b) => ({ ...b, positions: b.positions0 || b.positions })), spaceIds, coordMatrix, schema, tree: m.tree }), 1500);
+      setTimeout(() => cache.put({ buckets: m.buckets.map((b) => (b.inst ? { color: b.color, opacity: b.opacity, inst: b.inst0 || b.inst } : { ...b, positions: b.positions0 || b.positions })), spaceIds, coordMatrix, heights, schema, tree: m.tree }), 1500);
     }
   } catch (e) {
     try { if (model) model.dispose(); else api.CloseModel(modelID); } catch { /* already closed */ }
@@ -156,6 +188,17 @@ export async function loadIfcFile(file, opts = {}) {
 
   onProgress(t('load.done'), 1);
   return model;
+}
+
+/**
+ * The .ifc inside an IFCZIP (#340): exactly one is expected (macOS __MACOSX/ copies left out).
+ * shortcut: unzips on the main thread (a short freeze for a large file), move to the IFC worker if that hurts.
+ */
+export function unzipIfc(bytes) {
+  const names = [];
+  unzipSync(bytes, { filter: (f) => { if (/\.ifc$/i.test(f.name) && !/(^|\/)__MACOSX\//.test(f.name)) names.push(f.name); return false; } });
+  if (names.length !== 1) throw new Error(names.length ? t('err.zipManyIfc', { n: names.length }) : t('err.zipNoIfc'));
+  return unzipSync(bytes, { filter: (f) => f.name === names[0] })[names[0]];
 }
 
 /** Opens the file in a worker and builds its geometry there (#58). onProgress(frac, message). */

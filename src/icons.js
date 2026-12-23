@@ -5,6 +5,8 @@ export const EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 
 const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const ICONS = {
   close: ic('<path d="M6 6l12 12M18 6L6 18"/>'),
+  person: ic('<circle cx="12" cy="4.5" r="2"/><path d="M12 8v7M8 11h8M12 15l-3 6M12 15l3 6"/>'),
+  sun: ic('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   boxOn: ic('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l3 3 5-6"/>'),
   boxOff: ic('<rect x="4" y="4" width="16" height="16" rx="3"/>'),
   fit: ic('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
@@ -13,6 +15,7 @@ export const ICONS = {
   cut: ic('<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5L20 17M8 15.5L20 7"/>'),
   points: ic('<circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'),
   sheet: ic('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>'),
+  grid: ic('<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>'),
   keyPlan: ic('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>'),
   popOut: ic('<path d="M14 4h6v6M20 4l-8 8M18 14v6H4V6h6"/>'),
   dock: ic('<path d="M10 4v6H4M10 10L3 3M14 20v-6h6M14 14l7 7"/>'),

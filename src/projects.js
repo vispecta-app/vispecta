@@ -90,7 +90,7 @@ export class ProjectManager extends EventTarget {
     try {
       const est = await store.estimate();
       const bvhBytes = (b) => (b.bvh ? b.bvh.indirect.byteLength + b.bvh.roots.reduce((n, r) => n + r.byteLength, 0) : 0);
-      const bytes = g.buckets.reduce((a, b) => a + b.positions.byteLength + b.normals.byteLength + b.index.byteLength + b.items.length * 12 + bvhBytes(b), 0);
+      const bytes = g.buckets.reduce((a, b) => a + (b.inst ? Object.values(b.inst).reduce((n, x) => n + x.byteLength, 0) : b.positions.byteLength + b.normals.byteLength + b.index.byteLength + b.items.length * 12 + bvhBytes(b)), 0);
       if (est && est.quota && est.usage + bytes > est.quota * 0.8) return; // not enough room: just skip the cache
       await store.putGeometry(key, g);
       // keep the geometry cache within ~30 % of the available space (oldest caches go first)
@@ -446,7 +446,8 @@ export class ProjectManager extends EventTarget {
         if (Number.isFinite(s.unit) && s.unit > 0) d.unit = s.unit;
         if (s.level === null || Number.isFinite(s.level)) d.level = s.level;
         d.onTop = s.onTop !== false;
-        if (d.ortho) { d.groupName = s.group || null; if (Number.isFinite(s.opacity)) d.setOpacity(s.opacity); if ('crs' in s) d.data.crs = s.crs || null; d.drape = s.drape !== false; }
+        if (Number.isFinite(s.opacity)) d.setOpacity(s.opacity);
+        if (d.ortho) { d.groupName = s.group || null; if ('crs' in s) d.data.crs = s.crs || null; d.drape = s.drape !== false; }
         d.build();
         if (s.visible === false) d.setVisible(false);
       }
@@ -477,6 +478,7 @@ export class ProjectManager extends EventTarget {
     try {
       await this.#own(null);
       this.ctx.clearModels();
+      this.ctx.setExtra?.(null); // notes, check results, dimensions … of the closed project go too
       this.keys.clear();
       this.saved.clear();
       this.current = null;

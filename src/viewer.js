@@ -1,9 +1,12 @@
 // three.js scene: camera, navigation, lights, picking and section planes.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { sectionFill } from './model.js';
+import { sectionFill, RENDER_STYLES } from './model.js';
+import { bucketBox } from './ifc-geometry.js';
 import { CutOutline } from './cutlines.js';
 import { converter, fitSimilarity } from './crs.js';
+import { selectInVolume } from './boxselect.js';
+import { moveMatrix } from './move.js';
 
 /** Is a matrix the identity (to a micrometre in metres)? */
 const nearIdentity = (m) => m.elements.every((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) < 1e-6);
@@ -20,13 +23,41 @@ const CAM_EPS_ROT = 1e-11;
 // at most one frame per this long (rAF runs at the screen's rate; 120 Hz screens get every second one)
 const MIN_FRAME_MS = 10;
 
+// Lighting (#344): presets for the directional lights (the hemisphere light is the ambient level)
+export const LIGHT_PRESETS = {
+  two: { sun: 1.6, fill: 0.5, dir: [0.6, 1, 0.4] }, // the light Vispecta always had
+  head: { sun: 1.8, fill: 0, dir: null }, // from the camera
+  top: { sun: 1.8, fill: 0, dir: [0, 1, 0] },
+};
+export const LIGHTING_DEFAULTS = { preset: 'two', intensity: 1, ambient: 1, ao: false, shadow: false, antialias: true };
+// direction of the light that casts the ground shadow: nearly straight down, so the shadow lies under the objects
+const SHADOW_DIR = new THREE.Vector3(0.25, 1, 0.15).normalize();
+
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 
+/** The axes of a box turned by `angle` (radians, counter-clockwise seen from above) about the vertical. */
+export const boxAxes = (angle) => [new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle)), new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle))];
+
+/** The six planes (min, max per axis) that keep the inside of a box {center, half, angle} (#324). */
+export function boxPlanes({ center, half, angle = 0 }) {
+  const out = [];
+  boxAxes(angle).forEach((a, i) => {
+    const c = center.dot(a), hl = half.getComponent(i), axis = 'xyz'[i];
+    out.push({ axis, axisVec: a, boxPart: 'min', plane: new THREE.Plane(a.clone(), hl - c) });
+    out.push({ axis, axisVec: a, boxPart: 'max', plane: new THREE.Plane(a.clone().negate(), c + hl) });
+  });
+  return out;
+}
+
 export class Viewer extends EventTarget {
-  constructor(container) {
+  /** `antialias`: multisampling of the canvas, fixed when the renderer is made (#344). */
+  constructor(container, { antialias = true } = {}) {
     super();
+    this.antialias = antialias;
     this.container = container;
     this.models = [];
+    this.renderStyle = 'shaded'; // #321
+    this.background = null; // #321: null = the theme's
     this.clouds = []; // point clouds (#27)
     this.projectCrs = null; // the project's map coordinate system, e.g. 'EPSG:25832' (#107)
     this.displayCrs = []; // up to two more systems coordinates are also shown and exported in (#229)
@@ -34,7 +65,7 @@ export class Viewer extends EventTarget {
 
     // No preserveDrawingBuffer (it costs on many GPUs, most on phones): everything that reads the
     // canvas – screenshot, issue snapshots, view thumbnails – renders a frame right before reading.
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.localClippingEnabled = false;
     renderer.setClearColor(0x000000, 0);
@@ -61,13 +92,31 @@ export class Viewer extends EventTarget {
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.sceneRadius = 10;
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 2.2));
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f99, 2.2);
+    this.scene.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(0.6, 1, 0.4);
     this.scene.add(sun);
+    this.sun = sun;
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(-0.5, 0.3, -0.8);
     this.scene.add(fill);
+    this.fill = fill;
+    // Ground shadow (#344): a light without intensity casts it onto a shadow-only plane under the
+    // models. Its map depends on the models, not on the camera, so it is drawn again only in still frames.
+    this.lighting = { ...LIGHTING_DEFAULTS, antialias };
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    this.shadowLight = new THREE.DirectionalLight(0xffffff, 0);
+    this.shadowLight.shadow.mapSize.setScalar(Math.min(4096, renderer.capabilities.maxTextureSize));
+    this.shadowLight.shadow.bias = -0.0005;
+    this.scene.add(this.shadowLight, this.shadowLight.target);
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.3 }));
+    this.ground.receiveShadow = true;
+    this.ground.visible = false;
+    this.ground.raycast = () => {}; // never picked or measured
+    this.scene.add(this.ground);
+    this.movingUntil = 0; // effects (#344) are left out of frames until then: the camera moves
 
     this.modelRoot = new THREE.Group();
     this.scene.add(this.modelRoot);
@@ -90,6 +139,7 @@ export class Viewer extends EventTarget {
     this.planes = []; // {id, plane, axis, helper, enabled}
     this.cutlines = new CutOutline(this); // hatched cut faces and their outline (#37, #68)
     this.planeSeq = 1;
+    this.areaPlanes = []; // the active work area (#324): crops the view, without cut faces
     this.showPlaneHelpers = false; // the planes as see-through sheets: off unless chosen in the settings
 
     this.raycaster = new THREE.Raycaster();
@@ -128,12 +178,20 @@ export class Viewer extends EventTarget {
       // the GPU at its limit and the view lags behind the mouse (Chrome draws at the screen's rate,
       // Safari at 60)
       if (now - lastRender < MIN_FRAME_MS) return;
-      if (!moved && !camMoved() && now > this.dirtyUntil && now - lastRender < IDLE_REDRAW_MS) return;
+      const camMove = moved || camMoved();
+      if (camMove) {
+        // like point thinning: effects come back in one more frame once the camera has stood 200 ms
+        this.movingUntil = now + 200;
+        clearTimeout(this._stillTimer);
+        this._stillTimer = setTimeout(() => this.invalidate(), 220);
+      }
+      if (!camMove && now > this.dirtyUntil && now - lastRender < IDLE_REDRAW_MS) return;
       lastPos.copy(this.camera.position);
       lastQuat.copy(this.camera.quaternion);
       lastOrtho = this.isOrtho ? this.orthoHeight : -1;
       lastRender = now;
       this.#updateClip();
+      if (this.split) this.#renderSplit(now, camMove);
       this.renderFrame();
       for (const fn of this.renderHooks) fn();
     };
@@ -153,7 +211,7 @@ export class Viewer extends EventTarget {
   }
 
   resize() {
-    const w = this.container.clientWidth || 1;
+    const w = Math.round((this.container.clientWidth || 1) * (this.split ? 0.5 : 1));
     const h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
     this.invalidate?.();
@@ -167,7 +225,7 @@ export class Viewer extends EventTarget {
 
   #updateOrthoFrustum() {
     const c = this.orthoCamera;
-    const aspect = (this.container.clientWidth || 1) / (this.container.clientHeight || 1);
+    const aspect = (this.renderer.domElement.clientWidth || 1) / (this.container.clientHeight || 1);
     const h = this.orthoHeight / 2;
     c.left = -h * aspect; c.right = h * aspect; c.top = h; c.bottom = -h;
     const r = Math.max(this.sceneRadius * 20, 2000);
@@ -223,6 +281,7 @@ export class Viewer extends EventTarget {
     this.modelRoot.add(model.group);
     model.onChange = () => this.invalidate(100); // a change of its look is drawn, whatever caused it
     model.setSelection([], this.highlightMaterial);
+    model.setRenderStyle?.(this.renderStyle);
     for (const c of this.clouds) this.placeCloud(c); // the model may bring the map conversion (#27)
     this.#updateSceneRadius();
     this.invalidate(1000);
@@ -366,7 +425,7 @@ export class Viewer extends EventTarget {
   #mapExtent(m) {
     const L = this.#localToIfc(m), M = this.ifcToMapOf(m);
     const box = new THREE.Box3();
-    for (const b of m.buckets) { if (!b.geometry.boundingBox) b.geometry.computeBoundingBox(); box.union(b.geometry.boundingBox); }
+    for (const b of m.buckets) box.union(bucketBox(b));
     const out = [Infinity, Infinity, -Infinity, -Infinity], v = new THREE.Vector3();
     const add = () => { out[0] = Math.min(out[0], v.x); out[1] = Math.min(out[1], v.y); out[2] = Math.max(out[2], v.x); out[3] = Math.max(out[3], v.y); };
     if (!box.isEmpty()) for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) { v.set(x, y, z).applyMatrix4(L).applyMatrix4(M); add(); }
@@ -425,6 +484,8 @@ export class Viewer extends EventTarget {
         const q = new THREE.Vector3();
         m.warpPositions((x, y, z) => { q.set(x, y, z).applyMatrix4(L); const e = exact(q.x, q.y, q.z); e.applyMatrix4(back); return [e.x, e.y, e.z]; });
       } else if (m.warped) m.warpPositions(null);
+      // a move by hand (#326), in project IFC coordinates after any conversion
+      const U = m.move ? moveMatrix(m.move) : null;
       // alignments: their points in project IFC coordinates (the stationing stays as designed)
       for (const al of m.alignments || []) {
         al.poly0 ||= al.poly.map((p) => p.slice());
@@ -432,10 +493,12 @@ export class Viewer extends EventTarget {
         al.poly = exact ? al.poly0.map(([x, y]) => { const e = exact(x, y, 0); return [e.x, e.y]; })
           : T ? al.poly0.map(([x, y]) => { v.set(x, y, 0).applyMatrix4(T); return [v.x, v.y]; })
             : al.poly0.map((p) => p.slice());
+        if (U) al.poly = al.poly.map(([x, y]) => { v.set(x, y, 0).applyMatrix4(U); return [v.x, v.y]; });
         // heights: the vertical profile moves with the model (a map conversion's height)
-        const dz = exact ? exact(0, 0, 0).z : T ? T.elements[14] : 0;
+        const dz = (exact ? exact(0, 0, 0).z : T ? T.elements[14] : 0) + (U ? U.elements[14] : 0);
         for (const vs of al.vertical || []) { vs.h00 ??= vs.h0; vs.h0 = vs.h00 + dz; }
       }
+      if (U) m.crsT = U.multiply(m.crsT || new THREE.Matrix4());
       this.#place(m);
     }
     for (const c of this.clouds) this.placeCloud(c);
@@ -491,6 +554,7 @@ export class Viewer extends EventTarget {
     if (oldModel.overrideColor) newModel.setColor(oldModel.overrideColor);
     if (oldModel.opacity !== 1) newModel.setOpacity(oldModel.opacity);
     newModel.alias = oldModel.alias;
+    newModel.move = oldModel.move || null; // a move by hand stays (#326)
     newModel.groupId = oldModel.groupId;
     newModel.setGroupHidden(!!oldModel.groupHidden);
     newModel.setVisible(oldModel.ownVisible !== false);
@@ -518,7 +582,8 @@ export class Viewer extends EventTarget {
   }
 
   // ------------------------------------------------------------ camera
-  fitBox(box, { keepDirection = true } = {}) {
+  /** `instant`: no flight, the camera is there now (for a snapshot right after, #334). */
+  fitBox(box, { keepDirection = true, instant = false } = {}) {
     if (box.isEmpty()) return;
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3()).length();
@@ -530,7 +595,13 @@ export class Viewer extends EventTarget {
       if (dir.lengthSq() < 1e-8) dir.set(1, 0.8, 1);
       dir.normalize();
     }
-    this.#animateTo(center.clone().add(dir.multiplyScalar(dist)), center);
+    const pos = center.clone().add(dir.multiplyScalar(dist));
+    if (!instant) return this.#animateTo(pos, center);
+    this.#cancelFlight();
+    this.camera.position.copy(pos);
+    this.controls.target.copy(center);
+    this.camera.lookAt(center);
+    this.camera.updateMatrixWorld();
   }
 
   fitAll() { this.fitBox(this.sceneBox()); }
@@ -557,6 +628,39 @@ export class Viewer extends EventTarget {
   /** Animates the camera to a position looking at a target. */
   flyTo(pos, target) { this.#animateTo(pos, target); }
 
+  /**
+   * Turns the camera to look square-on at a face (#322): along the face normal, from the side the
+   * camera is on, at the same distance; the point becomes the orbit pivot. point, normal: viewer
+   * coordinates (as pick() gives them).
+   */
+  lookAtFace(point, normal) {
+    const n = normal.clone().normalize();
+    const cam = this.camera.position;
+    if (n.dot(cam.clone().sub(point)) < 0) n.negate();
+    if (this.orbitMode === 'free') {
+      // keep the screen's up as far as it goes, so lookAt has an up that is not along the view
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).projectOnPlane(n);
+      if (up.lengthSq() > 1e-6) this.camera.up.copy(up.normalize());
+    }
+    this.#animateTo(point.clone().addScaledVector(n, Math.max(cam.distanceTo(point), 0.05)), point.clone());
+  }
+
+  /**
+   * 'turntable' (OrbitControls, up stays up) or 'free' (trackball-like: rotates about the screen's
+   * axes, so the model can be seen from any side; #322).
+   */
+  orbitMode = 'turntable';
+
+  setOrbitMode(mode) {
+    this.orbitMode = mode === 'free' ? 'free' : 'turntable';
+    this.controls.enableRotate = this.orbitMode === 'turntable';
+    if (this.orbitMode === 'turntable') {
+      this.perspCamera.up.set(0, 1, 0);
+      this.orthoCamera.up.set(0, 1, 0);
+      this.controls.update(); // levels the horizon again
+    }
+  }
+
   /** True while a camera flight is running. */
   flying = false;
 
@@ -574,7 +678,7 @@ export class Viewer extends EventTarget {
       this.camera.position.lerpVectors(p0, pos, e);
       this.controls.target.lerpVectors(t0, target, e);
       if (k < 1) requestAnimationFrame(step);
-      else this.flying = false;
+      else { this.controls.update(); this.flying = false; } // turned to the target before flying ends
     };
     requestAnimationFrame(step);
   }
@@ -786,6 +890,7 @@ export class Viewer extends EventTarget {
     // Capture-phase listeners on the container run before OrbitControls' own listeners.
     this.container.addEventListener('wheel', (e) => this.#onWheel(e), { capture: true, passive: false });
     this.controls.addEventListener('start', () => this.#cancelFlight());
+    this.#bindFreeOrbit();
     this.container.addEventListener('pointerdown', (e) => {
       if (e.target !== el || e.pointerType === 'touch') return;
       const hit = this.pick(e.clientX, e.clientY);
@@ -818,23 +923,97 @@ export class Viewer extends EventTarget {
     });
   }
 
+  // Free orbit: OrbitControls' own rotation is off, a drag with a rotate button (or one finger)
+  // turns the camera about the pivot around the screen's axes and carries camera.up along, which
+  // OrbitControls' lookAt then keeps.
+  #bindFreeOrbit() {
+    const el = this.renderer.domElement;
+    const touches = new Set();
+    let last = null;
+    const isRotate = (e) => {
+      if (e.pointerType === 'touch') return touches.size === 1;
+      const mb = this.controls.mouseButtons;
+      const act = [mb.LEFT, mb.MIDDLE, mb.RIGHT][e.button];
+      return act === THREE.MOUSE.ROTATE || (act === THREE.MOUSE.PAN && (e.ctrlKey || e.metaKey || e.shiftKey));
+    };
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') touches.add(e.pointerId);
+      last = null;
+      if (this.orbitMode !== 'free' || !this.controls.enabled || !isRotate(e)) return;
+      last = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      this.#cancelFlight();
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!last || e.pointerId !== last.id) return;
+      if (e.pointerType === 'touch' && touches.size !== 1) { last = null; return; }
+      const k = (2 * Math.PI) / Math.max(1, el.clientHeight) * this.controls.rotateSpeed;
+      const dx = (e.clientX - last.x) * k, dy = (e.clientY - last.y) * k;
+      last.x = e.clientX; last.y = e.clientY;
+      const c = this.camera, target = this.controls.target;
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(c.quaternion);
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(c.quaternion);
+      const q = new THREE.Quaternion().setFromAxisAngle(up, -dx)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(right, -dy));
+      c.position.sub(target).applyQuaternion(q).add(target);
+      c.quaternion.premultiply(q);
+      c.up.copy(up.applyQuaternion(q));
+    });
+    const end = (e) => { touches.delete(e.pointerId); if (last?.id === e.pointerId) last = null; };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
+
   pick(clientX, clientY) {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
+    return this.#firstHit(this.raycaster, null, true);
+  }
+
+  /**
+   * The first visible element along a ray (viewer coordinates), as pick(): sections and hidden
+   * elements count; accept(model, id): only those elements.
+   */
+  raycast(origin, dir, far = Infinity, accept = null) {
+    return this.#firstHit(new THREE.Raycaster(origin, dir, 0, far), accept);
+  }
+
+  /** throughSeeThrough: an element made see-through (#374: strata around a borehole) yields to what is behind it, if anything. */
+  #firstHit(raycaster, accept = null, throughSeeThrough = false) {
+    let seeThrough = null;
     const targets = [];
     for (const m of this.models) if (m.visible) targets.push(...m.pickTargets());
-    const hits = this.raycaster.intersectObjects(targets, false);
-    const active = this.cuttingPlanes().map((p) => p.plane);
+    const hits = raycaster.intersectObjects(targets, false);
+    const active = this.clipPlanes();
     for (const h of hits) {
       if (active.some((pl) => pl.distanceToPoint(h.point) < -1e-6)) continue; // cut away by a section
       const { model } = h.object.userData;
       const id = model.idFromHit(h.object, h.faceIndex);
-      if (model.hidden.has(id)) continue;
+      if (model.hidden.has(id) || (accept && !accept(model, id))) continue;
       const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
-      return { model, id, point: h.point.clone(), normal, object: h.object, face: h.face };
+      const hit = { model, id, point: h.point.clone(), normal, object: h.object, face: h.face };
+      if (throughSeeThrough && (model.elementOpacity.get(id) ?? 1) < 1) { seeThrough ||= hit; continue; }
+      return hit;
     }
-    return null;
+    return seeThrough;
+  }
+
+  /**
+   * Box selection (#323): the elements in a rectangle on screen (client px corners), as a Map
+   * model -> [expressID]. whole: only those entirely inside (window), else all it touches (crossing).
+   * Hidden elements and what the sections cut away do not count.
+   */
+  pickRect(x0, y0, x1, y1, whole) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const nx = (x) => ((x - r.left) / r.width) * 2 - 1, ny = (y) => 1 - ((y - r.top) / r.height) * 2;
+    const ax = nx(Math.min(x0, x1)), bx = nx(Math.max(x0, x1)), ay = ny(Math.max(y0, y1)), by = ny(Math.min(y0, y1));
+    if (!(bx > ax && by > ay)) return new Map();
+    // the camera's projection narrowed to the rectangle: its frustum is the volume selected
+    const m = new THREE.Matrix4().makeScale(2 / (bx - ax), 2 / (by - ay), 1).setPosition(-(bx + ax) / (bx - ax), -(by + ay) / (by - ay), 0);
+    this.camera.updateMatrixWorld();
+    m.multiply(this.camera.projectionMatrix).multiply(this.camera.matrixWorldInverse);
+    const volume = new THREE.Frustum().setFromProjectionMatrix(m).planes;
+    return selectInVolume(this.models, volume, this.cuttingPlanes().map((p) => p.plane), whole);
   }
 
   // ------------------------------------------------------------ sections
@@ -903,6 +1082,12 @@ export class Viewer extends EventTarget {
   /** The planes that cut the 3D view: switched on, and not with the 3D cut turned off (#39). */
   cuttingPlanes() { return this.planes.filter((p) => p.enabled && p.cut3d !== false); }
 
+  /** Every plane that clips the 3D view: the cutting sections and the active work area (#324). */
+  clipPlanes() { return [...this.cuttingPlanes().map((p) => p.plane), ...this.areaPlanes]; }
+
+  /** Crops the view to a box {center, half, angle} (a work area, #324), or not (null). */
+  setWorkArea(frame) { this.areaPlanes = frame ? boxPlanes(frame).map((x) => x.plane) : []; this.#updateClipping(); }
+
   removePlane(entry) {
     this.planes = this.planes.filter((p) => p !== entry);
     if (entry.helper) { this.helpers.remove(entry.helper); entry.helper.geometry.dispose(); }
@@ -916,20 +1101,45 @@ export class Viewer extends EventTarget {
     if (box.isEmpty()) return [];
     const pad = box.getSize(new THREE.Vector3()).multiplyScalar(0.02);
     const b = box.clone().expandByVector(pad);
-    const defs = [
-      [new THREE.Vector3(1, 0, 0), b.min, 'x'], [new THREE.Vector3(-1, 0, 0), b.max, 'x'],
-      [new THREE.Vector3(0, 1, 0), b.min, 'y'], [new THREE.Vector3(0, -1, 0), b.max, 'y'],
-      [new THREE.Vector3(0, 0, 1), b.min, 'z'], [new THREE.Vector3(0, 0, -1), b.max, 'z'],
-    ];
-    const out = [];
-    for (const [n, p, axis] of defs) {
-      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, p);
-      const entry = { id: this.planeSeq++, axis, axisVec: AXES[axis].clone(), plane, enabled: true, helper: null, boxPart: n.dot(AXES[axis]) > 0 ? 'min' : 'max' };
-      this.planes.push(entry);
-      out.push(entry);
-    }
+    const out = boxPlanes({ center: b.getCenter(new THREE.Vector3()), half: b.getSize(new THREE.Vector3()).multiplyScalar(0.5) })
+      .map((x) => ({ id: this.planeSeq++, ...x, enabled: true, helper: null }));
+    this.planes.push(...out);
     this.#updateClipping();
     return out;
+  }
+
+  /**
+   * The section box as {center, half, angle} (half along the box's own axes x, up, z), or null when
+   * there is none (all six sides on, #324).
+   */
+  sectionBoxFrame() {
+    const parts = this.planes.filter((p) => p.boxPart && p.enabled);
+    if (parts.length !== 6) return null;
+    const pos = {};
+    for (const p of parts) pos[p.axis + p.boxPart] = this.getPlanePos(p);
+    const ax = parts.find((p) => p.axis === 'x').axisVec;
+    const angle = Math.atan2(-ax.z, ax.x);
+    const axes = boxAxes(angle);
+    const center = new THREE.Vector3(), half = new THREE.Vector3();
+    for (const [i, k] of ['x', 'y', 'z'].entries()) {
+      const lo = pos[`${k}min`], hi = pos[`${k}max`];
+      if (!(hi > lo)) return null;
+      center.addScaledVector(axes[i], (lo + hi) / 2);
+      half.setComponent(i, (hi - lo) / 2);
+    }
+    return { center, half, angle };
+  }
+
+  /** Turns the section box about the vertical through its centre, to `angle` (radians, #324). */
+  setBoxAngle(angle) {
+    const f = this.sectionBoxFrame();
+    if (!f) return;
+    for (const x of boxPlanes({ ...f, angle })) {
+      const e = this.planes.find((p) => p.enabled && p.boxPart === x.boxPart && p.axis === x.axis);
+      e.plane.copy(x.plane);
+      e.axisVec.copy(x.axisVec);
+    }
+    this.#updateClipping();
   }
 
   /** Shows or hides the cut faces and their outline (e.g. while a drawing background is rendered). */
@@ -954,31 +1164,29 @@ export class Viewer extends EventTarget {
   #updateClipping() {
     this.invalidate();
     this.dispatchEvent(new Event('planeschanged'));
-    this.renderer.clippingPlanes = this.cuttingPlanes().map((p) => p.plane);
+    this.renderer.clippingPlanes = this.clipPlanes();
     for (const p of this.planes) this.#updateHelper(p);
     this.#updateBoxHelper();
   }
 
   /** The section box as a wireframe, so it can be seen where it doesn't cut anything (yet). */
   #updateBoxHelper() {
-    const parts = this.planes.filter((p) => p.boxPart && p.enabled);
     if (!this.boxHelper) {
       this.boxHelper = new THREE.Box3Helper(new THREE.Box3(), 0x3aa0ff);
       this.boxHelper.material.transparent = true;
       this.boxHelper.material.opacity = 0.9;
       this.boxHelper.raycast = () => {};
-      this.helpers.add(this.boxHelper);
+      // the helper lies in a group turned like the box: its box is in the box's own axes (#324)
+      this.boxFrame = new THREE.Group();
+      this.boxFrame.add(this.boxHelper);
+      this.helpers.add(this.boxFrame);
     }
-    const b = this.boxHelper.box.makeEmpty();
-    // a box side keeps what lies on its inner side: n·p + c ≥ 0, so the side lies at −c along n
-    for (const p of parts) {
-      const n = p.plane.normal, k = ['x', 'y', 'z'].find((a) => Math.abs(n[a]) > 0.999);
-      if (!k) continue;
-      const at = -p.plane.constant / n[k];
-      if (n[k] > 0) b.min[k] = at; else b.max[k] = at;
-    }
-    const ok = parts.length === 6 && b.min.x < b.max.x && b.min.y < b.max.y && b.min.z < b.max.z;
-    this.boxHelper.visible = ok && this.showPlaneHelpers !== false;
+    const f = this.sectionBoxFrame();
+    this.boxHelper.visible = !!f && this.showPlaneHelpers !== false;
+    if (!f) return;
+    this.boxFrame.rotation.set(0, f.angle, 0);
+    const c = new THREE.Vector3(...boxAxes(f.angle).map((a) => f.center.dot(a)));
+    this.boxHelper.box.set(c.clone().sub(f.half), c.clone().add(f.half));
   }
 
   #updateHelper(entry) {
@@ -1045,6 +1253,9 @@ export class Viewer extends EventTarget {
   renderFrame({ still = false } = {}) {
     for (const fn of this.beforeRenderHooks) fn();
     this.cutlines.update({ still });
+    const effects = still || performance.now() >= this.movingUntil;
+    if (this.lighting.preset === 'head') this.sun.position.copy(this.camera.position).sub(this.controls.target).normalize();
+    if (this.lighting.shadow && effects) this.#updateShadow();
     // point clouds: fewer points while the camera moves; 200 ms after the last movement one more
     // frame is rendered with all points
     if (this.clouds.length) {
@@ -1061,11 +1272,59 @@ export class Viewer extends EventTarget {
       }
       for (const c of this.clouds) c.updateLod(moving);
     }
-    if (this.edl && this.clouds.some((c) => c.visible)) this.#renderEdl();
+    const edl = !!this.edl && this.clouds.some((c) => c.visible);
+    const ao = this.lighting.ao && effects;
+    if (edl || ao) this.#renderEdl(edl, ao);
     else {
-      this.#freeEdl();
+      if (!this.lighting.ao) this.#freeEdl(); // kept while the camera only moves
       this.renderer.render(this.scene, this.camera);
     }
+  }
+
+  /**
+   * Lighting of the view (#344), any of LIGHTING_DEFAULTS' keys: `preset` (LIGHT_PRESETS),
+   * `intensity` and `ambient` (factors), `ao` (ambient occlusion), `shadow` (ground shadow).
+   * `antialias` is only kept: it takes effect when the viewer is made again (a reload).
+   */
+  setLighting(patch) {
+    const L = Object.assign(this.lighting, patch);
+    if (!LIGHT_PRESETS[L.preset]) L.preset = 'two';
+    const P = LIGHT_PRESETS[L.preset];
+    this.hemi.intensity = 2.2 * L.ambient;
+    this.sun.intensity = P.sun * L.intensity;
+    this.fill.intensity = P.fill * L.intensity;
+    if (P.dir) this.sun.position.set(...P.dir);
+    const on = !!L.shadow;
+    if (this.renderer.shadowMap.enabled !== on) { // the materials are compiled again once
+      this.renderer.shadowMap.enabled = on;
+      this.shadowLight.castShadow = on;
+      this.ground.visible = false;
+      this._shadowAt = 0;
+    }
+    this.invalidate();
+  }
+
+  /** Fits the shadow light and the ground plane to the models and draws the shadow map (at most twice a second). */
+  #updateShadow() {
+    const now = performance.now();
+    if (now - (this._shadowAt || 0) < 500) return;
+    this._shadowAt = now;
+    const box = this.sceneBox({ clouds: false });
+    this.ground.visible = !box.isEmpty();
+    if (box.isEmpty()) return;
+    this.modelRoot.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    const R = Math.max(size.length() / 2, 0.5), margin = 0.3 * Math.max(size.x, size.z, 1);
+    const L = this.shadowLight, cam = L.shadow.camera;
+    L.target.position.copy(c);
+    L.position.copy(c).addScaledVector(SHADOW_DIR, 2 * R);
+    L.target.updateMatrixWorld();
+    L.updateMatrixWorld();
+    cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.near = R * 0.5; cam.far = R * 3.5;
+    cam.updateProjectionMatrix();
+    this.ground.position.set(c.x, box.min.y - 0.002 * Math.max(size.y, 1), c.z);
+    this.ground.scale.set(size.x + 2 * margin, 1, size.z + 2 * margin);
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   /** The EDL target is large (multisampled, half float, the size of the canvas): freed when not used. */
@@ -1082,31 +1341,64 @@ export class Viewer extends EventTarget {
    * Eye-dome lighting (#52): the scene is drawn into a target with a depth texture, and a pass
    * darkens each point pixel by how much nearer it is than its neighbours – edges and depth show in
    * dense clouds without normals. Points mark their pixels in the alpha channel, so models keep
-   * their own shading.
+   * their own shading. The same pass adds ambient occlusion (#344): from the depth alone, each pixel
+   * is darkened by how much of the geometry around it lies above its surface.
    */
-  #renderEdl() {
+  #renderEdl(edl = true, ao = false) {
     const r = this.renderer, size = r.getDrawingBufferSize(new THREE.Vector2());
     if (!this._edl) {
       // 8 bits per channel, stored as sRGB (the hardware converts on write and read): no banding in
       // the dark tones, and half the memory of a half-float target. The alpha channel stays linear
       // (it carries the point mark, 0.5).
-      const target = new THREE.WebGLRenderTarget(size.x, size.y, { samples: 4, type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace });
+      const target = new THREE.WebGLRenderTarget(size.x, size.y, { samples: this.antialias ? 4 : 0, type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace });
       target.depthTexture = new THREE.DepthTexture(size.x, size.y);
       const mat = new THREE.ShaderMaterial({
-        uniforms: { tColor: { value: target.texture }, tDepth: { value: target.depthTexture }, near: { value: 0.1 }, far: { value: 1000 }, ortho: { value: 0 }, px: { value: new THREE.Vector2() }, strength: { value: 1 }, radius: { value: 1.4 } },
+        uniforms: { tColor: { value: target.texture }, tDepth: { value: target.depthTexture }, near: { value: 0.1 }, far: { value: 1000 }, ortho: { value: 0 }, px: { value: new THREE.Vector2() }, strength: { value: 1 }, radius: { value: 1.4 },
+          edlOn: { value: 1 }, aoOn: { value: 0 }, invProj: { value: new THREE.Matrix4() }, p11: { value: 1 } },
         vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
         fragmentShader: `#include <packing>
           uniform sampler2D tColor; uniform sampler2D tDepth; uniform float near; uniform float far; uniform float ortho;
           uniform vec2 px; uniform float strength; uniform float radius; varying vec2 vUv;
+          uniform float edlOn; uniform float aoOn; uniform mat4 invProj; uniform float p11;
           float logZ(vec2 uv) {
             float d = texture2D(tDepth, uv).x;
             if (d >= 1.0) return 0.0;
             float z = ortho > 0.5 ? -orthographicDepthToViewZ(d, near, far) : -perspectiveDepthToViewZ(d, near, far);
             return log2(max(z, 1e-4));
           }
+          vec3 viewPos(vec2 uv) {
+            vec4 v = invProj * vec4(vec3(uv, texture2D(tDepth, uv).x) * 2.0 - 1.0, 1.0);
+            return v.xyz / v.w;
+          }
+          float occlusion(vec3 p) {
+            // the normal from the neighbour on the same surface (the nearer depth), not across an edge
+            vec3 l = viewPos(vUv - vec2(px.x, 0.0)), r = viewPos(vUv + vec2(px.x, 0.0));
+            vec3 d = viewPos(vUv - vec2(0.0, px.y)), u = viewPos(vUv + vec2(0.0, px.y));
+            vec3 dx = abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l;
+            vec3 dy = abs(u.z - p.z) < abs(p.z - d.z) ? u - p : p - d;
+            vec3 n = normalize(cross(dx, dy));
+            float wpp = (ortho > 0.5 ? 2.0 : -2.0 * p.z) / p11 * px.y; // metres per pixel
+            float R = clamp(1.5, 4.0 * wpp, 64.0 * wpp); // 1.5 m, at least 4 and at most 64 pixels
+            float rpx = R / wpp;
+            // depth resolution (24 bits) far from a perspective camera: a flat surface must not darken itself
+            float zErr = ortho > 0.5 ? 0.0 : p.z * p.z / near * 1.2e-7;
+            float rot = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+            float occ = 0.0;
+            for (int i = 0; i < 16; i++) {
+              float t = (float(i) + 0.5) / 16.0, a = float(i) * 2.39996 + rot;
+              vec2 suv = vUv + vec2(cos(a), sin(a)) * t * rpx * px;
+              if (texture2D(tDepth, suv).x >= 1.0) continue;
+              vec3 v = viewPos(suv) - p;
+              float len = length(v);
+              occ += max(0.0, (dot(n, v) - 2.0 * zErr) / max(len, 1e-6) - 0.1) * clamp(1.0 - len / (2.0 * R), 0.0, 1.0);
+            }
+            return clamp(1.0 - 2.5 * occ / 16.0, 0.0, 1.0);
+          }
           void main() {
             vec4 c = texture2D(tColor, vUv);
-            if (c.a > 0.4 && c.a < 0.6) {
+            if (edlOn < 0.5) {
+              if (aoOn > 0.5 && texture2D(tDepth, vUv).x < 1.0) c.rgb *= occlusion(viewPos(vUv));
+            } else if (c.a > 0.4 && c.a < 0.6) {
               float d0 = logZ(vUv), sum = 0.0;
               for (int i = 0; i < 8; i++) {
                 float a = float(i) * 0.785398;
@@ -1115,7 +1407,7 @@ export class Viewer extends EventTarget {
               }
               c.rgb *= exp(-sum / 8.0 * 300.0 * strength * 0.02);
               c.a = 1.0;
-            }
+            } else if (aoOn > 0.5 && texture2D(tDepth, vUv).x < 1.0) c.rgb *= occlusion(viewPos(vUv));
             gl_FragColor = c;
             #include <colorspace_fragment>
           }`,
@@ -1132,11 +1424,15 @@ export class Viewer extends EventTarget {
     e.mat.uniforms.ortho.value = cam.isOrthographicCamera ? 1 : 0;
     e.mat.uniforms.px.value.set(1 / size.x, 1 / size.y);
     e.mat.uniforms.strength.value = this.edlStrength ?? 1;
-    for (const c of this.clouds) c.edlMark.value = 1;
+    e.mat.uniforms.edlOn.value = edl ? 1 : 0;
+    e.mat.uniforms.aoOn.value = ao ? 1 : 0;
+    e.mat.uniforms.invProj.value.copy(cam.projectionMatrixInverse);
+    e.mat.uniforms.p11.value = cam.projectionMatrix.elements[5];
+    if (edl) for (const c of this.clouds) c.edlMark.value = 1;
     r.setRenderTarget(e.target);
     r.clear();
     r.render(this.scene, cam);
-    for (const c of this.clouds) c.edlMark.value = 0;
+    if (edl) for (const c of this.clouds) c.edlMark.value = 0;
     r.setRenderTarget(null);
     const clip = r.clippingPlanes;
     r.clippingPlanes = [];
@@ -1144,8 +1440,136 @@ export class Viewer extends EventTarget {
     r.clippingPlanes = clip;
   }
 
+  /** Render style of all models (#321): 'shaded', 'edges', 'triangles' or 'wireframe'. */
+  setRenderStyle(style) {
+    if (!RENDER_STYLES[style]) return;
+    this.renderStyle = style;
+    for (const m of this.models) m.setRenderStyle?.(style);
+    this.invalidate();
+  }
+
+  /**
+   * Background of the 3D view (#321): null for the theme's, or {top, bottom} colours (the same for
+   * a solid one). The canvas stays transparent: the colour is the viewport's, and painted under
+   * the picture where the canvas is read (screenshot, issue snapshots, view thumbnails).
+   */
+  setBackground(bg) {
+    this.background = bg;
+    this.container.style.background = bg ? (bg.top === bg.bottom ? bg.top : `linear-gradient(180deg, ${bg.top} 0%, ${bg.bottom} 100%)`) : '';
+  }
+
+  /** Paints the chosen background into a 2D context of size w × h; false with the theme's. */
+  paintBackground(g, w, h) {
+    const bg = this.background;
+    if (!bg) return false;
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, bg.top);
+    grad.addColorStop(1, bg.bottom);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+    return true;
+  }
+
+  /**
+   * Exploded view (#345): f = 0 … 1, every element moves out from the middle of the visible models
+   * by f times its distance from it. Display only (IfcModel.setExplode); 0 turns it off.
+   */
+  setExplode(f) {
+    if (f && !this.explodeCenter) {
+      const box = this.sceneBox({ clouds: false });
+      if (box.isEmpty()) return;
+      this.explodeCenter = box.getCenter(new THREE.Vector3());
+    }
+    if (!f) this.explodeCenter = null;
+    this.explode = f || 0;
+    for (const m of this.models) if (f || m.explodeF) m.setExplode(f, this.explodeCenter);
+    this.invalidate();
+  }
+
+  /**
+   * Split view (#345): the 3D view in the left half and a plan (straight down, orthographic) in the
+   * right half, with a camera of its own: drag pans, the wheel zooms. Both show the same scene, so
+   * selection, sections and colours are shared.
+   */
+  setSplit(on) {
+    if (!!on === !!this.split) return;
+    if (on) {
+      const el = document.createElement('canvas');
+      el.className = 'split-plan';
+      el.setAttribute('role', 'img');
+      const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1);
+      const box = this.sceneBox();
+      const c = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3()), size = box.isEmpty() ? new THREE.Vector3(20, 20, 20) : box.getSize(new THREE.Vector3());
+      const zUp = this.fromIfc(0, 0, 1).sub(this.fromIfc(0, 0, 0)).normalize();
+      cam.up.copy(this.fromIfc(0, 1, 0).sub(this.fromIfc(0, 0, 0)).normalize()); // north up
+      const far = size.length() + 20;
+      cam.position.copy(c).addScaledVector(zUp, far / 2);
+      cam.far = far * 2;
+      cam.lookAt(c);
+      this.split = { el, cam, height: Math.max(size.x, size.z, 1) * 1.1, drawnAt: 0, dirty: true };
+      let drag = null;
+      el.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); });
+      el.addEventListener('pointermove', (e) => {
+        if (!drag || !this.split) return;
+        const k = this.split.height / (el.clientHeight || 1), right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+        cam.position.addScaledVector(right, -(e.clientX - drag.x) * k).addScaledVector(cam.up, (e.clientY - drag.y) * k);
+        drag = { x: e.clientX, y: e.clientY };
+        this.split.dirty = true;
+      });
+      el.addEventListener('pointerup', () => { drag = null; });
+      el.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (!this.split) return;
+        // about the point under the cursor
+        const r = el.getBoundingClientRect(), S = this.split, aspect = r.width / (r.height || 1);
+        const dx = ((e.clientX - r.left) / r.width - 0.5) * S.height * aspect, dy = (0.5 - (e.clientY - r.top) / r.height) * S.height;
+        const f = Math.exp(Math.sign(e.deltaY) * 0.15), right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+        cam.position.addScaledVector(right, dx * (1 - f)).addScaledVector(cam.up, dy * (1 - f));
+        S.height = Math.max(0.5, S.height * f);
+        S.dirty = true;
+        this.invalidate();
+      }, { passive: false });
+      this.renderer.domElement.after(el); // under the status bar and the panels over the view
+    } else {
+      this.split.el.remove();
+      this.split = null;
+    }
+    this.container.classList.toggle('split', !!on);
+    this.renderer.domElement.style.width = on ? '50%' : '';
+    this.resize();
+  }
+
+  /**
+   * Draws the plan of the split view into its canvas: rendered into the 3D view's own canvas (its
+   * shaders are compiled already), copied, and the 3D view drawn over it in the same task. Within the
+   * budget of the 3D view: not while its camera moves, and at most four times a second unless the plan's own camera moved.
+   */
+  #renderSplit(now, camMove) {
+    const S = this.split;
+    if (!S.dirty && (camMove || now - S.drawnAt < 250)) return;
+    S.dirty = false;
+    S.drawnAt = now;
+    const r = this.renderer, src = r.domElement, el = S.el;
+    if (el.width !== src.width || el.height !== src.height) { el.width = src.width; el.height = src.height; }
+    const cam = S.cam, aspect = src.width / (src.height || 1), h = S.height / 2;
+    cam.left = -h * aspect; cam.right = h * aspect; cam.top = h; cam.bottom = -h;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    r.render(this.scene, cam);
+    const g = el.getContext('2d');
+    g.clearRect(0, 0, el.width, el.height);
+    g.drawImage(src, 0, 0);
+  }
+
   screenshot() {
     this.renderFrame({ still: true });
-    return this.renderer.domElement.toDataURL('image/png');
+    const src = this.renderer.domElement;
+    if (!this.background) return src.toDataURL('image/png');
+    const c = document.createElement('canvas');
+    c.width = src.width; c.height = src.height;
+    const g = c.getContext('2d');
+    this.paintBackground(g, c.width, c.height);
+    g.drawImage(src, 0, 0);
+    return c.toDataURL('image/png');
   }
 }

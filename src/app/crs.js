@@ -22,7 +22,7 @@ export function crsChanged({ quiet = false } = {}) {
   if (!projectCrsChosen && !viewer.projectCrs) {
     viewer.projectCrs = viewer.referenceModel?.crs || viewer.models.find((m) => m.crs)?.crs || viewer.clouds.find((c) => c.crs)?.crs || null;
   }
-  if (!viewer.projectCrs && !viewer.models.some((m) => m.crsT || m.warped)) { for (const c of viewer.clouds) viewer.placeCloud(c); return; }
+  if (!viewer.projectCrs && !viewer.models.some((m) => m.crsT || m.warped || m.move)) { for (const c of viewer.clouds) viewer.placeCloud(c); return; }
   const res = viewer.applyCrs();
   updateAlignments();
   if (!quiet) for (const r of res) {
@@ -87,6 +87,9 @@ function crsSelect(value, { none, detected = null, onChange }) {
       return list.length ? h('optgroup', { label: name }, list.map((o) => h('option', { value: o.code, text: label(o), selected: o.code === value }))) : null;
     }),
     h('option', { value: '__other', text: t('crs.other') }));
+  const tip = () => { sel.title = sel.selectedOptions[0]?.text || ''; }; // the whole name when the box cuts it off
+  tip();
+  sel.addEventListener('change', tip);
   sel.addEventListener('change', async () => {
     let v = sel.value;
     if (v === '__other' || (v && !crsKnown(v))) {
@@ -138,14 +141,6 @@ export function crsRow(src, onChange) {
   const note = crsNoteText(src);
   return [h('div', { class: 'card-row' }, h('label', { text: t('crs.label'), title: t('crs.labelTitle') }), sel),
     note ? h('div', { class: 'card-meta crs-note', text: note }) : null];
-}
-
-/** The project's coordinate system, at the top of the model browser. */
-export function projectCrsBar() {
-  const sel = crsSelect(viewer.projectCrs, { none: t('crs.projectNone'), onChange: setProjectCrs });
-  sel.id = 'project-crs';
-  return h('div', { class: 'crs-bar' }, h('label', { for: 'project-crs', text: t('crs.project'), title: t('crs.projectTitle') }), sel, countrySelect('crs-country'),
-    h('button', { class: 'btn xs', id: 'crs-overview-btn', text: t('crs.overview'), title: t('crs.overviewHint'), onclick: openCrsOverview }));
 }
 
 // ------------------------------------------------- overview and quick switch (#219)
@@ -233,12 +228,14 @@ function fillOverview() {
     box.addEventListener('change', () => { box.checked ? picked.add(s.obj) : picked.delete(s.obj); sync(); });
     const far = farKm(s, all);
     const note = crsNoteText(s.info) || (s.info.crs ? '' : t('crs.unknown'));
+    const sys = crsSelect(s.info.crs, { none: t('crs.unknown'), detected: normalizeCrs(s.obj.crsDetected ?? s.obj.fileCrs), onChange: (v) => setSourcesCrs([s], v) });
+    sys.setAttribute('aria-label', `${t('crs.colSystem')} – ${s.name}`);
     return h('tr', { 'data-kind': s.kind },
       h('td', {}, box),
       h('td', {}, h('div', { text: s.name }), h('div', { class: 'muted small', text: t(`crs.kind.${s.kind}`) })),
-      h('td', {}, crsSelect(s.info.crs, { none: t('crs.unknown'), detected: normalizeCrs(s.obj.crsDetected ?? s.obj.fileCrs), onChange: (v) => setSourcesCrs([s], v) })),
+      h('td', { class: 'crs-ov-sys' }, sys),
       h('td', {}, s.kind === 'ortho' ? null : heightSelect(s)),
-      h('td', { class: 'small' }, note, far ? h('div', { class: 'warn', text: t('crs.far', { km: fmtNum(+far.toFixed(1)) }) }) : null));
+      h('td', { class: 'small crs-ov-note' }, note, far ? h('div', { class: 'warn', text: t('crs.far', { km: fmtNum(+far.toFixed(1)) }) }) : null));
   });
   // heights are not converted (#230): say so when the sources name different height systems
   const hs = heightSystemsIn(all.filter((s) => s.kind !== 'ortho').map((s) => s.obj.heightSys));
@@ -280,7 +277,7 @@ function fillOverview() {
     h('table', { class: 'crs-ov-table' },
       h('thead', {}, h('tr', {}, h('th', {}, allBox), h('th', { text: t('crs.colSource') }), h('th', { text: t('crs.colSystem') }), h('th', { text: t('crs.colHeight') }), h('th', { text: t('crs.colStatus') }))),
       h('tbody', {}, rows)),
-    h('div', { class: 'dialog-btns' }, bulk, apply),
+    h('div', { class: 'dialog-btns' }, h('label', { for: 'crs-ov-bulk', text: t('crs.bulkLabel') }), bulk, apply),
     rulesBox);
 }
 

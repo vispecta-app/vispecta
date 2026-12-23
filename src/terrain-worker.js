@@ -8,6 +8,8 @@
 //      – a height model such as the Danish DHM/Terræn (#92): the raster, resampled to at most maxCells
 //      cells, as a regular TIN (two triangles per cell, none where there is no data)
 //   or {ortho: File, world: text or null, maxSize} – an orthophoto: {rgba, w, h, corners, crs …}, see raster.js
+//   or {mesh: File (.obj/.ply), mtl: File or null, images: [File], toIfc: [16] (map -> IFC) or null, near: [x, y] (IFC) or null, name, georef}
+//      – an OBJ or PLY mesh (#330), see mesh.js
 // Output: {done: {ifc: string, points, triangles, source, origin, min, max}} or {error}.
 //
 // Steps for a cloud: the ground points (class 2 when the file has it, else the shown points) are
@@ -21,7 +23,9 @@
 import Delaunator from 'delaunator';
 import { fromArrayBuffer, fromBlob } from 'geotiff';
 import { addDefs, converter, normalizeCrs } from './crs.js';
-import { readOrthophoto } from './raster.js';
+import { geoAffine, readOrthophoto } from './raster.js';
+import { faceColours, meshIfc, parseMtl, parseObj, parsePly } from './mesh.js';
+import { guid, stepStr } from './step.js';
 
 /**
  * The conversion into the project's coordinate system (#107): crs = {to, defs, from?} from the app,
@@ -38,11 +42,13 @@ function crsConv(crs, detected) {
 self.onmessage = async ({ data }) => {
   try {
     if (data.ortho) {
-      const img = await (await fromBlob(data.ortho)).getImage();
-      const res = await readOrthophoto(img, data);
+      const tiff = await fromBlob(data.ortho);
+      const res = await readOrthophoto(await tiff.getImage(), { ...data, tiff });
       self.postMessage({ done: res }, [res.rgba.buffer]);
       return;
     }
+    if (data.mesh) { self.postMessage({ done: await fromMesh(data) }); return; }
+    if (data.layer) { self.postMessage({ done: write({ ...data.layer, layer: true }) }); return; } // soil layer from an offset (#375), meshed by the caller
     const res = data.landxml ? fromLandXml(data) : data.geotiff ? await fromGeoTiff(data) : fromCloud(data);
     self.postMessage({ done: res });
   } catch (e) {
@@ -51,6 +57,34 @@ self.onmessage = async ({ data }) => {
 };
 
 const progress = (f) => self.postMessage({ progress: f });
+
+// ------------------------------------------------------------------ OBJ / PLY mesh (#330)
+async function fromMesh({ mesh: file, mtl, images = [], toIfc, near, name, georef }) {
+  const isObj = /\.obj$/i.test(file.name);
+  const mesh = isObj ? parseObj(await file.text()) : parsePly(await file.arrayBuffer());
+  progress(0.4);
+  const mats = isObj && mtl ? parseMtl(await mtl.text()) : null;
+  const textures = new Map();
+  for (const f of images) {
+    if (![...(mats?.values() || [])].some((m) => m.map?.toLowerCase() === f.name.toLowerCase())) continue;
+    const bmp = await createImageBitmap(f);
+    const cv = new OffscreenCanvas(bmp.width, bmp.height), g = cv.getContext('2d');
+    g.drawImage(bmp, 0, 0);
+    textures.set(f.name.toLowerCase(), g.getImageData(0, 0, bmp.width, bmp.height));
+  }
+  progress(0.6);
+  // placed like a point cloud: in map coordinates through the models' map conversion when it lands nearer them that way
+  const P = mesh.pos;
+  let place = toIfc;
+  if (toIfc && near && P.length) {
+    const m = toIfc, x = P[0], y = P[1], z = P[2];
+    const mx = m[0] * x + m[4] * y + m[8] * z + m[12], my = m[1] * x + m[5] * y + m[9] * z + m[13];
+    if (Math.hypot(x - near[0], y - near[1]) < Math.hypot(mx - near[0], my - near[1])) place = null;
+  }
+  const res = meshIfc(mesh, faceColours(mesh, mats, textures), { name, toIfc: place, georef: place ? georef : null, format: isObj ? 'OBJ' : 'PLY' });
+  progress(1);
+  return { ...res, placement: place ? 'map' : 'raw', textures: textures.size };
+}
 
 function fromCloud({ cloud, grid, maxEdge, source, name, georef }) {
   const P = cloud.positions, C = cloud.classes, n = P.length / 3;
@@ -160,8 +194,9 @@ async function fromGeoTiff({ geotiff, toIfc, clip, maxCells = 1500000, name, geo
     clip = [Math.min(...c.map((p) => p[0])), Math.min(...c.map((p) => p[1])), Math.max(...c.map((p) => p[0])), Math.max(...c.map((p) => p[1]))];
   }
   const W = img.getWidth(), H = img.getHeight();
-  const [oe, on] = img.getOrigin();
-  const [re, rn] = img.getResolution(); // rn is negative for north-up rasters
+  const aff = geoAffine(img);
+  if (!aff || aff[1] || aff[3]) throw new Error('no north-up georeference (GeoTIFF tags)');
+  const [re, , oe, , rn, on] = aff; // rn is negative for north-up rasters
   const nodata = img.getGDALNoData();
   // the window in pixels: the clip (the models with a margin) when it overlaps the raster, else all of it
   let px0 = 0, py0 = 0, px1 = W, py1 = H;
@@ -266,16 +301,7 @@ function fromLandXml({ landxml, toIfc, maxEdge, name, georef, crs }) {
 }
 
 // ------------------------------------------------------------------ IFC writer
-const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
-function guid() {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  let n = 0n;
-  for (const x of b) n = (n << 8n) | BigInt(x);
-  let s = '';
-  for (let i = 0; i < 22; i++) { s = B64[Number(n & 63n)] + s; n >>= 6n; }
-  return s;
-}
-const str = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/[^\x20-\x7e]/g, (c) => `\\X2\\${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}\\X0\\`)}'`;
+const str = stepStr;
 const num = (x) => {
   if (!Number.isFinite(x)) return '0.';
   const s = String(Math.round(x * 1000) / 1000);
@@ -284,7 +310,8 @@ const num = (x) => {
 
 const real = (x) => { const s = String(+x).replace(/^(-?\d+)(?=e)/, '$1.').replace('e', 'E'); return /[.E]/.test(s) ? s : `${s}.`; };
 
-function write({ xy, zs, tris, ox, oy, name, georef, source, grid, maxEdge, total }) {
+// layer: a closed soil layer (#375) written as an IfcGeotechnicalStratum instead of a terrain
+function write({ xy, zs, tris, ox, oy, name, georef, source, grid, maxEdge, total, layer = false }) {
   // only the points that triangles use
   const used = new Int32Array(zs.length).fill(-1);
   let nv = 0;
@@ -313,7 +340,7 @@ function write({ xy, zs, tris, ox, oy, name, georef, source, grid, maxEdge, tota
   const wcs = e(`IFCAXIS2PLACEMENT3D(${origin},$,$)`);
   const ctx = e(`IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,${wcs},$)`);
   const body = e(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,${ctx},$,.MODEL_VIEW.,$)`);
-  const project = e(`IFCPROJECT(${str(guid())},$,${str(name)},${str('Terrain made with Vispecta')},$,$,$,(${ctx}),${units})`);
+  const project = e(`IFCPROJECT(${str(guid())},$,${str(name)},${str(layer ? 'Soil layer made with Vispecta' : 'Terrain made with Vispecta')},$,$,$,(${ctx}),${units})`);
   const m = georef?.map;
   if (m) {
     const crs = e(`IFCPROJECTEDCRS(${str(m.crs || 'Map')},$,$,$,$,$,$)`);
@@ -325,24 +352,25 @@ function write({ xy, zs, tris, ox, oy, name, georef, source, grid, maxEdge, tota
   // the terrain at the origin of its coordinates, so the numbers in the file stay small
   const elPl = e(`IFCLOCALPLACEMENT(${sitePl},${e(`IFCAXIS2PLACEMENT3D(${e(`IFCCARTESIANPOINT((${num(ox)},${num(oy)},0.))`)},$,$)`)})`);
   const pl = e(`IFCCARTESIANPOINTLIST3D((${coords.join(',')}),$)`);
-  const fs = e(`IFCTRIANGULATEDFACESET(${pl},$,.F.,(${idx.join(',')}),$)`);
-  const colour = e('IFCCOLOURRGB($,0.50,0.64,0.42)');
-  const style = e(`IFCSURFACESTYLE('Terrain',.BOTH.,(${e(`IFCSURFACESTYLESHADING(${colour},0.)`)}))`);
+  const fs = e(`IFCTRIANGULATEDFACESET(${pl},$,${layer ? '.T.' : '.F.'},(${idx.join(',')}),$)`);
+  const colour = e(layer ? 'IFCCOLOURRGB($,0.66,0.49,0.31)' : 'IFCCOLOURRGB($,0.50,0.64,0.42)');
+  const style = e(`IFCSURFACESTYLE(${layer ? "'Soil layer'" : "'Terrain'"},.BOTH.,(${e(`IFCSURFACESTYLESHADING(${colour},0.)`)}))`);
   e(`IFCSTYLEDITEM(${fs},(${style}),$)`);
   const shape = e(`IFCPRODUCTDEFINITIONSHAPE($,$,(${e(`IFCSHAPEREPRESENTATION(${body},'Body','Tessellation',(${fs}))`)}))`);
-  const el = e(`IFCGEOGRAPHICELEMENT(${str(guid())},$,${str(name)},${str('TIN')},$,${elPl},${shape},$,.TERRAIN.)`);
+  const el = layer ? e(`IFCGEOTECHNICALSTRATUM(${str(guid())},$,${str(name)},${str(source)},$,${elPl},${shape},$,.SOLID.)`)
+    : e(`IFCGEOGRAPHICELEMENT(${str(guid())},$,${str(name)},${str('TIN')},$,${elPl},${shape},$,.TERRAIN.)`);
   e(`IFCRELCONTAINEDINSPATIALSTRUCTURE(${str(guid())},$,$,$,(${el}),${site})`);
   const props = [
     ['Source', `IFCLABEL(${str(source)})`],
     ['Points', `IFCINTEGER(${nv})`],
     ['Triangles', `IFCINTEGER(${tris.length / 3})`],
-    ['InputPoints', `IFCINTEGER(${total})`],
   ];
+  if (total) props.push(['InputPoints', `IFCINTEGER(${total})`]);
   if (grid) props.push(['GridSize', `IFCLENGTHMEASURE(${num(grid)})`]);
   if (maxEdge) props.push(['MaxEdgeLength', `IFCLENGTHMEASURE(${num(maxEdge)})`]);
   props.push(['MinElevation', `IFCLENGTHMEASURE(${num(zmin)})`], ['MaxElevation', `IFCLENGTHMEASURE(${num(zmax)})`]);
   const pv = props.map(([k, v]) => e(`IFCPROPERTYSINGLEVALUE(${str(k)},$,${v},$)`));
-  const pset = e(`IFCPROPERTYSET(${str(guid())},$,'Vispecta_Terrain',$,(${pv.join(',')}))`);
+  const pset = e(`IFCPROPERTYSET(${str(guid())},$,${layer ? "'Vispecta_SoilLayer'" : "'Vispecta_Terrain'"},$,(${pv.join(',')}))`);
   e(`IFCRELDEFINESBYPROPERTIES(${str(guid())},$,$,$,(${el}),${pset})`);
   const now = new Date().toISOString().slice(0, 19);
   const ifc = `ISO-10303-21;

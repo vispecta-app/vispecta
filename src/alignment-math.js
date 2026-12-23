@@ -17,8 +17,41 @@ export function heightAt(al, s) {
   for (const x of v) if (s >= x.s0 - 1e-9) seg = x;
   const d = Math.min(Math.max(s - seg.s0, 0), seg.L || 0);
   if (seg.type === 'CONSTANTGRADIENT' || !seg.L) return seg.h0 + seg.g0 * d;
-  // parabolic and circular arcs: gradient changes linearly (circular arc approximated, exact for small gradients)
+  if (seg.type === 'CIRCULARARC' && seg.R) {
+    // exact circle (#292): sin of the slope angle changes linearly with the distance along
+    const a0 = Math.atan(seg.g0), sg = seg.g1 < seg.g0 ? -1 : 1, q = Math.sin(a0) + (sg * d) / seg.R;
+    if (Math.abs(q) < 1) return seg.h0 - sg * seg.R * (Math.sqrt(1 - q * q) - Math.cos(a0));
+  }
+  // parabolic arc: gradient changes linearly
   return seg.h0 + seg.g0 * d + ((seg.g1 - seg.g0) / (2 * seg.L)) * d * d;
+}
+
+/**
+ * The vertical geometry of an alignment for the profile (#292): gradients [{s0, s1, g}] of the straight
+ * parts, and the intersection points of the tangents [{s, z, g0, g1, R, T, a, b}] – a, b: distances of the
+ * tangent points of a vertical curve (null at a plain change of gradient). Distances along; [] without
+ * a vertical profile.
+ */
+export function verticalElements(al) {
+  const v = al.vertical || [];
+  const grades = [], vpis = [];
+  for (let i = 0; i < v.length; i++) {
+    const g = v[i];
+    if (!(g.L > 0)) continue;
+    if (g.type === 'CONSTANTGRADIENT' || Math.abs(g.g1 - g.g0) < 1e-9) {
+      grades.push({ s0: g.s0, s1: g.s0 + g.L, g: g.g0 });
+      const n = v.slice(i + 1).find((x) => x.L > 0);
+      // a change of gradient right at the joint, without a curve
+      if (n && n.type === 'CONSTANTGRADIENT' && Math.abs(n.g0 - g.g0) > 1e-9 && Math.abs(n.s0 - g.s0 - g.L) < 1e-6) {
+        vpis.push({ s: n.s0, z: n.h0, g0: g.g0, g1: n.g0, R: 0, T: 0, a: null, b: null });
+      }
+      continue;
+    }
+    // the tangents at both ends of the curve meet at the VPI
+    const hE = heightAt(al, g.s0 + g.L - 1e-9), x = (hE - g.g1 * g.L - g.h0) / (g.g0 - g.g1);
+    vpis.push({ s: g.s0 + x, z: g.h0 + g.g0 * x, g0: g.g0, g1: g.g1, R: g.R || 0, T: g.L / 2, a: g.s0, b: g.s0 + g.L });
+  }
+  return { grades, vpis };
 }
 
 /** Point and direction of the horizontal alignment at distance s. */

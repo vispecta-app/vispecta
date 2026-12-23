@@ -5,11 +5,16 @@ import { $, $$, download, ICONS, h, state, toast, viewer, withLoading } from './
 import { alignmentRow, drawnLineRow, drawnPaths } from './lines.js';
 import { afterModelsChanged, causeText, projects, refreshVisibilityUi, renderStatus } from '../main.js';
 import { CONTOUR_INTERVALS, openVolumeDialog, setContours, terrainLandXml } from './terrain.js';
+import { openSubLayer } from './sublayer.js';
 import { cloudCard } from './clouds.js';
 import { cadCard, drawings } from './cad.js';
-import { crsChanged, crsRow, projectCrsBar } from './crs.js';
+import { crsChanged, crsRow } from './crs.js';
+import { hasSchedule } from './schedule.js';
+import { moveText, openMoveDialog, setMove } from './move.js';
+import { statsDetails } from './inspect.js';
 import { csvRow } from '../csv.js';
 import { fmtBytes } from '../format.js';
+import { zipSync } from 'fflate';
 
 // ======================================================================= models
 /** File name with line-break opportunities after _ - . (long names without spaces wrap nicely). */
@@ -71,7 +76,7 @@ export function renderModels() {
   list.replaceChildren();
   $('#models-empty').hidden = viewer.models.length + viewer.clouds.length + drawnPaths.length + drawings.length > 0;
   $('#model-actions').hidden = viewer.models.length === 0;
-  if (viewer.models.length || viewer.clouds.length) list.append(projectCrsBar());
+  $('[data-action="schedule"]').hidden = !hasSchedule(); // 4D (#346): only for models with tasks
   // groups whose models are all gone stay until removed; models of a removed group are loose
   const loose = viewer.models.filter((m) => !groupOf(m));
   for (const g of state.modelGroups) list.append(groupSection(g, viewer.models.filter((m) => m.groupId === g.id)));
@@ -263,6 +268,10 @@ function modelCard(m) {
       h('button', { class: 'icon-btn', title: t('models.aliasTitle'), html: ICONS.edit, onclick: editAlias })),
     open ? h('div', { class: 'card-body' },
       h('div', { class: 'card-meta', text: `${fmtBytes(m.fileSize)}` }),
+      m.signatures?.length ? signatureList(m.signatures) : null,
+      m.api ? statsDetails(m) : null,
+      m.move ? h('div', { class: 'card-row' }, h('span', { class: 'badge-mod move-badge', text: moveText(m.move) }),
+        h('button', { class: 'btn xs', text: t('move.reset'), onclick: () => setMove(m, null) })) : null,
       changes,
       h('div', { class: 'card-row' }, h('label', { text: t('models.color') }), colorInput,
         h('button', { class: 'btn xs', onclick: () => { m.setColor(null); renderModels(); projects.touch?.(); }, text: t('models.original') })),
@@ -276,12 +285,15 @@ function modelCard(m) {
           CONTOUR_INTERVALS.map((v) => h('option', { value: String(v), text: v === 'off' ? t('ter.c.off') : v === 'auto' ? (m.contours === 'auto' && m.contourData ? `${t('ter.c.auto')} (${fmtNum(m.contourData.interval)} m)` : t('ter.c.auto')) : `${fmtNum(v)} m`, selected: String(m.contours || 'off') === String(v) })))) : null,
       m.terrain ? h('div', { class: 'card-row' }, h('button', { class: 'btn sm', text: t('vol.open'), title: t('vol.intro'), onclick: () => openVolumeDialog(m) }),
         h('button', { class: 'btn sm', text: t('ter.lxExport'), title: t('ter.lxTitle'), onclick: () => terrainLandXml(m) })) : null,
+      m.layerDef ? h('div', { class: 'card-row' }, h('button', { class: 'btn sm', text: t('sl.edit'), title: t('sl.intro'), onclick: () => openSubLayer(m) })) : null,
       h('div', { class: 'card-row' }, h('label', { text: t('mg.group') }), groupSel),
       ...crsRow(m, (v) => { m.crs = v; crsChanged(); renderModels(); projects.touch?.(); }),
       m.alignments?.length ? h('div', { class: 'aln-list' }, h('div', { class: 'aln-head muted', text: t('aln.list', { n: m.alignments.length }) }), m.alignments.map(alignmentRow)) : null,
       h('div', { class: 'card-btns' },
         h('button', { class: 'btn sm', onclick: () => viewer.fitBox(m.getBox()), text: t('models.zoom') }),
+        h('button', { class: 'btn sm move-btn', onclick: () => openMoveDialog(m), text: t('move.open') }),
         h('button', { class: `btn sm${m.changes.length ? ' primary-outline' : ''}`, onclick: () => saveIfc(m), text: t('models.downloadIfc') }),
+        h('button', { class: 'btn sm', onclick: () => saveIfc(m, true), text: t('models.downloadIfczip') }),
         h('button', { class: 'btn sm', onclick: () => exportCsv(m), text: t('models.exportCsv') }),
         h('button', {
           class: 'btn sm danger',
@@ -307,9 +319,25 @@ function modelCard(m) {
   return card;
 }
 
-async function saveIfc(model) {
+/** The digital signatures of a model file (#348): status, signer, issuer and validity period of each. */
+function signatureList(sigs) {
+  const day = (d) => d?.toLocaleDateString(document.documentElement.lang || undefined, { year: 'numeric', month: 'short', day: 'numeric' }) ?? '?';
+  return h('div', { class: 'sig-list' },
+    h('div', { class: 'aln-head muted', text: t('sig.head', { n: sigs.length }) }),
+    sigs.map((s) => h('div', { class: `sig-row sig-${s.status}` },
+      h('span', { class: 'sig-badge', text: t(`sig.${s.status}`), title: s.reason ? t('sig.unknownWhy', { reason: s.reason }) : t(`sig.${s.status}Title`) }),
+      h('span', { class: 'sig-text' },
+        h('span', { text: s.signer || '?' }),
+        s.issuer != null ? h('span', { class: 'muted', text: t('sig.detail', { issuer: s.issuer, from: day(s.notBefore), to: day(s.notAfter) }) }) : null))),
+    h('div', { class: 'muted card-note', text: t('sig.limits') }));
+}
+
+async function saveIfc(model, zip = false) {
   const name = model.changes.length ? model.name.replace(/(\.ifc)?$/i, '_edited.ifc') : model.name;
-  download(name, await model.getBytes(), 'application/x-step');
+  const bytes = await model.getBytes();
+  // IFCZIP (#340): the same .ifc in a zip, often 5–10× smaller
+  if (zip) download(name.replace(/(\.ifc)?$/i, '.ifczip'), zipSync({ [name.replace(/(\.ifc)?$/i, '.ifc')]: bytes }), 'application/zip');
+  else download(name, bytes, 'application/x-step');
 }
 
 async function exportCsv(model) {

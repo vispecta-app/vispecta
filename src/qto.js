@@ -7,6 +7,7 @@ import { csvRow } from './csv.js';
 import { parseStation, sAtStation, formatStation, stationAt } from './alignment.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from './clip.js';
 import * as THREE from 'three';
+import { boxAxes } from './viewer.js';
 
 const CALC = [['calc:volume', 'm³'], ['calc:area', 'm²'], ['calc:planArea', 'm²'], ['calc:length', 'm']];
 const NONE = '';
@@ -25,18 +26,22 @@ export class QtoTable {
     this.group2 = NONE;
     this.extra = NONE; // an additional numeric property to sum (e.g. a Qto_ quantity)
     this.scope = 'visible';
+    this.only = null; // see open()
     this.sort = { col: 'label', dir: 1 };
     this.result = null;
-    // a boundary (#195): 'area' = a drawn line taken as a closed polygon; 'station' = a range along an alignment
-    this.area = null; // the drawn line
-    this.station = { al: null, from: '', to: '', left: '', right: '' };
+    this.bnd = new Boundary(ctx);
   }
 
-  async open() {
+  /** only(entry, model, id): a test that limits the takeoff (e.g. the geotechnical strata, #374), told by onlyText. */
+  async open({ only = null, onlyText = '', group1 } = {}) {
     if (!this.ctx.viewer.models.length) return this.ctx.toast(t('msg.loadFirst'));
+    if (this.only && !only) this.group1 = 'attr:Class';
+    this.only = only;
+    this.onlyText = onlyText;
+    if (group1) { this.group1 = group1; this.group2 = NONE; }
     await this.ctx.ensureIndex();
     if (!this.#boundaryScope()) this.scope = this.ctx.state.selection.size ? 'selection' : 'visible';
-    else this.#defaults();
+    else this.bnd.defaults(this.scope);
     this.compute();
     this.render();
     if (!this.dialog.open) this.dialog.showModal();
@@ -54,53 +59,7 @@ export class QtoTable {
     return all;
   }
 
-  #boundaryScope() { return this.scope === 'area' || this.scope === 'station'; }
-
-  /** The boundary of the chosen scope, shifted to a local origin {boundary, origin, info}, or null (info.error). */
-  #boundary() {
-    if (this.scope === 'area') {
-      const p = this.area && this.ctx.drawnPaths.includes(this.area) ? this.area : null;
-      if (!p || p.poly.length < 3) return { error: t('qto.noArea') };
-      const o = p.poly[0];
-      const b = makeBoundary(polygonRegions(p.poly.map((q) => [q[0] - o[0], q[1] - o[1]])));
-      if (!b.regions.length) return { error: t('qto.badArea') };
-      return { boundary: b, origin: o, info: { kind: 'area', name: p.name, n: p.poly.length, area: b.area } };
-    }
-    const st = this.station, al = st.al;
-    if (!al || !this.ctx.alignments().includes(al)) return { error: t('aln.none') };
-    const a = parseStation(st.from), b = parseStation(st.to);
-    if (a === null || b === null) return { error: t('st.bad', { v: a === null ? st.from : st.to }) };
-    const off = (v, sign) => (String(v).trim() === '' ? null : sign * Math.abs(+String(v).replace(',', '.')));
-    const lo = off(st.left, -1), hi = off(st.right, 1);
-    if ((lo !== null && !Number.isFinite(lo)) || (hi !== null && !Number.isFinite(hi))) return { error: t('qto.badOffset') };
-    const s0 = Math.max(0, Math.min(sAtStation(al, a), sAtStation(al, b))), s1 = Math.min(al.length, Math.max(sAtStation(al, a), sAtStation(al, b)));
-    if (!(s1 > s0)) return { error: t('qto.emptyRange') };
-    const o = al.poly[0];
-    const bd = makeBoundary(stationRegions({ poly: al.poly.map((q) => [q[0] - o[0], q[1] - o[1]]), cum: al.cum }, s0, s1, lo, hi));
-    return { boundary: bd, origin: o, info: { kind: 'station', name: al.name, from: formatStation(stationAt(al, s0)), to: formatStation(stationAt(al, s1)), length: s1 - s0, lo, hi, area: lo !== null && hi !== null ? bd.area : null } };
-  }
-
-  /** The triangles of the elements of a model (IFC, shifted by origin), as flat arrays per id. */
-  #triangles(m, origin) {
-    const v = this.ctx.viewer;
-    m.group.updateMatrixWorld(true);
-    const M = (v.referenceMatrix ? v.referenceMatrix.clone().invert() : new THREE.Matrix4()).multiply(m.group.matrixWorld);
-    const q = new THREE.Vector3(), out = new Map();
-    for (const b of m.buckets) {
-      const P = b.positions, I = b.index;
-      for (const it of b.items) {
-        if (m.hidden.has(it.id)) continue;
-        let a = out.get(it.id);
-        if (!a) out.set(it.id, (a = []));
-        for (let k = it.start; k < it.start + it.count; k++) {
-          const vi = I[k] * 3;
-          q.set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(M);
-          a.push(q.x - origin[0], -q.z - origin[1], q.y); // viewer -> IFC
-        }
-      }
-    }
-    return out;
-  }
+  #boundaryScope() { return this.scope === 'area' || this.scope === 'station' || this.scope === 'box'; }
 
   #elements() {
     const { viewer, state } = this.ctx;
@@ -124,19 +83,17 @@ export class QtoTable {
     const label = (v) => (v === undefined || v === '' ? t('qto.unset') : String(v));
     // a boundary: every element is clipped to it; geometry quantities by their own share inside,
     // everything else (Qto_ values, the extra column, length) prorated by the share of the volume
-    const bound = this.#boundaryScope() ? this.#boundary() : null;
+    const bound = this.#boundaryScope() ? this.bnd.resolve(this.scope) : null;
     if (bound?.error) { this.result = { cols, rows: [], total, error: bound.error }; return; }
-    const tris = new Map();
+    const shareOf = bound && this.bnd.sharer(bound);
     let clipped = 0;
     for (const [m, id] of this.#elements()) {
       const d0 = m._pindex?.data.get(id);
-      if (!d0) continue;
+      if (!d0 || (this.only && !this.only(d0, m, id))) continue;
       let d = d0;
       if (bound) {
-        if (!tris.has(m)) tris.set(m, this.#triangles(m, bound.origin));
-        const P = tris.get(m).get(id);
-        if (!P) continue;
-        const sh = clipShares(clipSums(P, bound.boundary));
+        const sh = shareOf(m, id);
+        if (!sh) continue;
         if (!(sh.area > 1e-9)) continue; // nothing inside
         if (sh.area < 1 - 1e-6) clipped++;
         const share = { 'calc:volume': sh.volume, 'calc:area': sh.area, 'calc:planArea': sh.planArea };
@@ -195,15 +152,19 @@ export class QtoTable {
       h('option', { value: 'visible', text: t('qto.scopeVisible'), selected: this.scope === 'visible' }),
       h('option', { value: 'selection', text: t('qto.scopeSelection'), selected: this.scope === 'selection' }),
       h('option', { value: 'area', text: t('qto.scopeArea'), selected: this.scope === 'area' }),
-      h('option', { value: 'station', text: t('qto.scopeStation'), selected: this.scope === 'station' }));
-    scope.addEventListener('change', () => { this.scope = scope.value; this.#defaults(); recompute(); });
+      h('option', { value: 'station', text: t('qto.scopeStation'), selected: this.scope === 'station' }),
+      h('option', { value: 'box', text: t('qto.scopeBox'), selected: this.scope === 'box' }));
+    scope.addEventListener('change', () => { this.scope = scope.value; this.bnd.defaults(this.scope); recompute(); });
     const controls = h('div', { class: 'qto-controls' },
       h('label', { class: 'field' }, h('span', { text: t('qto.scope') }), scope),
       h('label', { class: 'field' }, h('span', { text: t('qto.group1') }), this.#keySelect(this.group1, (v) => { this.group1 = v; recompute(); })),
       h('label', { class: 'field' }, h('span', { text: t('qto.group2') }), this.#keySelect(this.group2, (v) => { this.group2 = v; recompute(); }, { allowNone: true })),
       h('label', { class: 'field' }, h('span', { text: t('qto.extra') }), this.#keySelect(this.extra, (v) => { this.extra = v; recompute(); }, { numeric: true, allowNone: true })));
 
-    const bound = this.#boundaryScope() ? this.#boundaryControls(recompute) : null;
+    const bound = this.scope === 'area' || this.scope === 'station'
+      ? this.bnd.controls(this.scope, recompute, { before: () => this.dialog.close(), after: () => { this.scope = 'area'; this.compute(); this.render(); this.dialog.showModal(); } })
+      // sections cut the view, not the takeoff (#266)
+      : this.scope !== 'box' && this.ctx.viewer.planes.some((p) => p.enabled) ? h('p', { class: 'muted small qto-planes-note', text: t('qto.planesNote') }) : null;
     const prorated = (c) => !!r.bound && !['calc:volume', 'calc:area', 'calc:planArea'].includes(c);
     const head = (col, text, num = true) => {
       const arrow = this.sort.col === col ? (this.sort.dir > 0 ? ' ▲' : ' ▼') : '';
@@ -237,8 +198,9 @@ export class QtoTable {
     this.dialog.replaceChildren(
       h('h2', { id: 'qto-dialog-title', text: t('qto.title') }),
       h('p', { class: 'muted small', text: t('qto.intro') }),
+      this.only ? h('p', { class: 'small qto-only', text: this.onlyText }) : null,
       controls, bound,
-      r.bound ? h('p', { class: 'small qto-bound-info', text: `${this.#boundText(r.bound)} ${t('qto.clipped', { n: fmtNum(r.total.count), clipped: fmtNum(r.clipped) })}` }) : null,
+      r.bound ? h('p', { class: 'small qto-bound-info', text: `${this.bnd.text(r.bound)} ${t('qto.clipped', { n: fmtNum(r.total.count), clipped: fmtNum(r.clipped) })}` }) : null,
       table,
       h('div', { class: 'dialog-btns' },
         h('button', { class: 'btn', text: t('qto.csv'), onclick: () => this.ctx.download('quantities.csv', this.csv(), 'text/csv;charset=utf-8') }),
@@ -247,40 +209,126 @@ export class QtoTable {
     if (focus) this.dialog.querySelector(`[data-qto="${focus}"]`)?.focus(); // typing on in the next field after a change
   }
 
-  /** Sensible defaults for a boundary scope: the last drawn line with 3+ points, the first alignment over its length. */
-  #defaults() {
-    const lines = this.ctx.drawnPaths.filter((p) => p.poly.length >= 3);
-    if (this.scope === 'area' && !lines.includes(this.area)) this.area = lines[lines.length - 1] || null;
-    const list = this.ctx.alignments();
-    if (this.scope === 'station' && !list.includes(this.station.al)) this.#setAlignment(list[0] || null);
+  csv() {
+    const r = this.result;
+    const dec = (1.5).toLocaleString().charAt(1); // decimal separator of the user's locale (Excel reads it that way)
+    const num = (g, c) => (g.has[c] ? String(Math.round(g.sums[c] * 1000) / 1000).replace('.', dec) : '');
+    const mark = (c) => (r.bound && !['calc:volume', 'calc:area', 'calc:planArea'].includes(c) ? ` (${t('qto.proratedShort')})` : '');
+    const header = [keyLabel(this.group1), ...(this.group2 ? [keyLabel(this.group2)] : []), t('qto.count'), ...r.cols.map((c) => keyLabel(c) + mark(c))];
+    const lines = [...(r.bound ? [[`${this.bnd.text(r.bound)} ${t('qto.csvClipped')}`]] : []), header, ...this.#sorted().map((g) => [g.g1, ...(this.group2 ? [g.g2] : []), g.count, ...r.cols.map((c) => num(g, c))]),
+      [t('qto.total'), ...(this.group2 ? [''] : []), r.total.count, ...r.cols.map((c) => num(r.total, c))]];
+    return '﻿' + lines.map((l) => csvRow(l)).join('\r\n');
+  }
+}
+
+/**
+ * A plan boundary (#195) for the quantity takeoff and the dashboard (#372): a drawn line taken as a
+ * closed polygon ('area'), a range along an alignment ('station') or the section box in plan ('box').
+ * ctx: as QtoTable's.
+ */
+export class Boundary {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.area = null; // the drawn line
+    this.station = { al: null, from: '', to: '', left: '', right: '' };
+    this.cache = new WeakMap(); // model -> {key, buckets, shares: Map(id -> clipShares)} (#249)
   }
 
-  #setAlignment(al) {
+  /** The boundary of a scope ('box', 'area', 'station'), shifted to a local origin: {boundary, origin, info}, or {error}. */
+  resolve(kind) {
+    // the section box as a plan rectangle (#266); top and bottom are left out: the volume share needs a closed prism
+    if (kind === 'box') {
+      const f = this.ctx.viewer.sectionBoxFrame();
+      if (!f) return { error: t('qto.noBox') };
+      // the four plan corners, also of a box turned in plan (#324)
+      const [ax, , az] = boxAxes(f.angle);
+      const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+        .map(([i, k]) => { const q = this.ctx.viewer.toIfc(f.center.clone().addScaledVector(ax, i * f.half.x).addScaledVector(az, k * f.half.z)); return [q.x, q.y]; });
+      const o = pts[0];
+      const b = makeBoundary(polygonRegions(pts.map((q) => [q[0] - o[0], q[1] - o[1]])));
+      return { boundary: b, origin: o, info: { kind: 'box', area: b.area } };
+    }
+    if (kind === 'area') {
+      const p = this.area && this.ctx.drawnPaths.includes(this.area) ? this.area : null;
+      if (!p || p.poly.length < 3) return { error: t('qto.noArea') };
+      const o = p.poly[0];
+      const b = makeBoundary(polygonRegions(p.poly.map((q) => [q[0] - o[0], q[1] - o[1]])));
+      if (!b.regions.length) return { error: t('qto.badArea') };
+      return { boundary: b, origin: o, info: { kind: 'area', name: p.name, n: p.poly.length, area: b.area } };
+    }
+    const st = this.station, al = st.al;
+    if (!al || !this.ctx.alignments().includes(al)) return { error: t('aln.none') };
+    const a = parseStation(st.from), b = parseStation(st.to);
+    if (a === null || b === null) return { error: t('st.bad', { v: a === null ? st.from : st.to }) };
+    const off = (v, sign) => (String(v).trim() === '' ? null : sign * Math.abs(+String(v).replace(',', '.')));
+    const lo = off(st.left, -1), hi = off(st.right, 1);
+    if ((lo !== null && !Number.isFinite(lo)) || (hi !== null && !Number.isFinite(hi))) return { error: t('qto.badOffset') };
+    const s0 = Math.max(0, Math.min(sAtStation(al, a), sAtStation(al, b))), s1 = Math.min(al.length, Math.max(sAtStation(al, a), sAtStation(al, b)));
+    if (!(s1 > s0)) return { error: t('qto.emptyRange') };
+    const o = al.poly[0];
+    const bd = makeBoundary(stationRegions({ poly: al.poly.map((q) => [q[0] - o[0], q[1] - o[1]]), cum: al.cum }, s0, s1, lo, hi));
+    return { boundary: bd, origin: o, info: { kind: 'station', name: al.name, from: formatStation(stationAt(al, s0)), to: formatStation(stationAt(al, s1)), length: s1 - s0, lo, hi, area: lo !== null && hi !== null ? bd.area : null } };
+  }
+
+  /** The triangles of the elements of a model (IFC, shifted by origin), as flat arrays per id. */
+  #triangles(m, origin) {
+    const v = this.ctx.viewer;
+    m.group.updateMatrixWorld(true);
+    const M = (v.referenceMatrix ? v.referenceMatrix.clone().invert() : new THREE.Matrix4()).multiply(m.group.matrixWorld);
+    const q = new THREE.Vector3(), out = new Map();
+    for (const b of m.buckets) {
+      const P = b.positions, I = b.index;
+      for (const it of b.items) {
+        if (m.hidden.has(it.id)) continue;
+        let a = out.get(it.id);
+        if (!a) out.set(it.id, (a = []));
+        for (let k = it.start; k < it.start + it.count; k++) {
+          const vi = I[k] * 3;
+          q.set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(M);
+          a.push(q.x - origin[0], -q.z - origin[1], q.y); // viewer -> IFC
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Sensible defaults for a boundary scope: the last drawn line with 3+ points, the first alignment over its length. */
+  defaults(kind) {
+    const lines = this.ctx.drawnPaths.filter((p) => p.poly.length >= 3);
+    if (kind === 'area' && !lines.includes(this.area)) this.area = lines[lines.length - 1] || null;
+    const list = this.ctx.alignments();
+    if (kind === 'station' && !list.includes(this.station.al)) this.setAlignment(list[0] || null);
+  }
+
+  setAlignment(al) {
     this.station.al = al;
     if (al) { this.station.from = formatStation(stationAt(al, 0)); this.station.to = formatStation(stationAt(al, al.length)); }
   }
 
-  /** The controls of the area or station range scope. */
-  #boundaryControls(recompute) {
+  /**
+   * The controls of the area or station range scope. draw: {before(), after()} around drawing a new
+   * area (the dialog steps aside), action: data-action of the draw button.
+   */
+  controls(kind, recompute, draw, action = 'qto-draw-area') {
     const { h } = this.ctx;
-    if (this.scope === 'area') {
+    if (kind === 'area') {
       const lines = this.ctx.drawnPaths.filter((p) => p.poly.length >= 3);
       const sel = h('select', { class: 'sm' },
         lines.length ? null : h('option', { value: '', text: t('qto.noLines') }),
         lines.map((p, i) => h('option', { value: String(i), text: p.name, selected: p === this.area })));
       sel.addEventListener('change', () => { this.area = lines[+sel.value] || null; recompute(); });
-      const draw = h('button', { class: 'btn sm', text: t('qto.drawArea'), 'data-action': 'qto-draw-area' });
-      draw.addEventListener('click', () => {
-        this.dialog.close();
-        this.ctx.drawArea((path) => { if (path) this.area = path; this.scope = 'area'; this.compute(); this.render(); this.dialog.showModal(); });
+      const btn = h('button', { class: 'btn sm', text: t('qto.drawArea'), 'data-action': action });
+      btn.addEventListener('click', () => {
+        draw.before();
+        this.ctx.drawArea((path) => { if (path) this.area = path; draw.after(); });
       });
       return h('div', {},
-        h('div', { class: 'qto-controls qto-bound' }, h('label', { class: 'field' }, h('span', { text: t('qto.areaLine') }), sel), draw),
+        h('div', { class: 'qto-controls qto-bound' }, h('label', { class: 'field' }, h('span', { text: t('qto.areaLine') }), sel), btn),
         h('p', { class: 'muted small', text: t('qto.areaHint') }));
     }
     const st = this.station, list = this.ctx.alignments();
     const al = h('select', { class: 'sm' }, list.map((a, i) => h('option', { value: String(i), text: this.ctx.alnLabel(a), selected: a === st.al })));
-    al.addEventListener('change', () => { this.#setAlignment(list[+al.value]); recompute(); });
+    al.addEventListener('change', () => { this.setAlignment(list[+al.value]); recompute(); });
     const input = (key, label, placeholder = '') => {
       const el = h('input', { type: 'text', class: 'sm', value: st[key], placeholder, 'data-qto': key });
       el.addEventListener('change', () => { st[key] = el.value; recompute(); });
@@ -293,22 +341,42 @@ export class QtoTable {
   }
 
   /** The boundary in words (dialog and CSV). */
-  #boundText(b) {
+  text(b) {
     const area = (a) => fmt(a, 1);
+    if (b.kind === 'box') return t('qto.boundBox', { area: area(b.area) });
     if (b.kind === 'area') return t('qto.boundArea', { name: b.name, n: fmtNum(b.n), area: area(b.area) });
     const off = (v) => (v === null ? t('qto.unlimited') : fmt(Math.abs(v), 2));
     return t('qto.boundStation', { name: b.name, from: b.from, to: b.to, length: fmt(b.length, 3), left: off(b.lo), right: off(b.hi) })
       + (b.area !== null ? ` ${t('qto.boundStationArea', { area: area(b.area) })}` : '');
   }
 
-  csv() {
-    const r = this.result;
-    const dec = (1.5).toLocaleString().charAt(1); // decimal separator of the user's locale (Excel reads it that way)
-    const num = (g, c) => (g.has[c] ? String(Math.round(g.sums[c] * 1000) / 1000).replace('.', dec) : '');
-    const mark = (c) => (r.bound && !['calc:volume', 'calc:area', 'calc:planArea'].includes(c) ? ` (${t('qto.proratedShort')})` : '');
-    const header = [keyLabel(this.group1), ...(this.group2 ? [keyLabel(this.group2)] : []), t('qto.count'), ...r.cols.map((c) => keyLabel(c) + mark(c))];
-    const lines = [...(r.bound ? [[`${this.#boundText(r.bound)} ${t('qto.csvClipped')}`]] : []), header, ...this.#sorted().map((g) => [g.g1, ...(this.group2 ? [g.g2] : []), g.count, ...r.cols.map((c) => num(g, c))]),
-      [t('qto.total'), ...(this.group2 ? [''] : []), r.total.count, ...r.cols.map((c) => num(r.total, c))]];
-    return '﻿' + lines.map((l) => csvRow(l)).join('\r\n');
+  /**
+   * The shares inside a resolved boundary, per element: (model, id) => clipShares, or null for a hidden
+   * element or one without geometry. Kept while the boundary, model placement and geometry stay (#249).
+   */
+  sharer(bound) {
+    const key0 = JSON.stringify([bound.origin, bound.boundary.regions.map((x) => x.r)]);
+    const tris = new Map(), caches = new Map();
+    const sharesOf = (m) => {
+      if (caches.has(m)) return caches.get(m);
+      m.group.updateMatrixWorld(true);
+      const key = key0 + m.group.matrixWorld.elements.join() + (this.ctx.viewer.referenceMatrix?.elements.join() || '');
+      let c = this.cache.get(m);
+      if (!c || c.key !== key || c.buckets !== m.buckets) this.cache.set(m, (c = { key, buckets: m.buckets, shares: new Map() }));
+      caches.set(m, c.shares);
+      return c.shares;
+    };
+    return (m, id) => {
+      if (m.hidden.has(id)) return null;
+      const cache = sharesOf(m);
+      let sh = cache.get(id);
+      if (!sh) {
+        if (!tris.has(m)) tris.set(m, this.#triangles(m, bound.origin));
+        const P = tris.get(m).get(id);
+        if (!P) return null;
+        cache.set(id, (sh = clipShares(clipSums(P, bound.boundary))));
+      }
+      return sh;
+    };
   }
 }

@@ -25,9 +25,9 @@ Design-system plans come first, because instances pull from them.
 | 011 | [About/404: turquoise glow](011-about-coloured-glow.md) | DEC-9, DEC-4 | medium | **REQUIRES-APPROVAL**, TOUCHES-DS (route B) | merged (#173 (route A)) |
 | 012 | [About/404: font smoothing](012-about-font-smoothing.md) | KR-8 (soft) | low | — | merged (#171) |
 | 013 | [About: a label above every heading](013-about-eyebrows-and-tags.md) | DEC-7, ST-5, DEC-6 | medium | **REQUIRES-APPROVAL** | merged (#173 (route A)) |
-| 014 | [New controls join the button and disclosure system](014-new-controls-join-the-system.md) | KR-10, J-12, US-004 | low | TOUCHES-DS | open |
-| 015 | [Name every select in the coordinate-system overview](015-name-the-coordinate-system-selects.md) | DEC-1, a11y | medium | — | open |
-| 016 | [Words or set icons instead of glyphs in two new controls](016-glyph-labels-in-new-controls.md) | ST-1 (decision 007) | low | — | open |
+| 014 | [New controls join the button and disclosure system](014-new-controls-join-the-system.md) | KR-10, J-12, US-004 | low | TOUCHES-DS | merged (#282) |
+| 015 | [Name every select in the coordinate-system overview](015-name-the-coordinate-system-selects.md) | DEC-1, a11y | medium | — | merged (#273) |
+| 016 | [Words or set icons instead of glyphs in two new controls](016-glyph-labels-in-new-controls.md) | ST-1 (decision 007) | low | — | merged (#283) |
 
 Plan 006 uses `#167a50`, the same value plan 001 gives `--ok`. Plan 013 relies on the contrast measured after plan 005.
 
@@ -83,3 +83,18 @@ Checked and found clean, or discarded on verification:
 - **KR-1:** `.bcf-view` (5px, 1px border) around `.bcf-thumb` (4px) is concentric.
 
 Not covered: the station tracker (not in `main` at this commit); touch devices; Hindi, German and Danish sentence case; the planes-panel row with a set was checked in code only.
+
+## Fourth run (2026-12-23)
+
+Same canon (`public-2026.11.06-1`, checksum `2ff9cedd…8ab78f`), detector unslop 1.0.3, at commit `5664ee4`. Covers the UI added since the third run (`9621a1a`): dashboard, 4D schedule, geotechnical strata, review flags, IDS editor and results table, entity inspector, command palette, shortcuts list, data export, contact sheet, profile bands and the black theme. Topics read over MCP directly; no detector bindings, so every finding is judgement. Rendered in Chromium on the railway sample.
+
+Fixed directly (no owner decision needed):
+- **J-12 / US-004:** the profile *Bands* disclosure showed no marker at all (`display: flex` on the summary); the IDS editor specs, clash exceptions, annotation format and the inspector used the browser triangle. All now share the house `▸` marker (one `:is(…)` selector next to the existing rule) and a smoke check covers it.
+- **DEC-1 (side stripe):** review flag rows marked their colour with a 4px left border; they now use the house `.swatch-dot`.
+- **DEC-3 / J-10 / TY-1:** the dashboard figures were framed stat cards that do nothing on click, at a raw 20px with tabular figures. Now unframed figures at `--fs-xl`, plain numerals.
+- **US-004:** the dashboard repeated the colour-blind palette in four rules that `:root[data-cvd]` already sets through `--ok`/`--bad`; removed. The 4D bars had the 3D colours as raw hex; they now read `ACTIVE`/`REMOVING` from `schedule.js`, like the legend.
+- **ST-1:** the dashboard filter chip drew `✕` as text; now `ICONS.close`. The IDS results table sorted with `▴ ▾`; now the house `▲ ▼`.
+- **US-004 (radii) / KR-1:** off-scale radii (6px, 7px, 4px) on the contact sheet, data-export list, palette rows and inspector step now use `--r`/`--r-sm`; the thumbnail inside the contact-sheet card is concentric (8 − 6 = 2px).
+- **TY-1:** tabular figures removed from the contact-sheet captions. The token comment now names every place that keeps them (dashboard number column, borehole depths, station coordinates, the playing 4D date) and the key buttons in the shortcuts list that use `--mono` like `kbd`.
+
+Checked and found clean, or discarded on verification: copy (sentence case, no placeholders, proper names like COPC/EPSG/IFCZIP), `.mg-ghost` and `.sv-more` shadows (real layers), the section-box handle colour (matches the 3D box), profile band and plan-sheet colours (paper/export colours), the black theme tokens (definitions), laser glyphs `↕ ↔ ⊥` and `✓ ✗` in running text, `⋯` in the section window (same exception as its `‹ › − +`), J-3a padding hits (dense system).

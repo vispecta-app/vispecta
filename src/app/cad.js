@@ -2,7 +2,7 @@
 // level, on top), and keeping them in place when models come and go.
 import { t, fmtNum } from '../i18n.js';
 import { CadDrawing, readCad } from '../cad.js';
-import { Orthophoto } from '../orthophoto.js';
+import { Orthophoto, orthoMaxSize } from '../orthophoto.js';
 import { runTerrainWorker } from './terrain.js';
 import { ICONS, h, toast, viewer, withLoading } from './core.js';
 import { crsFromRules } from './crs.js';
@@ -67,12 +67,13 @@ export function groupOrthophotos(list, name) {
 }
 
 /**
- * An orthophoto (a GeoTIFF picture, not heights): read in the terrain worker, at most 4096 px a side,
- * and kept with the drawings. file.__world: the text of its world file (.tfw), if one came with it.
+ * An orthophoto (a GeoTIFF picture, not heights): read in the terrain worker, at most 4096 px a side and
+ * less once the open orthophotos fill the pixel budget (#251), and kept with the drawings. file.__world: the text of its world file (.tfw), if one came with it.
  */
 async function openOrthophoto(file) {
   try {
-    const maxSize = Math.min(4096, viewer.renderer?.capabilities?.maxTextureSize || 4096);
+    const used = drawings.reduce((n, d) => n + (d.ortho ? d.data.w * d.data.h : 0), 0);
+    const maxSize = orthoMaxSize(used, viewer.renderer?.capabilities?.maxTextureSize || 4096);
     const data = await runTerrainWorker({ ortho: file, world: file.__world || null, maxSize }, t('ortho.reading', { name: file.name }));
     if (!data.crs) data.crs = crsFromRules(file.name); // (#228)
     const d = new Orthophoto(viewer, file.name, data);
@@ -81,7 +82,7 @@ async function openOrthophoto(file) {
     projects.drawingAdded?.(d, file);
     const b = d.getBox();
     if (!b.isEmpty() && !viewer.models.length) viewer.fitBox(b);
-    toast(t(d.drapes.length ? 'ortho.loadedDraped' : 'ortho.loaded', { name: file.name, w: fmtNum(data.W), h: fmtNum(data.H), c: fmtNum(+data.cell.toFixed(3)) }), true);
+    toast(t(d.drapes.length ? 'ortho.loadedDraped' : 'ortho.loaded', { name: file.name, w: fmtNum(data.w), h: fmtNum(data.h), c: fmtNum(+(data.cell * data.W / data.w).toFixed(3)) }), true); // the resolution shown
   } catch (e) {
     console.error(e);
     toast(t('ortho.failed', { name: file.name, error: e.message || e }));
@@ -116,6 +117,10 @@ export function cadCard(d) {
   unit.addEventListener('change', () => { d.setUnit(+unit.value); renderModels(); projects.touch?.(); });
   const top = h('input', { type: 'checkbox', checked: d.onTop });
   top.addEventListener('change', () => { d.setOnTop(top.checked); projects.touch?.(); });
+  const opacity = h('input', { type: 'range', min: '0.05', max: '1', step: '0.05', value: String(d.opacity), title: t('models.transparency') });
+  const opVal = h('span', { class: 'muted', text: `${Math.round(d.opacity * 100)} %` });
+  opacity.addEventListener('input', () => { d.setOpacity(+opacity.value); opVal.textContent = `${Math.round(+opacity.value * 100)} %`; });
+  opacity.addEventListener('change', () => projects.touch?.());
   const level = h('input', { type: 'number', step: '0.1', class: 'num-sm', value: d.levelShown !== null && d.levelShown !== undefined ? String(Math.round(d.levelShown * 100) / 100) : '', title: t('cad.levelTitle') });
   level.addEventListener('change', () => { d.setLevel(level.value === '' ? null : +level.value); projects.touch?.(); });
   const layers = h('div', { class: 'pc-classes cad-layers' }, d.layers.map((l, i) => {
@@ -137,6 +142,7 @@ export function cadCard(d) {
       h('div', { class: 'card-row' }, h('label', { text: t('cad.unit') }), unit),
       d.flat ? h('div', { class: 'card-row' }, h('label', { text: t('cad.level') }), level, h('span', { class: 'muted', text: 'm' })) : null,
       h('label', { class: 'card-row check', title: t('cad.onTopTitle') }, top, h('span', { text: t('cad.onTop') })),
+      h('div', { class: 'card-row cad-opacity' }, h('label', { text: t('models.transparency') }), opacity, opVal),
       h('div', { class: 'card-row' }, h('label', { text: t('cad.layers') }),
         h('button', { class: 'link', text: t('cad.allOn'), onclick: () => allLayers(true) }), h('button', { class: 'link', text: t('cad.allOff'), onclick: () => allLayers(false) })),
       layers,

@@ -3,9 +3,13 @@ import * as THREE from 'three';
 import { WebIFC } from './webifc.js'; // loaded with the first model (getApi)
 import { acceleratedRaycast } from 'three-mesh-bvh';
 import { bvhFor } from './bvh.js';
+import { bucketBox, expandInstanced, transformVerts } from './ifc-geometry.js';
 import { fmtValue, prettyTypeName, prettyRawName, decodeIfcString } from './ifc.js';
 import { t } from './i18n.js';
+import { layerSetUsage } from './inspect.js';
 import { ramp, percentiles } from './pointcloud.js';
+import { meshEdges } from './edges.js';
+import { unitScale, readLengthScale } from './units.js';
 
 // a natural ramp for terrain heights (#90): green lowland, ochre, brown, white tops
 const EARTH = [[70, 125, 70], [150, 170, 90], [200, 180, 110], [150, 110, 70], [235, 235, 230]];
@@ -27,6 +31,41 @@ const PICK_MATERIAL = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 function disposeView(g) {
   for (const k of Object.keys(g.attributes)) g.deleteAttribute(k);
   g.dispose();
+}
+
+/** Removes a fade or highlight mesh: an instanced one shares its bucket's geometry, only its matrices are its own. */
+function dropView(o) {
+  o.removeFromParent();
+  if (o.isInstancedMesh) o.dispose(); else disposeView(o.geometry);
+}
+
+/** An InstancedMesh of a bucket's instances k (indexes into b.inst), with matrices of its own. */
+/** Render styles (#321): surfaces, lines, which edges. */
+export const RENDER_STYLES = {
+  shaded: { fill: true, lines: null },
+  edges: { fill: true, lines: 'edges' },
+  triangles: { fill: true, lines: 'all' },
+  wireframe: { fill: false, lines: 'edges' },
+};
+
+/** Takes a bucket's lines out: their position attribute is the bucket's, index and matrices are their own. */
+function dropLines(b) {
+  if (!b.lines) return;
+  b.lines.removeFromParent();
+  b.lines.geometry.deleteAttribute('position');
+  b.lines.geometry.dispose();
+  b.lines.material.dispose();
+  b.lines = null;
+}
+
+function instancesOf(b, ks, material) {
+  const mesh = new THREE.InstancedMesh(b.geometry, material, ks.length);
+  const M = b.inst.matrices, arr = mesh.instanceMatrix.array;
+  ks.forEach((k, j) => arr.set(M.subarray(k * 16, k * 16 + 16), j * 16));
+  mesh.boundingBox = b.mesh.boundingBox;
+  mesh.boundingSphere = b.mesh.boundingSphere;
+  mesh.raycast = () => {}; // picking uses pickTargets
+  return mesh;
 }
 
 /**
@@ -148,10 +187,14 @@ export class IfcModel {
     this.xrayKeep = null; // X-ray mode: Set of elements kept solid (everything else is faded)
     this.selected = new Set();
     this.highlightMaterial = null;
+    this.renderStyle = 'shaded'; // #321
 
     this.buckets = buckets.map((b) => this.#createBucket(b));
     this.elementIds = new Set();
-    for (const b of this.buckets) for (const it of b.items) this.elementIds.add(it.id);
+    for (const b of this.buckets) {
+      if (b.inst) for (const id of b.inst.ids) this.elementIds.add(id);
+      else for (const it of b.items) this.elementIds.add(it.id);
+    }
 
     // Spaces are hidden by default.
     for (const id of this.spaceIds) this.hidden.add(id);
@@ -159,6 +202,7 @@ export class IfcModel {
   }
 
   #createBucket(b) {
+    if (b.inst) return this.#createInstanced(b);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(b.positions, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(b.normals, 3, b.normals instanceof Int8Array));
@@ -186,6 +230,57 @@ export class IfcModel {
     return bucket;
   }
 
+  /**
+   * A bucket of one shared geometry with a matrix per element (#60), drawn as one InstancedMesh.
+   * Tools that read whole buckets (positions, normals, index, items) get them expanded, on first use.
+   */
+  #createInstanced(b) {
+    const { verts, index, ids, matrices } = b.inst;
+    const vc = verts.length / 6, P = new Float32Array(vc * 3), N = new Float32Array(vc * 3);
+    for (let k = 0; k < vc; k++) for (let j = 0; j < 3; j++) { P[k * 3 + j] = verts[k * 6 + j]; N[k * 3 + j] = verts[k * 6 + 3 + j]; }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    installSectionFill(material);
+    const mesh = new THREE.InstancedMesh(geometry, material, ids.length);
+    mesh.instanceMatrix.array.set(matrices);
+    mesh.computeBoundingBox(); // of all instances: kept while some are hidden
+    mesh.computeBoundingSphere();
+    const bucket = { color: b.color, opacity: b.opacity, inst: b.inst, geometry, material, mesh, curStarts: null, curIds: null, highlight: null };
+    let full = null;
+    const expanded = () => (full ||= expandInstanced(b.inst));
+    for (const k of ['positions', 'normals', 'index', 'items']) Object.defineProperty(bucket, k, { get: () => expanded()[k] });
+    mesh.userData.model = this;
+    mesh.userData.bucket = bucket;
+    this.group.add(mesh);
+    this.#applyMaterial(bucket);
+    return bucket;
+  }
+
+  /**
+   * Instanced buckets as ordinary ones, for what moves or colours single vertices (height colours,
+   * a coordinate conversion that is not a similarity).
+   */
+  #deinstance() {
+    if (!this.buckets.some((b) => b.inst)) return;
+    const ex = this.explodeF;
+    if (ex) this.setExplode(0);
+    this.buckets = this.buckets.map((b) => {
+      if (!b.inst) return b;
+      for (const o of [b.mesh, b.highlight, b.pickMesh, ...(b.fades || [])]) if (o) dropView(o);
+      dropLines(b);
+      b.geometry.dispose(); b.material.dispose();
+      return this.#createBucket({ color: b.color, opacity: b.opacity, ...expandInstanced(b.inst) });
+    });
+    this._itemsById = null;
+    this.#rebuildAll();
+    if (ex) this.setExplode(ex);
+  }
+
   // ---------------------------------------------------------------- appearance
   #applyMaterial(b) {
     const m = b.material;
@@ -199,8 +294,100 @@ export class IfcModel {
     m.transparent = transparent;
     m.opacity = op;
     m.depthWrite = !transparent;
+    this.#styleFill(m);
+    if (b.lines) this.#styleLines(b);
     for (const f of b.fades || []) this.#styleFade(b, f);
     this.onChange?.();
+  }
+
+  /** Surfaces in the render style: hidden in wireframe (cut faces still come from them), pushed back behind their lines. */
+  #styleFill(m) {
+    const st = RENDER_STYLES[this.renderStyle];
+    m.visible = st.fill;
+    m.polygonOffset = !!st.lines;
+    m.polygonOffsetFactor = 1;
+    m.polygonOffsetUnits = 1;
+  }
+
+  #styleLines(b) {
+    const c = b.lines.material.color.copy(b.material.color);
+    if (RENDER_STYLES[this.renderStyle].fill) c.multiplyScalar(0.12); // dark edges on the surfaces (linear colour: about 40 % of the brightness)
+  }
+
+  /** Render style (#321): 'shaded', 'edges', 'triangles' or 'wireframe'. Display only. */
+  setRenderStyle(style) {
+    if (!RENDER_STYLES[style] || style === this.renderStyle) return;
+    const kind = RENDER_STYLES[style].lines;
+    if (kind !== RENDER_STYLES[this.renderStyle].lines) for (const b of this.buckets) { dropLines(b); b.edges = null; } // other edges, or none
+    this.renderStyle = style;
+    for (const b of this.buckets) { this.#updateLines(b); this.#applyMaterial(b); }
+  }
+
+  /**
+   * The lines of a bucket for its shown elements (X-ray: the kept ones). The edges are found once
+   * per bucket and style, on first use (#321): per element in a merged bucket, of the one shared
+   * geometry in an instanced one.
+   */
+  #updateLines(b) {
+    const kind = RENDER_STYLES[this.renderStyle].lines;
+    if (!kind) return dropLines(b);
+    const pos = b.geometry.getAttribute('position');
+    const all = kind === 'all';
+    if (!b.edges) {
+      // shortcut: found on the main thread, a few seconds for the largest models; a worker if that hurts
+      if (b.inst) b.edges = { index: Uint32Array.from(meshEdges(pos.array, b.geometry.index.array, 0, b.geometry.index.count, { all })) };
+      else {
+        const out = [], starts = new Int32Array(b.items.length + 1);
+        b.items.forEach((it, k) => { starts[k] = out.length; meshEdges(pos.array, b.index, it.start, it.count, { all, out }); });
+        starts[b.items.length] = out.length;
+        b.edges = { index: Uint32Array.from(out), starts };
+      }
+    }
+    const keep = this.xrayKeep;
+    const shown = (id) => !this.hidden.has(id) && (!keep || keep.has(id));
+    let g;
+    if (b.inst) {
+      const { ids, matrices } = b.inst, M = [];
+      ids.forEach((id, k) => { if (shown(id)) M.push(k); });
+      const arr = new Float32Array(M.length * 16);
+      M.forEach((k, j) => arr.set(matrices.subarray(k * 16, k * 16 + 16), j * 16));
+      g = new THREE.InstancedBufferGeometry();
+      g.setAttribute('instanceMatrix', new THREE.InstancedBufferAttribute(arr, 16));
+      g.instanceCount = M.length;
+      g.setIndex(new THREE.BufferAttribute(b.edges.index, 1));
+      g.boundingSphere = b.mesh.boundingSphere;
+    } else {
+      const { index, starts } = b.edges;
+      const every = b.items.every((it) => shown(it.id));
+      let sub = index;
+      if (!every) {
+        const parts = [];
+        b.items.forEach((it, k) => { if (shown(it.id)) parts.push(index.subarray(starts[k], starts[k + 1])); });
+        sub = new Uint32Array(parts.reduce((n, a) => n + a.length, 0));
+        let o = 0;
+        for (const a of parts) { sub.set(a, o); o += a.length; }
+      }
+      g = new THREE.BufferGeometry();
+      g.setIndex(new THREE.BufferAttribute(sub, 1));
+      g.boundingSphere = b.geometry.boundingSphere;
+    }
+    g.setAttribute('position', pos);
+    if (b.lines) {
+      // the same object with a new geometry: keep the material, free the old index and matrices
+      const old = b.lines.geometry;
+      old.deleteAttribute('position');
+      old.dispose();
+      b.lines.geometry = g;
+    } else {
+      const mat = new THREE.LineBasicMaterial();
+      // drawn per instance like the InstancedMesh: three.js reads instanceMatrix from the geometry
+      if (b.inst) mat.defines = { USE_INSTANCING: '' };
+      b.lines = new THREE.LineSegments(g, mat);
+      b.lines.raycast = () => {};
+      b.lines.userData = { model: this, bucket: b, lines: true };
+      this.group.add(b.lines);
+      this.#styleLines(b);
+    }
   }
 
   setColor(color) {
@@ -216,6 +403,7 @@ export class IfcModel {
     // false: off; 'default' (or true): blue - teal - yellow - red; 'earth': green - ochre - brown - white (#90)
     mode = mode === true ? 'default' : mode || false;
     this.heightColors = mode;
+    if (mode) this.#deinstance();
     const rampOf = mode === 'earth' ? rampEarth : ramp;
     if (mode) {
       let n = 0;
@@ -286,6 +474,22 @@ export class IfcModel {
     const faded = this.elementOpacity.size || this.elementColor.size || keep?.size
       ? (id) => this.elementOpacity.has(id) || this.elementColor.has(id) || !!keep?.has(id) : () => false;
     const excluded = (id) => this.hidden.has(id) || faded(id);
+    if (b.inst) {
+      // the shown instances' matrices first, and only those drawn
+      const { ids, matrices } = b.inst, arr = b.mesh.instanceMatrix.array, cur = [];
+      for (let k = 0; k < ids.length; k++) {
+        if (excluded(ids[k])) continue;
+        arr.set(matrices.subarray(k * 16, k * 16 + 16), cur.length * 16);
+        cur.push(ids[k]);
+      }
+      b.mesh.count = cur.length;
+      b.mesh.instanceMatrix.needsUpdate = true;
+      b.curIds = Int32Array.from(cur);
+      b.mesh.visible = cur.length > 0;
+      this.#rebuildFades(b);
+      if (RENDER_STYLES[this.renderStyle].lines) this.#updateLines(b);
+      return;
+    }
     const anyHidden = b.items.some((it) => excluded(it.id));
     const starts = [];
     const ids = [];
@@ -309,6 +513,7 @@ export class IfcModel {
     b.curIds = Int32Array.from(ids);
     b.mesh.visible = ids.length > 0;
     this.#rebuildFades(b);
+    if (RENDER_STYLES[this.renderStyle].lines) this.#updateLines(b);
   }
 
   /**
@@ -317,15 +522,15 @@ export class IfcModel {
    */
   #rebuildFades(b) {
     for (const f of b.fades || []) {
-      this.group.remove(f);
-      disposeView(f.geometry);
+      dropView(f);
       f.material.dispose();
     }
     b.fades = [];
     const keep = this.xrayKeep;
     if (!this.elementOpacity.size && !this.elementColor.size && !keep?.size) return;
     const byStyle = new Map();
-    for (const it of b.items) {
+    const list = b.inst ? Array.from(b.inst.ids, (id, k) => ({ id, k })) : b.items;
+    for (const it of list) {
       if (this.hidden.has(it.id)) continue;
       const kept = !!keep?.has(it.id);
       let op = this.elementOpacity.get(it.id);
@@ -338,6 +543,17 @@ export class IfcModel {
       byStyle.get(key).items.push(it);
     }
     for (const { op, col, items } of byStyle.values()) {
+      if (b.inst) {
+        const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+        installSectionFill(mat);
+        const mesh = instancesOf(b, items.map((it) => it.k), mat);
+        mesh.userData = { model: this, bucket: b, fade: true, fadeOpacity: op, fadeColor: col, ids: Int32Array.from(items, (it) => it.id) };
+        mesh.renderOrder = op < 0.999 ? 5 : 0;
+        this.#styleFade(b, mesh);
+        b.fades.push(mesh);
+        this.group.add(mesh);
+        continue;
+      }
       let total = 0;
       for (const it of items) total += it.count;
       const out = new Uint32Array(total);
@@ -378,6 +594,7 @@ export class IfcModel {
     m.transparent = transparent;
     m.opacity = op;
     m.depthWrite = !transparent;
+    this.#styleFill(m);
   }
 
   /** X-ray mode: everything is see-through except the given elements (null turns it off). */
@@ -453,13 +670,24 @@ export class IfcModel {
   pickTargets() {
     const out = [];
     for (const b of this.buckets) {
+      if (!b.pickMesh && b.inst) {
+        b.geometry.boundsTree ||= bvhFor(b.geometry, null); // one instance's geometry: small
+        const mesh = new THREE.Mesh(b.geometry, PICK_MATERIAL);
+        mesh.visible = false;
+        mesh.matrixAutoUpdate = false;
+        mesh.userData = { model: this, bucket: b, pick: true, proxies: () => instanceProxies(mesh) };
+        mesh.raycast = instancedRaycast;
+        b.pickMesh = mesh;
+        this.group.add(mesh);
+        mesh.updateWorldMatrix(true, false, true);
+      }
       if (!b.pickMesh) {
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', b.geometry.getAttribute('position'));
         g.setIndex(new THREE.BufferAttribute(b.index, 1));
         // built in the IFC worker or read from the cache; built now when there is none, or when the
         // positions were moved (warpPositions: b.positions0 holds them as loaded)
-        g.boundsTree = bvhFor(g, b.positions0 ? null : b.bvh);
+        g.boundsTree = bvhFor(g, b.positions0 || b.pos0 ? null : b.bvh);
         const mesh = new THREE.Mesh(g, PICK_MATERIAL);
         mesh.raycast = acceleratedRaycast;
         mesh.visible = false;
@@ -480,6 +708,7 @@ export class IfcModel {
   /** expressID for a raycast hit on one of this model's meshes. */
   idFromHit(object, faceIndex) {
     const u = object.userData, pos = faceIndex * 3;
+    if (u.instance !== undefined) return u.bucket.inst.ids[u.instance];
     if (u.pick) return u.bucket.items[lastStartAtOrBefore(u.bucket.itemStarts, pos)].id;
     if (u.fade) return u.ids[lastStartAtOrBefore(u.starts, pos)];
     return this.idFromFace(u.bucket, faceIndex);
@@ -499,34 +728,58 @@ export class IfcModel {
   #updateHighlight() {
     for (const b of this.buckets) {
       if (b.highlight) {
-        this.group.remove(b.highlight);
-        disposeView(b.highlight.geometry);
+        dropView(b.highlight);
         b.highlight = null;
       }
       if (!this.selected.size || !this.highlightMaterial) continue;
-      let total = 0;
-      for (const it of b.items) if (this.selected.has(it.id) && !this.hidden.has(it.id)) total += it.count;
-      if (!total) continue;
-      const out = new Uint32Array(total);
-      let o = 0;
-      for (const it of b.items) {
-        if (!this.selected.has(it.id) || this.hidden.has(it.id)) continue;
-        out.set(b.index.subarray(it.start, it.start + it.count), o);
-        o += it.count;
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', b.geometry.getAttribute('position'));
-      g.setAttribute('normal', b.geometry.getAttribute('normal'));
-      g.setIndex(new THREE.BufferAttribute(out, 1));
-      g.boundingBox = b.geometry.boundingBox;
-      g.boundingSphere = b.geometry.boundingSphere;
-      const hm = new THREE.Mesh(g, this.highlightMaterial);
-      hm.renderOrder = 10;
-      hm.raycast = () => {}; // the highlight itself must not be pickable
+      const hm = this.#viewOf(b, (id) => this.selected.has(id) && !this.hidden.has(id), this.highlightMaterial);
+      if (!hm) continue;
       b.highlight = hm;
       this.group.add(hm);
     }
     this.onChange?.();
+  }
+
+  /** A mesh of the elements of bucket b that keep(id) accepts, drawn over the model in `material`; null for none. */
+  #viewOf(b, keep, material) {
+    if (b.inst) {
+      const ks = [];
+      b.inst.ids.forEach((id, k) => { if (keep(id)) ks.push(k); });
+      if (!ks.length) return null;
+      const hm = instancesOf(b, ks, material);
+      hm.renderOrder = 10;
+      return hm;
+    }
+    let total = 0;
+    for (const it of b.items) if (keep(it.id)) total += it.count;
+    if (!total) return null;
+    const out = new Uint32Array(total);
+    let o = 0;
+    for (const it of b.items) {
+      if (!keep(it.id)) continue;
+      out.set(b.index.subarray(it.start, it.start + it.count), o);
+      o += it.count;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', b.geometry.getAttribute('position'));
+    g.setAttribute('normal', b.geometry.getAttribute('normal'));
+    g.setIndex(new THREE.BufferAttribute(out, 1));
+    g.boundingBox = b.geometry.boundingBox;
+    g.boundingSphere = b.geometry.boundingSphere;
+    const hm = new THREE.Mesh(g, material);
+    hm.renderOrder = 10;
+    hm.raycast = () => {}; // the highlight itself must not be pickable
+    return hm;
+  }
+
+  /** One element drawn over the model in `material` (the hover highlight, #345), as a group in this.group; null without geometry. */
+  elementView(id, material) {
+    const g = new THREE.Group();
+    for (const b of this.buckets) { const m = this.#viewOf(b, (x) => x === id, material); if (m) g.add(m); }
+    if (!g.children.length) return null;
+    g.dispose = () => { for (const m of g.children) dropView(m); };
+    this.group.add(g);
+    return g;
   }
 
   /**
@@ -546,7 +799,7 @@ export class IfcModel {
     // three.js (x, y up, z) -> IFC (x, -z, y)
     const load = (v, P, i) => v.set(P[i * 3], -P[i * 3 + 2], P[i * 3 + 1]);
     let found = false;
-    for (const [b, it] of this.#itemsOf(id)) {
+    for (const [b, it] of this.itemsOf(id)) {
       const P = b.positions, I = b.index;
       {
         found = true;
@@ -574,16 +827,28 @@ export class IfcModel {
     return q;
   }
 
-  /** [bucket, item] pairs holding an element's triangles (index built once). */
-  #itemsOf(id) {
+  /**
+   * [bucket, item] pairs holding an element's triangles (index built once). An instance of an
+   * instanced bucket comes as a bucket of its own, {positions, index}, in the model's coordinates.
+   */
+  itemsOf(id) {
     if (!this._itemsById) {
       this._itemsById = new Map();
-      for (const b of this.buckets) for (const it of b.items) {
-        if (!this._itemsById.has(it.id)) this._itemsById.set(it.id, []);
-        this._itemsById.get(it.id).push([b, it]);
+      const add = (id, e) => {
+        if (!this._itemsById.has(id)) this._itemsById.set(id, []);
+        this._itemsById.get(id).push(e);
+      };
+      for (const b of this.buckets) {
+        if (b.inst) b.inst.ids.forEach((id, k) => add(id, [b, k]));
+        else for (const it of b.items) add(it.id, [b, it]);
       }
     }
-    return this._itemsById.get(id) || [];
+    return (this._itemsById.get(id) || []).map(([b, it]) => {
+      if (!b.inst) return [b, it];
+      const { verts, index, matrices } = b.inst0 || b.inst; // as loaded, not as exploded
+      const one = { color: b.color, opacity: b.opacity, positions: transformVerts(verts, matrices.subarray(it * 16, it * 16 + 16)).pos, index };
+      return [one, { id, start: 0, count: index.length }];
+    });
   }
 
   // ------------------------------------------------------------ property index
@@ -778,10 +1043,11 @@ export class IfcModel {
     for (const b of this.buckets) {
       if (!want) {
         if (!b.mesh.visible) continue;
-        const bb = b.geometry.boundingBox.clone().applyMatrix4(this.group.matrixWorld);
+        const bb = bucketBox(b).clone().applyMatrix4(this.group.matrixWorld);
         box.union(bb);
         continue;
       }
+      if (b.inst) continue; // (below, per element)
       const pos = b.positions;
       for (const it of b.items) {
         if (!want.has(it.id)) continue;
@@ -790,6 +1056,12 @@ export class IfcModel {
           v.set(pos[vi], pos[vi + 1], pos[vi + 2]).applyMatrix4(this.group.matrixWorld);
           box.expandByPoint(v);
         }
+      }
+    }
+    if (want) {
+      for (const id of want) for (const [bk, it] of this.itemsOf(id)) {
+        if (!bk.inst && bk.mesh) continue; // (done above)
+        for (let k = it.start; k < it.start + it.count; k++) box.expandByPoint(v.fromArray(bk.positions, bk.index[k] * 3).applyMatrix4(this.group.matrixWorld));
       }
     }
     return box;
@@ -826,6 +1098,94 @@ export class IfcModel {
   }
 
   /**
+   * Zones, systems, other groups and types with their members (#329), read on first use.
+   * Returns { zones, systems, groups, types: [{ id, members }], of: Map(object -> [group ids]) }.
+   */
+  groupings() {
+    if (this._groupings?.version === this.version) return this._groupings;
+    const api = this.api, mid = this.modelID;
+    const out = { version: this.version, zones: [], systems: [], groups: [], types: [], of: new Map() };
+    const lines = (T) => {
+      const r = [];
+      try { const v = api.GetLineIDsWithType(mid, T); for (let i = 0; i < v.size(); i++) r.push(api.GetLine(mid, v.get(i), false)); } catch { /* type not in schema */ }
+      return r;
+    };
+    const byId = new Map();
+    const add = (list, gid, objs) => {
+      let g = byId.get(gid);
+      if (!g) { g = { id: gid, members: [] }; byId.set(gid, g); list.push(g); }
+      for (const o of objs || []) if (o?.value) g.members.push(o.value);
+    };
+    for (const rel of [...lines(WebIFC.IFCRELASSIGNSTOGROUP), ...lines(WebIFC.IFCRELASSIGNSTOGROUPBYFACTOR)]) {
+      const gid = rel?.RelatingGroup?.value;
+      if (!gid) continue;
+      const ty = this.typeName(gid);
+      add(ty === 'IfcZone' ? out.zones : /System|Circuit/.test(ty) ? out.systems : out.groups, gid, rel.RelatedObjects);
+      for (const o of rel.RelatedObjects || []) {
+        if (!o?.value) continue;
+        if (!out.of.has(o.value)) out.of.set(o.value, []);
+        out.of.get(o.value).push(gid);
+      }
+    }
+    for (const rel of lines(WebIFC.IFCRELDEFINESBYTYPE)) { const tid = rel?.RelatingType?.value; if (tid) add(out.types, tid, rel.RelatedObjects); }
+    for (const k of ['zones', 'systems', 'groups', 'types']) out[k].sort((a, b) => this.label(a.id).localeCompare(this.label(b.id)));
+    out.byId = byId;
+    this._groupings = out;
+    return out;
+  }
+
+  /** Whether the file has tasks (IfcTask, #346): cheap, for showing the Schedule menu item. */
+  hasTasks() {
+    try { return this.api.GetLineIDsWithType(this.modelID, WebIFC.IFCTASK).size() > 0; } catch { return false; }
+  }
+
+  /**
+   * The tasks of the file as src/schedule.js reads them (#346): IFC4 IfcTask with IfcTaskTime
+   * (scheduled time, else actual), subtasks by IfcRelNests, elements by IfcRelAssignsToProcess
+   * (an assigned assembly or spatial element counts with the elements under it).
+   * shortcut: IFC2x3 schedules (IfcScheduleTimeControl via IfcRelAssignsTasks) are not read; add when a real file needs it.
+   */
+  tasks() {
+    if (this._tasks?.version === this.version) return this._tasks.list;
+    const api = this.api, mid = this.modelID;
+    const ids = (T) => { try { const v = api.GetLineIDsWithType(mid, T); const r = []; for (let i = 0; i < v.size(); i++) r.push(v.get(i)); return r; } catch { return []; } };
+    const line = (id) => { try { return api.GetLine(mid, id, false); } catch { return null; } };
+    const val = (x) => (x && typeof x === 'object' ? x.value : x) ?? null;
+    const byId = new Map();
+    for (const id of ids(WebIFC.IFCTASK)) {
+      const l = line(id);
+      const tt = l?.TaskTime?.value ? line(l.TaskTime.value) : null;
+      byId.set(id, {
+        id, name: val(l?.Name) || '', ident: val(l?.Identification) || '', type: val(l?.PredefinedType) || '',
+        milestone: val(l?.IsMilestone) === true || val(l?.IsMilestone) === 'T',
+        start: val(tt?.ScheduleStart) || val(tt?.ActualStart), finish: val(tt?.ScheduleFinish) || val(tt?.ActualFinish),
+        duration: val(tt?.ScheduleDuration) || val(tt?.ActualDuration), children: [], elements: [],
+      });
+    }
+    if (byId.size) {
+      const geo = new Set(this.elementIds), nodes = new Map();
+      const walk = (n) => { nodes.set(n.expressID, n); for (const c of n.children || []) walk(c); };
+      if (this.tree) walk(this.tree);
+      const under = (id, out) => {
+        if (geo.has(id)) out.push(id);
+        for (const c of nodes.get(id)?.children || []) under(c.expressID, out);
+        return out;
+      };
+      for (const rid of ids(WebIFC.IFCRELNESTS)) {
+        const r = line(rid), p = byId.get(r?.RelatingObject?.value);
+        if (p) for (const o of r.RelatedObjects || []) if (byId.has(o?.value)) p.children.push(o.value);
+      }
+      for (const rid of ids(WebIFC.IFCRELASSIGNSTOPROCESS)) {
+        const r = line(rid), t = byId.get(r?.RelatingProcess?.value);
+        if (t) for (const o of r.RelatedObjects || []) if (o?.value) under(o.value, t.elements);
+      }
+    }
+    const list = [...byId.values()];
+    this._tasks = { version: this.version, list };
+    return list;
+  }
+
+  /**
    * Corrects a wrong length unit: the geometry is scaled by f, the origin moved accordingly.
    * Called through Viewer.setUnitFix, which places the model again.
    */
@@ -843,7 +1203,11 @@ export class IfcModel {
    * coordinate system point by point, where one similarity transform is not exact enough).
    */
   warpPositions(fn) {
+    const ex = this.explodeF;
+    if (ex) this.setExplode(0); // (from the positions as they are now)
+    if (fn) this.#deinstance();
     for (const b of this.buckets) {
+      b.centers = null;
       if (!fn && !b.positions0) continue;
       const P = b.geometry.getAttribute('position');
       b.positions0 ||= P.array.slice();
@@ -859,6 +1223,77 @@ export class IfcModel {
       if (b.pickMesh) { b.pickMesh.removeFromParent(); b.pickMesh.geometry.boundsTree = null; b.pickMesh = null; }
     }
     this.warped = !!fn;
+    if (ex) this.setExplode(ex);
+  }
+
+  /**
+   * Exploded view (#345): every element moved away from `center` (viewer coordinates) by f times
+   * its distance from it; 0 puts them back. Display only: the meshes get vertices (or instance
+   * matrices) of their own, while b.positions and the loaded matrices – what exports, quantities,
+   * drawings and the cache read – stay as they are.
+   */
+  setExplode(f, center = this.explodeCenter) {
+    this.explodeF = f || 0;
+    this.explodeCenter = center;
+    this.group.updateMatrixWorld(true);
+    const c = f ? this.group.worldToLocal(center.clone()) : null, v = new THREE.Vector3(), M4 = new THREE.Matrix4();
+    for (const b of this.buckets) {
+      if (b.inst) {
+        b.inst0 ||= b.inst;
+        if (!f) b.inst = b.inst0;
+        else {
+          const M = b.inst0.matrices.slice(), mid = b.geometry.boundingBox.getCenter(new THREE.Vector3());
+          for (let k = 0; k < M.length; k += 16) {
+            v.copy(mid).applyMatrix4(M4.fromArray(M, k)).sub(c).multiplyScalar(f);
+            M[k + 12] += v.x; M[k + 13] += v.y; M[k + 14] += v.z;
+          }
+          b.inst = { ...b.inst0, matrices: M };
+        }
+        // the bounds of all instances, kept while some are hidden (culling)
+        const box = new THREE.Box3(), gb = b.geometry.boundingBox, M = b.inst.matrices;
+        for (let k = 0; k < M.length; k += 16) box.union(gb.clone().applyMatrix4(M4.fromArray(M, k)));
+        b.mesh.boundingBox = box;
+        b.mesh.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        continue;
+      }
+      const cur = b.geometry.getAttribute('position');
+      if (!f) {
+        if (!b.pos0) continue;
+        b.pos0.version = cur.version; // a version not seen yet: the cut faces (cutlines.js) are found again
+        b.pos0.needsUpdate = true;
+        b.geometry.setAttribute('position', b.pos0);
+        b.pos0 = null;
+      } else {
+        const fresh = !b.pos0;
+        b.pos0 ||= cur;
+        const src = b.pos0.array, dst = fresh ? new Float32Array(src.length) : cur.array, I = b.index;
+        dst.set(src);
+        if (!b.centers) {
+          // the middle of each element's bounding box
+          b.centers = new Float32Array(b.items.length * 3);
+          b.items.forEach((it, j) => {
+            const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+            for (let k = it.start; k < it.start + it.count; k++) for (let a = 0; a < 3; a++) { const x = src[I[k] * 3 + a]; if (x < lo[a]) lo[a] = x; if (x > hi[a]) hi[a] = x; }
+            for (let a = 0; a < 3; a++) b.centers[j * 3 + a] = (lo[a] + hi[a]) / 2;
+          });
+        }
+        b.items.forEach((it, j) => {
+          const ox = (b.centers[j * 3] - c.x) * f, oy = (b.centers[j * 3 + 1] - c.y) * f, oz = (b.centers[j * 3 + 2] - c.z) * f;
+          for (let k = it.start; k < it.start + it.count; k++) { const i = I[k] * 3; dst[i] = src[i] + ox; dst[i + 1] = src[i + 1] + oy; dst[i + 2] = src[i + 2] + oz; }
+        });
+        if (fresh) {
+          const attr = new THREE.BufferAttribute(dst, 3);
+          attr.version = cur.version;
+          b.geometry.setAttribute('position', attr);
+        }
+        b.geometry.getAttribute('position').needsUpdate = true;
+      }
+      b.geometry.computeBoundingBox();
+      b.geometry.computeBoundingSphere();
+      // picking builds its tree from the shown positions, on the next pick
+      if (b.pickMesh) { b.pickMesh.removeFromParent(); b.pickMesh.geometry.boundsTree = null; b.pickMesh = null; }
+    }
+    this.#rebuildAll(); // highlights, fades and lines take the new positions and matrices
   }
 
   /** Metres per length unit as the model is shown (after a unit correction). */
@@ -917,18 +1352,7 @@ export class IfcModel {
   }
 
   /** Metres per project length unit (1 for m, 0.001 for mm …). */
-  #readLengthScale() {
-    try {
-      const ids = this.api.GetLineIDsWithType(this.modelID, WebIFC.IFCUNITASSIGNMENT);
-      if (!ids.size()) return 1;
-      const ua = this.api.GetLine(this.modelID, ids.get(0), true);
-      for (const u of ua.Units || []) {
-        if (u?.UnitType?.value !== 'LENGTHUNIT') continue;
-        return unitScale(u);
-      }
-    } catch { /* optional */ }
-    return 1;
-  }
+  #readLengthScale() { return readLengthScale(this.api, this.modelID); }
 
   /**
    * Georeferencing: IfcMapConversion (IFC4+) and IfcSite.RefElevation.
@@ -1120,6 +1544,13 @@ export class IfcModel {
     }
     if (chain.length) sections.push({ title: t('sec.location'), rows: chain, open: true });
 
+    // Zones, systems and groups the element belongs to (#329)
+    try {
+      const gr = this.groupings();
+      const rows = (gr.of.get(id) || []).map((g) => [this.typeName(g), this.label(g), { link: g, ids: gr.byId.get(g).members.filter((x) => this.elementIds.has(x)) }]);
+      if (rows.length) sections.push({ title: t('sec.groups'), rows, open: true });
+    } catch (e) { console.warn(e); }
+
     // Instance property sets and quantities
     try {
       const psets = await api.properties.getPropertySets(mid, id, true, false);
@@ -1143,10 +1574,11 @@ export class IfcModel {
 
     // Materials
     try {
-      const mats = await api.properties.getMaterialsProperties(mid, id, true, true);
+      // the element's own materials and its type's: the second argument alone (true) gives only the type's
+      const mats = [...await api.properties.getMaterialsProperties(mid, id, true, false), ...await api.properties.getMaterialsProperties(mid, id, true, true)];
       const rows = [];
       for (const m of mats) collectMaterials(m, rows, api, 0);
-      if (rows.length) sections.push({ title: t('sec.materials'), rows, open: true });
+      if (rows.length) sections.push({ title: t('sec.materials'), rows, open: true, layers: layerSetUsage(api, mats) });
     } catch (e) { console.warn(e); }
 
     // Classifications (e.g. CCS, Uniclass, OmniClass) via IfcRelAssociatesClassification
@@ -1548,14 +1980,17 @@ export class IfcModel {
         }
       }
       try {
-        const psets = await this.api.properties.getPropertySets(this.modelID, id, true, true);
-        for (const ps of psets) {
+        // the element's own sets, then its type's: the last argument true alone gives only the type's
+        const own = await this.api.properties.getPropertySets(this.modelID, id, true, false);
+        const psets = [...own, ...await this.api.properties.getPropertySets(this.modelID, id, true, true)];
+        for (const [i, ps] of psets.entries()) {
           const sec = this.#psetSection(ps, '', true);
           for (const [k, v, meta] of sec.rows) {
             // a number: its unit in the column name, so the cell is a number in the decimal sign of the language
             const num = meta && !STRING_TYPES.has(meta.valueType) && meta.raw !== '' && Number.isFinite(+meta.raw);
             const col = `${sec.title}.${k}${num && meta.unit ? ` (${meta.unit})` : ''}`;
             cols.add(col);
+            if (i >= own.length && col in row) continue; // the element's own value wins over its type's
             row[col] = num ? +meta.raw : v;
           }
         }
@@ -1576,11 +2011,14 @@ export class IfcModel {
   }
 
   dispose() {
+    for (const o of this.group.children) if (o.userData.annotation) { o.geometry.dispose(); o.material.dispose(); }
     for (const b of this.buckets) {
       b.geometry.dispose();
       b.material.dispose();
-      if (b.highlight) disposeView(b.highlight.geometry);
-      for (const f of b.fades || []) { disposeView(f.geometry); f.material.dispose(); }
+      if (b.mesh.isInstancedMesh) b.mesh.dispose();
+      if (b.highlight) dropView(b.highlight);
+      dropLines(b);
+      for (const f of b.fades || []) { dropView(f); f.material.dispose(); }
       if (b.pickMesh) b.pickMesh.geometry.boundsTree = null;
     }
     this.group.removeFromParent();
@@ -1679,21 +2117,6 @@ const SI_NAME = {
   KELVIN: 'K', NEWTON: 'N', PASCAL: 'Pa', WATT: 'W', JOULE: 'J', VOLT: 'V', AMPERE: 'A', HERTZ: 'Hz', LUMEN: 'lm', LUX: 'lx',
 };
 
-const SI_FACTOR = { EXA: 1e18, PETA: 1e15, TERA: 1e12, GIGA: 1e9, MEGA: 1e6, KILO: 1e3, HECTO: 1e2, DECA: 10, DECI: 0.1, CENTI: 0.01, MILLI: 1e-3, MICRO: 1e-6, NANO: 1e-9 };
-
-/** Metres per unit for an IfcSIUnit or IfcConversionBasedUnit (length). */
-function unitScale(u) {
-  if (!u || typeof u !== 'object') return 1;
-  if (u.ConversionFactor) {
-    const vc = u.ConversionFactor.ValueComponent;
-    const f = Number(vc && typeof vc === 'object' ? vc._representationValue ?? vc.value : vc);
-    const base = unitScale(u.ConversionFactor.UnitComponent);
-    return Number.isFinite(f) ? f * base : 1;
-  }
-  const prefix = u.Prefix?.value;
-  return prefix ? SI_FACTOR[prefix] ?? 1 : 1;
-}
-
 function siSymbol(prefix, name) {
   const p = prefix ? SI_PREFIX[prefix] ?? '' : '';
   const n = SI_NAME[name] ?? name.toLowerCase();
@@ -1765,7 +2188,7 @@ function yieldToPage() {
   return new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
 }
 
-function rawIndexValue(v) {
+export function rawIndexValue(v) {
   if (v === null || v === undefined) return undefined;
   if (typeof v === 'object' && !Array.isArray(v)) {
     const x = '_representationValue' in v ? v._representationValue : v.value;
@@ -1883,4 +2306,39 @@ function minAreaRect(flat) {
     if (!best || a * b < best.area - 1e-12) best = { area: a * b, length: Math.max(a, b), width: Math.min(a, b) };
   }
   return best || { length: 0, width: 0 };
+}
+
+// ---------------------------------------------------------------- instanced picking (#60)
+const _sphere = new THREE.Sphere(), _mat = new THREE.Matrix4();
+
+/**
+ * The pick mesh of an instanced bucket hits per instance: a hit's object is a stand-in mesh with
+ * that instance's world matrix (userData.instance), so the hit's face and point read as on any mesh.
+ */
+function instancedRaycast(raycaster, intersects) {
+  const b = this.userData.bucket, M = b.inst.matrices, s = b.geometry.boundingSphere;
+  for (let k = 0; k < b.inst.ids.length; k++) {
+    _mat.fromArray(M, k * 16).premultiply(this.matrixWorld);
+    if (!raycaster.ray.intersectsSphere(_sphere.copy(s).applyMatrix4(_mat))) continue;
+    acceleratedRaycast.call(proxyOf(this, k), raycaster, intersects);
+  }
+}
+
+function proxyOf(pick, k) {
+  const ud = pick.userData;
+  ud.proxyMap ||= new Map();
+  let p = ud.proxyMap.get(k);
+  if (!p) {
+    p = new THREE.Mesh(pick.geometry, PICK_MATERIAL);
+    p.matrixAutoUpdate = false;
+    p.userData = { model: ud.model, bucket: ud.bucket, pick: true, instance: k };
+    ud.proxyMap.set(k, p);
+  }
+  p.matrixWorld.fromArray(ud.bucket.inst.matrices, k * 16).premultiply(pick.matrixWorld);
+  return p;
+}
+
+/** Stand-in meshes for all instances of an instanced pick mesh (box selection). */
+function instanceProxies(pick) {
+  return Array.from(pick.userData.bucket.inst.ids, (_, k) => proxyOf(pick, k));
 }

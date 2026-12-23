@@ -21,7 +21,8 @@ import '@fontsource/jetbrains-mono/latin-500.css';
 import '@fontsource/jetbrains-mono/latin-ext-500.css';
 // Vispecta – user interface.
 import { loadIfcFile } from './ifc.js';
-import { isSpatialType, KIND_TYPES, COLOR_STYLES, colorStyle, OKABE_ITO } from './model.js';
+import { isSpatialType, KIND_TYPES, COLOR_STYLES, colorStyle, OKABE_ITO, RENDER_STYLES } from './model.js';
+import { LIGHT_PRESETS } from './viewer.js';
 import { t, getLang, setLang, applyStaticTranslations, fmtNum, decimalSign } from './i18n.js';
 import { PythonPanel } from './scripting.js';
 import { MeasureTool } from './measure.js';
@@ -35,8 +36,10 @@ import { clearSight, openSightDialog, runSight } from './app/sight.js';
 import { openQcDialog, qcCsv, runQc } from './app/qc.js';
 import { clashActions, clashState, restoreClashes } from './app/clash.js';
 import { exportTrack, openTrackReport, renderTrackParams, toggleTrackParams, trackParamsShown } from './app/track.js';
-import { closeNotes, initNotes, notes, notesActions, notesCancel, notesClick, toggleNotes } from './app/notes.js';
+import { boxSelect, initBoxSelect, setBoxSelect } from './app/boxselect.js';
+import { closeNotes, initNotes, notes, notesActions, notesCancel, notesClick } from './app/notes.js';
 import { ContextMenu } from './contextmenu.js';
+import { layersView, openInspector } from './app/inspect.js';
 import { renderVersion } from './version.js';
 import { ProjectManager } from './projects.js';
 import { History } from './history.js';
@@ -50,18 +53,39 @@ import { initFloating } from './floating.js';
 import { setIdsColors } from './ids.js';
 import { showComparison, setCompareColors } from './compare.js';
 import { $, $$, EYE, EYE_OFF, ICONS, PALETTE, setCheck, addCloseX, download, h, state, toast, viewer, withLoading } from './app/core.js';
-import { comparison, dropStaleChecks, endComparison, openCompareDialog, openIdsDialog, renderComparison, runCompare, runIds } from './app/checks.js';
-import { annotEdits, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
-import { closeDrive, drive, drivePose, exportProfile, openDrive, openProfileDialog, profilePath, setDrivePlaying, showProfile } from './app/profile.js';
+import { chosenIds, comparison, dropStaleChecks, endComparison, idsProjectState, openCompareDialog, openIdsDialog, renderComparison, restoreIdsResults, runCompare, runIds, showIdsOverview } from './app/checks.js';
+import { openIdsEditor } from './app/idseditor.js';
+import { annotEdits, drawDims, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
+import { closeTracker, flipDriveDir, openTracker, sectionAtTracker, setDrivePlaying, tracker, trackerAlignmentsChanged } from './app/station.js';
+import { exportPlanSheets, openPlanSheets, togglePlanFrames } from './app/plansheets.js';
+import { exportSheet, openSheets, setSheets, sheetsToJSON } from './app/sheets.js';
+import { exportProfile, openProfileDialog, openProfileViewer, profilePath, profNotes, profNotesFromJSON, profNotesToJSON, showProfile } from './app/profile.js';
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
 import { addStationPlane, allAlignments, alnLabel, autoSecView, renderPlanes, secViewer } from './app/sections.js';
 import { openSetsDialog, setsFromJSON, setsToJSON, stationSets } from './app/stationsets.js';
+import { flagSelected, flags, flagsMerge, flagsRestore, flagsToJSON, renderFlags } from './app/flags.js';
 import { groupOf, modelTitle, newModelGroup, renderModels } from './app/browser.js';
-import { crsChanged, projectCrsChosen, setProjectCrsChosen, updateCrsChip } from './app/crs.js';
-import { buildTerrain, openIfcFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
+import { crsChanged, openCrsOverview, projectCrsChosen, setProjectCrsChosen, updateCrsChip } from './app/crs.js';
+import { buildTerrain, openIfcFiles, openTerrainDialog, openVolumeDialog, openMeshFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
+import { plyHasFaces } from './mesh.js';
+import { endMovePick, modelMoves, movePick, movePickClick, movesFromJSON, movesToJSON, setMove } from './app/move.js';
 import { CLOUD_FILE, cloudSettings, cloudsChanged, fileHandles, fileId, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
 import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCorridorHits, showCorridor } from './app/corridor.js';
 import { openCopyPset } from './app/copypset.js';
+import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
+import { openDataExport } from './app/dataexport.js';
+import { openMeshExport } from './app/meshexport.js';
+import { openDashboard } from './app/dashboard.js';
+import { applyScheduleState, openSchedule, scheduleState } from './app/schedule.js';
+import { boreholePanel, openGeotech } from './app/geotech.js';
+import { boreholeOf } from './geotech.js';
+import { openSubLayer } from './app/sublayer.js';
+import { initShortcuts, openShortcuts, applyKeys, shortcutFor } from './app/shortcuts.js';
+import { initPalette } from './app/palette.js';
+import { queryMatches } from './scenequery.js';
+import { openCobieDialog } from './app/cobie.js';
+import { presentClick, renderPresentation } from './app/present.js';
+import { clearReportLogo, reportLogo, setReportLogo } from './logo.js';
 
 
 
@@ -94,6 +118,7 @@ $('#lang-select').addEventListener('change', async (e) => {
   // the language is loaded first (a small file); when that fails (offline), the current one stays
   if (!(await setLang(e.target.value))) { e.target.value = getLang(); return; }
   applyStaticTranslations();
+  applyKeys();
   python.translate();
   measure.refresh();
   viewCube.relabel();
@@ -102,8 +127,12 @@ $('#lang-select').addEventListener('change', async (e) => {
 });
 for (const d of $$('dialog')) addCloseX(d);
 applyStaticTranslations();
+initShortcuts();
 // roles, keyboard use and names for screen readers (#62)
 const a11y = initA11y({ t, canvas: viewer.renderer.domElement, closeMenus: () => closeMenus() });
+// Safari on iPhone/iPad clips a fixed pop-up to its sideways-scrolling toolbar, so the menus seemed to open
+// behind the 3D view: they live in <body> instead (after initA11y has paired each button with its pop-up).
+for (const pop of $$('.toolbar .menu-pop')) document.body.append(pop);
 for (const [id, tab] of [['#tree', 'tabbtn-tree'], ['#classes', 'tabbtn-classes']]) treeKeyboard($(id), tab); // keyboard tree (#199)
 
 // ======================================================================== theme
@@ -112,10 +141,14 @@ const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 function currentTheme() {
   let saved = null;
   try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
-  return saved === 'dark' || saved === 'light' ? saved : darkQuery.matches ? 'dark' : 'light';
+  return saved === 'dark' || saved === 'light' ? saved : saved === 'black' || darkQuery.matches ? 'dark' : 'light';
 }
+// "black" (OLED) is the dark theme with pure black surfaces, so every dark rule and check still applies
 function applyTheme() {
   document.documentElement.dataset.theme = currentTheme();
+  let saved = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
+  document.documentElement.toggleAttribute('data-black', saved === 'black');
 }
 darkQuery.addEventListener?.('change', applyTheme);
 applyTheme();
@@ -148,7 +181,7 @@ narrow.addEventListener?.('change', restorePanels);
 
 async function openFiles(files) {
   const all = [...files];
-  const list = all.filter((f) => /\.ifc$/i.test(f.name));
+  const list = all.filter((f) => /\.(ifc|ifczip|ifcxml)$/i.test(f.name));
   const workspaces = all.filter((f) => /\.json$/i.test(f.name));
   const bcfs = all.filter((f) => /\.(bcf|bcfzip)$/i.test(f.name));
   // .xml: an IDS file while the IDS dialog is open, else LandXML (surface -> terrain #45, alignments #174)
@@ -156,7 +189,11 @@ async function openFiles(files) {
   const landxmls = [];
   for (const f of xmls) { try { if (/<LandXML\b/i.test(await f.slice(0, 4096).text())) landxmls.push(f); } catch { /* not readable */ } }
   const idss = all.filter((f) => /\.ids$/i.test(f.name) || (/\.xml$/i.test(f.name) && $('#ids-dialog').open));
-  const clouds = all.filter((f) => CLOUD_FILE.test(f.name)); // point clouds (#27)
+  // meshes (#330): OBJ, and PLY with faces (a PLY without faces is a point cloud), with their MTL files and textures
+  const meshes = [];
+  for (const f of all) if (/\.obj$/i.test(f.name) || (/\.ply$/i.test(f.name) && plyHasFaces(new Uint8Array(await f.slice(0, 65536).arrayBuffer())))) meshes.push(f);
+  const meshParts = meshes.length ? all.filter((f) => /\.(mtl|png|jpe?g|webp|bmp)$/i.test(f.name)) : [];
+  const clouds = all.filter((f) => CLOUD_FILE.test(f.name) && !meshes.includes(f)); // point clouds (#27)
   const tiffs = all.filter((f) => /\.tiff?$/i.test(f.name)); // height models (DHM GeoTIFF, #92) or orthophotos
   // world files (.tfw …) go with the TIFF of the same name: the georeference of an orthophoto without GeoTIFF tags
   const worlds = all.filter((f) => /\.(tfw|tifw|tiffw|wld)$/i.test(f.name));
@@ -166,11 +203,12 @@ async function openFiles(files) {
     if (tif) tif.__world = await w.text();
   }
   const cads = all.filter((f) => CAD_FILE.test(f.name)); // DWG / DXF drawings (#135)
-  const rest = all.filter((f) => ![list, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads].some((g) => g.includes(f)));
+  const rest = all.filter((f) => ![list, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads, meshes, meshParts].some((g) => g.includes(f)));
   if (rest.length) toast(t('msg.unknownFiles', { names: rest.map((f) => f.name).join(', ') }));
-  if (!list.length && !workspaces.length && !bcfs.length && !idss.length && !clouds.length && !landxmls.length && !tiffs.length && !cads.length) return;
+  if (!list.length && !workspaces.length && !bcfs.length && !idss.length && !clouds.length && !landxmls.length && !tiffs.length && !cads.length && !meshes.length) return;
   if (list.length) await openIfcFiles(list);
-  if (clouds.length) await openCloudFiles(clouds);
+  if (clouds.length) await openCloudFiles(clouds, { ask: true });
+  if (meshes.length) await openMeshFiles(meshes, meshParts);
   if (cads.length) await openCadFiles(cads);
   for (const f of landxmls) {
     // alignments (#174) and/or a surface (terrain, #45): a file with both gives both
@@ -221,9 +259,10 @@ const SAMPLES = {
   },
   rail: {
     dir: 'samples/double-track-railway/',
-    files: ['01-Alignment', '02-Track', '03-Earthworks', '04-Drainage', '05-Bridge', '06-Overhead-line', '07-Cables', '08-Terrain', '09-Landscape'],
+    files: ['01-Alignment', '02-Track', '03-Earthworks', '04-Drainage', '05-Bridge', '06-Overhead-line', '07-Cables', '08-Terrain', '09-Landscape',
+      '11-Power-line', '12-Road-bridge', '13-Geotechnics', '14-Utilities', '15-Breaklines'],
     clouds: ['10-Survey.laz'],
-    groups: [['samples.grpTrack', /^0[1267]-/], ['samples.grpCivil', /^0[345]-/], ['samples.grpLand', /^0[89]-/]],
+    groups: [['samples.grpTrack', /^0[1267]-/], ['samples.grpCivil', /^(0[345]|1[245])-/], ['samples.grpLand', /^(0[89]|1[13])-/]],
     // the bridge at 12+195–12+215, from the north-west, a little above the line
     focus: { station: 12205, back: 28, side: 30, up: 9 },
   },
@@ -440,6 +479,7 @@ export async function loadBytes(name, data, { replace = null } = {}) {
     }
     if (state.active?.model === replace) state.active = { model, id: state.active.id };
     searchIndex.delete(replace);
+    if (model.move) crsChanged({ quiet: true }); // placed again with its move (#326)
   } else {
     viewer.addModel(model);
   }
@@ -456,6 +496,7 @@ export function updateAlignments() {
   setCheck($('#alignments-check'), alignmentLayer.visible);
   setCheck($('#trackparams-check'), trackParamsShown());
   renderTrackParams(); // the track parameters follow the alignments (#137)
+  trackerAlignmentsChanged();
 }
 
 export function afterModelsChanged() {
@@ -469,6 +510,7 @@ export function afterModelsChanged() {
   renderProjectBar();
   if (state.storey && !viewer.models.includes(state.storey.model)) state.storey = null;
   updateStoreyMenu();
+  applyWorkArea(); // the work area is stored in IFC coordinates: the origin may have changed
   renderAll();
 }
 
@@ -549,6 +591,7 @@ export function applySelection() {
   renderSelBars();
   renderProps();
   renderStatus();
+  viewer.dispatchEvent(new Event('selectionchanged'));
 }
 
 /** Selection from tree/class rows: Ctrl/Cmd+click toggles a row, Shift+click selects a range. */
@@ -605,12 +648,23 @@ function selectionCount() {
 }
 
 viewer.addEventListener('pick', ({ hit, originalEvent: e }) => {
+  if (presentClick(hit)) return; // placing a scale figure (#345)
   if (lineTool.active) { lineToolClick(hit, e); return; }
+  if (movePick.model) { movePickClick(hit); return; } // Move model: two points (#326)
   if (measure.mode && !state.pickPlaneMode) {
-    measure.handleClick(e.clientX, e.clientY);
+    // while measuring only a label selects a measurement: a click near its points starts a new one
+    const id = measure.current ? null : measure.pickAt(e.clientX, e.clientY, true);
+    measure.select(id);
+    if (id == null) measure.handleClick(e.clientX, e.clientY);
     return;
   }
   if (notes.mode && !state.pickPlaneMode) { notesClick(e); return; }
+  if (state.pickPlaneMode === 'line') { linePlaneClick(hit); return; }
+  if (state.pickPlaneMode === 'look') {
+    if (hit?.normal) viewer.lookAtFace(hit.point, hit.normal);
+    setPickPlaneMode(false);
+    return;
+  }
   if (state.pickPlaneMode) {
     if (hit?.normal) {
       // Put the plane 2 cm behind the face so the cut becomes visible.
@@ -622,6 +676,9 @@ viewer.addEventListener('pick', ({ hit, originalEvent: e }) => {
     setPickPlaneMode(false);
     return;
   }
+  const mid = measure.pickAt(e.clientX, e.clientY);
+  measure.select(mid);
+  if (mid != null) return;
   const additive = e.ctrlKey || e.metaKey || e.shiftKey;
   if (!hit) { if (!additive) clearSelection(); return; }
   select(hit.model, [hit.id], { activeId: hit.id, additive, toggle: additive });
@@ -650,6 +707,7 @@ const contextMenu = new ContextMenu({
     if (!box.isEmpty()) viewer.fitBox(box);
   },
   setModelVisible: (m, on) => { m.setVisible(on); renderModels(); refreshVisibilityUi(); },
+  inspect: (m, id) => openInspector(m, id),
 });
 // The browser's own menu: the "contextmenu" event can reach our menu (it opens under the cursor when
 // the button is released, before the event on Windows) or a panel over the 3D view; never show it there.
@@ -667,7 +725,7 @@ for (const list of [$('#tab-tree'), $('#tab-classes')]) {
     if (!entry) return;
     e.preventDefault();
     const ids = entry.ids.length ? entry.ids : entry.selfId != null ? [entry.selfId] : [];
-    contextMenu.openForRow({ model: entry.model, ids }, row.querySelector('.lbl')?.textContent || '', e.clientX, e.clientY);
+    contextMenu.openForRow({ model: entry.model, ids, selfId: entry.selfId }, row.querySelector('.lbl')?.textContent || '', e.clientX, e.clientY);
   });
 }
 
@@ -690,14 +748,21 @@ document.addEventListener('click', (e) => {
     'plane-station': () => addStationPlane(),
     profile: () => openProfileDialog(),
     'prof-show': () => showProfile(),
+    plansheets: () => openPlanSheets(),
+    sheets: () => openSheets(),
+    'sht-pdf': () => exportSheet(),
+    'psh-show': () => togglePlanFrames(),
+    'psh-export': () => exportPlanSheets(btn.dataset.fmt),
+    'prof-window': () => openProfileViewer(),
     'prof-export': () => exportProfile(btn.dataset.fmt),
     'prof-draw': () => { $('#profile-dialog').close(); startLineTool((path) => openProfileDialog(path)); },
     'prof-remove-line': () => { const al = profilePath(); if (al?.drawn && confirmRemoveLine(al)) { removeDrawnPath(al); openProfileDialog(); } },
-    drive: () => openDrive(),
     'draw-line': () => startLineTool((path) => { if (path) toast(t('line.done', { name: path.name }), true); }),
-    'drive-play': () => setDrivePlaying(!drive.playing),
-    'drive-dir': () => { drive.dir = -drive.dir; $('#drive-dir').innerHTML = drive.dir > 0 ? ICONS.arrowRight : ICONS.arrowLeft; drivePose(); },
-    'drive-close': () => closeDrive(),
+    station: () => openTracker(),
+    'station-close': () => closeTracker(),
+    'station-section': () => sectionAtTracker(),
+    'drive-play': () => setDrivePlaying(!tracker.playing),
+    'drive-dir': () => flipDriveDir(),
     'model-group-new': () => newModelGroup(),
     'ann-all': () => { for (const b of $$('#ann-classes input')) b.checked = true; },
     'ann-none': () => { for (const b of $$('#ann-classes input')) b.checked = false; },
@@ -707,6 +772,11 @@ document.addEventListener('click', (e) => {
     'sel-show': () => setSelectionVisible(true),
     'sel-isolate': () => isolateSelected(),
     'sel-clear': () => clearSelection(),
+    'sel-transparent': () => {
+      if (!state.selection.size) return toast(t('msg.selectFirst'));
+      for (const [m, set] of state.selection) m.setElementOpacity(set, 0.25); // same as the right-click menu
+      for (const r of $$('[data-sel-opacity]')) r.value = '0.25';
+    },
     'sel-opacity-reset': () => {
       if (state.selection.size) for (const [m, set] of state.selection) m.setElementOpacity(set, 1);
       else for (const m of viewer.models) m.resetElementOpacity();
@@ -717,6 +787,7 @@ document.addEventListener('click', (e) => {
       applyTheme();
     },
     settings: () => openSettings(btn.dataset.settings),
+    'crs-overview': () => { $('#settings-dialog').close(); openCrsOverview(); }, // also before any file is open (#268)
     projects: () => openProjectsDialog(),
     'project-rename': async () => {
       if (!projects.current) { await projects.saveNow(); if (!projects.current) return toast(t('proj.off')); }
@@ -738,10 +809,21 @@ document.addEventListener('click', (e) => {
     'drawing-run': () => exportDrawing(),
     'plan-outline': () => exportPlanOutline(),
     'ids-run': () => runIds(),
+    'ids-overview': () => showIdsOverview(),
+    'ids-edit': async () => { const ids = await chosenIds(); if (ids !== false) openIdsEditor(ids?.text ?? null); },
     'compare-run': () => runCompare(),
+    'box-select': () => setBoxSelect(!boxSelect.active),
     'plane-face': () => {
       if (!viewer.models.length) return toast(t('msg.loadFirst'));
-      setPickPlaneMode(!state.pickPlaneMode);
+      setPickPlaneMode(state.pickPlaneMode === 'face' ? false : 'face');
+    },
+    'plane-line': () => {
+      if (!viewer.models.length) return toast(t('msg.loadFirst'));
+      setPickPlaneMode(state.pickPlaneMode === 'line' ? false : 'line');
+    },
+    'look-face': () => {
+      if (!viewer.models.length) return toast(t('msg.loadFirst'));
+      setPickPlaneMode(state.pickPlaneMode === 'look' ? false : 'look');
     },
     'section-box': () => {
       if (!viewer.models.length) return toast(t('msg.loadFirst'));
@@ -755,12 +837,21 @@ document.addEventListener('click', (e) => {
     'show-all': () => showAll(),
     'toggle-spaces': () => toggleSpaces(),
     'ter-build': () => buildTerrain(),
+    terrain: () => openTerrainDialog(),
+    volume: () => openVolumeDialog(),
     'vol-run': () => runVolumes(),
     'vol-csv': () => volumeCsv(),
     'vol-clear': () => { setVolResult(null); showVolumeMap(false); renderVolumes(); },
     'toggle-ortho': () => { if (walk.active) walk.stop(); setOrtho(!viewer.isOrtho); },
     walk: () => walk.toggle(),
     qto: () => qto.open(),
+    cobie: () => openCobieDialog(),
+    dashboard: () => openDashboard({ ensureIndex: () => filters.ensureIndex(), boundary: qto.bnd }),
+    schedule: () => openSchedule(scheduleCtx()),
+    sublayer: () => openSubLayer(),
+    'mesh-export': () => openMeshExport(),
+    geotech: () => openGeotech({ ensureIndex: () => filters.ensureIndex(), setSelection: (map) => qto.ctx.setSelection(map), qto: (opts) => qto.open(opts) }),
+    'data-export': () => openDataExport({ ensureIndex: () => filters.ensureIndex(), filterMatches: () => filters.matches() }),
     'toggle-xray': () => setXray(!state.xray),
     'storey-cut': () => { state.storeyCut = !state.storeyCut; renderStoreyItems(); if (state.storey) showStorey(state.storey); },
     'toggle-alignments': () => {
@@ -816,11 +907,11 @@ document.addEventListener('click', (e) => {
 
 // Drop-down menus in the toolbar. The pop-ups are positioned 'fixed' because the toolbar scrolls sideways.
 function toggleMenu(btn) {
-  const pop = btn.parentElement.querySelector('.menu-pop');
+  const pop = $(`.menu-pop[data-pop="${btn.dataset.menu}"]`);
   const open = pop.hidden;
   closeMenus();
   if (!open) return;
-  if (pop.dataset.pop === 'view') renderColorStyles();
+  if (pop.dataset.pop === 'view') { renderColorStyles(); renderRenderStyles(); renderBackgrounds(); renderLighting(); renderPresentation(); }
   if (pop.dataset.pop === 'storeys') renderStoreyItems();
   const r = btn.getBoundingClientRect();
   pop.hidden = false;
@@ -844,13 +935,40 @@ function dataUrlToBlob(url) {
   return new Blob([arr], { type: head.slice(5, head.indexOf(';')) });
 }
 
-function setPickPlaneMode(on) {
-  state.pickPlaneMode = on;
-  $('[data-action="plane-face"]').classList.toggle('on', on);
-  $('#viewport').classList.toggle('picking', on);
+/** Picking: 'face' (a section through a face), 'line' (a section through two points, #324), 'look' (look at a face, #322) or false. */
+function setPickPlaneMode(mode) {
+  state.pickPlaneMode = mode;
+  linePick.a = null;
+  $('[data-action="plane-face"]').classList.toggle('on', mode === 'face');
+  $('[data-action="plane-line"]').classList.toggle('on', mode === 'line');
+  $('[data-action="look-face"]').classList.toggle('on', mode === 'look');
+  $('#viewport').classList.toggle('picking', !!mode);
   const hint = $('#mode-hint');
-  hint.hidden = !on;
-  hint.textContent = t('planes.faceHint');
+  hint.hidden = !mode;
+  hint.textContent = t({ line: 'planes.lineHint', look: 'look.faceHint' }[mode] || 'planes.faceHint');
+}
+
+// a vertical section through two points (#324): on the model, or in the air at the height of the last point
+const linePick = { a: null, y: null };
+function linePlaneClick(hit) {
+  let P = hit?.point.clone();
+  if (!P) {
+    const box = viewer.sceneBox();
+    const y = linePick.y ?? (box.isEmpty() ? 0 : box.getCenter(new THREE.Vector3()).y);
+    P = viewer.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+    if (!P) return;
+  }
+  linePick.y = P.y;
+  if (!linePick.a) { linePick.a = P; $('#mode-hint').textContent = t('planes.lineHint2'); return; }
+  const d = P.clone().sub(linePick.a).setY(0);
+  if (d.length() < 1e-3) return; // the same point again: wait for another
+  // the normal faces the camera, so the side towards the viewer is cut away
+  const n = new THREE.Vector3(d.z, 0, -d.x).normalize();
+  if (n.dot(viewer.camera.position.clone().sub(linePick.a)) < 0) n.negate();
+  const p = viewer.addPlane('custom', { normal: n, point: linePick.a });
+  setPickPlaneMode(false);
+  renderPlanes();
+  autoSecView(p);
 }
 
 function setEditMode(on) {
@@ -952,35 +1070,41 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); finishLineTool(false); return; }
     if (e.key === 'Backspace') { e.preventDefault(); lineTool.pts.pop(); updateAlignments(); return; }
   }
-  if (e.key === 'Escape' && drive.playing) { setDrivePlaying(false); return; }
+  if (e.key === 'Escape' && movePick.model) { endMovePick(); return; }
+  if (e.key === 'Escape' && tracker.playing) { setDrivePlaying(false); return; }
   if (e.target.closest('input, textarea, select, .cm-editor')) return;
   // with Ctrl or Cmd held a letter is the browser's (Ctrl+F find, Ctrl+H history ...): no letter
-  // shortcut then, only Ctrl+O to open a file (#155)
-  if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key) && e.key.toLowerCase() !== 'o') return;
+  // shortcut then, only Ctrl+O to open a file (#155) and keys the user gave an action (#320)
+  const action = shortcutFor(e);
+  if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key) && e.key.toLowerCase() !== 'o' && !action) return;
+  if ((e.key === 'Delete' || e.key === 'Backspace') && measure.selected != null && !measure.current) {
+    e.preventDefault();
+    measure.remove(measure.selected);
+    return;
+  }
   // single-character shortcuts can be turned off in Settings, for speech input (#205, WCAG 2.1.4);
   // on a focused tree row F, H and I still work
   if (!singleKeyShortcuts() && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('.node')) return;
   if (e.key === 'Escape') {
     if ($$('.menu-pop').some((p) => !p.hidden)) closeMenus();
     else if (state.pickPlaneMode) setPickPlaneMode(false);
+    else if (boxSelect.active) setBoxSelect(false);
     else if (measure.cancel()) { /* handled by the measure tool */ }
     else if (notesCancel()) { /* handled by the annotations */ }
     else clearSelection();
-  } else if (e.key === 'f' || e.key === 'F') fitSelection();
-  else if (e.key === 'H' && e.shiftKey) showAll();
-  else if (e.key === 'R' && e.shiftKey && !e.ctrlKey && !e.metaKey) resetView(); // (#40)
-  else if (e.key === 'h') hideSelected();
-  else if (e.key === 'i' || e.key === 'I') isolateSelected();
-  else if (e.key === 'e' || e.key === 'E') setEditMode(!state.editMode);
-  else if (e.key === 'm' || e.key === 'M') setMeasureMode(measure.mode ? null : lastMeasureMode);
-  else if ((e.key === 'n' || e.key === 'N') && !e.ctrlKey && !e.metaKey) toggleNotes();
-  else if ((e.key === 'o' || e.key === 'O') && !e.ctrlKey && !e.metaKey) { if (!walk.active) setOrtho(!viewer.isOrtho); }
-  else if ((e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey) walk.toggle();
-  else if ((e.key === 'x' || e.key === 'X') && !e.ctrlKey && !e.metaKey) setXray(!state.xray);
-  else if ((e.key === 'q' || e.key === 'Q') && !e.ctrlKey && !e.metaKey) qto.open();
-  else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); stepStorey(e.key === 'PageUp' ? 1 : -1); }
+  } else if (action) {
+    if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // not the browser's own Ctrl+… then
+    runShortcut(action);
+  } else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); stepStorey(e.key === 'PageUp' ? 1 : -1); }
   else if ((e.ctrlKey || e.metaKey) && e.key === 'o') { e.preventDefault(); $('#file-input').click(); }
 });
+
+// A key runs its action as its button does (#320); G (flags) has no button, and O does nothing while walking.
+const KEY_ONLY = { flag: () => flagSelected(), 'toggle-ortho': () => { if (!walk.active) setOrtho(!viewer.isOrtho); } };
+function runShortcut(id) {
+  if (KEY_ONLY[id]) KEY_ONLY[id]();
+  else $(`[data-action="${CSS.escape(id)}"]`)?.click();
+}
 
 // ========================================================================= tabs
 for (const tab of $$('.tab')) {
@@ -988,13 +1112,14 @@ for (const tab of $$('.tab')) {
     for (const x of $$('.tab')) x.classList.toggle('active', x === tab);
     for (const b of $$('.tab-body')) b.classList.toggle('active', b.id === `tab-${tab.dataset.tab}`);
     if (tab.dataset.tab === 'filters') filters.render();
-    if (tab.dataset.tab === 'issues') issues.render();
+    if (tab.dataset.tab === 'issues') { renderFlags(); issues.render(); }
     if (tab.dataset.tab === 'views') views.render();
   });
 }
 
 function renderAll() {
   filters.render();
+  renderFlags();
   issues.render();
   views.render();
   renderModels();
@@ -1032,10 +1157,23 @@ function renderTree() {
   }
   const ul = h('ul');
   for (const m of viewer.models) {
-    const modelNode = { expressID: -1, children: [m.tree] };
+    const modelNode = { expressID: -1, children: [m.tree, ...groupBranches(m)] };
     ul.append(treeNode(m, modelNode, { open: true, label: modelTitle(m), rootModel: true }));
   }
   root.append(h('div', { class: 'tree' }, ul));
+}
+
+/** Zones, Systems, Groups and Types under a model (#329): virtual nodes, only when the model has them. */
+function groupBranches(m) {
+  const gr = m.groupings();
+  const nodeOf = (id, key, depth) => {
+    const sub = depth < 4 ? gr.byId.get(id)?.members : null; // nested systems/groups, guarded against cycles
+    return { expressID: id, key: `${key}:${id}`, children: (sub || []).map((x) => nodeOf(x, `${key}:${id}`, depth + 1)) };
+  };
+  return ['zones', 'systems', 'groups', 'types'].filter((k) => gr[k].length).map((k) => {
+    const key = `${m.uid}:br:${k}`;
+    return { expressID: -2, key, label: t(`tree.${k}`), cls: '', count: gr[k].length, children: gr[k].map((g) => nodeOf(g.id, key, 0)) };
+  });
 }
 
 function treeNode(model, node, { open = false, label = null, cls = null, rootModel = false, groupKey = null, groupChildren = null } = {}) {
@@ -1045,16 +1183,17 @@ function treeNode(model, node, { open = false, label = null, cls = null, rootMod
   const ids = groupChildren ? groupChildren.flatMap((c) => descendantIds(model, c)) : descendantIds(model, node);
 
   const caret = h('span', { class: 'caret', text: hasKids ? '▸' : '' });
-  const typeName = rootModel ? 'Model' : cls ?? model.typeName(id);
-  const text = label ?? model.label(id);
+  const typeName = rootModel ? 'Model' : cls ?? node.cls ?? model.typeName(id);
+  const text = label ?? node.label ?? model.label(id);
+  const virtual = rootModel || !!groupChildren || id < 0; // no IFC entity of its own
   // every eye says whose it is, and aria-pressed whether it is shown (#200)
   const eye = h('button', { class: 'eye', title: t('tree.toggleVisibility'), 'aria-label': `${t('tree.toggleVisibility')}: ${text}` });
   const row = h('div', { class: `node${rootModel ? ' model-root' : ''}` },
     caret,
     ids.length ? eye : h('span', { class: 'eye' }),
     h('span', { class: 'lbl', text }),
-    !rootModel && !groupChildren && text !== typeName ? h('span', { class: 'cls', text: typeName }) : null,
-    groupChildren ? h('span', { class: 'count', text: String(groupChildren.length) }) : null,
+    !virtual && text !== typeName ? h('span', { class: 'cls', text: typeName }) : null,
+    groupChildren || node.count ? h('span', { class: 'count', text: String(node.count ?? groupChildren.length) }) : null,
   );
   const li = h('li', {}, row);
   let childUl = null;
@@ -1077,11 +1216,11 @@ function treeNode(model, node, { open = false, label = null, cls = null, rootMod
   };
   caret.addEventListener('click', (e) => { e.stopPropagation(); expanded ? collapse() : expand(); });
   row.addEventListener('dblclick', (e) => { e.stopPropagation(); const b = model.getBox(ids); if (!b.isEmpty()) viewer.fitBox(b); });
-  const key = groupKey ?? (rootModel ? `${model.uid}:model` : `${model.uid}:${id}`);
+  const key = groupKey ?? node.key ?? (rootModel ? `${model.uid}:model` : `${model.uid}:${id}`);
   const rowKey = `tree:${key}`;
   row.dataset.key = rowKey;
-  const entry = { row, expand, ids, eye, model, selfId: rootModel || groupChildren ? null : id };
-  row.addEventListener('click', (e) => rowClick(e, rowKey, entry, rootModel || groupChildren ? null : id));
+  const entry = { row, expand, ids, eye, model, selfId: virtual ? null : id };
+  row.addEventListener('click', (e) => rowClick(e, rowKey, entry, virtual ? null : id));
   eye.addEventListener('click', (e) => {
     e.stopPropagation();
     eyeClick(model, ids, rowKey);
@@ -1102,7 +1241,7 @@ function renderChildren(model, node, children, ul, isGroup) {
     const more = () => {
       const end = Math.min(children.length, shown + CHUNK);
       const frag = document.createDocumentFragment();
-      for (; shown < end; shown++) frag.append(treeNode(model, children[shown], { open: node.expressID === -1 }));
+      for (; shown < end; shown++) frag.append(treeNode(model, children[shown], { open: node.expressID === -1 && !children[shown].label }));
       ul.append(frag);
       if (shown < children.length) {
         const btn = h('li', {}, h('button', { class: 'link tree-more', text: t('tree.showMore', { n: fmtNum(Math.min(CHUNK, children.length - shown)), rest: fmtNum(children.length - shown) }) }));
@@ -1326,6 +1465,9 @@ async function renderProps({ keepScroll = false } = {}) {
         data.guid ? h('div', { class: 'guid' }, h('span', { text: data.guid }), guidBtn) : null,
         viewer.models.length > 1 ? h('div', { class: 'muted', text: model.name }) : null,
       ));
+      // a borehole, or a layer of one: its log (#374)
+      const bh = boreholeOf(model, id);
+      if (bh !== null) parts.push(boreholePanel(model, bh, id, (l) => { select(model, [l], { activeId: l }); revealInTree(model, l); }));
       for (const sec of data.sections) parts.push(renderSection(model, id, sec));
     }
   }
@@ -1377,7 +1519,7 @@ function renderSection(model, elementId, sec) {
       const a = h('a', { text: v });
       a.addEventListener('click', () => {
         const node = findNode(model.tree, meta.link);
-        const ids = node ? descendantIds(model, node) : [];
+        const ids = meta.ids ?? (node ? descendantIds(model, node) : []);
         select(model, ids.length ? ids : [meta.link], { activeId: meta.link });
         revealInTree(model, meta.link);
       });
@@ -1429,6 +1571,7 @@ function renderSection(model, elementId, sec) {
     warn ? h('div', { class: 'warn', text: warn }) : null,
     sec.note ? h('div', { class: 'sec-note', text: sec.note }) : null,
     h('table', { class: 'props' }, tbody),
+    sec.layers ? layersView(sec.layers) : null,
   );
 }
 
@@ -1510,6 +1653,7 @@ $('#prop-search').addEventListener('input', filterProps);
 // ====================================================================== measure
 let lastMeasureMode = 'distance';
 let measurePanelClosed = false;
+const measureOpen = new Set(); // ids of measurements whose detail lines are shown; collapsed by default
 
 export function setMeasureMode(mode) {
   if (mode && !hasScene()) return toast(t('msg.loadFirst'));
@@ -1529,21 +1673,27 @@ function renderMeasure() {
   $('#measure-foot').hidden = !rows.length;
   $('.lock-opts').hidden = measure.mode !== 'distance';
   const list = $('#measure-list');
-  list.replaceChildren(...rows.map((r) => h('div', { class: `m-item ${r.m.type}` },
+  list.replaceChildren(...rows.map((r) => { const open = measureOpen.has(r.m.id); return h('div', { class: `m-item ${r.m.type}${r.m.id === measure.selected ? ' sel' : ''}` },
     h('div', { class: 'm-item-head' },
+      r.lines.length ? h('button', { class: `mg-caret${open ? ' open' : ''}`, 'aria-expanded': String(open), 'aria-label': t('models.details'), title: t('models.details'),
+        onclick: () => { if (open) measureOpen.delete(r.m.id); else measureOpen.add(r.m.id); renderMeasure(); } }) : null,
       h('span', { class: 'm-swatch' }),
-      h('a', { class: 'm-title', text: r.title, title: t('measure.zoomTo'), onclick: () => measure.focus(r.m.id) }),
+      h('a', { class: 'm-title', text: r.title, title: t('measure.zoomTo'), onclick: () => { measure.select(r.m.id); measure.focus(r.m.id); } }),
       h('b', { class: 'm-value', text: r.value }),
+      open ? h('button', { class: 'icon-btn', title: t('measure.copyOne'), 'aria-label': t('measure.copyOne'), html: ICONS.copy,
+        onclick: () => { navigator.clipboard?.writeText(measure.toText(r.m.id)); toast(t('measure.copied'), true); } }) : null,
       h('button', { class: 'icon-btn', title: t('measure.remove'), html: ICONS.close, onclick: () => measure.remove(r.m.id) })),
-    r.lines.length ? h('table', { class: 'm-lines' }, r.lines.map(([k, v]) => h('tr', {}, h('td', { text: k }), h('td', { text: v })))) : null,
-  )));
+    open && r.lines.length ? h('table', { class: 'm-lines' }, r.lines.map(([k, v]) => h('tr', {}, h('td', { text: k }), h('td', { text: v })))) : null,
+  ); }));
   renderStatus();
 }
 measure.addEventListener('change', renderMeasure);
 initNotes();
+initBoxSelect();
 for (const b of $$('#measure-modes [data-measure]')) b.addEventListener('click', () => setMeasureMode(measure.mode === b.dataset.measure ? null : b.dataset.measure));
 $('#measure-snap').addEventListener('change', (e) => { measure.snapOn = e.target.checked; });
-$('#measure-unit').addEventListener('change', (e) => { measure.unit = e.target.value; measure.refresh(); });
+$('#measure-unit').value = measure.unit;
+$('#measure-unit').addEventListener('change', (e) => measure.setUnit(e.target.value));
 {
   const inp = $('#coord-warn-m');
   inp.value = String(coordWarnM);
@@ -1589,6 +1739,17 @@ try {
 $('#station-interval').addEventListener('change', applyStationInterval);
 $('#station-custom').addEventListener('change', applyStationInterval);
 applyStationInterval();
+// tangent points: a dumbbell where a straight, curve or transition begins (on by default)
+{
+  const cb = $('#tangent-marks');
+  try { cb.checked = localStorage.getItem('vispecta.tangentMarks') !== '0'; } catch { /* ignore */ }
+  alignmentLayer.tangentMarks = cb.checked;
+  cb.addEventListener('change', () => {
+    alignmentLayer.tangentMarks = cb.checked;
+    alignmentLayer.rebuild();
+    try { localStorage.setItem('vispecta.tangentMarks', cb.checked ? '1' : '0'); } catch { /* ignore */ }
+  });
+}
 for (const cb of $$('[data-spot-show]')) {
   cb.checked = !!measure.spotShow[cb.dataset.spotShow];
   cb.addEventListener('change', () => measure.setSpotShow(cb.dataset.spotShow, cb.checked));
@@ -1608,8 +1769,9 @@ function openSettings(section = null) {
   $('#settings-lang').value = getLang();
   let theme = null;
   try { theme = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
-  $('#settings-theme').value = theme === 'dark' || theme === 'light' ? theme : 'auto';
+  $('#settings-theme').value = ['dark', 'light', 'black'].includes(theme) ? theme : 'auto';
   $('#settings-viewcube').checked = !viewCube.el.hidden;
+  $('#settings-orbit').value = viewer.orbitMode;
   $('#settings-edl').checked = !!viewer.edl;
   $('#settings-single-keys').checked = singleKeyShortcuts();
   let budget = null;
@@ -1634,10 +1796,34 @@ $('#settings-theme').addEventListener('change', (e) => {
   applyTheme();
 });
 $('#settings-viewcube').addEventListener('change', (e) => setViewCube(e.target.checked));
+const ORBIT_KEY = 'vispecta.orbitMode';
+try { viewer.setOrbitMode(localStorage.getItem(ORBIT_KEY)); } catch { /* ignore */ }
+$('#settings-orbit').addEventListener('change', (e) => {
+  viewer.setOrbitMode(e.target.value);
+  try { localStorage.setItem(ORBIT_KEY, viewer.orbitMode); } catch { /* ignore */ }
+});
 $('#settings-edl').addEventListener('change', (e) => { setEdl(e.target.checked); renderModels(); });
+$('#settings-keys').addEventListener('click', () => openShortcuts());
 $('#settings-single-keys').addEventListener('change', (e) => {
   try { localStorage.setItem(SINGLE_KEYS_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ }
 });
+// the report logo (#339)
+function showReportLogo() {
+  const logo = reportLogo();
+  $('#report-logo-preview').hidden = !logo;
+  if (logo) $('#report-logo-preview').src = logo.dataUrl;
+  $('#report-logo-remove').hidden = !logo;
+}
+showReportLogo();
+$('#report-logo-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try { await setReportLogo(f); } catch (err) { toast(t('set.logoFailed', { error: err.message || err })); }
+  showReportLogo();
+});
+$('#report-logo-pick').addEventListener('click', () => $('#report-logo-file').click());
+$('#report-logo-remove').addEventListener('click', () => { clearReportLogo(); showReportLogo(); });
 $('#settings-budget').addEventListener('change', (e) => {
   try { localStorage.setItem(BUDGET_KEY, e.target.value === 'auto' ? '' : e.target.value); } catch { /* ignore */ }
 });
@@ -1682,11 +1868,20 @@ export const issues = new IssuesPanel({
   formatStation,
 });
 
-const views = new ViewsPanel({
+// 4D schedule (#346): selection from a task row, the visibility panel after a date change
+const scheduleCtx = () => ({ setSelection: (map) => qto.ctx.setSelection(map), afterVisibility: () => refreshVisibilityUi() });
+
+export const views = new ViewsPanel({
+  // the 4D schedule date of a view (#346)
+  schedule: () => scheduleState(), applySchedule: (s) => applyScheduleState(s, scheduleCtx()),
   viewer, h, toast, download, state, issues,
+  // review flags in the workspace file (#334)
+  flags: () => flagsToJSON() || [], mergeFlags: (list) => flagsMerge(list),
   // point clouds in the workspace file: names and settings (#52)
   cloudSettings: () => viewer.clouds.map(cloudSettings),
   restoreClouds: (list, opts) => { restoreCloudSettings(list, opts); renderModels(); cloudsChanged(); },
+  workAreas: () => workAreasJSON(),
+  restoreWorkAreas: (x) => setWorkAreas(x),
   root: $('#views'),
   setSelection: (map) => issues.ctx.setSelection(map),
   setSpacesVisible: (v) => issues.ctx.setSpacesVisible(v),
@@ -1701,11 +1896,14 @@ export const projects = new ProjectManager({
     lineEditor.end(false);
     drawnPaths.length = 0;
     stationSets.length = 0;
+    flagsRestore([]);
     state.modelGroups = [];
     for (const m of [...viewer.models]) viewer.removeModel(m);
     for (const c of [...viewer.clouds]) viewer.removeCloud(c); // a project holds its point clouds too (#52)
     for (const d of [...drawings]) removeDrawing(d, { quiet: true }); // and its drawings
     viewer.projectCrs = null; viewer.displayCrs = []; viewer.exportCrs = null; setProjectCrsChosen(false); // and its coordinate system (#107)
+    setWorkAreas(null); // and its work areas (#324)
+    movesFromJSON(null); // and its models moved by hand (#326)
     state.selection.clear();
     state.treeKeys.clear();
     state.active = null;
@@ -1723,9 +1921,11 @@ export const projects = new ProjectManager({
       alignments: (m.alignments || []).some((a) => a.alias || a.hidden) ? m.alignments.map((a) => ({ alias: a.alias || null, hidden: !!a.hidden })) : undefined,
       crs: m.crs !== m.crsDetected ? m.crs || null : undefined, // a coordinate system chosen by hand (#107)
       heightSys: m.heightSys !== m.heightSysDetected ? m.heightSys || null : undefined, // a height system chosen by hand (#230)
-      heightColors: m.terrain ? m.heightColors || false : undefined, contours: m.terrain ? m.contours || false : undefined })),
+      heightColors: m.terrain ? m.heightColors || false : undefined, contours: m.terrain ? m.contours || false : undefined,
+      layer: m.layerDef || undefined })), // a soil layer from an offset: how to build it again (#375)
     stationFormat: stationFormat.value, // the client's stationing format stays with the project (#29)
     annotEdits: annotEdits.size ? [...annotEdits] : undefined, // points chosen by hand (#48)
+    drawDims: drawDims.size ? [...drawDims] : undefined, // dimensions and labels (#336)
     drawingPresets: userPresets.length ? userPresets : undefined, // drawing presets (#51)
     clouds: viewer.clouds.length ? viewer.clouds.map(cloudSettings) : undefined, // point cloud settings (#52)
     cloudSlab: viewer.cloudSlab,
@@ -1737,14 +1937,24 @@ export const projects = new ProjectManager({
     corridor: corridor.def ? { path: corridor.def.al.name, drawn: !!corridor.def.al.drawn, offsets: corridor.def.offsets, from: corridor.def.from, to: corridor.def.to } : null, // (#26)
     annotations: notes.items.length ? notes.toJSON() : undefined, // notes and arrows in the view (#130)
     clash: clashState(), // clash results with their status (#144)
+    ids: idsProjectState(), // the latest IDS check (#376)
     stationSets: stationSets.length ? setsToJSON() : undefined, // cross-section sets (#218)
+    profileNotes: profNotes.length ? profNotesToJSON() : undefined, // texts, arrows and clouds in the profile (#295)
+    workAreas: workAreasJSON(), // (#324)
+    flags: flagsToJSON(), // review flags (#334)
+    modelMoves: movesToJSON(), // models moved by hand, per file name (#326)
+    sheets: sheetsToJSON(), // drawing sheets and own title blocks (#338)
   }),
   setExtra: (x) => {
+    setWorkAreas(x?.workAreas);
+    setSheets(x?.sheets);
     // drawing presets of the project join the ones in this browser (#51)
     for (const pr of x?.drawingPresets || []) if (pr?.name && !userPresets.some((q) => q.name === pr.name)) userPresets.push(pr);
     renderPresetSelect();
     annotEdits.clear();
     for (const [k, e] of x?.annotEdits || []) annotEdits.set(k, { removed: e.removed || [], added: e.added || [] });
+    drawDims.clear();
+    for (const [k, list] of x?.drawDims || []) if (Array.isArray(list)) drawDims.set(k, list.filter((it) => it?.kind && Array.isArray(it.pts)));
     drawnPaths.length = 0;
     for (const l of x?.lines || []) drawnPaths.push(Object.assign(makePath(l.name, l.pts), l.hidden ? { hidden: true } : {}));
     state.modelGroups = (x?.groups || []).map((g) => ({ ...g }));
@@ -1759,6 +1969,7 @@ export const projects = new ProjectManager({
       if (m.terrain && info && 'heightColors' in info) m.setHeightColors(info.heightColors || false);
       if (m.terrain && info && 'contours' in info && (info.contours || false) !== (m.contours || false)) setContours(m, info.contours || false);
       if (info && 'color' in info) m.setColor(info.color || null);
+      if (info?.layer) m.layerDef = info.layer;
       if (info && info.crs !== undefined) m.crs = info.crs || null; // chosen by hand; else as the file says
       if (info && info.heightSys !== undefined) m.heightSys = info.heightSys || null;
       const g = groupOf(m);
@@ -1770,13 +1981,18 @@ export const projects = new ProjectManager({
     viewer.displayCrs = Array.isArray(x?.displayCrs) ? x.displayCrs.filter((c) => typeof c === 'string').slice(0, 2) : [];
     viewer.exportCrs = typeof x?.exportCrs === 'string' ? x.exportCrs : null;
     restoreCloudSettings(x?.clouds || [], { slab: x?.cloudSlab });
+    movesFromJSON(x?.modelMoves);
+    for (const m of viewer.models) m.move = modelMoves.get(m.name) || null; // (#326)
     crsChanged({ quiet: true });
     updateAlignments();
     const cd = x?.corridor, cal = cd && allAlignments().find((a) => a.name === cd.path && !!a.drawn === cd.drawn);
     if (cal) corridor.set({ al: cal, offsets: cd.offsets, from: cd.from, to: cd.to }); else corridor.clear();
     setsFromJSON(x?.stationSets);
+    flagsRestore(x?.flags);
     notes.fromJSON(x?.annotations || []);
+    profNotesFromJSON(x?.profileNotes);
     restoreClashes(x?.clash || null);
+    restoreIdsResults(x?.ids || null);
     renderModels();
   },
 });
@@ -1923,6 +2139,102 @@ function setColorStyle(name) {
   try { localStorage.setItem('onlineifc.colorStyle', colorStyle.name); } catch { /* ignore */ }
 }
 try { const v = localStorage.getItem('onlineifc.colorStyle'); if (v && v in COLOR_STYLES) colorStyle.name = v; } catch { /* ignore */ }
+// Render styles (#321): small cube icons, the surface and which lines
+const RS_ICONS = {
+  shaded: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z" fill="currentColor" opacity=".55" stroke="none"/>',
+  edges: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z" fill="currentColor" opacity=".3"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
+  triangles: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z" fill="currentColor" opacity=".3"/><path d="M4 7.5 12 12l8-4.5M12 12v9M4 7.5l8 13.5M12 3l8 13.5M4 16.5 20 7.5"/>',
+  wireframe: '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9"/>',
+};
+function renderRenderStyles() {
+  $('#render-style-items').replaceChildren(...Object.keys(RENDER_STYLES).map((name) => {
+    const on = viewer.renderStyle === name;
+    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, 'data-render-style': name },
+      h('span', { class: 'mi-icon', html: `<svg viewBox="0 0 24 24" aria-hidden="true">${RS_ICONS[name]}</svg>` }),
+      h('span', { class: 'mi-text' }, h('b', { text: t(`rs.${name}`) }), h('small', { text: t(`rs.${name}Desc`) })),
+      on ? h('span', { class: 'mi-tick', html: ICONS.check }) : null);
+    b.addEventListener('click', (e) => { e.stopPropagation(); viewer.setRenderStyle(name); renderRenderStyles(); });
+    return b;
+  }));
+}
+
+// Background of the 3D view (#321): the theme's, one colour or a vertical gradient; remembered in the browser
+const BG_KEY = 'onlineifc.background';
+const isHex = (x) => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x);
+const bgChoice = { kind: 'theme', solid: '#ffffff', top: '#dfe6ee', bottom: '#ffffff' };
+try { const v = JSON.parse(localStorage.getItem(BG_KEY) || 'null'); if (v && ['theme', 'solid', 'gradient'].includes(v.kind)) for (const k of ['solid', 'top', 'bottom']) if (isHex(v[k])) bgChoice[k] = v[k]; if (v) bgChoice.kind = ['theme', 'solid', 'gradient'].includes(v.kind) ? v.kind : 'theme'; } catch { /* ignore */ }
+function applyBackground() {
+  const c = bgChoice;
+  viewer.setBackground(c.kind === 'solid' ? { top: c.solid, bottom: c.solid } : c.kind === 'gradient' ? { top: c.top, bottom: c.bottom } : null);
+  try { localStorage.setItem(BG_KEY, JSON.stringify(c)); } catch { /* ignore */ }
+}
+applyBackground();
+function renderBackgrounds() {
+  const pick = (key, label) => {
+    const inp = h('input', { type: 'color', value: bgChoice[key] });
+    inp.addEventListener('click', (e) => e.stopPropagation());
+    inp.addEventListener('input', () => { bgChoice[key] = inp.value; bgChoice.kind = key === 'solid' ? 'solid' : 'gradient'; applyBackground(); });
+    inp.addEventListener('change', () => renderBackgrounds());
+    return h('label', {}, inp, h('span', { text: t(label) }));
+  };
+  const swatch = { theme: 'var(--viewport)', solid: bgChoice.solid, gradient: `linear-gradient(180deg, ${bgChoice.top}, ${bgChoice.bottom})` };
+  const item = (kind) => {
+    const on = bgChoice.kind === kind;
+    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, 'data-background': kind },
+      h('span', { class: 'mi-icon', style: `background: ${swatch[kind]}` }),
+      h('span', { class: 'mi-text' }, h('b', { text: t(`bgc.${kind}`) }), h('small', { text: t(`bgc.${kind}Desc`) })),
+      on ? h('span', { class: 'mi-tick', html: ICONS.check }) : null);
+    b.addEventListener('click', (e) => { e.stopPropagation(); bgChoice.kind = kind; applyBackground(); renderBackgrounds(); });
+    return b;
+  };
+  $('#background-items').replaceChildren(...[item('theme'), item('solid'),
+    bgChoice.kind === 'solid' && h('div', { class: 'menu-sub' }, pick('solid', 'bgc.colour')),
+    item('gradient'),
+    bgChoice.kind === 'gradient' && h('div', { class: 'menu-sub' }, pick('top', 'bgc.top'), pick('bottom', 'bgc.bottom'))].filter(Boolean));
+}
+
+// Lighting (#344): presets, light and ambient level, ambient occlusion, ground shadow, anti-aliasing; remembered in the browser
+const LIGHT_KEY = 'onlineifc.lighting';
+try {
+  const v = JSON.parse(localStorage.getItem(LIGHT_KEY) || 'null');
+  if (v) viewer.setLighting({ preset: v.preset, intensity: clampNum(v.intensity, 0.2, 2, 1), ambient: clampNum(v.ambient, 0, 2, 1), ao: !!v.ao, shadow: !!v.shadow });
+} catch { /* ignore */ }
+function clampNum(x, lo, hi, def) { return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : def; }
+function setLighting(patch) {
+  viewer.setLighting(patch);
+  try { localStorage.setItem(LIGHT_KEY, JSON.stringify(viewer.lighting)); } catch { /* ignore */ }
+}
+function renderLighting() {
+  const L = viewer.lighting;
+  const item = (key, on, onclick, data) => {
+    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, ...data },
+      h('span', { class: 'mi-icon mi-check', html: on ? ICONS.boxOn : ICONS.boxOff }),
+      h('span', { class: 'mi-text' }, h('b', { text: t(key) }), h('small', { text: t(`${key}Desc`) })));
+    b.addEventListener('click', (e) => { e.stopPropagation(); onclick(); renderLighting(); });
+    return b;
+  };
+  const slider = (key, label, min, max) => {
+    const inp = h('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(L[key]), 'data-lighting': key, 'aria-label': t(label) });
+    inp.addEventListener('click', (e) => e.stopPropagation());
+    inp.addEventListener('input', () => setLighting({ [key]: Number(inp.value) }));
+    return h('label', {}, h('span', { text: t(label) }), inp);
+  };
+  const preset = (name) => {
+    const on = L.preset === name;
+    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, 'data-light-preset': name },
+      h('span', { class: 'mi-icon', html: ICONS.sun }),
+      h('span', { class: 'mi-text' }, h('b', { text: t(`lt.${name}`) }), h('small', { text: t(`lt.${name}Desc`) })),
+      on ? h('span', { class: 'mi-tick', html: ICONS.check }) : null);
+    b.addEventListener('click', (e) => { e.stopPropagation(); setLighting({ preset: name }); renderLighting(); });
+    return b;
+  };
+  $('#lighting-items').replaceChildren(...Object.keys(LIGHT_PRESETS).map(preset),
+    h('div', { class: 'menu-sub' }, slider('intensity', 'lt.intensity', 0.2, 2), slider('ambient', 'lt.ambient', 0, 2)),
+    item('lt.ao', L.ao, () => setLighting({ ao: !L.ao }), { 'data-lighting': 'ao' }),
+    item('lt.shadow', L.shadow, () => setLighting({ shadow: !L.shadow }), { 'data-lighting': 'shadow' }),
+    item('lt.aa', L.antialias, () => { setLighting({ antialias: !L.antialias }); toast(t('lt.aaReload')); }, { 'data-lighting': 'antialias' }));
+}
+
 /** The colour-blind friendly style also changes the comparison and IDS colours (3D and panels). */
 function applyCvdColors() {
   const cvd = colorStyle.name === 'cvd';
@@ -2195,6 +2507,7 @@ function captureState() {
     models: viewer.models.map((m) => ({
       m, hidden: [...m.hidden], colors: [...m.elementColor], opac: [...m.elementOpacity],
       vis: m.ownVisible !== false, color: m.overrideColor ? m.overrideColor.getHex() : null, opacity: m.opacity, group: m.groupId || null,
+      move: m.move || null, // (#326)
     })),
     groups: state.modelGroups.map((g) => ({ ...g })),
     planes: viewer.planes.map((p) => ({
@@ -2207,12 +2520,15 @@ function captureState() {
     lines: drawnPaths.map((p) => ({ p, name: p.name, hidden: !!p.hidden, pts: pathPoints(p) })),
     alignments: viewer.models.flatMap((m) => (m.alignments || []).map((a) => ({ a, hidden: !!a.hidden, alias: a.alias || null }))), // (#89)
     corridor: corridor.def ? { ...corridor.def, offsets: [...corridor.def.offsets] } : null,
+    areas: workAreasJSON() || null, // work areas (#324)
     // annotated points removed / added by hand in the section window (#48)
     points: [...annotEdits].map(([k, e]) => [k, { removed: e.removed.map((q) => [...q]), added: e.added.map((q) => [...q]) }]),
+    flags: flags.map((f) => ({ ...f })), // review flags (#334)
+    dims: [...drawDims].map(([k, l]) => [k, l]), // dimensions and labels (#336): items are replaced, never changed
   };
   const r = (x) => Math.round(x * 1e4) / 1e4;
   const key = JSON.stringify({
-    models: st.models.map((x) => [uidOf(x.m), x.hidden.length, x.hidden, x.colors, x.opac, x.vis, x.color, x.opacity, x.group]),
+    models: st.models.map((x) => [uidOf(x.m), x.hidden.length, x.hidden, x.colors, x.opac, x.vis, x.color, x.opacity, x.group, x.move]),
     groups: st.groups.map((g) => [g.id, g.name, g.visible]),
     planes: st.planes.map((p) => [p.axis, p.n.map(r), r(p.c), p.enabled, p.cut3d, p.boxPart, p.station ? [p.station.al.id || p.station.al.name, r(p.station.s)] : null]),
     measures: st.measures.map((m) => m.id),
@@ -2220,6 +2536,9 @@ function captureState() {
     alignments: st.alignments.map((x) => [x.hidden, x.alias]),
     corridor: st.corridor ? [st.corridor.al.id || st.corridor.al.name, st.corridor.offsets, r(st.corridor.from), r(st.corridor.to)] : null,
     points: st.points,
+    areas: st.areas,
+    flags: st.flags.map((f) => [f.guid, f.color, f.note]),
+    dims: st.dims,
   });
   return { key, models: viewer.models.map(uidOf).join(','), state: st };
 }
@@ -2237,6 +2556,7 @@ function restoreState(st) {
     m.setColor(x.color);
     m.setOpacity(x.opacity);
     m.groupId = x.group;
+    if (JSON.stringify(m.move || null) !== JSON.stringify(x.move)) setMove(m, x.move); // (#326)
   }
   state.modelGroups = st.groups.map((g) => ({ ...g }));
   for (const m of viewer.models) { const g = state.modelGroups.find((x) => x.id === m.groupId); m.setGroupHidden(g ? !g.visible : false); }
@@ -2270,9 +2590,13 @@ function restoreState(st) {
     viewer.updatePlane(e);
   }
   if (svIndex >= 0 && viewer.planes[svIndex] && secViewer.plane !== viewer.planes[svIndex]) secViewer.open(viewer.planes[svIndex]);
+  if (JSON.stringify(workAreasJSON() || null) !== JSON.stringify(st.areas)) setWorkAreas(st.areas);
   measure.restore(st.measures);
+  flagsRestore(st.flags);
   annotEdits.clear();
   for (const [k, e] of st.points || []) annotEdits.set(k, { removed: e.removed.map((q) => [...q]), added: e.added.map((q) => [...q]) });
+  drawDims.clear();
+  for (const [k, l] of st.dims || []) drawDims.set(k, [...l]);
   afterModelsChanged();
   refreshVisibilityUi();
   renderPlanes();
@@ -2291,7 +2615,7 @@ function describeChange(a, b) {
   else if (dh < 0) out.push(t('undo.show', { n: fmtNum(-dh) }));
   const k = (s, f) => JSON.stringify(s.models.map(f));
   if (k(A, (x) => [x.colors, x.opac]) !== k(B, (x) => [x.colors, x.opac])) out.push(t('undo.colours'));
-  if (k(A, (x) => [x.vis, x.color, x.opacity, x.group]) !== k(B, (x) => [x.vis, x.color, x.opacity, x.group]) || JSON.stringify(A.groups) !== JSON.stringify(B.groups)) out.push(t('undo.models'));
+  if (k(A, (x) => [x.vis, x.color, x.opacity, x.group, x.move]) !== k(B, (x) => [x.vis, x.color, x.opacity, x.group, x.move]) || JSON.stringify(A.groups) !== JSON.stringify(B.groups)) out.push(t('undo.models'));
   if (A.planes.length < B.planes.length) out.push(t('undo.addSection'));
   else if (A.planes.length > B.planes.length) out.push(t('undo.removeSection'));
   else if (JSON.stringify(A.planes.map((p) => [p.n, p.c, p.enabled, p.cut3d])) !== JSON.stringify(B.planes.map((p) => [p.n, p.c, p.enabled, p.cut3d]))) out.push(t('undo.moveSection'));
@@ -2299,6 +2623,9 @@ function describeChange(a, b) {
   if (JSON.stringify(A.lines.map((l) => [l.p.id, l.name, l.hidden, l.pts])) !== JSON.stringify(B.lines.map((l) => [l.p.id, l.name, l.hidden, l.pts]))) out.push(t('undo.line'));
   if (JSON.stringify(A.corridor && [A.corridor.offsets, A.corridor.from, A.corridor.to]) !== JSON.stringify(B.corridor && [B.corridor.offsets, B.corridor.from, B.corridor.to])) out.push(t('undo.corridor'));
   if (JSON.stringify(A.points) !== JSON.stringify(B.points)) out.push(t('undo.points'));
+  if (JSON.stringify(A.dims) !== JSON.stringify(B.dims)) out.push(t('undo.dims'));
+  if (JSON.stringify(A.areas) !== JSON.stringify(B.areas)) out.push(t('undo.area'));
+  if (JSON.stringify(A.flags) !== JSON.stringify(B.flags)) out.push(t('undo.flags'));
   return out.join(', ') || t('undo.change');
 }
 
@@ -2309,6 +2636,20 @@ const history = new History({
   onChange: (canUndo, canRedo) => {
     $('#undo-btn').disabled = !canUndo;
     $('#redo-btn').disabled = !canRedo;
+  },
+});
+// command palette (#319): scene queries change visibility, colours or the selection; the history
+// takes its snapshot as after any other action (the selection is not part of it, as elsewhere)
+initPalette({
+  count: (q) => [...queryMatches(viewer.models, q.crit).values()].reduce((n, ids) => n + ids.length, 0),
+  run: (q) => {
+    const sel = queryMatches(viewer.models, q.crit);
+    if (q.verb === 'select') return filters.ctx.setSelection(sel);
+    if (q.verb === 'isolate') for (const m of viewer.models) m.isolate?.(sel.get(m) || []);
+    else for (const [m, ids] of sel) ({ hide: () => m.hide(ids), show: () => m.show(ids), colour: () => m.setElementColor(ids, q.color) })[q.verb]();
+    refreshVisibilityUi();
+    projects.touch?.();
+    history.touch();
   },
 });
 function doUndo() { const what = history.undo(); toast(what ? t('undo.undid', { what }) : t('undo.nothing')); }
@@ -2333,4 +2674,4 @@ const standalone = window.matchMedia?.('(display-mode: standalone), (display-mod
 const appTitle = () => { if (standalone?.matches || navigator.standalone) document.title = 'Vispecta'; };
 appTitle();
 standalone?.addEventListener?.('change', appTitle);
-window.onlineIfc = { viewer, state, openFiles, python, measure, notes, issues, views, walk, drawnPaths, projects, history, get secViewer() { return secViewer; } };
+window.onlineIfc = { viewer, state, openFiles, python, measure, notes, issues, views, flags, walk, drawnPaths, projects, history, get secViewer() { return secViewer; } };
