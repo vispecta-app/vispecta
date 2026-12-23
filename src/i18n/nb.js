@@ -2313,4 +2313,7 @@ export default {
   'dxl.blocks': "Én blokk per element",
   'dxl.simplify': "Forenkle (mm)",
   'dxl.simplifyTitle': "Utelat punkter som ligger nærmere linjen enn dette (0 = eksakt)",
+  'drw.depth': "Siktdybde (m)",
+  'drw.depthHint': "Tegn kantene av elementene bak snittet opp til denne avstanden (0 = av)",
+  'drw.hiddenLines': "Skjulte linjer stiplet",
 };

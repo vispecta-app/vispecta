@@ -2313,4 +2313,7 @@ export default {
   'dxl.blocks': "Un bloc par élément",
   'dxl.simplify': "Simplifier (mm)",
   'dxl.simplifyTitle': "Omettre les points plus proches de la ligne que cette valeur (0 = exact)",
+  'drw.depth': "Profondeur de vue (m)",
+  'drw.depthHint': "Dessiner les arêtes des éléments derrière la coupe jusqu'à cette distance (0 = désactivé)",
+  'drw.hiddenLines': "Lignes cachées en tirets",
 };
