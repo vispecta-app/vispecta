@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A small IFC2X3 ifcXML2 (ISO 10303-28 ed. 2 layout) for the smoke test (#340): every attribute a
+     child element, references as nil entity elements with ref, a uos container. Written by hand. -->
+<ex:iso_10303_28 xmlns:ex="urn:oid:1.0.10303.28.2.1.1" xmlns="http://www.iai-tech.org/ifcXML/IFC2x3/FINAL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.iai-tech.org/ifcXML/IFC2x3/FINAL IFC2X3.xsd" version="2.0">
+  <ex:iso_10303_28_header>
+    <ex:name>wall-ifc2x3.ifcxml</ex:name>
+    <ex:time_stamp>2026-12-22T00:00:00</ex:time_stamp>
+  </ex:iso_10303_28_header>
+  <uos id="uos_1" configuration="i_ifc2x3">
+    <IfcProject id="i1">
+      <GlobalId>0xmlProject2x300000000</GlobalId>
+      <Name>ifcXML2 project</Name>
+      <RepresentationContexts ex:cType="set">
+        <IfcGeometricRepresentationContext xsi:nil="true" ref="i2"/>
+      </RepresentationContexts>
+      <UnitsInContext><IfcUnitAssignment xsi:nil="true" ref="i5"/></UnitsInContext>
+    </IfcProject>
+    <IfcGeometricRepresentationContext id="i2">
+      <ContextType>Model</ContextType>
+      <CoordinateSpaceDimension>3</CoordinateSpaceDimension>
+      <WorldCoordinateSystem><IfcAxis2Placement3D xsi:nil="true" ref="i3"/></WorldCoordinateSystem>
+    </IfcGeometricRepresentationContext>
+    <IfcAxis2Placement3D id="i3"><Location><IfcCartesianPoint xsi:nil="true" ref="i4"/></Location></IfcAxis2Placement3D>
+    <IfcCartesianPoint id="i4">
+      <Coordinates ex:cType="list"><IfcLengthMeasure>0.</IfcLengthMeasure><IfcLengthMeasure>0.</IfcLengthMeasure><IfcLengthMeasure>0.</IfcLengthMeasure></Coordinates>
+    </IfcCartesianPoint>
+    <IfcUnitAssignment id="i5"><Units ex:cType="set"><IfcSIUnit xsi:nil="true" ref="i6"/></Units></IfcUnitAssignment>
+    <IfcSIUnit id="i6"><UnitType>lengthunit</UnitType><Name>metre</Name></IfcSIUnit>
+    <IfcRelAggregates id="i7">
+      <GlobalId>0xmlRelAgg2x3000000000</GlobalId>
+      <RelatingObject><IfcProject xsi:nil="true" ref="i1"/></RelatingObject>
+      <RelatedObjects ex:cType="set"><IfcBuildingStorey xsi:nil="true" ref="i8"/></RelatedObjects>
+    </IfcRelAggregates>
+    <IfcBuildingStorey id="i8">
+      <GlobalId>0xmlStorey2x3000000000</GlobalId>
+      <Name>Storey</Name>
+      <CompositionType>element</CompositionType>
+    </IfcBuildingStorey>
+    <IfcRelContainedInSpatialStructure id="i9">
+      <GlobalId>0xmlRelCont2x300000000</GlobalId>
+      <RelatedElements ex:cType="set"><IfcWallStandardCase xsi:nil="true" ref="i10"/></RelatedElements>
+      <RelatingStructure><IfcBuildingStorey xsi:nil="true" ref="i8"/></RelatingStructure>
+    </IfcRelContainedInSpatialStructure>
+    <IfcWallStandardCase id="i10">
+      <GlobalId>0xmlWall2x300000000000</GlobalId>
+      <Name>Wall 2x3</Name>
+      <Tag>W-2</Tag>
+    </IfcWallStandardCase>
+    <IfcRelDefinesByProperties id="i11">
+      <GlobalId>0xmlRelProps2x30000000</GlobalId>
+      <RelatedObjects ex:cType="set"><IfcWallStandardCase xsi:nil="true" ref="i10"/></RelatedObjects>
+      <RelatingPropertyDefinition><IfcPropertySet xsi:nil="true" ref="i12"/></RelatingPropertyDefinition>
+    </IfcRelDefinesByProperties>
+    <IfcPropertySet id="i12">
+      <GlobalId>0xmlPset2x300000000000</GlobalId>
+      <Name>Pset_WallCommon</Name>
+      <HasProperties ex:cType="set"><IfcPropertySingleValue xsi:nil="true" ref="i13"/></HasProperties>
+    </IfcPropertySet>
+    <IfcPropertySingleValue id="i13">
+      <Name>LoadBearing</Name>
+      <NominalValue><IfcBoolean-wrapper>false</IfcBoolean-wrapper></NominalValue>
+    </IfcPropertySingleValue>
+  </uos>
+</ex:iso_10303_28>
