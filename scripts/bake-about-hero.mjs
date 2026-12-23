@@ -39,7 +39,7 @@ const baked = await page.evaluate(async () => {
   const v = window.onlineIfc.viewer;
   const V3 = v.camera.position.constructor, M4 = v.camera.matrixWorld.constructor;
   const am = v.models.find((m) => m.name === '01-Alignment.ifc');
-  const al1 = am.alignments.find((a) => a.name === 'Spor 1'), al2 = am.alignments.find((a) => a.name === 'Spor 2');
+  const al1 = am.alignments.find((a) => a.name === 'Track 1'), al2 = am.alignments.find((a) => a.name === 'Track 2');
   const S0 = 60, S1 = 340, SIDE = 60, MID = 200, SCALE = 0.01;
   // IFC coordinates (x east, y north, z up) of the hero's origin: track 1 at the middle of the stretch
   const pm = A.pointAt(al1, MID);

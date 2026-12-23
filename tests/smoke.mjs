@@ -1329,7 +1329,7 @@ async function main() {
       const box = seg && (seg.geometry.computeBoundingBox(), seg.updateWorldMatrix(true, false), seg.geometry.boundingBox.clone().applyMatrix4(seg.matrixWorld)), all = window.onlineIfc.viewer.models.find((m) => m.name === '08-Terrain.ifc')?.getBox();
       return { road: by('12-Road-bridge.ifc')?.alignments?.map((x) => `${x.name}:${Math.round(x.length)}`).join(), n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc'].map((n) => by(n)?.elementIds.size || 0), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
     });
-    check('railway sample: surroundings (power line, road bridge with its alignment, strata, utilities) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && /^Kommunevej \(overført\):110$/.test(surround.road) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
+    check('railway sample: surroundings (power line, road bridge with its alignment, strata, utilities) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && /^Municipal road \(overpass\):110$/.test(surround.road) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
     // geotechnical strata (#374): grouped per soil type in Node; on the railway sample the dialog colours
     // the four strata, makes them see-through, and its volumes per type match the element volumes (0.1 %);
     // "Volumes in a range" opens the quantity takeoff for the strata only
@@ -1398,7 +1398,7 @@ async function main() {
         const others = viewer.models.filter((x) => x !== m && x.visible);
         for (const x of others) x.setVisible(false);
         const box = m.getBox(parts);
-        const layer = parts.find((id) => m.label(id).startsWith('Moræneler'));
+        const layer = parts.find((id) => m.label(id).startsWith('Clay till'));
         const c = m.getBox([layer]).getCenter(new THREE());
         const cam = [viewer.camera.position.clone(), viewer.controls?.target?.clone()];
         // seen from the side, 40 m off: the ray passes the see-through strata first
@@ -1418,7 +1418,7 @@ async function main() {
           last: rows.at(-1)?.querySelector('.bh-depth').textContent || '' };
         rows[0]?.click();
         await new Promise((r) => setTimeout(r, 300));
-        out.picked = document.querySelector('#props .bh-layer.on .bh-name')?.textContent === rows[0]?.querySelector('.bh-name').textContent && /Muld/.test(document.querySelector('#props .prop-head .name')?.textContent || '');
+        out.picked = document.querySelector('#props .bh-layer.on .bh-name')?.textContent === rows[0]?.querySelector('.bh-name').textContent && /Topsoil/.test(document.querySelector('#props .prop-head .name')?.textContent || '');
         const { viewer } = window.onlineIfc;
         for (const x of window.__bhOthers) x.setVisible(true);
         const [pos, tgt] = window.__bhCam; viewer.camera.position.copy(pos); if (tgt) { viewer.controls.target.copy(tgt); viewer.camera.lookAt(tgt); }
@@ -1735,7 +1735,7 @@ async function main() {
       const sec = window.onlineIfc.secViewer?.section, L = sec?.layers.get('IfcGeotechnicalStratum');
       const texts = [...document.querySelectorAll('.secview .sv-svg > text')].map((x) => x.textContent);
       return { loops: L?.loops?.length || 0, hatch: document.querySelector('.secview .sv-soil')?.getAttribute('d')?.length || 0,
-        labels: ['Postglacialt sand (SU)', 'Moræneler (ML)', 'Smeltevandssand (DS)', 'Kalk (bryozokalk)'].filter((n) => texts.includes(n)).length };
+        labels: ['Postglacial sand (SU)', 'Clay till (ML)', 'Meltwater sand (DS)', 'Limestone (bryozoan limestone)'].filter((n) => texts.includes(n)).length };
     });
     check('soil layers: the cross section at 12+300 shows the four strata hatched and labelled in the section window (#374)', soil.loops >= 4 && soil.hatch > 1000 && soil.labels === 4, JSON.stringify(soil));
     await page2.evaluate(() => [...document.querySelectorAll('.plane-row.station')].at(-1).querySelector('.pl-head button:last-child').click());
@@ -3303,7 +3303,7 @@ ENDSEC;
     jump.before = allToasts.slice(0, toastsBefore).filter((x) => /Jump in the stationing/.test(x)).length; // the sample and the mark beside the axis: none
     const endSt = `${Math.floor((12050 + jump.length) / 1000)}+${((12050 + jump.length) % 1000).toFixed(3).padStart(7, '0')}`;
     check('alignment: a jump in the km marks gives a note with the alignment, the mark and the difference; the stations after it follow the mark (#151, #160)',
-      jump.station0 === 12000 && jump.before === 0 && jumpToasts.length === 1 && /Spor 1.*12\+500.*12\+500.*12\+550.*\+50 m/.test(jumpToasts[0])
+      jump.station0 === 12000 && jump.before === 0 && jumpToasts.length === 1 && /Track 1.*12\+500.*12\+500.*12\+550.*\+50 m/.test(jumpToasts[0])
       && jump.range?.endsWith(endSt) && jump.marks.filter(Boolean).length === 1 && /\+50 m/.test(jump.marks.find(Boolean) || ''),
       JSON.stringify({ jump, toast: jumpToasts }));
     // stationing across jumps (#160): forward (12+500 -> 12+550) and back (12+500 -> 12+450, two marks at one place)
@@ -4353,9 +4353,9 @@ ENDSEC;
       await idle(page2);
       const lxr = await page2.evaluate(async () => {
         const v = window.onlineIfc.viewer;
-        const a = v.models.find((m) => m.name === '01-Alignment.ifc').alignments.find((x) => x.name === 'Spor 1');
+        const a = v.models.find((m) => m.name === '01-Alignment.ifc').alignments.find((x) => x.name === 'Track 1');
         const m = v.models.find((x) => x.name === 'alignments.landxml.ifc');
-        const b = m.alignments.find((x) => x.name === 'Spor 1'), c = m.alignments.find((x) => x.name === 'Mirror');
+        const b = m.alignments.find((x) => x.name === 'Track 1'), c = m.alignments.find((x) => x.name === 'Mirror');
         // plan: every point of the import against the original polyline; heights every 10 m
         const near = (p, al) => { let d = Infinity; for (let k = 1; k < al.poly.length; k++) { const [ax, ay] = al.poly[k - 1], [bx, by] = al.poly[k], ex = bx - ax, ey = by - ay; const tt = Math.max(0, Math.min(1, ((p[0] - ax) * ex + (p[1] - ay) * ey) / (ex * ex + ey * ey || 1))); d = Math.min(d, Math.hypot(ax + ex * tt - p[0], ay + ey * tt - p[1])); } return d; };
         const hAt = (al, s) => { let g = al.vertical[0]; for (const x of al.vertical) if (s >= x.s0 - 1e-9) g = x; const d = Math.min(Math.max(s - g.s0, 0), g.L); return g.type === 'CONSTANTGRADIENT' ? g.h0 + g.g0 * d : g.h0 + g.g0 * d + ((g.g1 - g.g0) / (2 * g.L)) * d * d; };

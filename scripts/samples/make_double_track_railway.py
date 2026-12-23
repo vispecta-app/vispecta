@@ -18,7 +18,7 @@ Banedanmark norms the model follows (see public/samples/double-track-railway/REA
   BN1-160-1 km marks every 200 m
   BN1-214-3 Sicat SX overhead contact line components
   Sporteknik / GAB Spor 0-1: S99 sleepers, 60E1 rails inclined 1:40
-Assumptions where a norm gives no value are written in the property sets ("Antaget").
+Assumptions where a norm gives no value are written in the property sets ("Assumed").
 The surroundings (132 kV line, road bridge, ground model, utilities, breaklines; files 11-15) follow no
 norm: all their values are assumed.
 The crossover code (XO_*) is left in for later use; XO_ZONE is empty, so it has no effect.
@@ -237,8 +237,8 @@ def build_alignment(name, segs, x0, y0, smap):
     run('spatial.reference_structure', products=[a], relating_structure=rail)
     return a, starts
 
-align1, st1 = build_alignment('Spor 1', segs1, 0.0, 0.0, lambda s: s)
-align2, st2 = build_alignment('Spor 2', segs2, x2, y2, s2_of)
+align1, st1 = build_alignment('Track 1', segs1, 0.0, 0.0, lambda s: s)
+align2, st2 = build_alignment('Track 2', segs2, x2, y2, s2_of)
 if ALIGN_ONLY:
     project.Name = 'Alignment – double-track railway 180 km/h (BN1-6-7)'
     for p_ in (part_t1, part_t2, part_sub, part_drain, part_cable, part_ocs):
@@ -523,50 +523,50 @@ def element(cls, name, mesh, container, st, predefined=None, object_type=None, c
         run('pset.edit_pset', pset=ps, properties=props)
     return fagtag(el)
 
-bn = {'Norm': 'Banedanmark BN1-6-7 (01.04.2023), afsnit 15.1, figur 15.1-2 og 15.1-3', 'Hastighed': f'{V} km/h (160 < V <= 200)', 'Sporafstand_fs': FS}
+bn = {'Standard': 'Banedanmark BN1-6-7 (01.04.2023), section 15.1, figures 15.1-2 and 15.1-3', 'Speed': f'{V} km/h (160 < V <= 200)', 'TrackSpacing_fs': FS}
 CUR[0] = '02-Spor'
-st_bal = style('Ballast', (0.55, 0.55, 0.53)); st_bal_lo = style('Ballast, nedre lag', (0.48, 0.48, 0.46))
-bal_ps = {**bn, 'Bsk': BSK, 'Anlaeg_a': A_BAL, 'Bt': BT, 'Delingsplan': f'Parallel med SO, {BAL_CUT * 100:.0f} cm under svelleunderside'}
+st_bal = style('Ballast', (0.55, 0.55, 0.53)); st_bal_lo = style('Ballast, lower layer', (0.48, 0.48, 0.46))
+bal_ps = {**bn, 'Bsk': BSK, 'SlopeRatio_a': A_BAL, 'Bt': BT, 'SplitPlane': f'Parallel to SO, {BAL_CUT * 100:.0f} cm below the sleeper soffit'}
 for k_, key in ((1, 'bal_up1'), (2, 'bal_up2')):
-    element('IfcCourse', f'Ballast spor {k_}, øvre lag (svellelag, til {BAL_CUT * 100:.0f} cm under svellerne)', key, part_sub, st_bal, 'BALLASTBED', psets={'Vispecta_BN1-6-7': bal_ps})
-element('IfcCourse', 'Ballast, nedre lag (under delingsplanet)', 'bal_lo', part_sub, st_bal_lo, 'BALLASTBED', psets={'Vispecta_BN1-6-7': bal_ps})
+    element('IfcCourse', f'Ballast track {k_}, upper layer (sleeper layer, to {BAL_CUT * 100:.0f} cm below the sleepers)', key, part_sub, st_bal, 'BALLASTBED', psets={'Vispecta_BN1-6-7': bal_ps})
+element('IfcCourse', 'Ballast, lower layer (below the split plane)', 'bal_lo', part_sub, st_bal_lo, 'BALLASTBED', psets={'Vispecta_BN1-6-7': bal_ps})
 CUR[0] = '03-Jord'
-element('IfcCourse', 'Underballast – stabilt grus (0,20 m)', 'sub1', part_sub, style('Stabilt grus', (0.80, 0.70, 0.50)), 'USERDEFINED', 'SUBBALLAST',
-        psets={'Vispecta_BN1-6-7': {**bn, 'Lag': 'Øverste lag, stabilt grus', 'Tykkelse': UT1, 'Pb': PB, 'Kabelbanket': KB, 'Xp': '40 o/oo til begge sider'}})
-element('IfcCourse', 'Underballast – bundsikring sand og grus (0,20 m)', 'sub2', part_sub, style('Bundsikring', (0.88, 0.80, 0.62)), 'USERDEFINED', 'SUBBALLAST',
-        psets={'Vispecta_BN1-6-7': {**bn, 'Lag': 'Nederste lag, bundsikring af sand og grus', 'Tykkelse': UT2, 'Xrp': '40 o/oo til begge sider'}})
-element('IfcEarthworksFill', 'Dæmning', 'emb', part_sub, style('Dæmning', (0.55, 0.45, 0.33)), 'EMBANKMENT',
-        psets={'Vispecta_BN1-6-7': {**bn, 'Skraaningsanlaeg': 'Antaget 1:2'}})
-st_muld = style('Muld', (0.36, 0.27, 0.18))
-for side, key in (('venstre', 'muld_l'), ('højre', 'muld_r')):
-    element('IfcEarthworksFill', f'Muld 0,20 m på dæmningsskråning {side}', key, part_sub, st_muld, 'SLOPEFILL',
-            psets={'Vispecta_Jord': {'Materiale': 'Muld (genudlagt)', 'Tykkelse': MT, 'Note': 'Muld afrømmet under dæmningen og genudlagt på skråningerne'}})
+element('IfcCourse', 'Sub-ballast – stable gravel (0.20 m)', 'sub1', part_sub, style('Stable gravel', (0.80, 0.70, 0.50)), 'USERDEFINED', 'SUBBALLAST',
+        psets={'Vispecta_BN1-6-7': {**bn, 'Layer': 'Top layer, stable gravel', 'Thickness': UT1, 'Pb': PB, 'CableBench': KB, 'Xp': '40 o/oo to both sides'}})
+element('IfcCourse', 'Sub-ballast – sub-base of sand and gravel (0.20 m)', 'sub2', part_sub, style('Sub-base', (0.88, 0.80, 0.62)), 'USERDEFINED', 'SUBBALLAST',
+        psets={'Vispecta_BN1-6-7': {**bn, 'Layer': 'Bottom layer, sub-base of sand and gravel', 'Thickness': UT2, 'Xrp': '40 o/oo to both sides'}})
+element('IfcEarthworksFill', 'Embankment', 'emb', part_sub, style('Embankment', (0.55, 0.45, 0.33)), 'EMBANKMENT',
+        psets={'Vispecta_BN1-6-7': {**bn, 'SideSlope': 'Assumed 1:2'}})
+st_muld = style('Topsoil', (0.36, 0.27, 0.18))
+for side, key in (('left', 'muld_l'), ('right', 'muld_r')):
+    element('IfcEarthworksFill', f'Topsoil 0.20 m on the embankment slope, {side}', key, part_sub, st_muld, 'SLOPEFILL',
+            psets={'Vispecta_Earthworks': {'Material': 'Topsoil (re-laid)', 'Thickness': MT, 'Note': 'Topsoil stripped under the embankment and re-laid on the slopes'}})
 CUR[0] = '02-Spor'
-rail_style = style('Skinne 60E1', (0.35, 0.33, 0.32))
+rail_style = style('Rail 60E1', (0.35, 0.33, 0.32))
 for k, part in ((1, part_t1), (2, part_t2)):
-    for side, key in (('venstre', f'rail{k}l'), ('højre', f'rail{k}r')):
-        element('IfcRail', f'Spor {k}, skinne {side} (60E1, langskinne)', key, part, rail_style, 'RAIL',
-                psets={'Vispecta_Spor': {'Profil': '60E1 (EN 13674-1)', 'Skinnehaeldning': '1:40', 'Staalkvalitet': 'R260 (antaget)', 'Langskinnespor': True}})
+    for side, key in (('left', f'rail{k}l'), ('right', f'rail{k}r')):
+        element('IfcRail', f'Track {k}, {side} rail (60E1, continuous welded)', key, part, rail_style, 'RAIL',
+                psets={'Vispecta_Track': {'Profile': '60E1 (EN 13674-1)', 'RailInclination': '1:40', 'SteelGrade': 'R260 (assumed)', 'ContinuousWelded': True}})
 
 # ------------------------------------------------------------------ cable troughs (BN1-13-4)
 CUR[0] = '07-El-og-kabler'
-ct_style = style('Kabelrende (beton)', (0.72, 0.72, 0.70))
-lid_style = style('Kabelrende låg', (0.60, 0.60, 0.58))
-bn13 = {'Norm': 'Banedanmark BN1-13-4 (23.07.2024), afsnit 12.7.1, tabel 12.7-1', 'Type': 'Kabelrende over jord, beton med låg',
-        'Bredde': CT_W, 'Hoejde': CT_H, 'Afstand_til_naermeste_skinne': round(CT_IN - RHD / 2 - RAIL_FOOT, 3), 'Afstand_maalt_fra': 'Skinnefodens yderkant', 'Krav_afstand_skinne_V_over_120': 3.25,
-        'Afstand_til_spormidte': CT_IN, 'Krav_afstand_spormidte': 2.50, 'Maks_hoejde_over_terraen': 0.20,
-        'Placering': 'Uden for planumsbredden Pb (BN1-6-7) på kabelbanket, nedsat 0,15 m i stabilt grus'}
+ct_style = style('Cable trough (concrete)', (0.72, 0.72, 0.70))
+lid_style = style('Cable trough lid', (0.60, 0.60, 0.58))
+bn13 = {'Standard': 'Banedanmark BN1-13-4 (23.07.2024), section 12.7.1, table 12.7-1', 'Type': 'Cable trough over ground, concrete with lid',
+        'Width': CT_W, 'Height': CT_H, 'DistanceToNearestRail': round(CT_IN - RHD / 2 - RAIL_FOOT, 3), 'DistanceMeasuredFrom': 'Outer edge of the rail foot', 'RequiredDistanceToRail_V_over_120': 3.25,
+        'DistanceToTrackCentre': CT_IN, 'RequiredDistanceToTrackCentre': 2.50, 'MaxHeightAboveGround': 0.20,
+        'Location': 'Outside the planum width Pb (BN1-6-7) on the cable bench, set 0.15 m into the stable gravel'}
 def merged(*keys):
     pts, tris = [], []
     for k in keys:
         p2, t2 = sweep(k)
         o = len(pts); pts += p2; tris += [(a + o, b + o, c + o) for a, b, c in t2]
     return pts, tris
-for side, keys, d in (('venstre (ved spor 1)', ('ctl_body', 'ctl_lid'), 'left'), ('højre (ved spor 2)', ('ctr_body', 'ctr_lid'), 'right')):
+for side, keys, d in (('left (by track 1)', ('ctl_body', 'ctl_lid'), 'left'), ('right (by track 2)', ('ctr_body', 'ctr_lid'), 'right')):
     ab, al_ = keys
-    el = element('IfcCableCarrierSegment', f'Kabelrende {side}, beton 360×300 mm med låg', merged(ab), part_cable, ct_style, 'CABLETRUNKINGSEGMENT',
+    el = element('IfcCableCarrierSegment', f'Cable trough {side}, concrete 360×300 mm with lid', merged(ab), part_cable, ct_style, 'CABLETRUNKINGSEGMENT',
                  psets={'Vispecta_BN1-13-4': {**bn13, 'Side': d}})
-    element('IfcCableCarrierSegment', f'Kabelrende {side}, låg', merged(al_), part_cable, lid_style, 'CABLETRUNKINGSEGMENT')
+    element('IfcCableCarrierSegment', f'Cable trough {side}, lid', merged(al_), part_cable, lid_style, 'CABLETRUNKINGSEGMENT')
 ck = [sec['ct_check'] for sec in secs]
 print('cable troughs: from the outer edge of the outer rails', round(ck[0][0] - (TRACKS[0] + RHD / 2 + RAIL_FOOT), 3), round((TRACKS[1] - RHD / 2 - RAIL_FOOT) - ck[0][2], 3), '| from the track centres', round(ck[0][0] - TRACKS[0], 3), round(TRACKS[1] - ck[0][2], 3),
       '| outside the planum by', round(ck[0][0] - ck[0][6], 3), round(ck[0][7] - ck[0][2], 3),
@@ -610,12 +610,12 @@ for side, key, sg in (('left', 'toe_l', 1), ('right', 'toe_r', -1)):
     print(f'ditch {side}: depth {min(ditch[side]["depth"]):.3f}–{max(ditch[side]["depth"]):.3f} m, smallest fall {min(falls) * 1000:.2f} permille, '
           f'low points (wells) at', [round(START_STATION + stations[i]) for i in lows])
 
-dstyle = style('Grøft (udgravning)', (0.45, 0.62, 0.78))
-bn11 = {'Norm': 'Banedanmark BN1-11-1 (01.10.2006), afsnit 12.1 og Bilag 1.1 (nyanlæg i påfyldning)', 'Bundbredde_min': B_DITCH,
-        'Dybde_min': D_DITCH, 'Skraaningsanlaeg': '1:1,5', 'Laengdefald_min': '2 o/oo', 'Groeftebanket': GB,
-        'Afloeb': 'Brønd min. ø300 mm med sandfang og halvkugleformet rist i lavpunkter'}
+dstyle = style('Ditch (excavation)', (0.45, 0.62, 0.78))
+bn11 = {'Standard': 'Banedanmark BN1-11-1 (01.10.2006), section 12.1 and Bilag 1.1 (new works in fill)', 'BottomWidth_min': B_DITCH,
+        'Depth_min': D_DITCH, 'SideSlope': '1:1.5', 'LongitudinalFall_min': '2 o/oo', 'DitchBench': GB,
+        'Outlet': 'Well min. ø300 mm with sand trap and domed grating at the low points'}
 cut_els = []
-for side, name in (('left', 'Banegrøft venstre'), ('right', 'Banegrøft højre')):
+for side, name in (('left', 'Track ditch left'), ('right', 'Track ditch right')):
     d = ditch[side]
     pts, tris = [], []
     for fr, pr in zip(frames, d['prof']):
@@ -631,12 +631,12 @@ for side, name in (('left', 'Banegrøft venstre'), ('right', 'Banegrøft højre'
     for a, b, c in ends: tris.append((c, b, a)); tris.append((last + a, last + b, last + c))
     # the solid's orientation does not matter for viewing; IfcEarthworksCut is the excavated volume
     falls = [abs(d['zb'][i + 1] - d['zb'][i]) / (stations[i + 1] - stations[i]) for i in range(len(stations) - 1)]
-    el = cut_els.append(None) or element('IfcEarthworksElement', f'{name} (bund 0,35 m, anlæg 1:1,5)', (pts, tris), part_drain, dstyle, None, 'BANEGRØFT',
-                 psets={'Vispecta_BN1-11-1': {**bn11, 'Dybde_min_model': round(min(d['depth']), 3), 'Dybde_max_model': round(max(d['depth']), 3),
-                                              'Laengdefald_min_model_promille': round(min(falls) * 1000, 2), 'Antal_broende': len(d['lows'])}})
+    el = cut_els.append(None) or element('IfcEarthworksElement', f'{name} (bottom 0.35 m, slopes 1:1.5)', (pts, tris), part_drain, dstyle, None, 'TRACKDITCH',
+                 psets={'Vispecta_BN1-11-1': {**bn11, 'Depth_min_model': round(min(d['depth']), 3), 'Depth_max_model': round(max(d['depth']), 3),
+                                              'LongitudinalFall_min_model_permille': round(min(falls) * 1000, 2), 'NumberOfWells': len(d['lows'])}})
     cut_els[-1] = el
     # outlet wells at the low points
-    wstyle = style('Brønd (PE/beton)', (0.30, 0.30, 0.32))
+    wstyle = style('Well (PE/concrete)', (0.30, 0.30, 0.32))
     sgn = 1 if side == 'left' else -1
     for i in d['lows']:
         if abs(stations[i] - STREAM[0]) < 12:
@@ -652,16 +652,16 @@ for side, name in (('left', 'Banegrøft venstre'), ('right', 'Banegrøft højre'
             k2 = (k + 1) % m
             wt += [(k, k + m, k2 + m), (k, k2 + m, k2)]
         for k in range(1, m - 1): wt += [(0, k, k + 1), (m, m + k + 1, m + k)]
-        element('IfcDistributionChamberElement', f'Brønd {name.split()[-1]} st. {START_STATION + stations[i]:.0f} (ø315 med sandfang)', (wp, wt), part_drain, wstyle, 'SUMP',
-                psets={'Vispecta_BN1-11-1': {'Norm': 'Banedanmark BN1-11-1, afsnit 12.1', 'Indvendig_diameter_mm': 315, 'Sandfang': True,
-                                             'Rist': 'Halvkugleformet opadhvælvet, ribbeafstand 25–50 mm', 'Station': round(START_STATION + stations[i], 1)}})
+        element('IfcDistributionChamberElement', f'Well {name.split()[-1]} st. {START_STATION + stations[i]:.0f} (ø315 with sand trap)', (wp, wt), part_drain, wstyle, 'SUMP',
+                psets={'Vispecta_BN1-11-1': {'Standard': 'Banedanmark BN1-11-1, section 12.1', 'InnerDiameter_mm': 315, 'SandTrap': True,
+                                             'Grating': 'Domed, bar spacing 25–50 mm', 'Station': round(START_STATION + stations[i], 1)}})
         # outlet pipe (PVC ø200) from the well, 12 m out at right angles with a fall of 5 permille, to the recipient (field drain)
         z_in = zc - WELL_H + 0.25
         v_end = pr[3][0] + sgn * 12.0
         L_ = abs(v_end - vc)
-        element('IfcPipeSegment', f'Afløbsledning ø200 fra brønd st. {START_STATION + stations[i]:.0f} til recipient', cyl(w3(fr, vc, 0, z_in), w3(fr, v_end, 0, z_in - 0.005 * L_), 0.1, 10),
-                part_drain, style('Afløbsledning (PVC)', (0.72, 0.40, 0.22)), 'RIGIDSEGMENT',
-                psets={'Vispecta_BN1-11-1': {'Dimension': 'PVC ø200', 'Fald': '5 o/oo', 'Udloeb': 'Recipient (markdræn), uden for modellen'}})
+        element('IfcPipeSegment', f'Outlet pipe ø200 from the well at st. {START_STATION + stations[i]:.0f} to the receiving water', cyl(w3(fr, vc, 0, z_in), w3(fr, v_end, 0, z_in - 0.005 * L_), 0.1, 10),
+                part_drain, style('Outlet pipe (PVC)', (0.72, 0.40, 0.22)), 'RIGIDSEGMENT',
+                psets={'Vispecta_BN1-11-1': {'Dimension': 'PVC ø200', 'Fall': '5 o/oo', 'Outfall': 'Receiving water (field drain), outside the model'}})
     # lining where the ditch runs into the stream: concrete slabs 500 x 500 x 50 on 100 mm cement-bound gravel (BN1-11-1, 12.1)
     idx = [k for k, x in enumerate(stations) if BR_S0 <= x <= BR_S1]
     def lining(pr, t):
@@ -669,10 +669,10 @@ for side, name in (('left', 'Banegrøft venstre'), ('right', 'Banegrøft højre'
         bot = [(v, z - t) for v, z in top]
         return top + bot[::-1]
     sts_ = [stations[k] for k in idx]; frs_ = [frames[k] for k in idx]
-    element('IfcCovering', f'{name}: udløb til vandløb, beklædning med betonfliser', gloft('p', sts_, frs_, [{'p': lining(d['prof'][k], 0.15)} for k in idx]),
-            part_drain, style('Betonfliser', (0.70, 0.70, 0.68)), 'CLADDING',
-            psets={'Vispecta_BN1-11-1': {'Norm': 'BN1-11-1 afsnit 12.1 (større tilløb: grøftesider og bund beklædes)', 'Fliser': '500 x 500 x 50 mm',
-                                         'Underlag': '100 mm cementstabiliseret grus'}})
+    element('IfcCovering', f'{name}: outlet to the stream, concrete slab lining', gloft('p', sts_, frs_, [{'p': lining(d['prof'][k], 0.15)} for k in idx]),
+            part_drain, style('Concrete slabs', (0.70, 0.70, 0.68)), 'CLADDING',
+            psets={'Vispecta_BN1-11-1': {'Standard': 'BN1-11-1 section 12.1 (larger inflow: ditch sides and bottom are lined)', 'Slabs': '500 x 500 x 50 mm',
+                                         'Bedding': '100 mm cement-bound gravel'}})
 
 # ------------------------------------------------------------------ terrain with the ditches cut in
 CUR[0] = '08-Terraen'
@@ -694,7 +694,7 @@ for r in range(len(stations) - 1):
     for c in range(nv - 1):
         a0, b0 = r * nv + c, (r + 1) * nv + c
         tt += [(a0, a0 + 1, b0 + 1), (a0, b0 + 1, b0)]
-terrain = element('IfcGeographicElement', 'Terræn (med grøfter)', (tp, tt), site, style('Terræn', (0.55, 0.68, 0.45)), 'TERRAIN', closed=False)
+terrain = element('IfcGeographicElement', 'Terrain (with ditches)', (tp, tt), site, style('Terrain', (0.55, 0.68, 0.45)), 'TERRAIN', closed=False)
 # the ditches are excavations in the terrain (IfcEarthworksCut voids the terrain); the terrain surface already has them cut in
 
 
@@ -776,13 +776,13 @@ def hprofile(b, tf=0.0175, tw=0.010):
 
 nsp = max(1, math.ceil(TOTAL1 / SPAN_MAX)); SPAN = TOTAL1 / nsp
 mast_s = [i * SPAN for i in range(nsp + 1)]
-st_fnd = style('Mastefundament (beton)', (0.70, 0.70, 0.68))
-st_mast = style('Mast (stål, brun)', (0.42, 0.24, 0.15))
-st_tube = style('K-ophæng (aluminium)', (0.78, 0.80, 0.82))
+st_fnd = style('Mast foundation (concrete)', (0.70, 0.70, 0.68))
+st_mast = style('Mast (steel, brown)', (0.42, 0.24, 0.15))
+st_tube = style('Cantilever (aluminium)', (0.78, 0.80, 0.82))
 st_ins = style('Isolator', (0.55, 0.36, 0.25))
-st_wire = style('Køreledning (Cu)', (0.72, 0.45, 0.20))
-ocs_ps = {'System': 'Siemens Sicat SX, 25 kV 50 Hz (AT-forsyning)', 'Kilde': 'BN1-214-3 KI-Sicat (04.02.2026), Bilag 1.1; BN1-6-7 note 1 til figur 15.1-3',
-          'Antaget': 'Køretrådshøjde 5,50 m, systemhøjde 1,60 m, siksak ±0,20 m + halv pilhøjde i kurver, spænd ca. 60 m (FKI/BN1-105/106 ikke offentlige)'}
+st_wire = style('Contact line (Cu)', (0.72, 0.45, 0.20))
+ocs_ps = {'System': 'Siemens Sicat SX, 25 kV 50 Hz (AT feed)', 'Source': 'BN1-214-3 KI-Sicat (04.02.2026), Bilag 1.1; BN1-6-7 note 1 to figure 15.1-3',
+          'Assumed': 'Contact wire height 5.50 m, system height 1.60 m, stagger ±0.20 m + half the versine in curves, spans about 60 m (FKI/BN1-105/106 not public)'}
 
 def place(el, parts):
     run('aggregate.assign_object', relating_object=el, products=parts)
@@ -816,15 +816,15 @@ for i, s in enumerate(mast_s):
         checks['trough_gap'].append(abs(c + side * (RHD / 2 + RAIL_FOOT + CT_RAIL) - c) and (CT_IN - (abs(vm - c) + FND_D / 2)))
         checks['ballast_gap'].append(abs(vm - c) - FND_D / 2)   # foundation face from the track centre (>= 2.70 m)
         tag = f'{START_STATION + s:.0f}'
-        name = f'Spor {k + 1} st. {tag}'
+        name = f'track {k + 1} st. {tag}'
         a_mast = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Mast {name}', predefined_type='MAST')
         run('geometry.edit_object_placement', product=a_mast)
         run('spatial.assign_container', products=[a_mast], relating_structure=part_ocs); fagtag(a_mast)
-        f_el = element('IfcFooting', f'Mastefundament {name} (ø{FND_D * 1000:.0f} × {FND_L:.1f} m)', fnd, part_ocs, st_fnd, 'USERDEFINED', 'MASTFUNDAMENT',
-                       psets={'Vispecta_Koereledning': {**ocs_ps, 'Station': round(START_STATION + s, 1), 'Spor': k + 1}})
+        f_el = element('IfcFooting', f'Mast foundation {name} (ø{FND_D * 1000:.0f} × {FND_L:.1f} m)', fnd, part_ocs, st_fnd, 'USERDEFINED', 'MASTFOUNDATION',
+                       psets={'Vispecta_OverheadLine': {**ocs_ps, 'Station': round(START_STATION + s, 1), 'Track': k + 1}})
         m_el = element('IfcColumn', f'Mast {name} (HE 260 B)', mast, part_ocs, st_mast, 'USERDEFINED', 'MAST',
-                       psets={'Vispecta_Koereledning': {**ocs_ps, 'Station': round(START_STATION + s, 1), 'Spor': k + 1,
-                                                        'Afstand_mastflade_spormidte': MAST_FACE, 'Hoejde_over_fundament': round(z_top - z_ft, 3)}})
+                       psets={'Vispecta_OverheadLine': {**ocs_ps, 'Station': round(START_STATION + s, 1), 'Track': k + 1,
+                                                        'MastFaceToTrackCentre': MAST_FACE, 'HeightAboveFoundation': round(z_top - z_ft, 3)}})
         place(a_mast, [f_el, m_el])
         # K-ophæng: bærerør (top) to the messenger, stagrør (diagonal) from low on the mast, hængerør and styrearm to the contact wire
         vf = vm - side * MAST_B / 2                       # mast face towards the track
@@ -846,16 +846,16 @@ for i, s in enumerate(mast_s):
         hanger = cyl(p(sa_root[0], sa_root[1]), p(sa_root[0], z_stag), R_TUBE * 0.6)
         arm = cyl(p(*sa_root), p(C[0], C[1]), R_TUBE * 0.5)
         hook = cyl(p(M[0], M[1] - 0.02), p(M[0], M[1] + 0.06), R_TUBE * 0.5)
-        a_k = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'K-ophæng {name}', predefined_type='SUPPORTINGASSEMBLY')
+        a_k = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Cantilever {name}', predefined_type='SUPPORTINGASSEMBLY')
         run('geometry.edit_object_placement', product=a_k)
         run('spatial.assign_container', products=[a_k], relating_structure=part_ocs); fagtag(a_k)
         parts = [
-            element('IfcMember', f'Bærerør {name}', merge(top_tube, hook), part_ocs, st_tube, 'MEMBER'),
-            element('IfcMember', f'Stagrør {name}', merge(stag, hanger), part_ocs, st_tube, 'STRUT'),
-            element('IfcMember', f'Styrearm {name}', arm, part_ocs, st_tube, 'MEMBER',
-                    psets={'Vispecta_Koereledning': {'Siksak_venstre_positiv': round(e_left, 3), 'Koeretraadshoejde_over_SO': CW_H}}),
-            element('IfcDiscreteAccessory', f'Isolator bærerør {name}', cyl(ins1_a, ins1_b, R_INS, 10), part_ocs, st_ins, 'INSULATOR'),
-            element('IfcDiscreteAccessory', f'Isolator stagrør {name}', cyl(ins2_a, ins2_b, R_INS, 10), part_ocs, st_ins, 'INSULATOR'),
+            element('IfcMember', f'Bracket tube {name}', merge(top_tube, hook), part_ocs, st_tube, 'MEMBER'),
+            element('IfcMember', f'Stay tube {name}', merge(stag, hanger), part_ocs, st_tube, 'STRUT'),
+            element('IfcMember', f'Steady arm {name}', arm, part_ocs, st_tube, 'MEMBER',
+                    psets={'Vispecta_OverheadLine': {'Stagger_left_positive': round(e_left, 3), 'ContactWireHeightAboveSO': CW_H}}),
+            element('IfcDiscreteAccessory', f'Insulator bracket tube {name}', cyl(ins1_a, ins1_b, R_INS, 10), part_ocs, st_ins, 'INSULATOR'),
+            element('IfcDiscreteAccessory', f'Insulator stay tube {name}', cyl(ins2_a, ins2_b, R_INS, 10), part_ocs, st_ins, 'INSULATOR'),
         ]
         place(a_k, parts)
 
@@ -874,10 +874,10 @@ for k, c, side in tracks:
         nd = max(1, math.ceil((L - 2 * DROP_FIRST) / DROP_MAX))
         ts = [(DROP_FIRST + (L - 2 * DROP_FIRST) * q / nd) / L for q in range(nd + 1)]
         drops = merge(*[cyl(lerp(c0, c1, t), msg(t), R_DR, 5) for t in ts])
-        tag = f'Spor {k + 1} st. {START_STATION + s0:.0f}–{START_STATION + s1:.0f}'
-        element('IfcCableSegment', f'Køretråd {tag} (AC-120 CuAg)', cyl(c0, c1, R_CW, 6), part_ocs, st_wire, 'CONTACTWIRESEGMENT')
-        element('IfcCableCarrierSegment', f'Bæretov {tag} (Bz II 70)', mw, part_ocs, st_wire, 'CATENARYWIRE')
-        element('IfcCableCarrierSegment', f'Hængere {tag} ({len(ts)} stk.)', drops, part_ocs, st_wire, 'DROPPER')
+        tag = f'track {k + 1} st. {START_STATION + s0:.0f}–{START_STATION + s1:.0f}'
+        element('IfcCableSegment', f'Contact wire {tag} (AC-120 CuAg)', cyl(c0, c1, R_CW, 6), part_ocs, st_wire, 'CONTACTWIRESEGMENT')
+        element('IfcCableCarrierSegment', f'Messenger wire {tag} (Bz II 70)', mw, part_ocs, st_wire, 'CATENARYWIRE')
+        element('IfcCableCarrierSegment', f'Droppers {tag} ({len(ts)} pcs.)', drops, part_ocs, st_wire, 'DROPPER')
         # lateral deviation of the contact wire from the track centre along the span (plan)
         for q in range(11):
             t = q / 10; sm = s0 + (s1 - s0) * t
@@ -973,18 +973,18 @@ for bp_ in (br_super, br_sub): bp_.UsageType = 'LONGITUDINAL'
 run('aggregate.assign_object', relating_object=site, products=[bridge_fac])
 run('aggregate.assign_object', relating_object=bridge_fac, products=[br_super, br_sub])
 for p_ in (bridge_fac, br_super, br_sub): run('geometry.edit_object_placement', product=p_)
-bn59 = {'Norm': 'Banedanmark BN1-59-5 (20.11.2024), afsnit 11.2', 'Fri_bredde': round(vl_rail - vr_rail, 3), 'Krav_fri_bredde': 4.0 + FS + 4.0,
-        'Afstand_CL_spor_inderside_raekvaerk': BR_FREE, 'Servicepassage': BR_PASS, 'Kantopspring': BR_KANT, 'Krav_kantopspring': '300 + 200 mm (+ tolerance)',
-        'SO_til_overside_daek_min': BR_SO_DECK, 'Tvaerfald': '25 o/oo', 'Laengdefald': '10 o/oo', 'Kontrafald': '110 o/oo'}
-st_con = style('Beton (bro)', (0.74, 0.74, 0.72))
-element('IfcSlab', 'Brodæk (betonplade, 20 m)', loft('slab'), br_super, st_con, 'USERDEFINED', 'BRIDGEDECK', psets={'Vispecta_BN1-59-5': bn59})
-element('IfcCovering', 'Beskyttelsesbeton (70 mm)', loft('topping'), br_super, style('Beskyttelsesbeton', (0.80, 0.80, 0.78)), 'TOPPING')
-element('IfcCovering', 'Fugtisolering (5 mm, svejset bitumenmembran)', loft('membrane'), br_super, style('Fugtisolering', (0.10, 0.10, 0.12)), 'MEMBRANE')
-element('IfcBeam', 'Kantbjælke venstre', loft('kb_l'), br_super, st_con, 'EDGEBEAM')
-element('IfcBeam', 'Kantbjælke højre', loft('kb_r'), br_super, st_con, 'EDGEBEAM')
+bn59 = {'Standard': 'Banedanmark BN1-59-5 (20.11.2024), section 11.2', 'FreeWidth': round(vl_rail - vr_rail, 3), 'RequiredFreeWidth': 4.0 + FS + 4.0,
+        'TrackCentreToRailingInside': BR_FREE, 'ServicePassage': BR_PASS, 'EdgeUpstand': BR_KANT, 'RequiredEdgeUpstand': '300 + 200 mm (+ tolerance)',
+        'SOToTopOfDeck_min': BR_SO_DECK, 'CrossFall': '25 o/oo', 'LongitudinalFall': '10 o/oo', 'CounterFall': '110 o/oo'}
+st_con = style('Concrete (bridge)', (0.74, 0.74, 0.72))
+element('IfcSlab', 'Bridge deck (concrete slab, 20 m)', loft('slab'), br_super, st_con, 'USERDEFINED', 'BRIDGEDECK', psets={'Vispecta_BN1-59-5': bn59})
+element('IfcCovering', 'Protection concrete (70 mm)', loft('topping'), br_super, style('Protection concrete', (0.80, 0.80, 0.78)), 'TOPPING')
+element('IfcCovering', 'Waterproofing (5 mm, welded bitumen membrane)', loft('membrane'), br_super, style('Waterproofing', (0.10, 0.10, 0.12)), 'MEMBRANE')
+element('IfcBeam', 'Edge beam left', loft('kb_l'), br_super, st_con, 'EDGEBEAM')
+element('IfcBeam', 'Edge beam right', loft('kb_r'), br_super, st_con, 'EDGEBEAM')
 CUR[0] = '02-Spor'
-element('IfcCourse', 'Ballast på bro (gennemgående, min. 100 mm over dækket)', loft('bal'), part_sub, style('Ballast', (0.55, 0.55, 0.53)), 'BALLASTBED',
-        psets={'Vispecta_BN1-59-5': {'Norm': 'BN1-59-5 11.2.2 og BN1-6-7', 'Bt_min': BT}})
+element('IfcCourse', 'Ballast on the bridge (continuous, min. 100 mm over the deck)', loft('bal'), part_sub, style('Ballast', (0.55, 0.55, 0.53)), 'BALLASTBED',
+        psets={'Vispecta_BN1-59-5': {'Standard': 'BN1-59-5 11.2.2 and BN1-6-7', 'Bt_min': BT}})
 CUR[0] = '05-Bro'
 # abutment walls: under the deck ends, across the whole embankment, from 1 m below the stream banks
 def abutment(s0, s1):
@@ -997,21 +997,21 @@ def abutment(s0, s1):
     wall = [(vl_out, zb), (vl_out, bs['soffit'] - BRG), (vr_out, bs['soffit'] - BRG), (vr_out, zb)]
     wing_r = [(vr_out, zb), (vr_out, outer_r[1] - XP * (vr_out - outer_r[0])), (outer_r[0], outer_r[1]), (toe_r[0], toe_r[1]), (toe_r[0], zb)]
     return {'w': wall, 'wl': wing_l, 'wr': wing_r, 'soffit': bs['soffit']}
-for nm, a, b in (('Landfæste nord (st. 12+195)', BR_S0, BR_S0 + BR_WALL), ('Landfæste syd (st. 12+215)', BR_S1 - BR_WALL, BR_S1)):
+for nm, a, b in (('Abutment north (st. 12+195)', BR_S0, BR_S0 + BR_WALL), ('Abutment south (st. 12+215)', BR_S1 - BR_WALL, BR_S1)):
     pa, pb = abutment(a, a), abutment(b, b)
     sts, frs = [a, b], [frame(basis1, a), frame(basis1, b)]
     sc_ = [pa, pb]
     element('IfcWall', nm, loft('w', sts, frs, sc_), br_sub, st_con, 'RETAININGWALL')
-    element('IfcWall', nm.replace('Landfæste', 'Fløjvæg venstre,'), loft('wl', sts, frs, sc_), br_sub, st_con, 'RETAININGWALL')
-    element('IfcWall', nm.replace('Landfæste', 'Fløjvæg højre,'), loft('wr', sts, frs, sc_), br_sub, st_con, 'RETAININGWALL')
+    element('IfcWall', nm.replace('Abutment', 'Wing wall left,'), loft('wl', sts, frs, sc_), br_sub, st_con, 'RETAININGWALL')
+    element('IfcWall', nm.replace('Abutment', 'Wing wall right,'), loft('wr', sts, frs, sc_), br_sub, st_con, 'RETAININGWALL')
     sm = (a + b) / 2; frm = frame(basis1, sm); zs = br_section(sm)['soffit']
     for vb in (2.0, -1.0, -3.5, -6.5):   # elastomeric bearings 400 x 300 x 60 mm under the slab
-        element('IfcBearing', f'Leje {nm.split()[1]} v = {vb:+.1f} m (elastomer 400×300×60)',
+        element('IfcBearing', f'Bearing {nm.split()[1]} v = {vb:+.1f} m (elastomeric 400×300×60)',
                 prism([(-0.20, -0.15), (0.20, -0.15), (0.20, 0.15), (-0.20, 0.15)], zs - 0.06, zs, frm, vb), br_sub,
-                style('Leje (elastomer)', (0.15, 0.15, 0.15)), 'ELASTOMERIC')
+                style('Bearing (elastomeric)', (0.15, 0.15, 0.15)), 'ELASTOMERIC')
 # railings with ballast screens
-st_steel = style('Rækværk (stål, galvaniseret)', (0.62, 0.64, 0.66))
-for nm, vr_, side, ktk in (('venstre', vl_rail, 1, 0), ('højre', vr_rail, -1, 1)):
+st_steel = style('Railing (steel, galvanised)', (0.62, 0.64, 0.66))
+for nm, vr_, side, ktk in (('left', vl_rail, 1, 0), ('right', vr_rail, -1, 1)):
     parts = []
     vpost = vr_ + side * 0.06
     for i, x in enumerate(br_st[::2]):
@@ -1021,10 +1021,10 @@ for nm, vr_, side, ktk in (('venstre', vl_rail, 1, 0), ('højre', vr_rail, -1, 1
     k0, k1 = br_section(BR_S0)['kt'][ktk], br_section(BR_S1)['kt'][ktk]
     for hh in (1.20, 0.60):
         parts.append(cyl(w3(p0, vpost, 0, k0 + hh), w3(p1, vpost, 0, k1 + hh), 0.03, 8))
-    rail_el = element('IfcRailing', f'Rækværk {nm} (h = 1,20 m)', merge(*parts), br_super, st_steel, 'GUARDRAIL')
+    rail_el = element('IfcRailing', f'Railing {nm} (h = 1.20 m)', merge(*parts), br_super, st_steel, 'GUARDRAIL')
     # ballast screen: a plate at the foot of the railing, inside face at 4.00 m from the track centre
     sc_ = [{'p': [(vr_, k0), (vr_ + side * 0.01, k0), (vr_ + side * 0.01, k0 + 0.30), (vr_, k0 + 0.30)][::side]}, {'p': [(vr_, k1), (vr_ + side * 0.01, k1), (vr_ + side * 0.01, k1 + 0.30), (vr_, k1 + 0.30)][::side]}]
-    element('IfcPlate', f'Ballastskærm {nm}', loft('p', [BR_S0, BR_S1], [p0, p1], sc_), br_super, st_steel, 'USERDEFINED', 'BALLASTSKAERM')
+    element('IfcPlate', f'Ballast screen {nm}', loft('p', [BR_S0, BR_S1], [p0, p1], sc_), br_super, st_steel, 'USERDEFINED', 'BALLASTSCREEN')
 # checks
 bt_min = min(track_pt(x, c, sg * RHD / 2, RAIL_H + PAD + SL_H)[1] - deck_z(x, c + sg * RHD / 2) for x in (BR_S0, BR_S1) for c in TRACKS for sg in (-1, 1))
 so_min = min(track_pt(x, c, sg * RHD / 2, 0.0)[1] - deck_z(x, c + sg * RHD / 2) for x in (BR_S0, BR_S1) for c in TRACKS for sg in (-1, 1))
@@ -1035,13 +1035,13 @@ print(f'bridge: free width {vl_rail - vr_rail:.2f} m, edge beam foot {BR_KB_IN:.
 
 # ------------------------------------------------------------------ transition wedges (BN1-6-7, figure 12.1-1)
 CUR[0] = '03-Jord'
-st_sg = style('Stabilt grus (kile)', (0.84, 0.72, 0.48))
-for nm, lo, hi, s_wall in (('nord', BR_S0 - LOZ, BR_S0 - FILTER_W, BR_S0), ('syd', BR_S1 + FILTER_W, BR_S1 + LOZ, BR_S1)):
+st_sg = style('Stable gravel (wedge)', (0.84, 0.72, 0.48))
+for nm, lo, hi, s_wall in (('north', BR_S0 - LOZ, BR_S0 - FILTER_W, BR_S0), ('south', BR_S1 + FILTER_W, BR_S1 + LOZ, BR_S1)):
     idx = [i for i, x in enumerate(stations) if lo - 1e-9 <= x <= hi + 1e-9]
     sts = [stations[i] for i in idx]; frs = [frames[i] for i in idx]; scs = [{'w': secs[i]['wedge']} for i in idx]
-    element('IfcCourse', f'Aflastningskile {nm} (stabilt grus, Loz = {LOZ:.0f} m)', loft('w', sts, frs, scs), part_sub, st_sg, 'USERDEFINED', 'SUBBALLAST',
-            psets={'Vispecta_BN1-6-7': {'Norm': 'BN1-6-7 afsnit 15.1 og figur 12.1-1 (overgangszone ved underføring)', 'Loz': LOZ, 'Krav_Loz_160_200': 17.0,
-                                        'Dybde_under_stabilt_grus_ved_bro': WEDGE_D, 'Materiale': 'Stabilt grus', 'EV2_ved_underfoering_MPa': 120}})
+    element('IfcCourse', f'Transition wedge {nm} (stable gravel, Loz = {LOZ:.0f} m)', loft('w', sts, frs, scs), part_sub, st_sg, 'USERDEFINED', 'SUBBALLAST',
+            psets={'Vispecta_BN1-6-7': {'Standard': 'BN1-6-7 section 15.1 and figure 12.1-1 (transition zone at an underpass)', 'Loz': LOZ, 'RequiredLoz_160_200': 17.0,
+                                        'DepthBelowStableGravelAtBridge': WEDGE_D, 'Material': 'Stable gravel', 'EV2_at_underpass_MPa': 120}})
     CUR[0] = '04-Afvanding'
     # filter material against the back of the abutment and a drain pipe at the bottom of the wedge
     sgn = -1 if s_wall == BR_S0 else 1                    # from the wall into the embankment
@@ -1051,32 +1051,32 @@ for nm, lo, hi, s_wall in (('nord', BR_S0 - LOZ, BR_S0 - FILTER_W, BR_S0), ('syd
     pl_l = (top_l[0] - EMB * UT1, top_l[1] + UT1); pl_r = (top_r[0] + EMB * UT1, top_r[1] + UT1)   # planum edges
     poly_full = [(bot_l[0], bot_l[1]), pl_l, (VR, w[1][1] + UT1), pl_r, (bot_r[0], bot_r[1]), (VR, w[4][1])]
     f0, f1 = frame(basis1, min(s_wall, a_back)), frame(basis1, max(s_wall, a_back))
-    element('IfcCourse', f'Filtermateriale bag landfæste {nm}', loft('p', [min(s_wall, a_back), max(s_wall, a_back)], [f0, f1], [{'p': poly_full}, {'p': poly_full}]),
-            part_drain, style('Filtermateriale', (0.78, 0.76, 0.70)), 'USERDEFINED', 'FILTER')
+    element('IfcCourse', f'Filter material behind the {nm} abutment', loft('p', [min(s_wall, a_back), max(s_wall, a_back)], [f0, f1], [{'p': poly_full}, {'p': poly_full}]),
+            part_drain, style('Filter material', (0.78, 0.76, 0.70)), 'USERDEFINED', 'FILTER')
     fm_ = frame(basis1, s_wall + sgn * FILTER_W / 2)
     zb_l, zb_r = bot_l[1] + DRAIN_D, bot_r[1] + DRAIN_D
-    element('IfcPipeSegment', f'Drænrør bag landfæste {nm} (ø160, BN1-11)', cyl(w3(fm_, bot_l[0] - 0.3, 0, zb_l), w3(fm_, bot_r[0] + 0.3, 0, zb_r), DRAIN_D / 2, 12),
-            part_drain, style('Drænrør (PP)', (0.15, 0.15, 0.15)), 'USERDEFINED', 'DRAIN')
+    element('IfcPipeSegment', f'Drain pipe behind the {nm} abutment (ø160, BN1-11)', cyl(w3(fm_, bot_l[0] - 0.3, 0, zb_l), w3(fm_, bot_r[0] + 0.3, 0, zb_r), DRAIN_D / 2, 12),
+            part_drain, style('Drain pipe (PP)', (0.15, 0.15, 0.15)), 'USERDEFINED', 'DRAIN')
     CUR[0] = '03-Jord'
 print('wedges: at the abutments the stable gravel goes', round(wedge_depth(BR_S0), 3), 'm below the planum (normal', UT1, 'm), running out over', LOZ, 'm on both sides')
 
 
 # ------------------------------------------------------------------ bridge: stairs and cable ducts in the edge beams
 CUR[0] = '05-Bro'
-st_stair = style('Trappe (beton)', (0.70, 0.70, 0.68))
-st_steel_hr = style('Håndliste (stål, galvaniseret)', (0.62, 0.64, 0.66))
-for s_st, nm in ((BR_S0 - 3.0, 'nord'), (BR_S1 + 3.0, 'syd')):
+st_stair = style('Stair (concrete)', (0.70, 0.70, 0.68))
+st_steel_hr = style('Handrail (steel, galvanised)', (0.62, 0.64, 0.66))
+for s_st, nm in ((BR_S0 - 3.0, 'north'), (BR_S1 + 3.0, 'south')):
     sc = section(s_st, lambda v, s=s_st: terrain_at(s_st, v))
     fr = frame(basis1, s_st)
-    for key, side, sn in (('muld_l', 1, 'venstre'), ('muld_r', -1, 'højre')):
+    for key, side, sn in (('muld_l', 1, 'left'), ('muld_r', -1, 'right')):
         B, T2 = sc[key][1], sc[key][2]
         n = max(2, math.ceil((B[1] - T2[1]) / 0.17)); r_ = (B[1] - T2[1]) / n; g_ = (T2[0] - B[0]) / n
         steps = []
         for k in range(n):
             v0, v1_ = B[0] + g_ * k, B[0] + g_ * (k + 1); zt_ = B[1] - r_ * (k + 1) + r_
             steps.append(prism([(min(v0, v1_) - B[0], -0.5), (max(v0, v1_) - B[0], -0.5), (max(v0, v1_) - B[0], 0.5), (min(v0, v1_) - B[0], 0.5)], zt_ - 0.30, zt_ - r_ * 0 , fr, B[0]))
-        element('IfcStair', f'Trappe {nm} {sn} (servicepassage → terræn, {n} trin)', merge(*steps), br_sub, st_stair, 'STRAIGHT_RUN_STAIR',
-                psets={'Vispecta_BN1-59-5': {'Norm': 'BN1-59-5 11.2.2: trappetrin ved højdeforskel >= 0,5 m', 'Trin': n, 'Stigning_m': round(r_, 3), 'Grund_m': round(abs(g_), 3)}})
+        element('IfcStair', f'Stair {nm} {sn} (service passage → terrain, {n} steps)', merge(*steps), br_sub, st_stair, 'STRAIGHT_RUN_STAIR',
+                psets={'Vispecta_BN1-59-5': {'Standard': 'BN1-59-5 11.2.2: steps where the height difference >= 0.5 m', 'Steps': n, 'Riser_m': round(r_, 3), 'Tread_m': round(abs(g_), 3)}})
         # handrails on both sides: 0.90 m above the nosings, posts at every third step and at the ends
         parts_hr = []
         for a_ in (-0.55, 0.55):
@@ -1085,16 +1085,16 @@ for s_st, nm in ((BR_S0 - 3.0, 'nord'), (BR_S1 + 3.0, 'syd')):
             for k in list(range(0, n, 3)) + [n - 1]:
                 vk = B[0] + g_ * (k + 0.5); zk = B[1] - r_ * k
                 parts_hr.append(cyl(w3(fr, vk, a_, zk), w3(fr, vk, a_, zk + 0.90), 0.02, 6))
-        element('IfcRailing', f'Håndliste trappe {nm} {sn} (h = 0,90 m, begge sider)', merge(*parts_hr), br_sub, st_steel_hr, 'HANDRAIL')
+        element('IfcRailing', f'Handrail stair {nm} {sn} (h = 0.90 m, both sides)', merge(*parts_hr), br_sub, st_steel_hr, 'HANDRAIL')
 CUR[0] = '07-El-og-kabler'
-st_duct = style('Kabelrør (PE)', (0.95, 0.55, 0.10))
-for (vkb, ktk, sg, sn) in ((vl_kb, 0, 1, 'venstre'), (vr_kb, 1, -1, 'højre')):
+st_duct = style('Cable duct (PE)', (0.95, 0.55, 0.10))
+for (vkb, ktk, sg, sn) in ((vl_kb, 0, 1, 'left'), (vr_kb, 1, -1, 'right')):
     for j, dv in enumerate((0.45, 0.75)):
         pts_ = []
         for x in (BR_S0, BR_S1):
             frx = frame(basis1, x); kt = br_section(x)['kt'][ktk]
             pts_.append(w3(frx, vkb + sg * dv, 0, kt - 0.25))
-        element('IfcCableCarrierSegment', f'Kabelkanal i kantbjælke {sn} nr. {j + 1} (PE ø110)', cyl(pts_[0], pts_[1], 0.055, 12), part_cable, st_duct, 'CONDUITSEGMENT')
+        element('IfcCableCarrierSegment', f'Cable duct in the {sn} edge beam no. {j + 1} (PE ø110)', cyl(pts_[0], pts_[1], 0.055, 12), part_cable, st_duct, 'CONDUITSEGMENT')
 
 def rail_section(s_, c, u):
     sg = 1 if u < 0 else -1
@@ -1103,7 +1103,7 @@ def rail_section(s_, c, u):
 
 # ------------------------------------------------------------------ rail welds (aluminothermic, every 120 m)
 CUR[0] = '02-Spor'
-st_weld = style('Svejsning', (0.62, 0.48, 0.30))
+st_weld = style('Weld', (0.62, 0.48, 0.30))
 nw = 0
 for k_, c_ in ((1, TRACKS[0]), (2, TRACKS[1])):
     for j in range(25):
@@ -1115,12 +1115,12 @@ for k_, c_ in ((1, TRACKS[0]), (2, TRACKS[1])):
                 poly = rail_section(x, c_, u_)
                 cx = sum(v for v, z in poly) / len(poly); cz = sum(z for v, z in poly) / len(poly)
                 secs_.append({'w': [(cx + (v - cx) * 1.12, cz + (z - cz) * 1.10) for v, z in poly]})
-            element('IfcFastener', f'Svejsning spor {k_} skinne {"venstre" if key == "l" else "højre"} st. {START_STATION + sw:.0f}', gloft('w', [sw - 0.05, sw + 0.05], [frame(basis1, sw - 0.05), frame(basis1, sw + 0.05)], secs_),
-                    part_t1 if k_ == 1 else part_t2, st_weld, 'WELD', psets={'Vispecta_Spor': {'Type': 'Aluminotermisk svejsning', 'Station': round(START_STATION + sw, 1)}})
+            element('IfcFastener', f'Weld track {k_} {"left" if key == "l" else "right"} rail st. {START_STATION + sw:.0f}', gloft('w', [sw - 0.05, sw + 0.05], [frame(basis1, sw - 0.05), frame(basis1, sw + 0.05)], secs_),
+                    part_t1 if k_ == 1 else part_t2, st_weld, 'WELD', psets={'Vispecta_Track': {'Type': 'Aluminothermic weld', 'Station': round(START_STATION + sw, 1)}})
             nw += 1
 
 # ------------------------------------------------------------------ km marks (BN1-160-1: every 200 m, 3.0 m from the nearest track centre, 2 m above SO)
-st_km = style('Km-mærke (hvid, reflekterende)', (0.98, 0.98, 0.98)); st_post = style('Stander (galvaniseret)', (0.60, 0.62, 0.64))
+st_km = style('Km mark (white, reflective)', (0.98, 0.98, 0.98)); st_post = style('Post (galvanised)', (0.60, 0.62, 0.64))
 nkm = 0
 for km_ in range(int(START_STATION), int(START_STATION + TOTAL1) + 1, 200):
     hm = (km_ // 100) % 10
@@ -1141,17 +1141,17 @@ for km_ in range(int(START_STATION), int(START_STATION + TOTAL1) + 1, 200):
             post = cyl(w3(frk, v_k, 0.0, zg - 0.6), w3(frk, v_k, 0.0, z_b - 0.10), 0.03, 8)
         board = prism([(-0.156, -0.005), (0.156, -0.005), (0.156, 0.005), (-0.156, 0.005)], z_b - 0.156, z_b + 0.156, frk, v_k)
         txt = f'{km_ // 1000},{hm}'
-        element('IfcSign', f'Km-mærke {txt} ({"venstre" if sg > 0 else "højre"})', merge(board, post) if post else board, part_t1 if sg > 0 else part_t2, st_km, 'MARKER',
-                psets={'Vispecta_BN1-160-1': {'Norm': 'BN1-160-1 afsnit 11 og 12.2', 'Km': km_ // 1000, 'Hektometer': hm, 'Tekst': txt,
-                                              'Tavle_mm': '312 x 312', 'Afstand_spormidte': 3.0, 'Hoejde_over_SO': 2.0}})
+        element('IfcSign', f'Km mark {txt} ({"left" if sg > 0 else "right"})', merge(board, post) if post else board, part_t1 if sg > 0 else part_t2, st_km, 'MARKER',
+                psets={'Vispecta_BN1-160-1': {'Standard': 'BN1-160-1 sections 11 and 12.2', 'Km': km_ // 1000, 'Hectometre': hm, 'Text': txt,
+                                              'Board_mm': '312 x 312', 'DistanceToTrackCentre': 3.0, 'HeightAboveSO': 2.0}})
         nkm += 1
 
 # ------------------------------------------------------------------ trees and the stream (landscape)
 CUR[0] = '09-Landskab'
-TREES = [(120, 30, 'Stilkeg (Quercus robur)', 14), (128, 37, 'Stilkeg (Quercus robur)', 12), (141, 31, 'Rødel (Alnus glutinosa)', 10),
-         (612, -34, 'Ask (Fraxinus excelsior)', 13), (624, -41, 'Ask (Fraxinus excelsior)', 11),
-         (880, 34, 'Bøg (Fagus sylvatica)', 16), (892, 41, 'Bøg (Fagus sylvatica)', 15), (905, 30, 'Birk (Betula pendula)', 11),
-         (958, -36, 'Rødel (Alnus glutinosa)', 10), (972, -30, 'Rødel (Alnus glutinosa)', 9)]
+TREES = [(120, 30, 'Pedunculate oak (Quercus robur)', 14), (128, 37, 'Pedunculate oak (Quercus robur)', 12), (141, 31, 'Black alder (Alnus glutinosa)', 10),
+         (612, -34, 'Ash (Fraxinus excelsior)', 13), (624, -41, 'Ash (Fraxinus excelsior)', 11),
+         (880, 34, 'Beech (Fagus sylvatica)', 16), (892, 41, 'Beech (Fagus sylvatica)', 15), (905, 30, 'Silver birch (Betula pendula)', 11),
+         (958, -36, 'Black alder (Alnus glutinosa)', 10), (972, -30, 'Black alder (Alnus glutinosa)', 9)]
 def sphere(c, r, nlat=5, nlon=10):
     pts = [(c[0], c[1], c[2] + r)]
     for i in range(1, nlat):
@@ -1170,15 +1170,15 @@ def sphere(c, r, nlat=5, nlon=10):
     last = len(pts) - 1; b0 = 1 + (nlat - 2) * nlon
     for j in range(nlon): tris.append((last, b0 + (j + 1) % nlon, b0 + j))
     return pts, tris
-st_trunk = style('Træstamme', (0.35, 0.25, 0.17)); st_crown = style('Trækrone', (0.30, 0.48, 0.22))
+st_trunk = style('Tree trunk', (0.35, 0.25, 0.17)); st_crown = style('Tree crown', (0.30, 0.48, 0.22))
 tree_xyz = []
 for st_, v_, sp, h_ in TREES:
     frt = frame(basis1, st_); zg = terrain_at(st_, v_)
     base = w3(frt, v_, 0, zg); r_c = h_ * 0.28
     top = (base[0], base[1], zg + h_ - r_c * 0.9)
     tree_xyz.append((base, h_, r_c))
-    el_t = element('IfcGeographicElement', f'Træ: {sp}, h = {h_} m', merge(cyl((base[0], base[1], zg - 0.3), (base[0], base[1], top[2]), 0.04 * h_ / 2, 8), sphere(top, r_c)),
-                   site, st_crown, 'VEGETATION', psets={'Vispecta_Landskab': {'Art': sp, 'Hoejde_m': h_, 'Kronediameter_m': round(2 * r_c, 1), 'Station': START_STATION + st_, 'Sideafstand_m': v_}})
+    el_t = element('IfcGeographicElement', f'Tree: {sp}, h = {h_} m', merge(cyl((base[0], base[1], zg - 0.3), (base[0], base[1], top[2]), 0.04 * h_ / 2, 8), sphere(top, r_c)),
+                   site, st_crown, 'VEGETATION', psets={'Vispecta_Landscape': {'Species': sp, 'Height_m': h_, 'CrownDiameter_m': round(2 * r_c, 1), 'Station': START_STATION + st_, 'Offset_m': v_}})
 # the stream under the bridge: a water surface
 c_, b_, d_ = STREAM
 wpts = []
@@ -1190,8 +1190,8 @@ wtris = []
 for i in range(22):
     a0 = i * 2
     wtris += [(a0, a0 + 2, a0 + 3), (a0, a0 + 3, a0 + 1)]
-element('IfcGeographicElement', 'Vandløb (vandspejl)', (wpts, wtris), site, style('Vand', (0.35, 0.60, 0.85)), 'USERDEFINED', 'VANDLØB', closed=False,
-        psets={'Vispecta_Landskab': {'Bundbredde_m': b_, 'Dybde_m': d_, 'Anlaeg': '1:2', 'Vanddybde_m': 0.30}})
+element('IfcGeographicElement', 'Stream (water surface)', (wpts, wtris), site, style('Water', (0.35, 0.60, 0.85)), 'USERDEFINED', 'STREAM', closed=False,
+        psets={'Vispecta_Landscape': {'BottomWidth_m': b_, 'Depth_m': d_, 'SideSlope': '1:2', 'WaterDepth_m': 0.30}})
 print(f'welds {nw}; km marks {nkm}; trees {len(TREES)}')
 
 # ================================================================== surroundings (all fictitious, all values assumed)
@@ -1224,11 +1224,11 @@ def tube(pts_, r, n=10):   # a pipe through a polyline (one cylinder per piece)
 def k_at(s):   # index of the station nearest s
     return min(range(len(stations)), key=lambda i: abs(stations[i] - s))
 V_L, V_R = VR + 55.0, VR - 55.0                  # edges of the terrain
-antaget = {'Antaget': 'Fiktivt eksempel: alle mål er antaget'}
+antaget = {'Assumed': 'Fictitious example: all dimensions are assumed'}
 
 # ------------------------------------------------------------------ 132 kV overhead line crossing the railway
 CUR[0] = '11-Hoejspaending'
-fac_hv = facility('132 kV-luftledning (eksisterende)')
+fac_hv = facility('132 kV overhead line (existing)')
 S_HV, HV_SKEW = 480.0, math.radians(15.0)       # crossing at 12+480, 15 degrees off square
 fr_hv = frame(basis1, S_HV)
 def hv_va(u, w):   # line coordinates (u along the line, w across it) -> (v, a) at the crossing
@@ -1240,11 +1240,11 @@ TW_B, TW_T, TW_H, TW_PEAK = 6.0, 1.6, 30.0, 34.0  # tower: base and top width, b
 ARMS = [(20.0, 6.5), (25.5, 4.5)]                  # crossarms: height, half length
 PHASES = [(20.0, -6.0), (20.0, 6.0), (25.5, 4.0)]  # attachment of the phases: arm height, offset w
 INS_L, SAG, SAG_EW = 1.60, 2.20, 1.80
-st_tw = style('Gittermast (stål, galvaniseret)', (0.58, 0.60, 0.62)); st_hvf = style('Fundament (beton)', (0.70, 0.70, 0.68))
-st_hvi = style('Isolator (glas)', (0.35, 0.55, 0.45)); st_hvc = style('Luftledning (Al/St)', (0.25, 0.25, 0.27))
-hv_ps = {'Spaending': '132 kV, 50 Hz, 1 system', 'Line': 'Al/St 380/50', 'Spaendvidde_m': None, **antaget}
+st_tw = style('Lattice tower (steel, galvanised)', (0.58, 0.60, 0.62)); st_hvf = style('Foundation (concrete)', (0.70, 0.70, 0.68))
+st_hvi = style('Insulator (glass)', (0.35, 0.55, 0.45)); st_hvc = style('Overhead conductor (Al/St)', (0.25, 0.25, 0.27))
+hv_ps = {'Voltage': '132 kV, 50 Hz, 1 circuit', 'Conductor': 'Al/St 380/50', 'Span_m': None, **antaget}
 towers = []
-for nm, u0 in (('nord', 50.0), ('syd', -52.0)):
+for nm, u0 in (('north', 50.0), ('south', -52.0)):
     v0, a0 = hv_va(u0, 0.0); z0 = terrain_at(S_HV + a0, v0)
     P = lambda x, y, z, u0=u0, z0=z0: hv_pt(u0 + y, x, z0 + z)
     half = lambda z: (TW_B + (TW_T - TW_B) * min(z, TW_H) / TW_H) / 2
@@ -1267,18 +1267,18 @@ for nm, u0 in (('nord', 50.0), ('syd', -52.0)):
             parts.append(cyl(P(-hl, 0, z_a + 1.4), P(hl, 0, z_a + 1.4), 0.05, 6))
             for sx in (1, -1):
                 parts.append(cyl(P(sx * hl, sy * 0.6, z_a), P(sx * half(z_a + 1.4), 0, z_a + 1.4), 0.04, 6))
-    a_tw = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Gittermast {nm} (132 kV, h = {TW_PEAK:.0f} m)', predefined_type='MAST')
+    a_tw = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Lattice tower {nm} (132 kV, h = {TW_PEAK:.0f} m)', predefined_type='MAST')
     run('geometry.edit_object_placement', product=a_tw); run('spatial.assign_container', products=[a_tw], relating_structure=fac_hv); fagtag(a_tw)
-    tw_el = element('IfcMember', f'Gittermast {nm}, stålkonstruktion', merge(*parts), fac_hv, st_tw, 'MEMBER',
-                    psets={'Vispecta_Hoejspaending': {**hv_ps, 'Masthoejde_m': TW_PEAK, 'Basisbredde_m': TW_B}})
+    tw_el = element('IfcMember', f'Lattice tower {nm}, steelwork', merge(*parts), fac_hv, st_tw, 'MEMBER',
+                    psets={'Vispecta_PowerLine': {**hv_ps, 'TowerHeight_m': TW_PEAK, 'BaseWidth_m': TW_B}})
     fnd = merge(*[pbox(P, sx * TW_B / 2 - 0.8, sx * TW_B / 2 + 0.8, sy * TW_B / 2 - 0.8, sy * TW_B / 2 + 0.8, -2.5, 0.3) for sx in (1, -1) for sy in (1, -1)])
-    f_el = element('IfcFooting', f'Mastefundament {nm} (4 stk. 1,6 × 1,6 × 2,8 m)', fnd, fac_hv, st_hvf, 'PAD_FOOTING')
+    f_el = element('IfcFooting', f'Tower foundation {nm} (4 pcs. 1.6 × 1.6 × 2.8 m)', fnd, fac_hv, st_hvf, 'PAD_FOOTING')
     ins = merge(*[cyl(P(w_, 0, z_a), P(w_, 0, z_a - INS_L), 0.09, 8) for z_a, w_ in PHASES])
-    i_el = element('IfcDiscreteAccessory', f'Isolatorkæder {nm} (3 stk., {INS_L:.1f} m)', ins, fac_hv, st_hvi, 'INSULATOR')
+    i_el = element('IfcDiscreteAccessory', f'Insulator strings {nm} (3 pcs., {INS_L:.1f} m)', ins, fac_hv, st_hvi, 'INSULATOR')
     place(a_tw, [tw_el, f_el, i_el])
     towers.append((u0, z0))
 (u1, z1), (u2, z2) = towers
-hv_ps['Spaendvidde_m'] = u1 - u2
+hv_ps['Span_m'] = u1 - u2
 hv_clear = []
 def hv_wire(w_, h1, h2, sag, r, name, ps):
     pts_ = []
@@ -1289,10 +1289,10 @@ def hv_wire(w_, h1, h2, sag, r, name, ps):
         u_c = (c - VR + w_ * math.sin(HV_SKEW)) / math.cos(HV_SKEW); t = (u_c - u1) / (u2 - u1)
         a_c = u_c * math.sin(HV_SKEW) + w_ * math.cos(HV_SKEW)
         hv_clear.append(z1 + h1 + (z2 - z1 + h2 - h1) * t - 4 * sag * t * (1 - t) - track_pt(S_HV + a_c, c, 0.0, 0.0)[1])
-    return element('IfcCableSegment', name, tube(pts_, r, 8), fac_hv, st_hvc, 'CONDUCTORSEGMENT', psets={'Vispecta_Hoejspaending': ps})
+    return element('IfcCableSegment', name, tube(pts_, r, 8), fac_hv, st_hvc, 'CONDUCTORSEGMENT', psets={'Vispecta_PowerLine': ps})
 for j, (z_a, w_) in enumerate(PHASES):
-    hv_wire(w_, z_a - INS_L, z_a - INS_L, SAG, 0.016, f'Fase L{j + 1} (Al/St 380/50)', {**hv_ps, 'Nedhaeng_m': SAG})
-hv_wire(0.0, TW_PEAK, TW_PEAK, SAG_EW, 0.010, 'Jordline (OPGW)', {**hv_ps, 'Nedhaeng_m': SAG_EW})
+    hv_wire(w_, z_a - INS_L, z_a - INS_L, SAG, 0.016, f'Phase L{j + 1} (Al/St 380/50)', {**hv_ps, 'Sag_m': SAG})
+hv_wire(0.0, TW_PEAK, TW_PEAK, SAG_EW, 0.010, 'Earth wire (OPGW)', {**hv_ps, 'Sag_m': SAG_EW})
 print(f'132 kV line at {START_STATION + S_HV:.0f}: span {u1 - u2:.0f} m, lowest wire {min(hv_clear):.2f} m above SO')
 
 # ------------------------------------------------------------------ road bridge over the railway (3 spans, between two masts)
@@ -1319,136 +1319,164 @@ so_max = max(track_pt(S_RB + da, c, u, 0.0)[1] for c in TRACKS for u in (-RHD / 
 RB_Z0 = so_max + RB_CLEAR + max(rb_h(c + u) + crest(c + u) for c in TRACKS for u in (-1.0, 1.0)) + RB_PAVE + RB_MEM + RB_XF * RB_CORE + 0.02
 zr = lambda v, a=0.0: RB_Z0 - crest(v) + RB_XF * a       # top of the asphalt (also outside the carriageway, as a reference plane)
 zs = lambda v, a=0.0: zr(v, a) - RB_PAVE - RB_MEM        # top of the concrete
-road = run('root.create_entity', ifc_class='IfcRoad', name='Kommunevej (overført)')
-rb = run('root.create_entity', ifc_class='IfcBridge', name=f'Vejbro over banen, st. {START_STATION + S_RB:.0f}', predefined_type='GIRDER')
-rb_sup = run('root.create_entity', ifc_class='IfcBridgePart', name='Overbygning (brodæk og udstyr)', predefined_type='SUPERSTRUCTURE')
-rb_sub = run('root.create_entity', ifc_class='IfcBridgePart', name='Underbygning (landfæster og mellemunderstøtninger)', predefined_type='SUBSTRUCTURE')
+road = run('root.create_entity', ifc_class='IfcRoad', name='Municipal road (overpass)')
+rb = run('root.create_entity', ifc_class='IfcBridge', name=f'Road bridge over the railway, st. {START_STATION + S_RB:.0f}', predefined_type='GIRDER')
+rb_sup = run('root.create_entity', ifc_class='IfcBridgePart', name='Superstructure (deck and equipment)', predefined_type='SUPERSTRUCTURE')
+rb_sub = run('root.create_entity', ifc_class='IfcBridgePart', name='Substructure (abutments and piers)', predefined_type='SUBSTRUCTURE')
 run('aggregate.assign_object', relating_object=site, products=[road, rb])
 run('aggregate.assign_object', relating_object=rb, products=[rb_sup, rb_sub])
 for p_ in (road, rb, rb_sup, rb_sub): run('geometry.edit_object_placement', product=p_)
 for p_ in (rb_sup, rb_sub): p_.UsageType = 'LONGITUDINAL'
-st_rbc = style('Beton (vejbro)', (0.76, 0.76, 0.74)); st_asf = style('Asfalt', (0.22, 0.22, 0.24)); st_mem = style('Fugtisolering', (0.10, 0.10, 0.12))
-st_fill = style('Vejdæmning (sandfyld)', (0.78, 0.70, 0.52)); st_rail = style('Autoværn (stål)', (0.62, 0.64, 0.66))
-st_mark = style('Afstribning (hvid)', (0.97, 0.97, 0.95)); st_kerb = style('Kantsten (granit)', (0.55, 0.55, 0.58)); st_fw = style('Fortov (asfalt, lys)', (0.42, 0.42, 0.44))
-st_scr = style('Berøringsskærm (stål, grøn)', (0.25, 0.42, 0.32)); st_brg = style('Leje (elastomer)', (0.15, 0.15, 0.15)); st_jnt = style('Fugekonstruktion (stål)', (0.35, 0.36, 0.38))
-st_lamp = style('Belysningsmast (galvaniseret)', (0.66, 0.68, 0.70)); st_gully = style('Afløb (støbejern)', (0.12, 0.12, 0.12))
-rb_ps = {'Frihoejde_SO_underside_min_m': RB_CLEAR, 'Fag_m': f'{v_al - v_pl:.1f} + {v_pl - v_pr:.1f} + {v_pr - v_ar:.1f}', 'Kørebane_m': CW1 - CW0,
-         'Fortov_m': round(RB_W - RB_KB - FW1, 2), 'Tvaerfald': '25 o/oo', 'Pladetykkelse_fag_m': RB_H0, 'Pladetykkelse_over_understoetning_m': RB_HP, **antaget}
+st_rbc = style('Concrete (road bridge)', (0.76, 0.76, 0.74)); st_asf = style('Asphalt', (0.22, 0.22, 0.24)); st_mem = style('Waterproofing', (0.10, 0.10, 0.12))
+st_fill = style('Road embankment (sand fill)', (0.78, 0.70, 0.52)); st_rail = style('Safety barrier (steel)', (0.62, 0.64, 0.66))
+st_mark = style('Road marking (white)', (0.97, 0.97, 0.95)); st_kerb = style('Kerb (granite)', (0.55, 0.55, 0.58)); st_fw = style('Footway (asphalt, light)', (0.42, 0.42, 0.44))
+st_scr = style('Protection screen (steel, green)', (0.25, 0.42, 0.32)); st_brg = style('Bearing (elastomeric)', (0.15, 0.15, 0.15)); st_jnt = style('Expansion joint (steel)', (0.35, 0.36, 0.38))
+st_lamp = style('Lighting column (galvanised)', (0.66, 0.68, 0.70)); st_gully = style('Gully (cast iron)', (0.12, 0.12, 0.12))
+rb_ps = {'Clearance_SO_to_soffit_min_m': RB_CLEAR, 'Spans_m': f'{v_al - v_pl:.1f} + {v_pl - v_pr:.1f} + {v_pr - v_ar:.1f}', 'Carriageway_m': CW1 - CW0,
+         'Footway_m': round(RB_W - RB_KB - FW1, 2), 'CrossFall': '25 o/oo', 'SlabDepth_span_m': RB_H0, 'SlabDepth_over_pier_m': RB_HP, **antaget}
 v_d0, v_d1 = v_ar - 0.25, v_al + 0.25            # deck ends (on the abutment seats), 0.05 m gap to the back walls
 vs_deck = sorted(set([v_d0, v_d1] + [v / 2 for v in range(math.ceil(2 * v_d0), math.floor(2 * v_d1) + 1)]))
 def deck_sec(v):   # slab with cantilevers, between the edge beams; top at zs(v, a)
     h, (hr, ht) = rb_h(v), RB_CANT; e = RB_W - RB_KB
     return [(-e, zs(v, -e) - ht), (-RB_CORE - 0.75, zs(v, -RB_CORE - 0.75) - hr), (-RB_CORE, zs(v, -RB_CORE) - h), (RB_CORE, zs(v, RB_CORE) - h),
             (RB_CORE + 0.75, zs(v, RB_CORE + 0.75) - hr), (e, zs(v, e) - ht), (e, zs(v, e)), (-e, zs(v, -e))]
-element('IfcSlab', 'Brodæk (efterspændt beton, 3 fag, voutet over mellemunderstøtninger)', xloft(fr_rb, [(v, deck_sec(v)) for v in vs_deck]),
-        rb_sup, st_rbc, 'USERDEFINED', 'BRIDGEDECK', psets={'Vispecta_Vejbro': rb_ps})
+element('IfcSlab', 'Bridge deck (post-tensioned concrete, 3 spans, haunched over the piers)', xloft(fr_rb, [(v, deck_sec(v)) for v in vs_deck]),
+        rb_sup, st_rbc, 'USERDEFINED', 'BRIDGEDECK', psets={'Vispecta_RoadBridge': rb_ps})
 e_ = RB_W - RB_KB
-element('IfcCovering', 'Fugtisolering (10 mm, svejset bitumenmembran)', xloft(fr_rb, [(v, [(-e_, zs(v, -e_)), (e_, zs(v, e_)), (e_, zs(v, e_) + RB_MEM), (-e_, zs(v, -e_) + RB_MEM)]) for v in vs_deck]),
+element('IfcCovering', 'Waterproofing (10 mm, welded bitumen membrane)', xloft(fr_rb, [(v, [(-e_, zs(v, -e_)), (e_, zs(v, e_)), (e_, zs(v, e_) + RB_MEM), (-e_, zs(v, -e_) + RB_MEM)]) for v in vs_deck]),
         rb_sup, st_mem, 'MEMBRANE')
-for nm, sg in (('syd', -1), ('nord', 1)):   # edge beams with a drip nose, 0.25 m above the asphalt
+for nm, sg in (('south', -1), ('north', 1)):   # edge beams with a drip nose, 0.25 m above the asphalt
     a_in, a_out = sg * e_, sg * RB_W
     sec_kb = lambda v: [(a_in, zs(v, a_in) - RB_CANT[1]), (a_out - sg * 0.05, zs(v, a_in) - RB_CANT[1] - 0.10), (a_out, zs(v, a_in) - RB_CANT[1] - 0.10),
                         (a_out, zr(v, a_in) + 0.25), (a_in, zr(v, a_in) + 0.25)]
-    element('IfcBeam', f'Kantbjælke {nm} (med drypnæse)', xloft(fr_rb, [(v, sec_kb(v)[::sg]) for v in vs_deck]), rb_sup, st_rbc, 'EDGEBEAM')
+    element('IfcBeam', f'Edge beam {nm} (with drip nose)', xloft(fr_rb, [(v, sec_kb(v)[::sg]) for v in vs_deck]), rb_sup, st_rbc, 'EDGEBEAM')
 # carriageway, kerb, footway and markings (on the bridge and on the approaches)
 vs_road = sorted(set([V_R + i * (V_L - V_R) / 60 for i in range(61)] + vs_deck))
 flat = lambda a0, a1, z0, z1, vs_: xloft(fr_rb, [(v, [(a0, z0(v, a0)), (a1, z0(v, a1)), (a1, z1(v, a1)), (a0, z1(v, a0))]) for v in vs_])
-rb_pave = element('IfcPavement', 'Slidlag og bærelag asfalt, kørebane 2 × 3,50 m', flat(-e_, CW1, lambda v, a: zr(v, a) - RB_PAVE, zr, vs_road), road, st_asf, 'FLEXIBLE')
-element('IfcKerb', 'Kantsten granit 15 × 30 cm (vis 12 cm)', flat(CW1, FW1, lambda v, a: zr(v, a) - 0.18, lambda v, a: zr(v, CW1) + RB_FW, vs_road), road, st_kerb, None,
-        psets={'Vispecta_Vejbro': {'Materiale': 'Granit', 'Vis_m': RB_FW, **antaget}})
-element('IfcCourse', 'Fortov (asfalt på opbygning)', flat(FW1, e_, lambda v, a: zr(v, a) - RB_PAVE, lambda v, a: zr(v, CW1) + RB_FW, vs_road), road, st_fw, 'PAVEMENT')
+rb_pave = element('IfcPavement', 'Asphalt surface and base course, carriageway 2 × 3.50 m', flat(-e_, CW1, lambda v, a: zr(v, a) - RB_PAVE, zr, vs_road), road, st_asf, 'FLEXIBLE')
+element('IfcKerb', 'Granite kerb 15 × 30 cm (12 cm upstand)', flat(CW1, FW1, lambda v, a: zr(v, a) - 0.18, lambda v, a: zr(v, CW1) + RB_FW, vs_road), road, st_kerb, None,
+        psets={'Vispecta_RoadBridge': {'Material': 'Granite', 'Upstand_m': RB_FW, **antaget}})
+element('IfcCourse', 'Footway (asphalt on build-up)', flat(FW1, e_, lambda v, a: zr(v, a) - RB_PAVE, lambda v, a: zr(v, CW1) + RB_FW, vs_road), road, st_fw, 'PAVEMENT')
 def mark(a, v0, v1, w=0.12):   # a road marking: 3 mm thick on the asphalt
     vs_ = [v0 + (v1 - v0) * i / max(1, math.ceil(abs(v1 - v0) / 4)) for i in range(max(1, math.ceil(abs(v1 - v0) / 4)) + 1)]
     return flat(a - w / 2, a + w / 2, lambda v, a_: zr(v, a_), lambda v, a_: zr(v, a_) + 0.003, vs_)
 dash = [v for v in [V_R + 12.0 * i for i in range(int((V_L - V_R) / 12) + 1)] if v + 3.0 <= V_L]
-rb_marks = [element('IfcSurfaceFeature', 'Kantlinjer (hvid, 12 cm)', merge(mark(CW0 + 0.15, V_R, V_L), mark(CW1 - 0.15, V_R, V_L)), road, st_mark, 'LINEMARKING'),
-           element('IfcSurfaceFeature', 'Midterlinje (hvid, 3 m streg / 9 m mellemrum)', merge(*[mark((CW0 + CW1) / 2, v, v + 3.0, 0.10) for v in dash]), road, st_mark, 'LINEMARKING')]
+rb_marks = [element('IfcSurfaceFeature', 'Edge lines (white, 12 cm)', merge(mark(CW0 + 0.15, V_R, V_L), mark(CW1 - 0.15, V_R, V_L)), road, st_mark, 'LINEMARKING'),
+           element('IfcSurfaceFeature', 'Centre line (white, 3 m dash / 9 m gap)', merge(*[mark((CW0 + CW1) / 2, v, v + 3.0, 0.10) for v in dash]), road, st_mark, 'LINEMARKING')]
 f.createIfcRelAdheresToElement(ifcopenshell.guid.new(), None, None, None, rb_pave, rb_marks)   # the markings are painted on the asphalt
-# safety barrier (south, W-beam on posts) and pedestrian railing (north, balusters), both on the edge beams
+# safety barriers (N2 W2, W-beam on posts every 2 m) on both sides of the carriageway along the whole road,
+# over the bridge too: south on the edge beam (with a handrail at 1.20 m over the railway), north between the
+# carriageway and the footway; a pedestrian railing (balusters) on the north edge beam
 v_rail = [v for v in vs_deck if abs(v - round(v)) < 1e-9 and v_d0 + 0.5 < v < v_d1 - 0.5]
-a_s = -RB_W + RB_KB / 2; a_n = RB_W - RB_KB / 2
-posts = [pbox(P_rb, v - 0.05, v + 0.05, a_s - 0.05, a_s + 0.05, zr(v, -e_) + 0.25, zr(v, -e_) + 1.00) for v in v_rail[::2]]
-wbeam = [xloft(fr_rb, [(v, [(a_s + 0.05, zr(v, -e_) + 0.60), (a_s + 0.20, zr(v, -e_) + 0.60), (a_s + 0.20, zr(v, -e_) + 0.91), (a_s + 0.05, zr(v, -e_) + 0.91)]) for v in v_rail])]
-top_s = tube([P_rb(v, a_s, zr(v, -e_) + 1.20) for v in v_rail], 0.045, 8)
-element('IfcRailing', 'Autoværn syd (N2 W2, stålskinne på stolper) med håndliste h = 1,20 m', merge(*posts, *wbeam, top_s, *[cyl(P_rb(v, a_s, zr(v, -e_) + 1.0), P_rb(v, a_s, zr(v, -e_) + 1.20), 0.03, 6) for v in v_rail[::2]]),
-        rb_sup, st_rail, 'GUARDRAIL', psets={'Vispecta_Vejbro': {'Kapacitetsklasse': 'N2 W2', 'Hoejde_m': 1.20, **antaget}})
+v_bar = [V_R + 1.0 + i for i in range(int(V_L - V_R - 2.0) + 1)]   # the whole road, every metre
+on_deck = lambda v: v_d0 < v < v_d1
+a_s = -RB_W + RB_KB / 2; a_n = RB_W - RB_KB / 2; a_nb = CW1 + 0.45
+for nm, a_p, sg, base in (('south', a_s, 1, lambda v: zr(v, -e_) + (0.25 if on_deck(v) else 0.0)),
+                          ('north', a_nb, -1, lambda v: zr(v, CW1) + RB_FW)):
+    zb = (lambda v: zr(v, -e_)) if sg > 0 else (lambda v: zr(v, CW1) + RB_FW)   # the beam follows the road, not the edge beam step
+    posts = [pbox(P_rb, v - 0.05, v + 0.05, a_p - 0.05, a_p + 0.05, base(v) - (0.0 if on_deck(v) else 0.6), zb(v) + 0.75) for v in v_bar[::2]]
+    a0, a1 = sorted((a_p + sg * 0.05, a_p + sg * 0.20))
+    wbeam = xloft(fr_rb, [(v, [(a0, zb(v) + 0.45), (a1, zb(v) + 0.45), (a1, zb(v) + 0.76), (a0, zb(v) + 0.76)]) for v in v_bar])
+    extra = [tube([P_rb(v, a_s, zr(v, -e_) + 1.20) for v in v_rail], 0.045, 8)] + [cyl(P_rb(v, a_s, zr(v, -e_) + 0.75), P_rb(v, a_s, zr(v, -e_) + 1.20), 0.03, 6) for v in v_rail[::2]] if sg > 0 else []
+    element('IfcRailing', f'Safety barrier {nm} (N2 W2, steel W-beam on posts), along the road and over the bridge' + (', with a handrail h = 1.20 m on the bridge' if sg > 0 else ''),
+            merge(*posts, wbeam, *extra), road, st_rail, 'GUARDRAIL',
+            psets={'Vispecta_RoadBridge': {'ContainmentClass': 'N2 W2', 'WorkingWidth': 'W2', 'Height_m': 0.76, 'PostSpacing_m': 2.0, 'Length_m': round(v_bar[-1] - v_bar[0], 1), **antaget}})
 bal = [cyl(P_rb(v, a_n, zr(v, e_) + 0.25), P_rb(v, a_n, zr(v, e_) + 1.15), 0.012, 5) for v in [v_d0 + 0.6 + 0.15 * i for i in range(int((v_d1 - v_d0 - 1.2) / 0.15) + 1)]]
 rails_n = [tube([P_rb(v, a_n, zr(v, e_) + h) for v in v_rail], r, 8) for h, r in ((1.20, 0.04), (0.30, 0.025))]
-element('IfcRailing', 'Rækværk nord (lodrette tremmer, h = 1,20 m)', merge(*bal, *rails_n, *[pbox(P_rb, v - 0.04, v + 0.04, a_n - 0.04, a_n + 0.04, zr(v, e_) + 0.25, zr(v, e_) + 1.20) for v in v_rail[::2]]),
+element('IfcRailing', 'Railing north (vertical balusters, h = 1.20 m)', merge(*bal, *rails_n, *[pbox(P_rb, v - 0.04, v + 0.04, a_n - 0.04, a_n + 0.04, zr(v, e_) + 0.25, zr(v, e_) + 1.20) for v in v_rail[::2]]),
         rb_sup, st_rail, 'BALUSTRADE')
-# protection screens over the electrified tracks (2.0 m high on the inside of the railing and the barrier, 2 m beyond the masts' reach)
+# protection screens over the electrified tracks, 2.0 m high on the edge beams: behind the barrier (south), inside the railing (north)
 scr_v = (TRACKS[1] - 6.0, TRACKS[0] + 6.0)
-for nm, a_, sg in (('syd', a_s + 0.12, -1), ('nord', a_n - 0.10, 1)):
+for nm, a_, sg in (('south', a_s - 0.10, -1), ('north', a_n - 0.10, 1)):
     vs_ = [scr_v[0] + (scr_v[1] - scr_v[0]) * i / 8 for i in range(9)]
     zb_ = lambda v: zr(v, sg * e_) + 0.25
-    element('IfcPlate', f'Berøringsskærm {nm} over sporene (h = 2,0 m, stålplade)', xloft(fr_rb, [(v, [(a_ - 0.005, zb_(v)), (a_ + 0.005, zb_(v)), (a_ + 0.005, zb_(v) + 2.0), (a_ - 0.005, zb_(v) + 2.0)]) for v in vs_]),
-            rb_sup, st_scr, 'USERDEFINED', 'BERØRINGSSKÆRM', psets={'Vispecta_Vejbro': {'Formaal': 'Beskyttelse mod berøring af køreledningsanlæg (25 kV)', 'Hoejde_m': 2.0, **antaget}})
-# screen roofs (skærmtage): steel plates 1.50 m out from both bridge faces over the tracks, rising 1:20, on brackets every 2 m
-ST_OUT = 1.50
-for nm, sg in (('syd', -1), ('nord', 1)):
-    vs_ = [scr_v[0] + (scr_v[1] - scr_v[0]) * i / 8 for i in range(9)]
-    z_ = lambda v, a: zr(v, sg * e_) + 0.20 + (abs(a) - RB_W) / 20
+    element('IfcPlate', f'Protection screen {nm} over the tracks (h = 2.0 m, steel plate)', xloft(fr_rb, [(v, [(a_ - 0.005, zb_(v)), (a_ + 0.005, zb_(v)), (a_ + 0.005, zb_(v) + 2.0), (a_ - 0.005, zb_(v) + 2.0)]) for v in vs_]),
+            rb_sup, st_scr, 'USERDEFINED', 'PROTECTIONSCREEN', psets={'Vispecta_RoadBridge': {'Purpose': 'Protection against touching the overhead contact line (25 kV)', 'Height_m': 2.0, **antaget}})
+# screen roofs over the tracks on both bridge faces, after the horizontal type Banedanmark uses (e.g. DAV Nordic): a
+# hot-dip galvanised steel frame (S355) of cantilever brackets every 2 m bolted to the edge beam face, each with a
+# strut below, and edge members along the bridge, carrying aluminium checker plate panels with a 100 mm
+# upstand at the free edge. Horizontal, 1.50 m out from the bridge face, 0.10 m below the top of the edge beam.
+ST_OUT, ST_PAN = 1.50, 2.0
+st_stf = style('Screen roof frame (steel, hot-dip galvanised)', (0.60, 0.62, 0.64)); st_alu = style('Screen roof panel (aluminium checker plate)', (0.80, 0.82, 0.84))
+v_st = [scr_v[0] + ST_PAN * i for i in range(int(round((scr_v[1] - scr_v[0]) / ST_PAN)) + 1)]
+for nm, sg in (('south', -1), ('north', 1)):
+    zt_ = lambda v: zr(v, sg * e_) + 0.15                     # top of the panels: 0.10 m below the edge beam top
     a0_, a1_ = sg * RB_W, sg * (RB_W + ST_OUT)
-    plate = xloft(fr_rb, [(v, [(a0_, z_(v, a0_)), (a1_, z_(v, a1_)), (a1_, z_(v, a1_) + 0.008), (a0_, z_(v, a0_) + 0.008)][::sg]) for v in vs_])
-    brk = []
-    for v in [scr_v[0] + 2.0 * i for i in range(int((scr_v[1] - scr_v[0]) / 2) + 1)]:
-        brk.append(cyl(P_rb(v, a0_, z_(v, a0_) - 0.01), P_rb(v, a1_, z_(v, a1_) - 0.01), 0.03, 6))                     # arm under the plate
-        brk.append(cyl(P_rb(v, a0_, z_(v, a0_) - 0.55), P_rb(v, sg * (RB_W + 0.9), z_(v, sg * (RB_W + 0.9)) - 0.01), 0.025, 6))   # strut from the edge beam face
-    element('IfcPlate', f'Skærmtag {nm} over sporene ({ST_OUT:.2f} m ud fra brokanten, stålplade)', merge(plate, *brk), rb_sup, st_scr, 'USERDEFINED', 'SKÆRMTAG',
-            psets={'Vispecta_Vejbro': {'Formaal': 'Beskyttelse mod at genstande og personer kommer nær køreledningen (25 kV)', 'Udkragning_m': ST_OUT, 'Haeldning': '1:20 opad udad', **antaget}})
+    am_ = lambda a: sorted((a0_ + sg * a, a0_ + sg * (a + 0.10)))
+    frame_ = []
+    for v in v_st:   # brackets (RHS 100 x 100) and struts down to the edge beam face
+        frame_.append(pbox(P_rb, v - 0.05, v + 0.05, *sorted((a0_, a1_)), zt_(v) - 0.106, zt_(v) - 0.006))
+        frame_.append(cyl(P_rb(v, a0_, zt_(v) - 0.50), P_rb(v, a0_ + sg * 0.95, zt_(v) - 0.10), 0.035, 8))
+        frame_.append(pbox(P_rb, v - 0.12, v + 0.12, *sorted((a0_, a0_ + sg * 0.015)), zt_(v) - 0.56, zt_(v) - 0.006))   # base plate
+    for a_off in (0.0, ST_OUT - 0.10):   # edge members along the bridge
+        b0, b1 = am_(a_off)
+        frame_.append(xloft(fr_rb, [(v, [(b0, zt_(v) - 0.106), (b1, zt_(v) - 0.106), (b1, zt_(v) - 0.006), (b0, zt_(v) - 0.006)]) for v in v_st]))
+    pans = []
+    for v0, v1 in zip(v_st, v_st[1:]):   # one panel per bay, 6 mm, 10 mm joints; the upstand at the free edge
+        vs_p = [v0 + 0.005, v1 - 0.005]
+        pans.append(xloft(fr_rb, [(v, [(a0_, zt_(v) - 0.006), (a1_, zt_(v) - 0.006), (a1_, zt_(v)), (a0_, zt_(v))][::sg]) for v in vs_p]))
+        pans.append(xloft(fr_rb, [(v, [(a1_ - sg * 0.006, zt_(v)), (a1_, zt_(v)), (a1_, zt_(v) + 0.10), (a1_ - sg * 0.006, zt_(v) + 0.10)][::sg]) for v in vs_p]))
+    ps_ = {'Purpose': 'Keeps people and objects away from the overhead contact line (25 kV)', 'Cantilever_m': ST_OUT, 'Slope': 'Horizontal', **antaget}
+    a_st = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Screen roof {nm} over the tracks ({ST_OUT:.2f} m out from the bridge face)', predefined_type='USERDEFINED')
+    a_st.ObjectType = 'SCREENROOF'
+    run('geometry.edit_object_placement', product=a_st); run('spatial.assign_container', products=[a_st], relating_structure=rb_sup); fagtag(a_st)
+    place(a_st, [element('IfcMember', f'Screen roof {nm}: steel frame (brackets every {ST_PAN:.0f} m, struts, edge members)', merge(*frame_), rb_sup, st_stf, 'MEMBER',
+                         psets={'Vispecta_RoadBridge': {**ps_, 'Material': 'Steel S355, hot-dip galvanised (EN ISO 1461)', 'Execution': 'EXC3'}}),
+                 element('IfcPlate', f'Screen roof {nm}: panels ({len(v_st) - 1} × {ST_PAN:.0f} m, aluminium checker plate 6 mm, 100 mm upstand)', merge(*pans), rb_sup, st_alu, 'USERDEFINED', 'SCREENROOF',
+                         psets={'Vispecta_RoadBridge': {**ps_, 'Material': 'Aluminium checker plate'}})])
 # gullies on the low (south) side every 10 m on the deck
 for j, v in enumerate([v for v in range(math.ceil(v_d0 + 2), math.floor(v_d1 - 2) + 1) if v % 10 == 0]):
-    element('IfcWasteTerminal', f'Brøndafløb {j + 1} (støbejern 300 × 500)', pbox(P_rb, v - 0.25, v + 0.25, CW0 + 0.02, CW0 + 0.32, zs(v, CW0) - 0.30, zr(v, CW0) + 0.002), rb_sup, st_gully, 'GULLYTRAP')
+    element('IfcWasteTerminal', f'Gully {j + 1} (cast iron 300 × 500)', pbox(P_rb, v - 0.25, v + 0.25, CW0 + 0.02, CW0 + 0.32, zs(v, CW0) - 0.30, zr(v, CW0) + 0.002), rb_sup, st_gully, 'GULLYTRAP')
 # lighting columns on the footway near the abutments (not over the tracks), 8 m, with a short arm
 for j, v in enumerate((v_ar + 3.0, v_al - 3.0)):
     a_l = e_ - 0.35; z0_ = zr(v, CW1) + RB_FW; z1_ = z0_ + 8.0
-    el_m = element('IfcMember', f'Belysningsmast {j + 1} (8 m)', merge(cyl(P_rb(v, a_l, z0_), P_rb(v, a_l, z1_), 0.07, 10), cyl(P_rb(v, a_l, z1_), P_rb(v, a_l - 1.5, z1_ + 0.3), 0.04, 8)), rb_sup, st_lamp, 'POST')
-    element('IfcLightFixture', f'Vejarmatur {j + 1} (LED)', pbox(P_rb, v - 0.25, v + 0.25, a_l - 1.9, a_l - 1.3, z1_ + 0.22, z1_ + 0.34), rb_sup, st_lamp, 'POINTSOURCE')
+    el_m = element('IfcMember', f'Lighting column {j + 1} (8 m)', merge(cyl(P_rb(v, a_l, z0_), P_rb(v, a_l, z1_), 0.07, 10), cyl(P_rb(v, a_l, z1_), P_rb(v, a_l - 1.5, z1_ + 0.3), 0.04, 8)), rb_sup, st_lamp, 'POST')
+    element('IfcLightFixture', f'Street light {j + 1} (LED)', pbox(P_rb, v - 0.25, v + 0.25, a_l - 1.9, a_l - 1.3, z1_ + 0.22, z1_ + 0.34), rb_sup, st_lamp, 'POINTSOURCE')
 # substructure: abutments (front wall, seat, back wall, wing walls, approach slab) and piers (two columns and a cap)
 def bearing(nm, v, a):
     z_ = zs(v, a) - rb_h(v) if abs(a) <= RB_CORE else None
-    element('IfcBearing', f'Leje {nm} (elastomer 500 × 400 × 80)', pbox(P_rb, v - 0.20, v + 0.20, a - 0.25, a + 0.25, z_ - 0.08, z_), rb_sub, st_brg, 'ELASTOMERIC')
+    element('IfcBearing', f'Bearing {nm} (elastomeric 500 × 400 × 80)', pbox(P_rb, v - 0.20, v + 0.20, a - 0.25, a + 0.25, z_ - 0.08, z_), rb_sub, st_brg, 'ELASTOMERIC')
     return z_ - 0.08
-for nm, v_seat, sg in (('vest', v_al, 1), ('øst', v_ar, -1)):
-    zg = terrain_at(S_RB, v_seat); zb_ = min(bearing(f'landfæste {nm} {k_ + 1}', v_seat - sg * 0.05, a_) for k_, a_ in enumerate((-2.5, 2.5)))
+for nm, v_seat, sg in (('west', v_al, 1), ('east', v_ar, -1)):
+    zg = terrain_at(S_RB, v_seat); zb_ = min(bearing(f'abutment {nm} {k_ + 1}', v_seat - sg * 0.05, a_) for k_, a_ in enumerate((-2.5, 2.5)))
     hw = RB_W + 0.3
     sec_ = lambda z0, z1: [(-hw, z0), (hw, z0), (hw, z1), (-hw, z1)]
     v_f0, v_f1 = sorted((v_seat - sg * 0.60, v_seat + sg * 0.60))
-    element('IfcWall', f'Landfæste {nm}: frontmur med lejeplint', xloft(fr_rb, [(v_f0, sec_(zg - 1.5, zb_)), (v_f1, sec_(zg - 1.5, zb_))]), rb_sub, st_rbc, 'RETAININGWALL', psets={'Vispecta_Vejbro': rb_ps})
+    element('IfcWall', f'Abutment {nm}: front wall with bearing shelf', xloft(fr_rb, [(v_f0, sec_(zg - 1.5, zb_)), (v_f1, sec_(zg - 1.5, zb_))]), rb_sub, st_rbc, 'RETAININGWALL', psets={'Vispecta_RoadBridge': rb_ps})
     v_b0, v_b1 = sorted((v_seat + sg * 0.35, v_seat + sg * 0.75))
-    element('IfcWall', f'Landfæste {nm}: endeskørt (bagmur)', xloft(fr_rb, [(v, [(-hw, zb_), (hw, zb_), (hw, zs(v, hw) - 0.30), (-hw, zs(v, -hw) - 0.30)]) for v in (v_b0, v_b1)]), rb_sub, st_rbc, 'PARAPET')
-    for side, sn in ((-1, 'syd'), (1, 'nord')):
+    element('IfcWall', f'Abutment {nm}: end screen (back wall)', xloft(fr_rb, [(v, [(-hw, zb_), (hw, zb_), (hw, zs(v, hw) - 0.30), (-hw, zs(v, -hw) - 0.30)]) for v in (v_b0, v_b1)]), rb_sub, st_rbc, 'PARAPET')
+    for side, sn in ((-1, 'south'), (1, 'north')):
         a0_, a1_ = sorted((side * hw, side * (hw - 0.5)))
         w_end = v_seat + sg * 6.0
-        element('IfcWall', f'Landfæste {nm}: fløjvæg {sn}', xloft(fr_rb, [(v, [(a0_, zg - 1.5), (a1_, zg - 1.5), (a1_, zr(v, side * e_) + 0.25), (a0_, zr(v, side * e_) + 0.25)]) for v in sorted((v_seat + sg * 0.6, w_end))]),
+        element('IfcWall', f'Abutment {nm}: wing wall {sn}', xloft(fr_rb, [(v, [(a0_, zg - 1.5), (a1_, zg - 1.5), (a1_, zr(v, side * e_) + 0.25), (a0_, zr(v, side * e_) + 0.25)]) for v in sorted((v_seat + sg * 0.6, w_end))]),
                 rb_sub, st_rbc, 'RETAININGWALL')
     v_t0, v_t1 = sorted((v_seat + sg * 0.75, v_seat + sg * 5.75))
-    element('IfcSlab', f'Landfæste {nm}: overgangsplade (5 m)', xloft(fr_rb, [(v, [(-e_, zs(v, -e_) - 0.30), (e_, zs(v, e_) - 0.30), (e_, zs(v, e_)), (-e_, zs(v, -e_))]) for v in (v_t0, v_t1)]),
+    element('IfcSlab', f'Abutment {nm}: approach slab (5 m)', xloft(fr_rb, [(v, [(-e_, zs(v, -e_) - 0.30), (e_, zs(v, e_) - 0.30), (e_, zs(v, e_)), (-e_, zs(v, -e_))]) for v in (v_t0, v_t1)]),
             road, st_rbc, 'APPROACH_SLAB')
-    element('IfcFooting', f'Landfæste {nm}: fundament', xloft(fr_rb, [(v, sec_(zg - 2.5, zg - 1.5)) for v in sorted((v_seat - sg * 1.6, v_seat + sg * 1.6))]), rb_sub, st_rbc, 'STRIP_FOOTING')
+    element('IfcFooting', f'Abutment {nm}: footing', xloft(fr_rb, [(v, sec_(zg - 2.5, zg - 1.5)) for v in sorted((v_seat - sg * 1.6, v_seat + sg * 1.6))]), rb_sub, st_rbc, 'STRIP_FOOTING')
     v_j = v_seat + sg * 0.30
-    element('IfcDiscreteAccessory', f'Fugekonstruktion {nm} (lamelfuge)', pbox(P_rb, v_j - 0.06, v_j + 0.06, -e_, e_, zr(v_j, -e_) - 0.25, zr(v_j, e_) + 0.003), rb_sup, st_jnt, 'EXPANSION_JOINT_DEVICE')
-for nm, vc in (('vest', v_pl), ('øst', v_pr)):
-    zg = terrain_at(S_RB, vc); cap_top = min(bearing(f'understøtning {nm} {k_ + 1}', vc, a_) for k_, a_ in enumerate((-2.5, 2.5)))
+    element('IfcDiscreteAccessory', f'Expansion joint {nm} (modular joint)', pbox(P_rb, v_j - 0.06, v_j + 0.06, -e_, e_, zr(v_j, -e_) - 0.25, zr(v_j, e_) + 0.003), rb_sup, st_jnt, 'EXPANSION_JOINT_DEVICE')
+for nm, vc in (('west', v_pl), ('east', v_pr)):
+    zg = terrain_at(S_RB, vc); cap_top = min(bearing(f'pier {nm} {k_ + 1}', vc, a_) for k_, a_ in enumerate((-2.5, 2.5)))
     cap = pbox(P_rb, vc - 0.60, vc + 0.60, -3.3, 3.3, cap_top - 1.0, cap_top)
-    a_pier = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Mellemunderstøtning {nm}', predefined_type='PIER')
+    a_pier = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Pier {nm}', predefined_type='PIER')
     run('geometry.edit_object_placement', product=a_pier); run('spatial.assign_container', products=[a_pier], relating_structure=rb_sub); fagtag(a_pier)
-    parts_ = [element('IfcBeam', f'Mellemunderstøtning {nm}: tværbjælke', cap, rb_sub, st_rbc, 'PIERCAP')]
+    parts_ = [element('IfcBeam', f'Pier {nm}: cross beam', cap, rb_sub, st_rbc, 'PIERCAP')]
     for k_, a_ in enumerate((-2.5, 2.5)):
-        parts_.append(element('IfcColumn', f'Mellemunderstøtning {nm}: søjle {k_ + 1} (ø1,0 m)', cyl(P_rb(vc, a_, zg - 1.5), P_rb(vc, a_, cap_top - 1.0), 0.5, 20), rb_sub, st_rbc, 'PIERSTEM',
-                                  psets={'Vispecta_Vejbro': {**rb_ps, 'Afstand_spormidte_m': round(min(abs(vc - c) for c in TRACKS), 2)}}))
-    parts_.append(element('IfcFooting', f'Mellemunderstøtning {nm}: fundament', pbox(P_rb, vc - 1.6, vc + 1.6, -4.3, 4.3, zg - 2.5, zg - 1.5), rb_sub, st_rbc, 'PAD_FOOTING'))
+        parts_.append(element('IfcColumn', f'Pier {nm}: column {k_ + 1} (ø1.0 m)', cyl(P_rb(vc, a_, zg - 1.5), P_rb(vc, a_, cap_top - 1.0), 0.5, 20), rb_sub, st_rbc, 'PIERSTEM',
+                                  psets={'Vispecta_RoadBridge': {**rb_ps, 'DistanceToTrackCentre_m': round(min(abs(vc - c) for c in TRACKS), 2)}}))
+    parts_.append(element('IfcFooting', f'Pier {nm}: footing', pbox(P_rb, vc - 1.6, vc + 1.6, -4.3, 4.3, zg - 2.5, zg - 1.5), rb_sub, st_rbc, 'PAD_FOOTING'))
     place(a_pier, parts_)
 # approach embankments (sand fill, slopes 1:1.5) from behind the abutments to the edge of the model
-for nm, vs_ in (('vest', [v_al + 0.75 + i * (V_L - v_al - 0.75) / 10 for i in range(11)]), ('øst', [v_ar - 0.75 - i * (v_ar - 0.75 - V_R) / 10 for i in range(11)])):
+for nm, vs_ in (('west', [v_al + 0.75 + i * (V_L - v_al - 0.75) / 10 for i in range(11)]), ('east', [v_ar - 0.75 - i * (v_ar - 0.75 - V_R) / 10 for i in range(11)])):
     secs_f = []
     for v in vs_:
         zt = zr(v, 0.0) - RB_PAVE - 0.30; zg = terrain_at(S_RB, v) - 0.3; wb = RB_W + 1.0 + 1.5 * (zt - zg)
         secs_f.append((v, [(-wb, zg), (wb, zg), (RB_W + 1.0, zt), (-RB_W - 1.0, zt)]))
-    element('IfcEarthworksFill', f'Vejdæmning {nm} (anlæg 1:1,5)', xloft(fr_rb, secs_f), road, st_fill, 'EMBANKMENT')
+    element('IfcEarthworksFill', f'Road embankment {nm} (slopes 1:1.5)', xloft(fr_rb, secs_f), road, st_fill, 'EMBANKMENT')
 # the road's own alignment: a straight line across the railway, a crest R = 1500 m over the middle of the tracks
 p0_, p1_ = P_rb(V_R, 0.0, 0.0), P_rb(V_L, 0.0, 0.0); L_rd = math.hypot(p1_[0] - p0_[0], p1_[1] - p0_[1])
-align_rd = al.create(f, 'Kommunevej (overført)', include_vertical=True)
+align_rd = al.create(f, 'Municipal road (overpass)', include_vertical=True)
 al.create_layout_segment(f, al.get_horizontal_layout(align_rd), f.createIfcAlignmentHorizontalSegment('LG1', None, f.createIfcCartesianPoint(p0_[:2]),
                          math.atan2(p1_[1] - p0_[1], p1_[0] - p0_[0]), 0.0, 0.0, L_rd, None, 'LINE'))
 al.create_layout_segment(f, al.get_vertical_layout(align_rd), f.createIfcAlignmentVerticalSegment('V1', None, 0.0, L_rd, zr(V_R), (VR - V_R) / RB_RV, (VR - V_L) / RB_RV, -RB_RV, 'PARABOLICARC'))
@@ -1456,21 +1484,21 @@ al.add_stationing_referent(f, '0+000', align_rd, 0.0, 0.0)
 run('spatial.reference_structure', products=[align_rd], relating_structure=road)
 fagtag(align_rd)
 rb_soffit = min(zs(c, a_) - rb_h(c) - track_pt(S_RB + a_, c, 0.0, 0.0)[1] for c in TRACKS for a_ in (-RB_CORE, RB_CORE))
-print(f'road bridge at {START_STATION + S_RB:.0f}: spans {rb_ps["Fag_m"]} m, soffit {rb_soffit:.2f} m above SO, piers {min(abs(v_pl), abs(v_pr - TRACKS[1])):.1f} m from the track centres')
+print(f'road bridge at {START_STATION + S_RB:.0f}: spans {rb_ps["Spans_m"]} m, soffit {rb_soffit:.2f} m above SO, piers {min(abs(v_pl), abs(v_pr - TRACKS[1])):.1f} m from the track centres')
 
 # ------------------------------------------------------------------ ground model: four strata below the terrain
 CUR[0] = '13-Geoteknik'
 STRATA = [   # name, depth of the bottom below the terrain d(s, v), colour, properties
-    ('Postglacialt sand (SU)', lambda s, v: 2.3 + 0.6 * math.sin(2 * math.pi * s / 310) + 0.3 * math.cos(2 * math.pi * v / 90), (0.86, 0.78, 0.52),
-     {'Jordart': 'Sand, fint, siltet', 'Geologi': 'Postglacial', 'Rumvaegt_kN_m3': 18, 'Friktionsvinkel_grader': 32}),
-    ('Moræneler (ML)', lambda s, v: 7.0 + 1.5 * math.sin(2 * math.pi * s / 540 + 1.0) + 0.5 * math.sin(2 * math.pi * v / 70), (0.55, 0.45, 0.35),
-     {'Jordart': 'Ler, sandet, gruset, stenet', 'Geologi': 'Glacial (moræne)', 'Rumvaegt_kN_m3': 21, 'Udraenet_forskydningsstyrke_kPa': 150}),
-    ('Smeltevandssand (DS)', lambda s, v: 12.5 + 1.0 * math.cos(2 * math.pi * s / 430), (0.80, 0.68, 0.42),
-     {'Jordart': 'Sand, mellem til groft, gruset', 'Geologi': 'Glacial (smeltevand)', 'Rumvaegt_kN_m3': 19, 'Friktionsvinkel_grader': 36}),
-    ('Kalk (bryozokalk)', lambda s, v: 20.0, (0.92, 0.92, 0.86),
-     {'Jordart': 'Kalksten, bryozo', 'Geologi': 'Danien', 'Rumvaegt_kN_m3': 20}),
+    ('Postglacial sand (SU)', lambda s, v: 2.3 + 0.6 * math.sin(2 * math.pi * s / 310) + 0.3 * math.cos(2 * math.pi * v / 90), (0.86, 0.78, 0.52),
+     {'SoilType': 'Sand, fine, silty', 'Geology': 'Postglacial', 'UnitWeight_kN_m3': 18, 'FrictionAngle_deg': 32}),
+    ('Clay till (ML)', lambda s, v: 7.0 + 1.5 * math.sin(2 * math.pi * s / 540 + 1.0) + 0.5 * math.sin(2 * math.pi * v / 70), (0.55, 0.45, 0.35),
+     {'SoilType': 'Clay, sandy, gravelly, with stones', 'Geology': 'Glacial (till)', 'UnitWeight_kN_m3': 21, 'UndrainedShearStrength_kPa': 150}),
+    ('Meltwater sand (DS)', lambda s, v: 12.5 + 1.0 * math.cos(2 * math.pi * s / 430), (0.80, 0.68, 0.42),
+     {'SoilType': 'Sand, medium to coarse, gravelly', 'Geology': 'Glacial (meltwater)', 'UnitWeight_kN_m3': 19, 'FrictionAngle_deg': 36}),
+    ('Limestone (bryozoan limestone)', lambda s, v: 20.0, (0.92, 0.92, 0.86),
+     {'SoilType': 'Limestone, bryozoan', 'Geology': 'Danian', 'UnitWeight_kN_m3': 20}),
 ]
-geomodel = run('root.create_entity', ifc_class='IfcGeomodel', name='Geoteknisk model (fiktiv, ikke boringsbaseret)')
+geomodel = run('root.create_entity', ifc_class='IfcGeomodel', name='Geotechnical model (fictitious, not based on boreholes)')
 run('geometry.edit_object_placement', product=geomodel); run('spatial.assign_container', products=[geomodel], relating_structure=site); fagtag(geomodel)
 G_IDX = [i for i, x in enumerate(stations) if x % 10 < 1e-9 or 180 <= x <= 230 or i == len(stations) - 1]   # every 10 m, every 5 m at the stream
 def stratum(top, bot):   # a closed solid between two grids of rows of (v, z), one row per station in G_IDX
@@ -1489,84 +1517,84 @@ def stratum(top, bot):   # a closed solid between two grids of rows of (v, z), o
 top = [[(v, z - 0.30) for v, z in terrain_rows[i]] for i in G_IDX]; parts = []   # the topsoil (0.30 m) is left to the terrain surface
 for nm, d, rgb, props in STRATA:
     bot = [[(v, min(terrain_at(s, v) - d(s, v), zt - 0.10)) for v, zt in row] for s, row in zip([stations[i] for i in G_IDX], top)]   # at least 0.10 m thick
-    el = element('IfcGeotechnicalStratum', nm, stratum(top, bot), site, style(nm, rgb), 'SOLID', psets={'Vispecta_Geoteknik': {**props, **antaget}})
+    el = element('IfcGeotechnicalStratum', nm, stratum(top, bot), site, style(nm, rgb), 'SOLID', psets={'Vispecta_Geotechnics': {**props, **antaget}})
     parts.append(el); top = bot
 place(geomodel, parts)
 print('strata', len(STRATA), 'from 0.30 m to 20 m below the terrain')
 # five boreholes (IfcBorehole) beside the corridor, each aggregating its logged layers as thin IfcGeotechnicalStratum
 # cylinders; at grid points of the ground model, so their layers meet the strata exactly
-st_strata = {nm: style(f'{nm} (boring)', rgb) for nm, _, rgb, _ in STRATA}
+st_strata = {nm: style(f'{nm} (borehole)', rgb) for nm, _, rgb, _ in STRATA}
 BH_R = 0.15   # drawn radius: thicker than a real ø150 mm boring, to be seen and clicked
 for nr, (s, v) in enumerate([(100.0, VR + 30), (300.0, VR - 30), (470.0, VR + 30), (600.0, VR - 30), (900.0, VR + 30)], 1):
     fr = frames[stations.index(s)]; zt = terrain_at(s, v); top = zt - 0.30
-    layers = [('Muld', zt, top, st_muld, {'Jordart': 'Muld, sandet'})]
+    layers = [('Topsoil', zt, top, st_muld, {'SoilType': 'Topsoil, sandy'})]
     for nm, d, _, props in STRATA:
         bot = min(zt - d(s, v), top - 0.10); layers.append((nm, top, bot, st_strata[nm], props)); top = bot
     bh = run('root.create_entity', ifc_class='IfcBorehole', name=f'B{nr}')
     run('geometry.edit_object_placement', product=bh); run('spatial.assign_container', products=[bh], relating_structure=site); fagtag(bh)
-    run('pset.edit_pset', pset=run('pset.add_pset', product=bh, name='Vispecta_Geoteknik'), properties={
-        'Boring_nr': f'B{nr}', 'Station': f'{int(START_STATION + s) // 1000}+{int(START_STATION + s) % 1000:03d}', 'Afstand_spormidte_m': round(v, 2), 'Kote_terraen_m': round(zt, 2),
-        'Slutdybde_m': round(zt - top, 2), 'Metode': 'Snegleboring med prøvetagning', **antaget})
+    run('pset.edit_pset', pset=run('pset.add_pset', product=bh, name='Vispecta_Geotechnics'), properties={
+        'BoreholeId': f'B{nr}', 'Station': f'{int(START_STATION + s) // 1000}+{int(START_STATION + s) % 1000:03d}', 'DistanceToTrackCentre_m': round(v, 2), 'GroundLevel_m': round(zt, 2),
+        'FinalDepth_m': round(zt - top, 2), 'Method': 'Auger boring with sampling', **antaget})
     place(bh, [element('IfcGeotechnicalStratum', nm, cyl(world(fr, v, z0), world(fr, v, z1), BH_R, 12), site, st, 'SOLID',
-                       psets={'Vispecta_Geoteknik': {**props, 'Fra_m': round(zt - z0, 2), 'Til_m': round(zt - z1, 2), **antaget}}) for nm, z0, z1, st, props in layers])
+                       psets={'Vispecta_Geotechnics': {**props, 'From_m': round(zt - z0, 2), 'To_m': round(zt - z1, 2), **antaget}}) for nm, z0, z1, st, props in layers])
 print('boreholes 5, down to', round(zt - top, 1), 'm')
 
 # ------------------------------------------------------------------ existing utilities under the corridor
 CUR[0] = '14-Ledninger'
-fac_ut = facility('Eksisterende ledninger')
+fac_ut = facility('Existing utilities')
 def across(s, depth, a=0.0, v0=V_R, v1=V_L, n=12):   # straight line across the corridor at constant depth below the terrain (which is plane across)
     return [w3(frame(basis1, s), v, a, terrain_at(s + a, v) - depth) for v in (v0, v1)]
 def casing(s, depth, r):   # protective steel sleeve under the embankment and the ditches
     k = k_at(s); vl = ditch['left']['prof'][k][3][0] + 1.0; vr = ditch['right']['prof'][k][3][0] - 1.0
     return cyl(*across(s, depth, v0=vr, v1=vl), r, 16)
-st_pe_b = style('Vandledning (PE, blå)', (0.15, 0.35, 0.80)); st_pe_y = style('Gasledning (PE, gul)', (0.95, 0.80, 0.10))
-st_cas = style('Foringsrør (stål)', (0.40, 0.40, 0.42)); st_sew = style('Kloakledning (beton)', (0.60, 0.58, 0.55)); st_duct10 = style('Kabelrør 10 kV (PE, rød)', (0.80, 0.15, 0.12))
-ut = lambda depth, owner: {'Placering_dybde_m': depth, 'Ledningsejer': owner, 'Kilde': 'Fiktiv LER-besvarelse', **antaget}
-element('IfcPipeSegment', 'Vandledning PE ø315 (st. 12+380)', cyl(*across(380.0, 2.0), 0.1575, 16), fac_ut, st_pe_b, 'RIGIDSEGMENT', psets={'Vispecta_Ledning': {**ut(2.0, 'Vandforsyning (fiktiv)'), 'Dimension': 'PE ø315 PN10'}})
-element('IfcPipeSegment', 'Foringsrør stål ø610 om vandledning', casing(380.0, 2.0, 0.305), fac_ut, st_cas, 'USERDEFINED', 'FORINGSRØR')
+st_pe_b = style('Water main (PE, blue)', (0.15, 0.35, 0.80)); st_pe_y = style('Gas main (PE, yellow)', (0.95, 0.80, 0.10))
+st_cas = style('Casing pipe (steel)', (0.40, 0.40, 0.42)); st_sew = style('Sewer (concrete)', (0.60, 0.58, 0.55)); st_duct10 = style('Cable duct 10 kV (PE, red)', (0.80, 0.15, 0.12))
+ut = lambda depth, owner: {'Depth_m': depth, 'Owner': owner, 'Source': 'Fictitious utility register (LER) answer', **antaget}
+element('IfcPipeSegment', 'Water main PE ø315 (st. 12+380)', cyl(*across(380.0, 2.0), 0.1575, 16), fac_ut, st_pe_b, 'RIGIDSEGMENT', psets={'Vispecta_Utility': {**ut(2.0, 'Water supply (fictitious)'), 'Dimension': 'PE ø315 PN10'}})
+element('IfcPipeSegment', 'Steel casing pipe ø610 around the water main', casing(380.0, 2.0, 0.305), fac_ut, st_cas, 'USERDEFINED', 'CASINGPIPE')
 for j, a in enumerate((-0.15, 0.15)):
-    element('IfcCableCarrierSegment', f'Kabelrør PE ø160 nr. {j + 1} (10 kV, st. 12+560)', cyl(*across(560.0, 1.0, a), 0.08, 12), fac_ut, st_duct10, 'CONDUITSEGMENT')
-element('IfcCableSegment', '10 kV-kabel 3×1×240 Al (i rør nr. 1)', cyl(*across(560.0, 1.0, -0.15), 0.035, 8), fac_ut, style('Kabel (sort)', (0.08, 0.08, 0.08)), 'CABLESEGMENT',
-        psets={'Vispecta_Ledning': {**ut(1.0, 'Elnet (fiktivt)'), 'Spaending': '10 kV'}})
+    element('IfcCableCarrierSegment', f'Cable duct PE ø160 no. {j + 1} (10 kV, st. 12+560)', cyl(*across(560.0, 1.0, a), 0.08, 12), fac_ut, st_duct10, 'CONDUITSEGMENT')
+element('IfcCableSegment', '10 kV cable 3×1×240 Al (in duct no. 1)', cyl(*across(560.0, 1.0, -0.15), 0.035, 8), fac_ut, style('Cable (black)', (0.08, 0.08, 0.08)), 'CABLESEGMENT',
+        psets={'Vispecta_Utility': {**ut(1.0, 'Power grid (fictitious)'), 'Voltage': '10 kV'}})
 # sewer at 12+640: manholes on both sides, falling 5 permille to the right, in a sleeve under the railway
 S_SW, MH = 640.0, (28.0, -33.0)
 fr_sw = frame(basis1, S_SW); zi = lambda v: terrain_at(S_SW, MH[0]) - 3.0 - 0.005 * (MH[0] - v)   # invert level
 sew = [w3(fr_sw, v, 0, zi(v) + 0.2) for v in (V_L, MH[0], MH[1], V_R)]
-element('IfcPipeSegment', 'Kloakledning beton ø400 (fald 5 ‰)', tube(sew, 0.24, 16), fac_ut, st_sew, 'RIGIDSEGMENT', psets={'Vispecta_Ledning': {**ut(3.0, 'Forsyning, spildevand (fiktiv)'), 'Dimension': 'Beton ø400', 'Fald': '5 o/oo'}})
+element('IfcPipeSegment', 'Sewer concrete ø400 (fall 5 ‰)', tube(sew, 0.24, 16), fac_ut, st_sew, 'RIGIDSEGMENT', psets={'Vispecta_Utility': {**ut(3.0, 'Wastewater utility (fictitious)'), 'Dimension': 'Concrete ø400', 'Fall': '5 o/oo'}})
 k = k_at(S_SW); vl = ditch['left']['prof'][k][3][0] + 1.0; vr = ditch['right']['prof'][k][3][0] - 1.0
-element('IfcPipeSegment', 'Foringsrør stål ø800 om kloakledning', cyl(w3(fr_sw, vr, 0, zi(vr) + 0.2), w3(fr_sw, vl, 0, zi(vl) + 0.2), 0.40, 16), fac_ut, st_cas, 'USERDEFINED', 'FORINGSRØR')
+element('IfcPipeSegment', 'Steel casing pipe ø800 around the sewer', cyl(w3(fr_sw, vr, 0, zi(vr) + 0.2), w3(fr_sw, vl, 0, zi(vl) + 0.2), 0.40, 16), fac_ut, st_cas, 'USERDEFINED', 'CASINGPIPE')
 for j, vm in enumerate(MH):
     zt = terrain_at(S_SW, vm)
-    element('IfcDistributionChamberElement', f'Kloakbrønd {j + 1} (ø1250, bund {zi(vm):.2f})', merge(cyl(w3(fr_sw, vm, 0, zi(vm) - 0.3), w3(fr_sw, vm, 0, zt + 0.05), 0.625, 20),
+    element('IfcDistributionChamberElement', f'Manhole {j + 1} (ø1250, invert {zi(vm):.2f})', merge(cyl(w3(fr_sw, vm, 0, zi(vm) - 0.3), w3(fr_sw, vm, 0, zt + 0.05), 0.625, 20),
             cyl(w3(fr_sw, vm, 0, zt + 0.05), w3(fr_sw, vm, 0, zt + 0.10), 0.35, 20)), fac_ut, st_sew, 'MANHOLE')
 # gas main along the railway, 43 m to the left, 1.2 m deep (under the road embankment and the stream too)
 gas = [world(frame(basis1, float(s)), 43.0, terrain_at(float(s), 43.0) - 1.2) for s in sorted(set(list(range(0, int(TOTAL1), 10)) + [int(TOTAL1)] + [STREAM[0] + d for d in (-4, -2, 0, 2, 4)]))]
-element('IfcPipeSegment', 'Gasledning PE ø160 (parallel med banen)', tube(gas, 0.08, 12), fac_ut, st_pe_y, 'RIGIDSEGMENT', psets={'Vispecta_Ledning': {**ut(1.2, 'Gasdistribution (fiktiv)'), 'Dimension': 'PE ø160 SDR11', 'Afstand_spormidte_m': 43.0}})
+element('IfcPipeSegment', 'Gas main PE ø160 (parallel to the railway)', tube(gas, 0.08, 12), fac_ut, st_pe_y, 'RIGIDSEGMENT', psets={'Vispecta_Utility': {**ut(1.2, 'Gas distribution (fictitious)'), 'Dimension': 'PE ø160 SDR11', 'DistanceToTrackCentre_m': 43.0}})
 print('utilities: water 12+380, 10 kV 12+560, sewer 12+640, gas along the line')
 
 # ------------------------------------------------------------------ breaklines of the corridor (IfcAnnotation, 3D curves)
 CUR[0] = '15-Brudlinjer'
 ann_ctx = run('context.add_context', context_type='Model', context_identifier='Annotation', target_view='MODEL_VIEW', parent=ctx)
 BREAK = [   # name, code, (v, z) from the section k
-    ('Ballastskulder venstre', 'BSK-V', lambda k: secs[k]['ballast'][0]), ('Ballastskulder spor 1 indvendig', 'BSK-1I', lambda k: secs[k]['ballast'][1]),
-    ('Ballast midt (lavpunkt)', 'BAL-M', lambda k: secs[k]['ballast'][2]), ('Ballastskulder spor 2 indvendig', 'BSK-2I', lambda k: secs[k]['ballast'][3]),
-    ('Ballastskulder højre', 'BSK-H', lambda k: secs[k]['ballast'][4]), ('Ballastfod højre', 'BF-H', lambda k: secs[k]['ballast'][5]),
-    ('Planumskrone', 'PL-M', lambda k: secs[k]['ballast'][6]), ('Ballastfod venstre', 'BF-V', lambda k: secs[k]['ballast'][7]),
-    ('Ballast delingsplan spor 1, yderkant', 'BD-1Y', lambda k: secs[k]['bal_cut'][0]), ('Ballast delingsplan spor 1, inderkant', 'BD-1I', lambda k: secs[k]['bal_cut'][1]),
-    ('Ballast delingsplan spor 2, inderkant', 'BD-2I', lambda k: secs[k]['bal_cut'][2]), ('Ballast delingsplan spor 2, yderkant', 'BD-2Y', lambda k: secs[k]['bal_cut'][3]),
-    ('Kabelbanket kant venstre', 'KB-V', lambda k: (secs[k]['edges'][0], secs[k]['zp'](secs[k]['edges'][0]))),
-    ('Kabelbanket kant højre', 'KB-H', lambda k: (secs[k]['edges'][1], secs[k]['zp'](secs[k]['edges'][1]))),
-    ('Skråningsfod venstre', 'SF-V', lambda k: secs[k]['toe_l']), ('Skråningsfod højre', 'SF-H', lambda k: secs[k]['toe_r']),
-] + [(f'Banegrøft {sn} – {pn}', f'GR-{sc}{pc}', lambda k, sd=sd, j=j: ditch[sd]['prof'][k][j])
-     for sd, sn, sc in (('left', 'venstre', 'V'), ('right', 'højre', 'H')) for j, pn, pc in ((0, 'overkant inderside', 'OI'), (1, 'bund inderside', 'BI'), (2, 'bund yderside', 'BY'), (3, 'overkant yderside', 'OY'))]
+    ('Ballast shoulder left', 'BSK-L', lambda k: secs[k]['ballast'][0]), ('Ballast shoulder track 1 inner', 'BSK-1I', lambda k: secs[k]['ballast'][1]),
+    ('Ballast middle (low point)', 'BAL-M', lambda k: secs[k]['ballast'][2]), ('Ballast shoulder track 2 inner', 'BSK-2I', lambda k: secs[k]['ballast'][3]),
+    ('Ballast shoulder right', 'BSK-R', lambda k: secs[k]['ballast'][4]), ('Ballast toe right', 'BT-R', lambda k: secs[k]['ballast'][5]),
+    ('Planum crest', 'PL-M', lambda k: secs[k]['ballast'][6]), ('Ballast toe left', 'BT-L', lambda k: secs[k]['ballast'][7]),
+    ('Ballast split plane track 1, outer edge', 'BS-1O', lambda k: secs[k]['bal_cut'][0]), ('Ballast split plane track 1, inner edge', 'BS-1I', lambda k: secs[k]['bal_cut'][1]),
+    ('Ballast split plane track 2, inner edge', 'BS-2I', lambda k: secs[k]['bal_cut'][2]), ('Ballast split plane track 2, outer edge', 'BS-2O', lambda k: secs[k]['bal_cut'][3]),
+    ('Cable bench edge left', 'CB-L', lambda k: (secs[k]['edges'][0], secs[k]['zp'](secs[k]['edges'][0]))),
+    ('Cable bench edge right', 'CB-R', lambda k: (secs[k]['edges'][1], secs[k]['zp'](secs[k]['edges'][1]))),
+    ('Slope toe left', 'ST-L', lambda k: secs[k]['toe_l']), ('Slope toe right', 'ST-R', lambda k: secs[k]['toe_r']),
+] + [(f'Track ditch {sn} – {pn}', f'TD-{sc}{pc}', lambda k, sd=sd, j=j: ditch[sd]['prof'][k][j])
+     for sd, sn, sc in (('left', 'left', 'L'), ('right', 'right', 'R')) for j, pn, pc in ((0, 'top inner side', 'TI'), (1, 'bottom inner side', 'BI'), (2, 'bottom outer side', 'BO'), (3, 'top outer side', 'TO'))]
 runs_bl = [[i for i in range(len(stations)) if stations[i] <= BR_S0 + 1e-9], [i for i in range(len(stations)) if stations[i] >= BR_S1 - 1e-9]]   # broken at the bridge
 for nm, code, at in BREAK:
     curves = [f.createIfcIndexedPolyCurve(f.createIfcCartesianPointList3D([tuple(float(c) for c in world(frames[i], *at(i))) for i in r]), None, False) for r in runs_bl]
-    el = run('root.create_entity', ifc_class='IfcAnnotation', name=f'Brudlinje: {nm}', predefined_type='USERDEFINED'); el.ObjectType = 'BREAKLINE'
+    el = run('root.create_entity', ifc_class='IfcAnnotation', name=f'Breakline: {nm}', predefined_type='USERDEFINED'); el.ObjectType = 'BREAKLINE'
     run('geometry.edit_object_placement', product=el)
     run('geometry.assign_representation', product=el, representation=f.createIfcShapeRepresentation(ann_ctx, 'Annotation', 'Curve3D', curves))
     run('spatial.assign_container', products=[el], relating_structure=part_sub)
-    run('pset.edit_pset', pset=run('pset.add_pset', product=el, name='Vispecta_Brudlinje'), properties={'Kode': code, 'Beskrivelse': nm, 'Afbrudt_ved_bro': f'{START_STATION + BR_S0:.0f}–{START_STATION + BR_S1:.0f}'})
+    run('pset.edit_pset', pset=run('pset.add_pset', product=el, name='Vispecta_Breakline'), properties={'Code': code, 'Description': nm, 'InterruptedAtBridge': f'{START_STATION + BR_S0:.0f}–{START_STATION + BR_S1:.0f}'})
     fagtag(el)
 print('breaklines', len(BREAK))
 
@@ -1622,19 +1650,19 @@ def tfs(m):
     return f.createIfcTriangulatedFaceSet(f.createIfcCartesianPointList3D(p_), None, True, [(a + 1, b + 1, c + 1) for a, b, c in t_], None)
 it_body, it_pad, it_steel = tfs((bp, bt)), tfs(mergeb(*pads)), tfs(mergeb(*steel))
 map_rep = f.createIfcShapeRepresentation(body, 'Body', 'Tessellation', [it_body, it_pad, it_steel])
-for it, nm, rgb in ((it_body, 'Betonsvelle S99', (0.66, 0.66, 0.64)), (it_pad, 'Mellemlæg (EVA)', (0.12, 0.12, 0.12)), (it_steel, 'Fastclip (stål)', (0.30, 0.31, 0.33))):
+for it, nm, rgb in ((it_body, 'Concrete sleeper S99', (0.66, 0.66, 0.64)), (it_pad, 'Rail pad (EVA)', (0.12, 0.12, 0.12)), (it_steel, 'Fastclip (steel)', (0.30, 0.31, 0.33))):
     col = f.createIfcColourRgb(None, *rgb)
     f.createIfcStyledItem(it, [f.createIfcSurfaceStyle(nm, 'BOTH', [f.createIfcSurfaceStyleShading(col, 0.0)])], None)
 o3 = f.createIfcCartesianPoint((0.0, 0.0, 0.0))
 rmap = f.createIfcRepresentationMap(f.createIfcAxis2Placement3D(o3, None, None), map_rep)
 ntri = len(bt) + sum(len(t_) for _, t_ in pads + steel)
-sl_type = run('root.create_entity', ifc_class='IfcTrackElementType', name='S99 monoblok betonsvelle med Pandrol Fastclip', predefined_type='SLEEPER')
+sl_type = run('root.create_entity', ifc_class='IfcTrackElementType', name='S99 monoblock concrete sleeper with Pandrol Fastclip', predefined_type='SLEEPER')
 sl_type.RepresentationMaps = [rmap]
-ps = run('pset.add_pset', product=sl_type, name='Vispecta_Svelle')
-run('pset.edit_pset', pset=ps, properties={'Type': 'S99 monoblok betonsvelle, forspændt, Pandrol Fastclip', 'Kilde': 'Banedanmark Sporteknik 2. udg. s. 83-84; GAB Spor bilag 0-1',
-                                            'Laengde': SL_LEN, 'Bredde': SL_W, 'Hoejde_ved_skinneleje': SL_H, 'Vaegt_ca_kg': 240, 'Armering': '10 tråde',
-                                            'Maks_hastighed': '180 km/h', 'Aksellast': '22,5 t', 'Skinnehaeldning': '1:40', 'Svelleafstand': SL_SPACING,
-                                            'Note': 'Mål mellem skinnelejerne og ved enderne er antaget efter figur 86 (normaltegning blad 7931/7141 ikke offentlig)'})
+ps = run('pset.add_pset', product=sl_type, name='Vispecta_Sleeper')
+run('pset.edit_pset', pset=ps, properties={'Type': 'S99 monoblock concrete sleeper, prestressed, Pandrol Fastclip', 'Source': 'Banedanmark Sporteknik 2nd ed. pp. 83-84; GAB Spor bilag 0-1',
+                                            'Length': SL_LEN, 'Width': SL_W, 'HeightAtRailSeat': SL_H, 'Weight_approx_kg': 240, 'Reinforcement': '10 wires',
+                                            'MaxSpeed': '180 km/h', 'AxleLoad': '22.5 t', 'RailInclination': '1:40', 'SleeperSpacing': SL_SPACING,
+                                            'Note': 'Dimensions between the rail seats and at the ends are assumed from figure 86 (standard drawing sheet 7931/7141 not public)'})
 op = f.createIfcCartesianTransformationOperator3D(None, None, o3, None, None)
 site_pl = site.ObjectPlacement
 
@@ -1664,7 +1692,7 @@ for k, (c, part, total, to_s1) in enumerate(((TRACKS[0], part_t1, TOTAL1, lambda
         zdir = (-ty * math.sin(t), tx * math.sin(t), math.cos(t))    # normal to the SO plane
         pl = f.createIfcLocalPlacement(site_pl, f.createIfcAxis2Placement3D(f.createIfcCartesianPoint(loc), f.createIfcDirection(zdir), f.createIfcDirection(xdir)))
         shape = f.createIfcProductDefinitionShape(None, None, [f.createIfcShapeRepresentation(body, 'Body', 'MappedRepresentation', [f.createIfcMappedItem(rmap, op)])])
-        occ.append(f.createIfcTrackElement(ifcopenshell.guid.new(), None, f'Svelle spor {k + 1} nr. {j + 1}', None, None, pl, shape, f'S{k + 1}-{j + 1:04d}', 'SLEEPER'))
+        occ.append(f.createIfcTrackElement(ifcopenshell.guid.new(), None, f'Sleeper track {k + 1} no. {j + 1}', None, None, pl, shape, f'S{k + 1}-{j + 1:04d}', 'SLEEPER'))
     f.createIfcRelContainedInSpatialStructure(ifcopenshell.guid.new(), None, None, None, occ, part)
     FAG.setdefault('02-Spor', []).extend(occ)
     all_sleepers += occ
