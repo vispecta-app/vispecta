@@ -1412,6 +1412,7 @@ export default {
   'ann.classes': 'Clases con contornos anotados',
   'ann.all': 'todas',
   'ann.none': 'ninguna',
+  'ann.onlyAnnot': 'solo anotaciones IFC', 'ann.onlyAnnotTitle': 'Anotar solo los elementos IfcAnnotation, p. ej. donde las líneas de rotura cruzan la sección',
   'ann.note': 'Se anotan los puntos de quiebre del contorno superior de las clases marcadas (quiebres de al menos 10°; se omiten las pequeñas facetas de las formas redondeadas). Los desplazamientos se miden desde el eje (derecha +) o, sin eje, desde el borde izquierdo del plano.',
   'ann.offset': 'Desplazamiento',
   'ann.height': 'Cota',

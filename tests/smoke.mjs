@@ -1784,6 +1784,28 @@ async function main() {
         labels: ['Postglacial sand (SU)', 'Clay till (ML)', 'Meltwater sand (DS)', 'Limestone (bryozoan limestone)'].filter((n) => texts.includes(n)).length };
     });
     check('soil layers: the cross section at 12+300 shows the four strata hatched and labelled in the section window (#374)', soil.loops >= 4 && soil.hatch > 1000 && soil.labels === 4, JSON.stringify(soil));
+    // "only IFC annotations" in the drawing dialog: only IfcAnnotation stays ticked, and the points annotated
+    // in the section window are where the breaklines (IfcAnnotation curves) cross it
+    {
+      const annOn0 = await page2.evaluate(() => [document.querySelector('#ann-on').checked, !!window.onlineIfc.secViewer?.showPoints]);
+      await page2.evaluate(() => [...[...document.querySelectorAll('.plane-row.station')].at(-1).querySelectorAll('button')].find((b) => b.textContent.trim() === '2D').click());
+      await page2.waitForSelector('#drawing-dialog[open]');
+      await page2.evaluate(() => document.querySelector('[data-action="ann-only-annot"]').click());
+      await page2.waitForFunction(() => window.onlineIfc.secViewer?.section?.annot?.runs?.length, null, { timeout: 20000 }).catch(() => {});
+      const onlyAnn = await page2.evaluate(() => {
+        const boxes = [...document.querySelectorAll('#ann-classes input')], A = window.onlineIfc.secViewer?.section?.annot;
+        const pts = (A?.runs || []).flat();
+        return { ticked: boxes.filter((b) => b.checked).map((b) => b.value), n: boxes.length, on: document.querySelector('#ann-on').checked, pts: pts.length, sig: pts.every((p) => p.sig === 190) };
+      });
+      await page2.evaluate((on) => {
+        for (const b of document.querySelectorAll('#ann-classes input')) b.checked = true;
+        window.onlineIfc.secViewer.showPoints = on[1];
+        const el = document.querySelector('#ann-on'); el.checked = on[0]; el.dispatchEvent(new Event('change', { bubbles: true }));
+        document.querySelector('#drawing-dialog').close();
+      }, annOn0);
+      check('drawing dialog: "only IFC annotations" ticks only IfcAnnotation and annotates where the breaklines cross the section',
+        onlyAnn.ticked.join() === 'IfcAnnotation' && onlyAnn.n > 5 && onlyAnn.on && onlyAnn.pts >= 4 && onlyAnn.sig, JSON.stringify(onlyAnn));
+    }
     await page2.evaluate(() => [...document.querySelectorAll('.plane-row.station')].at(-1).querySelector('.pl-head button:last-child').click());
     await page2.evaluate(() => document.querySelector('[data-action="drive-play"]').click());
     await page2.waitForTimeout(300);

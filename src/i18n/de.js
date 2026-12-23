@@ -1019,6 +1019,7 @@ export default {
   'ann.classes': 'Klassen mit bemaßter Kontur',
   'ann.all': 'alle',
   'ann.none': 'keine',
+  'ann.onlyAnnot': 'nur IFC-Annotationen', 'ann.onlyAnnotTitle': 'Nur die IfcAnnotation-Elemente beschriften, z. B. wo Bruchkanten den Schnitt kreuzen',
   'ann.note': 'Die Knickpunkte der oberen Kontur der gewählten Klassen werden bemaßt (Knick ab 10°; kleine Facetten runder Formen werden übersprungen). Abstände werden von der Achse (rechts +) oder ohne Achse vom linken Rand der Zeichnung gemessen.',
   'ann.offset': 'Abstand',
   'ann.height': 'Höhe',

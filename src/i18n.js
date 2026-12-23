@@ -1120,6 +1120,7 @@ const en = {
   'ann.classes': 'Classes with annotated outlines',
   'ann.all': 'all',
   'ann.none': 'none',
+  'ann.onlyAnnot': 'only IFC annotations', 'ann.onlyAnnotTitle': 'Annotate only the IfcAnnotation elements, e.g. where breaklines cross the section',
   'ann.note': 'The break points of the top outline of the ticked classes are annotated (bends of at least 10°; small facets of round shapes are skipped). Offsets are measured from the alignment axis (right +) or, without an alignment, from the left edge of the drawing.',
   'ann.offset': 'Offset',
   'ann.height': 'Height',

@@ -1412,6 +1412,7 @@ export default {
   'ann.classes': 'Klasser med annoterade konturer',
   'ann.all': 'alla',
   'ann.none': 'inga',
+  'ann.onlyAnnot': 'endast IFC-annoteringar', 'ann.onlyAnnotTitle': 'Annotera endast IfcAnnotation-elementen, t.ex. där brytlinjer korsar snittet',
   'ann.note': 'Brytpunkterna i den övre konturen för de förkryssade klasserna annoteras (brytningar på minst 10°; små fasetter på runda former hoppas över). Sidoavstånd mäts från linjeföringens axel (höger +) eller, utan linjeföring, från ritningens vänstra kant.',
   'ann.offset': 'Sidoavstånd',
   'ann.height': 'Höjd',

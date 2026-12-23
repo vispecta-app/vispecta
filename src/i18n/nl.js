@@ -1412,6 +1412,7 @@ export default {
   'ann.classes': 'Klassen met geannoteerde contouren',
   'ann.all': 'alle',
   'ann.none': 'geen',
+  'ann.onlyAnnot': 'alleen IFC-annotaties', 'ann.onlyAnnotTitle': 'Alleen de IfcAnnotation-elementen annoteren, bijv. waar breuklijnen de doorsnede kruisen',
   'ann.note': 'De knikpunten van de bovencontour van de aangevinkte klassen worden geannoteerd (knikken van minstens 10°; kleine facetten van ronde vormen worden overgeslagen). Afstanden worden gemeten vanaf de as van het alignement (rechts +) of, zonder alignement, vanaf de linkerrand van de tekening.',
   'ann.offset': 'Afstand',
   'ann.height': 'Hoogte',
