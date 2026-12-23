@@ -45,7 +45,10 @@ export const h = (tag, props = {}, ...children) => {
 
 export const PALETTE = ['#4e79a7', '#f28e2b', '#e15759', '#59a14f', '#b07aa1', '#edc948', '#76b7b2', '#ff9da7', '#9c755f', '#bab0ac'];
 
-export const viewer = new Viewer($('#viewport'));
+// anti-aliasing is fixed when the renderer is made: read before the viewer (#344)
+let antialias = true;
+try { antialias = JSON.parse(localStorage.getItem('onlineifc.lighting') || '{}')?.antialias !== false; } catch { /* ignore */ }
+export const viewer = new Viewer($('#viewport'), { antialias });
 
 export const state = {
   selection: new Map(), // model -> Set(expressID)

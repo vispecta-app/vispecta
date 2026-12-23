@@ -19,11 +19,13 @@ import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { toggleFlags, flagsFromJSON } from '../src/flags.js';
 import { crossFilter, chartBars, toggleFilter, dueBucket, issuesOverTime } from '../src/dashboard.js';
 import { strataGroups } from '../src/geotech.js';
+import { buildSchedule, stateAt, parseDate } from '../src/schedule.js';
 import { layerMesh, parseOffsets } from '../src/sublayer.js';
 import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
-import { profileSheets, seriesBounds, tileGrid, layout, toPdfPages } from '../src/drawing.js';
+import { profileSheets, seriesBounds, tileGrid, layout, toPdfPages, toDxf } from '../src/drawing.js';
+import { parseLayerMap, simplifyLine, aciOf } from '../src/dxflayers.js';
 import { envelope } from '../src/silhouette.js';
 import { planSheets, sheetSection, sectionInPlan } from '../src/plansheets.js';
 import { meshEdges } from '../src/edges.js';
@@ -315,6 +317,34 @@ async function main() {
         tui.shown && tui.cols === '2' && tui.info === '2 × 5 A4 = 584 × 1010 mm' && /\/Count 10\b/.test(tpdf) && a4, JSON.stringify({ tui, count: tpdf.match(/\/Count \d+/)?.[0], a4 }));
     }
     {
+      // DXF layer standard in the drawing dialog (#337): a mapping file, Check counts the elements per rule, blocks per element
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await page.selectOption('#drw-paper', 'A3');
+      await page.selectOption('#drw-format', 'dxf');
+      // a class that the section cuts (the drawing only holds those)
+      const cls0 = await page.evaluate(() => [[...window.onlineIfc.secViewer.section.layers.keys()][0]]);
+      const office = { name: 'Office', rules: [{ key: 'Class', value: cls0[0], cut: { layer: 'S-OFFICE', color: '#ff0000', linetype: 'DASHED' } }], annotations: { '*': { layer: 'A-TEXT', color: 2 } } };
+      await page.setInputFiles('#dxl-file', { name: 'office.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(office)) });
+      await page.waitForFunction(() => document.querySelector('#dxl-info').textContent.includes('Office'));
+      await page.click('#dxl-check');
+      await page.waitForFunction(() => !document.querySelector('#dxl-result').hidden, null, { timeout: 30000 });
+      const ui337 = await page.evaluate(() => ({ shown: !document.querySelector('#drw-dxf').hidden, rows: [...document.querySelectorAll('#dxl-result li')].map((li) => li.textContent) }));
+      await page.evaluate(() => { const b = document.querySelector('#drw-dxf-blocks'); b.checked = true; b.dispatchEvent(new Event('change', { bubbles: true })); });
+      const [dlM] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
+      const dxfM = fs.readFileSync(await dlM.path(), 'latin1');
+      const inserts = (dxfM.match(/\r\nINSERT\r\n8\r\nS-OFFICE\r\n/g) || []).length;
+      // back to no mapping and no blocks for the checks after this one
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await page.evaluate(() => { const b = document.querySelector('#drw-dxf-blocks'); b.checked = false; b.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#dxl-clear').click(); });
+      const cleared = await page.evaluate(() => document.querySelector('#dxl-info').textContent);
+      await page.evaluate(() => document.querySelector('#drawing-dialog').close());
+      check('drawing dialog: a DXF layer mapping is checked per rule and puts the elements as blocks on the office layer (#337)',
+        ui337.shown && ui337.rows.length === 2 && ui337.rows[0].startsWith(`Class = ${cls0[0]} → S-OFFICE: `) && inserts > 0 && dxfM.includes('\r\nDASHED\r\n') && cleared.startsWith('No layer mapping'),
+        JSON.stringify({ ui337, cls: cls0[0], inserts, cleared }));
+    }
+    {
       // a series of cross sections along the track: every page's cut lies inside the frame, also where
       // the track rises or falls along the series (the cuts were placed by the union of all heights)
       await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
@@ -537,6 +567,22 @@ async function main() {
         ...Array.from({ length: 400 }, (_, i) => `${i % 20} ${Math.floor(i / 20)} 0.5 0.8 0.4 0.2`)];
       await page.setInputFiles('#file-input', [{ name: 'smoke-dk.csv', mimeType: 'text/csv', buffer: Buffer.from(csv.join('\r\n')) }, { name: 'smoke.ply', mimeType: 'text/plain', buffer: Buffer.from(ply.join('\n')) }]);
       await page.waitForFunction(() => window.onlineIfc.viewer.clouds.length === 3);
+      // menus grouped: Tools has headers and the IDS editor, terrain and cut/fill; COBie sits under Export;
+      // Tools → Terrain from a point cloud opens the cloud card's dialog, with a picker for the three clouds
+      const menus = await page.evaluate(() => {
+        const pop = (n) => document.querySelector(`.menu-pop[data-pop="${n}"]`);
+        const acts = (n) => [...pop(n).querySelectorAll('.menu-item')].map((b) => b.dataset.action);
+        document.querySelector('.menu-pop[data-pop="tools"] [data-action="terrain"]').click();
+        const sel = document.querySelector('#ter-cloud select');
+        const r = { heads: pop('tools').querySelectorAll('.menu-head').length, tools: acts('tools').join(','), cobie: acts('export').includes('cobie') && !acts('tools').includes('cobie'),
+          open: document.querySelector('#terrain-dialog').open, options: sel?.options.length };
+        sel.value = '1'; sel.dispatchEvent(new Event('change'));
+        r.switched = document.querySelector('#ter-cloud select').value === '1' && document.querySelector('#terrain-dialog').open;
+        document.querySelector('#terrain-dialog').close();
+        return r;
+      });
+      check('menus: Tools grouped with the IDS editor, terrain and cut/fill; COBie under Export; terrain from the menu picks a cloud',
+        menus.heads === 3 && /ids,ids-edit/.test(menus.tools) && /terrain,volume/.test(menus.tools) && menus.cobie && menus.open && menus.options === 3 && menus.switched, JSON.stringify(menus));
       const pc = await page.evaluate(() => {
         const { clouds } = window.onlineIfc.viewer;
         const c = clouds.find((x) => x.name === 'smoke-dk.csv'), p = clouds.find((x) => x.name === 'smoke.ply');
@@ -1098,6 +1144,55 @@ async function main() {
       await pi.context().close();
     }
 
+    // ---------------------------------------------------------------- 4D schedule (#346)
+    {
+      const sch = buildSchedule([{ id: 1, children: [2] }, { id: 2, start: '2027-03-08', duration: 'P4D', elements: [7] }, { id: 3, type: 'DEMOLITION', start: '2027-03-01', finish: '2027-03-03', elements: [8] }]);
+      const st = (d) => [...stateAt(sch, parseDate(d))].map(([e, k]) => `${e}${k}`).join();
+      const node = [new Date(sch.tasks.get(1).finish).toISOString().slice(0, 10), st('2027-03-02'), st('2027-03-09'), st('2027-03-13')].join('|');
+      check('4D schedule: summary task spans its subtasks, finish from duration, building and removing states (#346)',
+        node === '2027-03-12|7todo,8removing|7active,8removed|7done,8removed', node);
+      const ps = await newPage(browser, base, errors);
+      const hiddenBefore = await ps.evaluate(() => document.querySelector('[data-action="schedule"]').hidden);
+      await ps.setInputFiles('#file-input', path.join(ROOT, 'tests/fixtures/schedule.ifc'));
+      await ps.waitForFunction(() => window.onlineIfc.viewer.models.length === 1 && !document.querySelector('[data-action="schedule"]').hidden, null, { timeout: 60000 });
+      await idle(ps);
+      const res = await ps.evaluate(async () => {
+        const { viewer, state, views } = window.onlineIfc;
+        const m = viewer.models[0];
+        document.querySelector('[data-action="schedule"]').click();
+        const d = () => document.querySelector('#schedule[open]');
+        const rows = () => [...d().querySelectorAll('#sch-table tbody tr[data-i]')];
+        const look = () => [30, 40, 60].map((id) => (m.isHidden(id) ? 'h' : m.elementColor.get(id) === 0xdc2626 ? 'r' : m.elementColor.get(id) === 0xf59e0b ? 'a' : m.elementOpacity.has(id) ? 'g' : 'n')).join('');
+        const step = (n) => d().querySelector(`[data-step="${n}"]`).click();
+        const out = { rows: rows().map((r) => r.querySelector('th').textContent).join('/'), at0: look() };
+        step(1); step(1); out.mar3 = look(); // old track gone, foundations in progress, masts ghosted
+        step(7); out.mar10 = look();
+        const mode = d().querySelector('#sch-mode'); mode.value = 'hide'; mode.dispatchEvent(new Event('change'));
+        step(-7); out.hide = look();
+        const v = views.capture('4D', { thumb: false });
+        out.saved = v.schedule;
+        step(7); step(7);
+        out.end = look();
+        views.apply(v); out.restored = look() + document.querySelector('#sch-at').textContent;
+        const r4 = rows()[4];
+        r4.focus();
+        r4.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        out.sel = [...(state.selection.get(m) || [])].sort().join();
+        r4.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        out.focus = document.activeElement?.querySelector('th')?.textContent;
+        d().querySelector('.dlg-x button').click();
+        await new Promise((r) => setTimeout(r, 50));
+        out.closed = !document.querySelector('#schedule[open]') && look();
+        return out;
+      });
+      check('4D schedule: menu only with tasks, task tree, day/week steps colour, ghost and hide elements, date in saved views, keyboard rows select, reset on close (#346)',
+        hiddenBefore && res.rows === '1 Removal/1.1 Remove old track/2 Catenary/2.1 Foundations/2.2 Masts/3 Handover'
+        && res.at0 === 'rgg' && res.mar3 === 'hag' && res.mar10 === 'hna' && res.hide === 'hah' && res.saved?.mode === 'hide' && res.saved.at.startsWith('2027-03-03')
+        && res.end === 'hnn' && res.restored.startsWith('hah') && res.sel === '60,70' && res.focus === '3 Handover' && res.closed === 'nnn',
+        JSON.stringify({ hiddenBefore, ...res }));
+      await ps.context().close();
+    }
+
     // ---------------------------------------------------------------- compare versions without GlobalIds, Excel/HTML report (#327)
     {
       const pc = await newPage(browser, base, errors);
@@ -1297,6 +1392,35 @@ async function main() {
       await page2.click('[data-background="theme"]');
       await page2.keyboard.press('Escape');
       check('background: a solid colour is used in screenshots and remembered (#321)', bg.px === '255,255,255,255' && bg.stored === 'solid' && bg.css === 'rgb(255, 255, 255)', JSON.stringify(bg));
+      // lighting (#344): head-light preset, ambient occlusion and ground shadow from the View menu, remembered;
+      // the effects are in still frames (screenshots) and left out while the camera moves
+      const lBefore = errors.length;
+      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('[data-light-preset="head"]');
+      await page2.click('[data-lighting="ao"]');
+      await page2.click('[data-lighting="shadow"]');
+      await page2.keyboard.press('Escape');
+      const lit = await page2.evaluate(() => {
+        const { viewer: v } = window.onlineIfc;
+        v._shadowAt = 0;
+        v.screenshot();
+        const dir = v.camera.position.clone().sub(v.controls.target).normalize();
+        const out = { stored: localStorage.getItem('onlineifc.lighting'), post: !!v._edl, ground: v.ground.visible, shadow: v.renderer.shadowMap.enabled, head: v.sun.position.distanceTo(dir) < 1e-6 };
+        // moving: a frame without the occlusion pass
+        v.movingUntil = performance.now() + 1000;
+        v._edl.mat.uniforms.aoOn.value = 7;
+        v.renderFrame();
+        out.movingSkipsAo = v._edl.mat.uniforms.aoOn.value === 7;
+        v.movingUntil = 0;
+        v.setLighting({ preset: 'two', ao: false, shadow: false });
+        localStorage.removeItem('onlineifc.lighting');
+        v.renderFrame({ still: true });
+        out.off = (!v._edl || !!v.edl) && !v.ground.visible;
+        return out;
+      });
+      const ls = JSON.parse(lit.stored || '{}');
+      check('lighting: head-light, ambient occlusion and ground shadow switch from the View menu, are remembered and dropped while moving (#344)',
+        ls.preset === 'head' && ls.ao && ls.shadow && lit.post && lit.ground && lit.shadow && lit.head && lit.movingSkipsAo && lit.off && errors.length === lBefore, `${JSON.stringify(lit)} ${errors.slice(lBefore).join(' | ')}`);
     }
     // IFC (#198): a file that fails in the geometry worker is not parsed again on the main thread; the error is
     // shown (a stand-in worker fails after it has started)
@@ -2511,6 +2635,9 @@ async function main() {
       issues.topics.length = 0;
       issues.create({ title: 'Mast <img src=x onerror=alert(1)> | 12', description: 'Linje 1\nLinje 2', type: 'Issue', priority: 'High', assignedTo: 'RM' });
     });
+    // a new issue carries its station in the text, so other BCF programs see it too
+    const issueText = await page2.evaluate(() => window.onlineIfc.issues.topics[0].description);
+    check('BCF: a new issue has the station and offset of its selection in the description', /^Linje 1\nLinje 2\n.* station \S+, offset -?[\d.,]+ m$/.test(issueText), issueText);
     const [bcfDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => window.onlineIfc.issues.export())]);
     const bcfBytes = fs.readFileSync(await bcfDl.path());
     const { unzipSync, zipSync: zip2 } = await import('fflate');
@@ -2764,6 +2891,29 @@ ENDSEC;
       lib.dwg_free(ptr);
       const segs = res.layers.find((l) => l.name === 'M')?.segs || [], xs = [];
       for (let i = 0; i < segs.length; i += 3) xs.push(segs[i]);
+      {
+        // DXF layer standard (#337): rules by class and property, annotation layers, blocks per element and
+        // simplification; the file is read back by LibreDWG with the blocks on their mapped layers
+        const mm = { modelID: 0 }, r1 = { m: mm, id: 1 }, r2 = { m: mm, id: 2 };
+        const sq = (x, y) => [[x, y], [x + 1, y], [x + 1, y + 1], [x + 0.5, y + 1.0001], [x, y + 1]];
+        const sec = { bounds: { minX: 0, minY: 0, maxX: 3, maxY: 1 }, marks: [{ text: 'Km 1', at: [0, 1.5], layer: 'ALIGNMENT_AXIS' }],
+          layers: new Map([['IfcRail', { loops: [sq(0, 0)], loopRefs: [r1], open: [], openRefs: [] }], ['IfcCourse', { loops: [sq(2, 0)], loopRefs: [r2], open: [], openRefs: [] }]]) };
+        const map = parseLayerMap({ name: 'Office', linetypes: { OWN_DASH: [4, -2] }, annotations: { '*': { layer: 'A-TEXT', color: 2 } },
+          rules: [{ key: 'Class', value: 'ifcrail', cut: { layer: 'S-RAIL', color: '#ff0000', linetype: 'OWN_DASH' } }, { key: 'Pset_X.Material', value: 'Concrete*', layer: 'K-CONCRETE', color: 3 }] });
+        const dataOf = (ref) => (ref.id === 2 ? { 'pset:Pset_X.Material': 'Concrete C35' } : {});
+        const dxf = toDxf(sec, { title: 'T', subtitle: 'S' }, { scale: 100, hatch: true, layerMap: map, dataOf, blocks: true, simplify: 0.001 });
+        const ptrM = lib.dwg_read_data(new TextEncoder().encode(dxf), Dwg_File_Type.DXF);
+        const back = flatten(lib.convert(ptrM));
+        lib.dwg_free(ptrM);
+        const segsOf = (n) => (back.layers.find((l) => l.name === n)?.segs.length || 0) / 3; // points, two per segment
+        let bad = '';
+        try { parseLayerMap({ rules: [{ key: 'Class', layer: 'X', linetype: 'NOPE' }] }); } catch (e) { bad = e.message; }
+        const plain = toDxf(sec, { title: 'T', subtitle: 'S' }, { scale: 100 });
+        const res337 = { rail: segsOf('S-RAIL'), concrete: segsOf('K-CONCRETE'), text: segsOf('A-TEXT') >= 0 && dxf.includes('\r\nA-TEXT\r\n'), inserts: back.types?.INSERT, ltype: dxf.includes('\r\nOWN_DASH\r\n'),
+          red: aciOf('#ff0000'), bad, simp: simplifyLine(sq(0, 0), 0.001, true).length, plain: plain.includes('\r\nIFCRAIL\r\n') && !plain.includes('INSERT') && !plain.includes('LTYPE') };
+        check('DXF layer standard: class and property rules, own linetype, annotation layer, one block per element read back by LibreDWG, simplified (#337)',
+          res337.rail === 8 && res337.concrete === 8 && res337.text && res337.inserts === 2 && res337.ltype && res337.red === 1 && /NOPE/.test(bad) && res337.simp === 4 && res337.plain, JSON.stringify(res337));
+      }
       check('DWG/DXF: mirrored arcs, circles and polylines (extrusion 0, 0, -1) in their place, not at -X', xs.length > 0 && Math.min(...xs) >= 699995 - 1e-6 && Math.max(...xs) <= 700020 + 1e-6, `${Math.min(...xs)}…${Math.max(...xs)}`);
       // arcs and ellipses with huge or infinite angles must not hang the worker (#196); a quarter arc keeps its 18 segments
       const ell = { type: 'ELLIPSE', layer: 'H', center: { x: 0, y: 0 }, majorAxisEndPoint: { x: 2, y: 0 }, axisRatio: 0.5 }, arc = { type: 'ARC', layer: 'Q', center: { x: 0, y: 0 }, radius: 1 };
@@ -3109,8 +3259,26 @@ ENDSEC;
     ]);
     await page2.waitForTimeout(1500);
     const zipToasts = await page2.evaluate(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' | '));
-    check('IFCZIP: the zipped bridge opens with the same elements and properties, two .ifc and ifcXML get a message',
-      ifczip.same && ifczip.step.startsWith('ISO-10303-21') && /2 \.ifc files/.test(zipToasts) && /ifcXML cannot be opened yet: model\.ifcxml/.test(zipToasts), JSON.stringify({ ...ifczip, zipToasts }));
+    check('IFCZIP: the zipped bridge opens with the same elements and properties, two .ifc and an empty ifcXML get a message',
+      ifczip.same && ifczip.step.startsWith('ISO-10303-21') && /2 \.ifc files/.test(zipToasts) && !/Converted/.test(zipToasts) && /not ifcXML of IFC2X3, IFC4 or IFC4X3/.test(zipToasts), JSON.stringify({ ...ifczip, zipToasts }));
+    // ---------------------------------------------------------------- ifcXML (#340): IFC4 and IFC2X3 ifcXML converted to STEP
+    await page2.setInputFiles('#file-input', ['wall.ifcxml', 'wall-ifc2x3.ifcxml'].map((f) => path.join(ROOT, 'tests/fixtures', f)));
+    await page2.waitForFunction(() => ['wall.ifc', 'wall-ifc2x3.ifc'].every((n) => window.onlineIfc.viewer.models.some((m) => m.name === n)), null, { timeout: 60000 });
+    await idle(page2);
+    const ifcXml = await page2.evaluate(async () => {
+      const v = window.onlineIfc.viewer, a = v.models.find((m) => m.name === 'wall.ifc'), b = v.models.find((m) => m.name === 'wall-ifc2x3.ifc');
+      const rows = (await a.exportRows()).rows.map((r) => `${r.Class}|${r.Name}|${r.Storey}|${r['Calculated quantities.Volume (m³)']}`).sort();
+      const props = async (m, id) => (await m.api.properties.getPropertySets(m.modelID, id, true, false)).flatMap((ps) => ps.HasProperties.map((p) => `${ps.Name.value}.${p.Name.value}=${p.NominalValue.value}`));
+      const wall = (m, cls) => [...m.elementIds].find((id) => m.typeName(id) === cls);
+      const out = { schemas: [a.schema, b.schema], rows, propsA: await props(a, wall(a, 'IfcWall')), wallB: b.api.GetLine(b.modelID, 10)?.Tag?.value, propsB: await props(b, 10),
+        bytes: new TextDecoder().decode((await a.getBytes()).subarray(0, 20)), toasts: [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' | ') };
+      v.removeModel(a); v.removeModel(b);
+      return out;
+    });
+    check('ifcXML: IFC4 and IFC2X3 ifcXML open as converted IFC with spatial tree, geometry and properties',
+      ifcXml.schemas.join() === 'IFC4,IFC2X3' && ifcXml.rows.join() === "IfcBuildingElementProxy|Kegle|Ground floor|0.167,IfcWall|Støttevæg 'A'|Ground floor|4.5"
+      && ifcXml.propsA.join() === 'Pset_WallCommon.Reference=W-01,Pset_WallCommon.IsExternal=true,Pset_WallCommon.ThermalTransmittance=0.25'
+      && ifcXml.wallB === 'W-2' && ifcXml.propsB.join() === 'Pset_WallCommon.LoadBearing=false' && ifcXml.bytes.startsWith('ISO-10303-21') && /Converted from ifcXML to IFC: wall\.ifcxml\./.test(ifcXml.toasts) && /Converted from ifcXML to IFC: wall-ifc2x3\.ifcxml/.test(ifcXml.toasts), JSON.stringify(ifcXml));
     // ---------------------------------------------------------------- track parameters and report (#137)
     await page2.evaluate(() => { window.onlineIfc.viewer.fitAll?.(); document.querySelector('[data-action="toggle-trackparams"]').click(); });
     await page2.waitForTimeout(1500);
@@ -4291,7 +4459,7 @@ ENDSEC;
     server.close();
   }
   // errors that are expected: the bad files (IFC, the BCF "zip bomb") are logged by the loaders on purpose
-  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large|simulated: out of memory|stand-in crash|Broken COPC hierarchy|\.ifc files: put one model/i.test(e));
+  const unexpected = errors.filter((e) => !/empty\.ifc|notes\.ifc|cut-off\.ifc|not an IFC file|ISO-10303-21|snapshot\.png: too large|simulated: out of memory|stand-in crash|Broken COPC hierarchy|\.ifc files: put one model|not ifcXML of IFC2X3/i.test(e));
   check('no page errors and no console errors', unexpected.length === 0, unexpected.slice(0, 5).join(' | '));
   console.log(`\n${failed ? 'FAILED' : 'OK'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   process.exit(failed ? 1 : 0);
