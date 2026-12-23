@@ -39,7 +39,7 @@ This file is updated when a release is made, from the pull requests merged since
 - **Formats:** IFCZIP ([#353](https://github.com/vispecta-app/vispecta/pull/353)), ifcXML ([#402](https://github.com/vispecta-app/vispecta/pull/402)), OBJ/PLY meshes and PTX scans ([#359](https://github.com/vispecta-app/vispecta/pull/359)), GLB/glTF/STL export
   ([#388](https://github.com/vispecta-app/vispecta/pull/388)), offline HTML viewer and 3D PDF ([#421](https://github.com/vispecta-app/vispecta/pull/421)), COBie 2.4 ([#368](https://github.com/vispecta-app/vispecta/pull/368)), report logo and a BI data export ([#361](https://github.com/vispecta-app/vispecta/pull/361)).
 - **Railway sample:** power line, road bridge with alignment, ground model, utilities, breaklines, boreholes, screen
-  roofs and safety barriers, all in English ([#382](https://github.com/vispecta-app/vispecta/pull/382), [#394](https://github.com/vispecta-app/vispecta/pull/394), [#419](https://github.com/vispecta-app/vispecta/pull/419)); IfcAnnotation curves are drawn as lines.
+  roofs, safety barriers and a cutting with sheet pile walls ([#431](https://github.com/vispecta-app/vispecta/pull/431)), all in English ([#382](https://github.com/vispecta-app/vispecta/pull/382), [#394](https://github.com/vispecta-app/vispecta/pull/394), [#419](https://github.com/vispecta-app/vispecta/pull/419)); IfcAnnotation curves are drawn as lines.
 - **GitHub button** in the About dialog ([#379](https://github.com/vispecta-app/vispecta/pull/379)).
 - **Station panel** ([#285](https://github.com/vispecta-app/vispecta/pull/285), [#217](https://github.com/vispecta-app/vispecta/pull/217)):
   go to a station, a draggable station marker with a coordinate readout, *Cross section here* and drive-along in one panel.
