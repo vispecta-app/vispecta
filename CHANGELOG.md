@@ -7,6 +7,115 @@ This file is updated when a release is made, from the pull requests merged since
 
 ## Unreleased
 
+## 2026.12.03 – 23.12.2026
+
+### Added
+- **Profile window** ([#299](https://github.com/vispecta-app/vispecta/pull/299), [#300](https://github.com/vispecta-app/vispecta/pull/300), [#301](https://github.com/vispecta-app/vispecta/pull/301), [#302](https://github.com/vispecta-app/vispecta/pull/302), [#305](https://github.com/vispecta-app/vispecta/pull/305), [#306](https://github.com/vispecta-app/vispecta/pull/306), [#309](https://github.com/vispecta-app/vispecta/pull/309), [#310](https://github.com/vispecta-app/vispecta/pull/310), [#355](https://github.com/vispecta-app/vispecta/pull/355)): the longitudinal profile live next to the 3D view
+  with labelled vertical geometry, measuring, bands (terrain, design height, difference, gradient, curvature, cant,
+  design speed), notes, silhouettes, scale, sheets and a title block.
+- **Tiled A4 printing** ([#351](https://github.com/vispecta-app/vispecta/pull/351), [#370](https://github.com/vispecta-app/vispecta/pull/370), [#380](https://github.com/vispecta-app/vispecta/pull/380), [#403](https://github.com/vispecta-app/vispecta/pull/403)) with trim and registration marks, sheet names, neighbour references and a
+  key plan page; **plan sheets along an alignment** ([#393](https://github.com/vispecta-app/vispecta/pull/393)); **drawing sheets** with sections and 3D views ([#413](https://github.com/vispecta-app/vispecta/pull/413)).
+- **Drawings:** dimensions and element labels ([#385](https://github.com/vispecta-app/vispecta/pull/385)), edges behind the cut and hidden lines ([#407](https://github.com/vispecta-app/vispecta/pull/407)), line rules
+  for SVG/PDF ([#412](https://github.com/vispecta-app/vispecta/pull/412)), and DXF with an office layer standard and blocks per element ([#397](https://github.com/vispecta-app/vispecta/pull/397)).
+- **Sections and selection:** vertical cut through two points, turnable section box and work areas ([#363](https://github.com/vispecta-app/vispecta/pull/363)), box
+  selection ([#352](https://github.com/vispecta-app/vispecta/pull/352)), look at a face and free orbit ([#360](https://github.com/vispecta-app/vispecta/pull/360)), move or rotate a model ([#356](https://github.com/vispecta-app/vispecta/pull/356)), tangent point
+  marks ([#307](https://github.com/vispecta-app/vispecta/pull/307)).
+- **View:** render styles and background colour ([#381](https://github.com/vispecta-app/vispecta/pull/381)), lighting, ambient occlusion and ground shadow ([#400](https://github.com/vispecta-app/vispecta/pull/400)),
+  exploded and split view, hover highlight and a scale figure ([#404](https://github.com/vispecta-app/vispecta/pull/404)), 4D from `IfcTask` ([#398](https://github.com/vispecta-app/vispecta/pull/398)), instanced
+  geometry ([#365](https://github.com/vispecta-app/vispecta/pull/365)).
+- **Command palette** with scene queries ([#369](https://github.com/vispecta-app/vispecta/pull/369)) and **custom keyboard shortcuts** ([#383](https://github.com/vispecta-app/vispecta/pull/383)).
+- **Dashboard** with cross-filtering, area limits, issues over time and a PNG/PDF page ([#387](https://github.com/vispecta-app/vispecta/pull/387), [#401](https://github.com/vispecta-app/vispecta/pull/401)).
+- **Entity inspector, model statistics and material layers** ([#364](https://github.com/vispecta-app/vispecta/pull/364)); zones, systems, groups and types in the
+  model tree ([#366](https://github.com/vispecta-app/vispecta/pull/366)).
+- **IDS editor** ([#371](https://github.com/vispecta-app/vispecta/pull/371), [#389](https://github.com/vispecta-app/vispecta/pull/389)) and a richer IDS result view ([#391](https://github.com/vispecta-app/vispecta/pull/391)).
+- **Compare versions** without GlobalIds ([#357](https://github.com/vispecta-app/vispecta/pull/357)), **clash** exceptions and groups ([#362](https://github.com/vispecta-app/vispecta/pull/362)), **review flags**
+  ([#358](https://github.com/vispecta-app/vispecta/pull/358)), station and offset in new BCF issues ([#396](https://github.com/vispecta-app/vispecta/pull/396)).
+- **Digital signatures** of IFC files are shown and checked offline ([#367](https://github.com/vispecta-app/vispecta/pull/367)).
+- **Measuring:** laser distances from a face and imperial units ([#354](https://github.com/vispecta-app/vispecta/pull/354)).
+- **Geotechnics:** strata per soil type with volumes ([#390](https://github.com/vispecta-app/vispecta/pull/390)), borehole logs ([#399](https://github.com/vispecta-app/vispecta/pull/399)), a soil layer from an offset
+  ([#392](https://github.com/vispecta-app/vispecta/pull/392)), hatched soil layers in sections and profiles ([#415](https://github.com/vispecta-app/vispecta/pull/415)).
+- **Formats:** IFCZIP ([#353](https://github.com/vispecta-app/vispecta/pull/353)), ifcXML ([#402](https://github.com/vispecta-app/vispecta/pull/402)), OBJ/PLY meshes and PTX scans ([#359](https://github.com/vispecta-app/vispecta/pull/359)), GLB/glTF/STL export
+  ([#388](https://github.com/vispecta-app/vispecta/pull/388)), offline HTML viewer and 3D PDF ([#421](https://github.com/vispecta-app/vispecta/pull/421)), COBie 2.4 ([#368](https://github.com/vispecta-app/vispecta/pull/368)), report logo and a BI data export ([#361](https://github.com/vispecta-app/vispecta/pull/361)).
+- **Railway sample:** power line, road bridge with alignment, ground model, utilities, breaklines, boreholes, screen
+  roofs and safety barriers, all in English ([#382](https://github.com/vispecta-app/vispecta/pull/382), [#394](https://github.com/vispecta-app/vispecta/pull/394), [#419](https://github.com/vispecta-app/vispecta/pull/419)); IfcAnnotation curves are drawn as lines.
+- **GitHub button** in the About dialog ([#379](https://github.com/vispecta-app/vispecta/pull/379)).
+- **Station panel** ([#285](https://github.com/vispecta-app/vispecta/pull/285), [#217](https://github.com/vispecta-app/vispecta/pull/217)):
+  go to a station, a draggable station marker with a coordinate readout, *Cross section here* and drive-along in one panel.
+- **Black (OLED) theme** ([#284](https://github.com/vispecta-app/vispecta/pull/284)).
+- **Cross-section sets** ([#218](https://github.com/vispecta-app/vispecta/issues/218)): named station lists on an
+  alignment (typed, CSV, from selected elements or round stations) for section series and stepping; export a series
+  from the set ([#264](https://github.com/vispecta-app/vispecta/issues/264)), an overview of all its sections
+  ([#263](https://github.com/vispecta-app/vispecta/issues/263)), a set picker and label in the section window
+  ([#267](https://github.com/vispecta-app/vispecta/issues/267)), and an entry in the Section menu
+  ([#270](https://github.com/vispecta-app/vispecta/issues/270)).
+- **Section series as DXF/SVG** ([#265](https://github.com/vispecta-app/vispecta/issues/265)): a zip with one file per station.
+- **GeoTIFF orthophotos** ([#178](https://github.com/vispecta-app/vispecta/issues/178)): opened as pictures
+  ([#212](https://github.com/vispecta-app/vispecta/pull/212)), grouped with shared height and opacity
+  ([#213](https://github.com/vispecta-app/vispecta/pull/213)) and draped on terrain
+  ([#232](https://github.com/vispecta-app/vispecta/pull/232)).
+- **Quantity takeoff clipped** to a drawn area or a station range ([#195](https://github.com/vispecta-app/vispecta/issues/195))
+  or to the section box in plan ([#266](https://github.com/vispecta-app/vispecta/issues/266)).
+- **Coordinate systems** ([#219](https://github.com/vispecta-app/vispecta/issues/219)): overview panel with a quick
+  switch in the status bar, 63 more European systems, a country filter
+  ([#245](https://github.com/vispecta-app/vispecta/pull/245)), rules for new files by file name
+  ([#228](https://github.com/vispecta-app/vispecta/issues/228)), extra display systems and an export system
+  ([#229](https://github.com/vispecta-app/vispecta/issues/229)), height system per source
+  ([#230](https://github.com/vispecta-app/vispecta/issues/230)), and the overview from *Settings*
+  ([#268](https://github.com/vispecta-app/vispecta/issues/268)).
+- **Measurements** can be selected in the 3D view and deleted with Delete/Backspace
+  ([#215](https://github.com/vispecta-app/vispecta/pull/215)).
+- **BCF issues** can be edited after creation, with labels, due date and extra views
+  ([#222](https://github.com/vispecta-app/vispecta/pull/222)).
+- **Transparency:** *Make opaque* in the context menu ([#242](https://github.com/vispecta-app/vispecta/pull/242)),
+  transparency in the Visibility menu ([#269](https://github.com/vispecta-app/vispecta/issues/269)), and a slider for
+  DWG/DXF drawings ([#246](https://github.com/vispecta-app/vispecta/pull/246)).
+- **Python jobs** show in the corner with a progress bar ([#221](https://github.com/vispecta-app/vispecta/pull/221)).
+
+### Changed
+- **Menus:** an Export menu ([#308](https://github.com/vispecta-app/vispecta/pull/308)), grouped Tools/Export ([#395](https://github.com/vispecta-app/vispecta/pull/395)) and Alignment ([#288](https://github.com/vispecta-app/vispecta/pull/288)) menus.
+- **Cant abbreviation** is C (was D) in profiles, the track report and 3D labels ([#309](https://github.com/vispecta-app/vispecta/pull/309)).
+- **Clicks go through see-through elements** to the opaque one behind ([#399](https://github.com/vispecta-app/vispecta/pull/399)).
+- **Alt+letter** no longer runs a single-key shortcut ([#383](https://github.com/vispecta-app/vispecta/pull/383)).
+- **Large point clouds** ask how much to keep before loading ([#359](https://github.com/vispecta-app/vispecta/pull/359)).
+- **Saved projects rebuild their geometry once** (cache format changed, [#365](https://github.com/vispecta-app/vispecta/pull/365), [#408](https://github.com/vispecta-app/vispecta/pull/408)).
+- **Railway sample names** are in English; old Danish names in saved projects or IDS files no longer match ([#419](https://github.com/vispecta-app/vispecta/pull/419)).
+- **The default plan section** starts in the middle of the models, not the point cloud ([#418](https://github.com/vispecta-app/vispecta/pull/418)).
+- **Unslop pass 4** ([#414](https://github.com/vispecta-app/vispecta/pull/414)), the rest of `main.js` split into `src/app/` modules ([#416](https://github.com/vispecta-app/vispecta/pull/416)), and one STEP
+  encoder for all IFC writers ([#411](https://github.com/vispecta-app/vispecta/pull/411)).
+- **The project coordinate system bar** is gone from the model browser; use the overview
+  ([#271](https://github.com/vispecta-app/vispecta/pull/271)). WGS 84 / UTM is listed under *Worldwide*.
+- **Colour TIFFs** open as orthophotos, not height models; large ones are read in bands or from overviews and share
+  a pixel budget ([#250](https://github.com/vispecta-app/vispecta/issues/250),
+  [#251](https://github.com/vispecta-app/vispecta/issues/251)).
+- **Measurements** are collapsed in the measure panel ([#247](https://github.com/vispecta-app/vispecta/pull/247)).
+- **Section series pages** are centred on their own cut ([#214](https://github.com/vispecta-app/vispecta/pull/214)).
+- **Sets** follow a replaced model and are removed with a removed one ([#254](https://github.com/vispecta-app/vispecta/issues/254)).
+- **Height colours** hide an orthophoto draped on the same terrain ([#235](https://github.com/vispecta-app/vispecta/pull/235)).
+- **Micro-interactions** for copy, station errors, menus, dialogs and toasts ([#223](https://github.com/vispecta-app/vispecta/issues/223)).
+- **Section window** has an Export button and a ⋯ menu for rarely used buttons
+  ([#286](https://github.com/vispecta-app/vispecta/pull/286)); the station-row set picker is called *Stations* and
+  *Width* shows only with a station section ([#287](https://github.com/vispecta-app/vispecta/pull/287)).
+- **Unslop pass 3** ([#248](https://github.com/vispecta-app/vispecta/pull/248)): press feedback, a pencil icon for
+  sets, *None* in *Also show in* ([#282](https://github.com/vispecta-app/vispecta/pull/282),
+  [#283](https://github.com/vispecta-app/vispecta/pull/283)).
+- **Long names** of alignments and coordinate systems show in full ([#261](https://github.com/vispecta-app/vispecta/pull/261),
+  [#273](https://github.com/vispecta-app/vispecta/pull/273)).
+- **Faster:** station-range quantities ([#249](https://github.com/vispecta-app/vispecta/issues/249)), drawings
+  ([#226](https://github.com/vispecta-app/vispecta/issues/226)) and wheel zoom over empty space
+  ([#227](https://github.com/vispecta-app/vispecta/issues/227)).
+
+### Fixed
+- Elements on `IfcLinearPlacement` along a vertical profile were drawn metres too high ([#408](https://github.com/vispecta-app/vispecta/pull/408)).
+- Toolbar menus were clipped on iPhone/Safari ([#303](https://github.com/vispecta-app/vispecta/pull/303)).
+- Closing a project left its notes and results; 4D did not give back the user's colours ([#409](https://github.com/vispecta-app/vispecta/pull/409)).
+- The property CSV lacked the element's own property sets ([#405](https://github.com/vispecta-app/vispecta/pull/405)).
+- IDS checks, merge, split and scripts failed when the opened file had changed on disk; the model in memory is used
+  ([#220](https://github.com/vispecta-app/vispecta/pull/220)).
+- GeoTIFF PixelIsPoint rasters were half a pixel off ([#253](https://github.com/vispecta-app/vispecta/issues/253)).
+- The 3D cut did not follow warped or raised models ([#225](https://github.com/vispecta-app/vispecta/issues/225)).
+- A set's own CSV reported its header as a bad line ([#252](https://github.com/vispecta-app/vispecta/issues/252)).
+- A freehand line only showed after the mouse was released ([#272](https://github.com/vispecta-app/vispecta/pull/272)).
+
 ## 2026.12.02 – 14.12.2026
 
 ### Added
