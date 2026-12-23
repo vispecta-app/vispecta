@@ -9,6 +9,7 @@ export const ACTIVE = 0xf59e0b, REMOVING = 0xdc2626;
 const SPEEDS = [1, 7, 30]; // days per second
 const TICK = 200; // ms between frames while playing
 
+let carried = null; // Map(model -> before) from a panel a saved view just closed
 let scheds = [], start = 0, finish = 0, at = 0, mode = 'ghost', speed = 7, timer = null, ctx = null;
 
 const fmtDate = (ms) => (ms === null ? '' : new Date(ms).toLocaleDateString(getLang(), { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' }));
@@ -18,8 +19,17 @@ const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
 /** Whether any open model has tasks: the menu item shows only then. */
 export const hasSchedule = () => viewer.models.some((m) => m.hasTasks?.());
 
+// puts back the colour, transparency and visibility the elements had before the panel opened
 function reset() {
-  for (const { m, touched } of scheds) { m.setElementColor(touched, null); m.setElementOpacity(touched, 1); m.show(touched); }
+  for (const { m, touched, before } of scheds) {
+    for (const e of touched) {
+      const c = before.col.get(e), o = before.op.get(e);
+      if (c === undefined) m.elementColor.delete(e); else m.elementColor.set(e, c);
+      if (o === undefined) m.elementOpacity.delete(e); else m.elementOpacity.set(e, o);
+      m.hidden.delete(e);
+    }
+    m.hide(before.hid); // (redraws once)
+  }
 }
 
 function apply() {
@@ -82,23 +92,33 @@ export function scheduleState() {
 
 /** Opens the panel at a saved view's date, or closes it (null). */
 export function applyScheduleState(s, c) {
-  if (!s) return closeSchedule();
+  // a view closes the panel first and may open it again right after: the state before 4D carries over
+  if (!s) { carried = scheds.length ? new Map(scheds.map((x) => [x.m, x.before])) : null; return closeSchedule(); }
   if (!hasSchedule()) return;
   mode = s.mode === 'hide' ? 'hide' : 'ghost';
-  openSchedule(c, Date.parse(s.at));
+  openSchedule(c, Date.parse(s.at), true);
 }
 
 /** c: {setSelection(Map), afterVisibility()} */
-export function openSchedule(c, date = null) {
+export function openSchedule(c, date = null, fromView = false) {
   ctx = c;
   if (!hasSchedule()) return toast(t('sch.none'));
   stop();
+  // opened again (a saved view): what the elements looked like before the first opening stays the state to go back to
+  const prev = scheds.length ? new Map(scheds.map((x) => [x.m, x.before])) : fromView ? carried || new Map() : new Map();
+  carried = null;
   reset();
   scheds = viewer.models.filter((m) => m.hasTasks()).map((m) => {
     const s = buildSchedule(m.tasks());
     const touched = new Set();
     for (const task of s.tasks.values()) for (const e of task.elements) touched.add(e);
-    return { m, s, touched: [...touched] };
+    const before = prev.get(m) || { col: new Map(), op: new Map(), hid: [] };
+    if (!prev.has(m)) for (const e of touched) {
+      if (m.elementColor.has(e)) before.col.set(e, m.elementColor.get(e));
+      if (m.elementOpacity.has(e)) before.op.set(e, m.elementOpacity.get(e));
+      if (m.hidden.has(e)) before.hid.push(e);
+    }
+    return { m, s, touched: [...touched], before };
   });
   const dated = scheds.filter((x) => x.s.start !== null);
   if (!dated.length) { scheds = []; return toast(t('sch.noDates')); }
