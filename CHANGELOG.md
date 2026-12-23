@@ -29,6 +29,9 @@ This file is updated when a release is made, from the pull requests merged since
   model tree ([#366](https://github.com/vispecta-app/vispecta/pull/366)).
 - **Schema validation** ([#341](https://github.com/vispecta-app/vispecta/issues/341), [#426](https://github.com/vispecta-app/vispecta/pull/426)): IFC schema and EXPRESS rule
   findings per rule, linked to the element, with HTML, CSV and BCF export.
+- **Standard property sets** from buildingSMART templates, and undo/redo for all IFC edits ([#427](https://github.com/vispecta-app/vispecta/pull/427)).
+- **Change class** and **properties from a CSV/XLSX rule table** ([#429](https://github.com/vispecta-app/vispecta/pull/429)).
+- **Only IFC annotations** in cross sections: crossings of IfcAnnotation curves are annotated ([#430](https://github.com/vispecta-app/vispecta/pull/430)).
 - **IDS editor** ([#371](https://github.com/vispecta-app/vispecta/pull/371), [#389](https://github.com/vispecta-app/vispecta/pull/389)) and a richer IDS result view ([#391](https://github.com/vispecta-app/vispecta/pull/391)).
 - **Compare versions** without GlobalIds ([#357](https://github.com/vispecta-app/vispecta/pull/357)), **clash** exceptions and groups ([#362](https://github.com/vispecta-app/vispecta/pull/362)), **review flags**
   ([#358](https://github.com/vispecta-app/vispecta/pull/358)), station and offset in new BCF issues ([#396](https://github.com/vispecta-app/vispecta/pull/396)).
@@ -39,7 +42,7 @@ This file is updated when a release is made, from the pull requests merged since
 - **Formats:** IFCZIP ([#353](https://github.com/vispecta-app/vispecta/pull/353)), ifcXML ([#402](https://github.com/vispecta-app/vispecta/pull/402)), OBJ/PLY meshes and PTX scans ([#359](https://github.com/vispecta-app/vispecta/pull/359)), GLB/glTF/STL export
   ([#388](https://github.com/vispecta-app/vispecta/pull/388)), offline HTML viewer and 3D PDF ([#421](https://github.com/vispecta-app/vispecta/pull/421)), COBie 2.4 ([#368](https://github.com/vispecta-app/vispecta/pull/368)), report logo and a BI data export ([#361](https://github.com/vispecta-app/vispecta/pull/361)).
 - **Railway sample:** power line, road bridge with alignment, ground model, utilities, breaklines, boreholes, screen
-  roofs and safety barriers, all in English ([#382](https://github.com/vispecta-app/vispecta/pull/382), [#394](https://github.com/vispecta-app/vispecta/pull/394), [#419](https://github.com/vispecta-app/vispecta/pull/419)); IfcAnnotation curves are drawn as lines.
+  roofs, safety barriers and a cutting with sheet pile walls ([#431](https://github.com/vispecta-app/vispecta/pull/431)), all in English ([#382](https://github.com/vispecta-app/vispecta/pull/382), [#394](https://github.com/vispecta-app/vispecta/pull/394), [#419](https://github.com/vispecta-app/vispecta/pull/419)); IfcAnnotation curves are drawn as lines.
 - **GitHub button** in the About dialog ([#379](https://github.com/vispecta-app/vispecta/pull/379)).
 - **Station panel** ([#285](https://github.com/vispecta-app/vispecta/pull/285), [#217](https://github.com/vispecta-app/vispecta/pull/217)):
   go to a station, a draggable station marker with a coordinate readout, *Cross section here* and drive-along in one panel.
