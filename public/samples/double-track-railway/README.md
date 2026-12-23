@@ -1,6 +1,6 @@
 # Fictitious double-track railway, 180 km/h (Banedanmark norms)
 
-A 1 km double-track ballasted railway (12+000 – 13+000) with a 20 m bridge over a stream, drawn up by
+A 1 km double-track ballasted railway (12+000 – 13+000) with a 20 m bridge over a stream and a deep cutting between anchored sheet pile walls at the far end, drawn up by
 Vispecta to show what an infrastructure model can hold. **Everything is fictitious**: the alignment,
 the terrain, the survey and the stream are generated, and values that the norms leave open are
 assumed and marked as such in the property sets. The surroundings (files 11–15) follow no norm: every value there is assumed. The model follows the Banedanmark norms below as
@@ -17,19 +17,19 @@ heights DVR90.
 |---|---|
 | `01-Alignment.ifc` | Two IfcAlignment (Track 1 and Track 2): line, clothoid 150 m, arc R = 2000 m, clothoid, line; vertical curves R = 20 000 m; cant 110 mm; stationing from 12+000 |
 | `02-Track.ifc` | Ballast (an upper layer per track and a lower layer, split by a plane parallel to SO 7 cm below the sleepers), 60E1 rails (1:40), 3 200 S99 sleepers (one mapped type), aluminothermic welds every 120 m, km marks |
-| `03-Earthworks.ifc` | Sub-ballast (stable gravel and sub-base, 2 × 0.20 m), transition wedges at the bridge, embankment, topsoil 0.20 m on the slopes |
-| `04-Drainage.ifc` | Ditches, wells with sand traps, outlet pipes, a lined outlet into the stream, filter and drain pipes behind the abutments |
+| `03-Earthworks.ifc` | Sub-ballast (stable gravel and sub-base, 2 × 0.20 m), transition wedges at the bridge, embankment, topsoil 0.20 m on the slopes; from 12+830 the line runs into a hill in a cutting up to 7.5 m deep between two sheet pile walls (AZ 26-700, 1.50 m outside the cable banket, embedment 2.0 m + 0.7 × retained height) with a concrete capping beam, a fence, and where the retained height is over 4 m a steel waling and ground anchors (15 m at 30°, every 2.52 m) |
+| `04-Drainage.ifc` | Ditches, wells with sand traps, outlet pipes, a lined outlet into the stream, filter and drain pipes behind the abutments; in the cutting drainage gravel against the walls with perforated drain pipes (ø200, ≥ 2 ‰) back to a well at the end of each ditch |
 | `05-Bridge.ifc` | A 20 m slab bridge: deck, edge beams, waterproofing, protection concrete, abutments, wing walls, bearings, railings with ballast screens, stairs with handrails |
 | `06-Overhead-line.ifc` | Sicat SX: foundations, masts, cantilevers with insulators, contact wire, messenger, droppers |
 | `07-Cables.ifc` | Cable troughs and cable ducts in the edge beams of the bridge |
-| `08-Terrain.ifc` | The terrain surface with the ditches cut in (IfcGeographicElement TERRAIN) |
+| `08-Terrain.ifc` | The terrain surface with the ditches and the cutting cut in (IfcGeographicElement TERRAIN) |
 | `09-Landscape.ifc` | Trees and the stream |
 | `10-Survey.laz` | A survey of the existing terrain before construction: 182 000 points in UTM coordinates, classes ground, vegetation, water and noise, RGB and intensity |
 | `11-Power-line.ifc` | An existing 132 kV overhead line crossing at 12+480 (15° skew): two lattice towers on pad footings, insulator strings, three phases and an earth wire with sag; the lowest wire is about 14 m above SO |
 | `12-Road-bridge.ifc` | A three-span road bridge over the railway at 12+735 (11 + 22 + 11 m), between two OCS masts: post-tensioned slab with cantilevers and haunches over the piers, waterproofing, edge beams with drip noses, carriageway 2 × 3.50 m with markings, granite kerb and footway, safety barriers (W-beam) on both sides of the carriageway along the whole road and over the bridge, railing with balusters, 2 m protection screens and screen roofs over the tracks on both bridge faces (a row of 1.25 m panels, 2.0 m out and falling 1:6 towards the bridge, so nothing slides onto the track: galvanised steel frames with slightly arched perforated plates, brackets with struts under the joints, a high-voltage warning sign on each panel), gullies, lighting columns, elastomeric bearings, expansion joints; abutments with front wall, back wall, wing walls, approach slabs and footings; piers of two round columns with a cap; approach embankments; the road's own IfcAlignment (110 m line, crest R = 1500 m). Soffit 7.87 m above SO |
 | `13-Geotechnics.ifc` | A ground model (IfcGeomodel) of four IfcGeotechnicalStratum solids from 0.30 m (below the topsoil) to 20 m below the terrain: postglacial sand, clay till, meltwater sand, limestone; five IfcBorehole (B1–B5, 20 m) beside the corridor, each made of its logged layers (IfcGeotechnicalStratum), which match the strata |
 | `14-Utilities.ifc` | Existing utilities: a water main ø315 at 12+380 and a sewer ø400 with two manholes at 12+640, both in steel sleeves under the railway, 10 kV cable ducts at 12+560 and a gas main ø160 along the line |
-| `15-Breaklines.ifc` | The breaklines of the railway corridor as IfcAnnotation 3D curves (ballast shoulders and toes, ballast split plane edges, planum crest, cable banket edges, embankment toes, ditch edges), broken at the bridge |
+| `15-Breaklines.ifc` | The breaklines of the railway corridor as IfcAnnotation 3D curves (ballast shoulders and toes, ballast split plane edges, planum crest, cable banket edges, embankment toes, ditch edges, sheet pile wall foot and top of ground), broken at the bridge |
 
 ## Norms
 
@@ -41,6 +41,7 @@ heights DVR90.
 | BN1-59-5 (20.11.2024) | Bridge: free width 4.00 + fs + 4.00 m, service passage 0.80 m, edge upstand 300 + 200 mm, ≥ 2.20 m from CL track to fixed objects, SO to deck ≥ 0.75 m, falls 25 / 10 / 110 ‰, stairs, ≥ 100 mm ballast over the deck |
 | BN1-160-1 (01.09.2008) | Km marks every 200 m, 3.0 m from the nearest track centre, 2 m above SO, sides by hectometer digit, on the railing on the bridge |
 | BN1-214-3 (04.02.2026) | Sicat SX components; contact wire height, system height and spans are assumed |
+| — | The cutting (wall type, distance, embedment, anchors, drainage) follows no norm: every value is assumed |
 | Sporteknik, GAB Spor bilag 0-1 | S99 sleeper 2500 × 300 × 206 mm, rail inclination 1:40 |
 
 ## Licence
