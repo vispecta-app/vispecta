@@ -18,7 +18,7 @@ import { csvRow } from '../src/csv.js';
 import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { toggleFlags, flagsFromJSON } from '../src/flags.js';
 import { crossFilter, chartBars, toggleFilter, dueBucket, issuesOverTime } from '../src/dashboard.js';
-import { strataGroups } from '../src/geotech.js';
+import { boreholeLog, strataGroups } from '../src/geotech.js';
 import { buildSchedule, stateAt, parseDate } from '../src/schedule.js';
 import { layerMesh, parseOffsets } from '../src/sublayer.js';
 import { geoAffine } from '../src/raster.js';
@@ -302,7 +302,7 @@ async function main() {
       check('section window: a dimension snapped to the cut shows live and in the SVG, undo removes it (#336)', !!spots && live && inSvg && gone, JSON.stringify({ spots: !!spots, want, live, inSvg, gone }));
     }
     {
-      // A4 tiles in the drawing dialog (#314): a 2 × 5 grid gives a PDF of 10 A4 pages; a grid over 3 × 8 is put back
+      // A4 tiles in the drawing dialog (#314): a 2 × 5 grid gives a PDF of 10 A4 pages and the key plan (#313); a grid over 3 × 8 is put back
       await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
       await page.waitForSelector('#drawing-dialog[open]');
       await page.selectOption('#drw-paper', 'tiles');
@@ -312,9 +312,10 @@ async function main() {
       const tui = await page.evaluate(() => ({ shown: !document.querySelector('#drw-tiles').hidden, cols: document.querySelector('#drw-tile-cols').value, info: document.querySelector('#drw-tile-info').textContent }));
       const [dlT] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
       const tpdf = fs.readFileSync(await dlT.path(), 'latin1');
-      const a4 = [...tpdf.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].every((x) => Math.round(+x[1]) === 842 && Math.round(+x[2]) === 595);
-      check('drawing dialog: A4 tiles 2 × 5 give a PDF of 10 A4 pages, a 4-column grid is rejected (#314)',
-        tui.shown && tui.cols === '2' && tui.info === '2 × 5 A4 = 584 × 1010 mm' && /\/Count 10\b/.test(tpdf) && a4, JSON.stringify({ tui, count: tpdf.match(/\/Count \d+/)?.[0], a4 }));
+      // the key plan of a tall grid is portrait, the sheets landscape
+      const a4 = [...tpdf.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].map((x) => `${Math.round(+x[1])}x${Math.round(+x[2])}`).join() === ['595x842', ...Array(10).fill('842x595')].join();
+      check('drawing dialog: A4 tiles 2 × 5 give a PDF of 10 A4 pages and a key plan, a 4-column grid is rejected (#314)',
+        tui.shown && tui.cols === '2' && tui.info === '2 × 5 A4 = 584 × 1010 mm' && /\/Count 11\b/.test(tpdf) && a4 && tpdf.includes('2 \\327 5 A4 \\(Landscape\\), overlap 10 mm, 10 sheets printed'), JSON.stringify({ tui, count: tpdf.match(/\/Count \d+/)?.[0], a4 }));
     }
     {
       // DXF layer standard in the drawing dialog (#337): a mapping file, Check counts the elements per rule, blocks per element
@@ -1278,7 +1279,7 @@ async function main() {
         const m = viewer.models.find((x) => x.name === '13-Geotechnics.ifc');
         const num = (s) => +s.replace(/[^\d,.-]/g, '').replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.');
         const rows = [...document.querySelectorAll('#geo-table tbody tr')].map((tr) => num(tr.cells[2].textContent));
-        const ids = [...m._pindex.data].filter(([, d]) => d['attr:Class'] === 'IfcGeotechnicalStratum').map(([id]) => id);
+        const ids = [...m._pindex.data].filter(([id, d]) => d['attr:Class'] === 'IfcGeotechnicalStratum' && m.typeName(m.parent.get(id)) !== 'IfcBorehole').map(([id]) => id);
         const ref = m.sumQuantities(ids).volume, sum = rows.reduce((a, b) => a + b, 0);
         const out = { rows: rows.length, sum, ref, colored: ids.every((id) => m.elementColor.has(id)), see: ids.every((id) => m.elementOpacity.get(id) < 1) };
         document.querySelector('#geo-range').click();
@@ -1292,6 +1293,59 @@ async function main() {
       });
       check('geotechnical strata: four types coloured and see-through, volumes per type = element volumes within 0.1 %, takeoff for strata only, reset (#374)',
         geo.rows === 4 && geo.colored && geo.see && Math.abs(geo.sum - geo.ref) <= geo.ref * 0.001 && geo.qto === 4 && geo.reset, JSON.stringify(geo));
+    }
+
+    // borehole logs (#374): the log of a borehole from its parts, top down, in Node; on the railway sample a
+    // click through the see-through strata picks a borehole layer and shows the log of B1 in the properties panel
+    {
+      const types = { 1: 'IfcBorehole', 2: 'IfcGeotechnicalStratum', 3: 'IfcGeotechnicalStratum', 4: 'IfcGeotechnicalStratum' };
+      const fm = { parent: new Map([[2, 1], [3, 1], [4, 9]]), typeName: (id) => types[id], label: (id) => `L${id}`,
+        _pindex: { data: new Map([[2, { 'attr:Class': 'IfcGeotechnicalStratum', 'attr:Name': 'Sand', 'calc:volume': 1 }], [4, { 'attr:Class': 'IfcGeotechnicalStratum', 'attr:Name': 'Sand', 'calc:volume': 7 }]]) } };
+      const z = { 2: [8, 10], 3: [2, 8] };
+      const lg = boreholeLog(fm, 1, (id) => z[id] || null);
+      const sg = strataGroups([fm], 'attr:Name').map((g) => `${g.label}:${g.count}:${g.volume}`).join();
+      check('borehole log: layers top down in m below the top, layers left out of the strata volumes (#374)',
+        lg?.top === 10 && lg.layers.map((l) => `${l.name}:${l.from}-${l.to}`).join() === 'L2:0-2,L3:2-8' && sg === 'Sand:1:7', JSON.stringify({ lg, sg }));
+      await page2.evaluate(() => document.querySelector('[data-action="geotech"]').click());
+      await page2.waitForSelector('#geotech[open] #geo-table tbody tr', { timeout: 120000 });
+      const at = await page2.evaluate(async () => {
+        const { viewer } = window.onlineIfc;
+        const THREE = viewer.camera.position.constructor;
+        const m = viewer.models.find((x) => x.name === '13-Geotechnics.ifc');
+        const bh = [...new Set(m.parent.values())].find((p) => m.typeName(p) === 'IfcBorehole' && m.label(p) === 'B1');
+        const parts = [...m.parent].filter(([, p]) => p === bh).map(([id]) => id);
+        const others = viewer.models.filter((x) => x !== m && x.visible);
+        for (const x of others) x.setVisible(false);
+        const box = m.getBox(parts);
+        const layer = parts.find((id) => m.label(id).startsWith('Moræneler'));
+        const c = m.getBox([layer]).getCenter(new THREE());
+        const cam = [viewer.camera.position.clone(), viewer.controls?.target?.clone()];
+        // seen from the side, 40 m off: the ray passes the see-through strata first
+        viewer.camera.position.copy(c).add(new THREE(40, 0, 0)); viewer.camera.lookAt(c);
+        if (viewer.controls?.target) viewer.controls.target.copy(c);
+        viewer.camera.updateMatrixWorld(); viewer.renderFrame?.();
+        const s = viewer.toScreen(c), r = viewer.renderer.domElement.getBoundingClientRect();
+        window.__bhOthers = others; window.__bhCam = cam;
+        const hit = viewer.pick(r.left + s.x, r.top + s.y);
+        return { x: r.left + s.x, y: r.top + s.y, hit: hit?.id === layer, n: parts.length, deep: +(box.max.y - box.min.y).toFixed(1) };
+      });
+      await page2.mouse.click(at.x, at.y);
+      await page2.waitForSelector('#props .bh-log', { timeout: 10000 }).catch(() => {});
+      const bl = await page2.evaluate(async () => {
+        const rows = [...document.querySelectorAll('#props .bh-layer')];
+        const out = { rows: rows.length, on: rows.findIndex((b) => b.classList.contains('on')), head: document.querySelector('#props .bh-head')?.textContent || '',
+          last: rows.at(-1)?.querySelector('.bh-depth').textContent || '' };
+        rows[0]?.click();
+        await new Promise((r) => setTimeout(r, 300));
+        out.picked = document.querySelector('#props .bh-layer.on .bh-name')?.textContent === rows[0]?.querySelector('.bh-name').textContent && /Muld/.test(document.querySelector('#props .prop-head .name')?.textContent || '');
+        const { viewer } = window.onlineIfc;
+        for (const x of window.__bhOthers) x.setVisible(true);
+        const [pos, tgt] = window.__bhCam; viewer.camera.position.copy(pos); if (tgt) { viewer.controls.target.copy(tgt); viewer.camera.lookAt(tgt); }
+        document.querySelector('#geotech .dialog-btns .btn').click();
+        return out;
+      });
+      check('borehole log: a click through the see-through strata picks a layer of B1; its log has 5 layers to 20 m, the layer marked; a row selects its layer (#374)',
+        at.hit && at.n === 5 && at.deep === 20 && bl.rows === 5 && bl.on === 2 && /B1/.test(bl.head) && /20[.,]00/.test(bl.last) && bl.picked, JSON.stringify({ at, bl }));
     }
     // soil layer from an offset (#375): in Node a closed mesh (its signed volume = thickness × area where the
     // reference has heights) and the offset table; on the railway sample a 0.3 m layer under the terrain,
@@ -1606,6 +1660,21 @@ async function main() {
       check('tiled printing: sheet names, numbers, neighbour references and marks; title block on one sheet (#312)',
         JSON.stringify(r) === '{"labels":"A11,B12,C13,A24,B25,C26","b1":3,"a1":2,"thin":true,"title":true}', JSON.stringify(r));
     }
+    // key plan (#313): page 1 of a tiled PDF, the whole drawing with every sheet named and numbered like the sheets themselves,
+    // sheets left out grey; off when the spec has no keyPlan
+    {
+      const sec = { bounds: { minX: 0, minY: 0, maxX: 100, maxY: 50 }, layers: new Map([['IfcRail', { loops: [[[0, 0], [100, 0], [100, 50], [0, 50]]], open: [] }]]) };
+      const keyPlan = { grid: '3 × 3 A4, {n} sheets', note: 'Tape', empty: 'Grey: empty' };
+      const lay = layout(sec, { paper: { cols: 3, rows: 3, skipEmpty: true, keyPlan }, scale: 1000 });
+      const pdf = new TextDecoder('latin1').decode(toPdfPages([{ section: sec, lay, info: { title: 'Track' }, opts: {} }]));
+      const first = pdf.slice(pdf.indexOf('/Type /Page '), pdf.indexOf('/Type /Page ', pdf.indexOf('/Type /Page ') + 1));
+      const kp = pdf.slice(pdf.indexOf('/Fm1 Do Q\n'), pdf.indexOf('endstream', pdf.indexOf('/Fm1 Do Q\n')));
+      const r = { count: pdf.match(/\/Count (\d+)/)[1], land: /MediaBox \[0 0 841\.89 595\.28\]/.test(first), names: [...kp.matchAll(/\(([A-C][1-3])\) Tj/g)].map((x) => x[1]).join(),
+        nums: [...kp.matchAll(/\((\d) \/ 3\) Tj/g)].map((x) => x[1]).join(), grey: (kp.match(/0\.85 g /g) || []).length, texts: ['(3 \\327 3 A4, 3 sheets)', '(Tape)', '(Grey: empty)'].every((x) => kp.includes(x)),
+        off: new TextDecoder('latin1').decode(toPdfPages([{ section: sec, lay: layout(sec, { paper: { cols: 3, rows: 3, skipEmpty: true }, scale: 1000 }), info: {}, opts: {} }])).match(/\/Count (\d+)/)[1] };
+      check('tiled printing: key plan first, sheets named and numbered as on the tiles, empty ones grey, can be off (#313)',
+        JSON.stringify(r) === '{"count":"4","land":true,"names":"A1,B1,C1,A2,B2,C2,A3,B3,C3","nums":"1,2,3","grey":6,"texts":true,"off":"3"}', JSON.stringify(r));
+    }
     // geometry bands (#293) at the bottom of the window; turning one off in the dialog removes its row
     const bandLabels = () => page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-bands .sv-band-label')].map((x) => x.textContent));
     const bands1 = await bandLabels();
@@ -1684,7 +1753,7 @@ async function main() {
       expItems.slice(0, 3).join() === 'PDF,SVG,DXF' && nSheets >= 2 && profPdf.includes('(SmokeProj)') && profPdf.includes(`(${nSheets} / ${nSheets})`) && profPdf.includes('1:500 / 1:50') && profPdf.includes(' re W n'), JSON.stringify({ expItems, nSheets, file: profDl.suggestedFilename() }));
     {
       // A4 tiles for the profile (#314): fitted on 2 × 5 tiles = 10 A4 pages; at 1:500 on a 5 × 1 strip each sheet is as long as
-      // the five tiles together, so there are fewer sheets than on A3, each cut into 5 pages
+      // the five tiles together, so there are fewer sheets than on A3, each cut into 5 pages after its key plan (#313)
       const profPdfNow = async () => {
         await page2.evaluate(() => document.querySelector('.secview.sv-prof .sv-export').click());
         const [d] = await Promise.all([page2.waitForEvent('download', { timeout: 120000 }), page2.evaluate(() => document.querySelector('.secview.sv-prof .sv-exp button').click())]);
@@ -1701,8 +1770,8 @@ async function main() {
       const lines = await page2.evaluate(() => document.querySelectorAll('.secview.sv-prof .sv-tiles rect').length);
       await sheetBtn();
       await profSet({ '#prof-paper': 'A3', '#prof-hscale': 'fit', '#prof-overlap': '20', '#prof-vscale': '100' });
-      check('profile: A4 tiles 2 × 5 give 10 pages; at a scale a 5 × 1 strip makes fewer, longer sheets of 5 pages each (#314)',
-        fitPages === 10 && stripPages % 5 === 0 && stripPages / 5 >= 1 && stripPages / 5 < nSheets && lines === 5, JSON.stringify({ fitPages, stripPages, nSheets, lines }));
+      check('profile: A4 tiles 2 × 5 give 10 pages + key plan; at a scale a 5 × 1 strip makes fewer, longer sheets of 5 pages + key plan (#314)',
+        fitPages === 11 && stripPages % 6 === 0 && stripPages / 6 >= 1 && stripPages / 6 < nSheets && lines === 5, JSON.stringify({ fitPages, stripPages, nSheets, lines }));
     }
     await page2.evaluate(() => [...document.querySelectorAll('.secview.sv-prof .sv-head button')].at(-1).click());
     await page2.evaluate(() => document.querySelector('[data-action="station-close"]').click());
@@ -3222,8 +3291,10 @@ ENDSEC;
       const { cols, rows } = await m.exportRows();
       v.removeModel(m);
       const col = [...cols].find((c) => c.includes('Hoejde_ved_skinneleje'));
-      return { col, values: [...new Set(rows.map((r) => r[col]).filter((x) => x !== undefined))] };
+      const own = [...cols].filter((c) => c.startsWith('Vispecta_BN1-6-7.'));
+      return { col, values: [...new Set(rows.map((r) => r[col]).filter((x) => x !== undefined))], own: own.length, ownRows: rows.filter((r) => own.some((c) => r[c] !== undefined)).length };
     });
+    check('property CSV: an element\'s own property sets are exported, not only its type\'s', csvUnits.own > 0 && csvUnits.ownRows > 0, JSON.stringify({ own: csvUnits.own, ownRows: csvUnits.ownRows }));
     check('property CSV: a measured value is a number with its unit in the column name', / \(m\)$/.test(csvUnits.col || '') && csvUnits.values.length > 0 && csvUnits.values.every((x) => typeof x === 'number'), JSON.stringify(csvUnits));
     check('corridor: an element across the band with its ends far away crosses it', corLong.across === 'crosses' && corLong.along === 'inside' && !corLong.beside, JSON.stringify(corLong));
     // ---------------------------------------------------------------- quick quality check (#138): the bridge loaded twice

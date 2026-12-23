@@ -1898,14 +1898,17 @@ export class IfcModel {
         }
       }
       try {
-        const psets = await this.api.properties.getPropertySets(this.modelID, id, true, true);
-        for (const ps of psets) {
+        // the element's own sets, then its type's: the last argument true alone gives only the type's
+        const own = await this.api.properties.getPropertySets(this.modelID, id, true, false);
+        const psets = [...own, ...await this.api.properties.getPropertySets(this.modelID, id, true, true)];
+        for (const [i, ps] of psets.entries()) {
           const sec = this.#psetSection(ps, '', true);
           for (const [k, v, meta] of sec.rows) {
             // a number: its unit in the column name, so the cell is a number in the decimal sign of the language
             const num = meta && !STRING_TYPES.has(meta.valueType) && meta.raw !== '' && Number.isFinite(+meta.raw);
             const col = `${sec.title}.${k}${num && meta.unit ? ` (${meta.unit})` : ''}`;
             cols.add(col);
+            if (i >= own.length && col in row) continue; // the element's own value wins over its type's
             row[col] = num ? +meta.raw : v;
           }
         }

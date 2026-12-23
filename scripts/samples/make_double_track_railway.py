@@ -1493,6 +1493,23 @@ for nm, d, rgb, props in STRATA:
     parts.append(el); top = bot
 place(geomodel, parts)
 print('strata', len(STRATA), 'from 0.30 m to 20 m below the terrain')
+# five boreholes (IfcBorehole) beside the corridor, each aggregating its logged layers as thin IfcGeotechnicalStratum
+# cylinders; at grid points of the ground model, so their layers meet the strata exactly
+st_strata = {nm: style(f'{nm} (boring)', rgb) for nm, _, rgb, _ in STRATA}
+BH_R = 0.15   # drawn radius: thicker than a real ø150 mm boring, to be seen and clicked
+for nr, (s, v) in enumerate([(100.0, VR + 30), (300.0, VR - 30), (470.0, VR + 30), (600.0, VR - 30), (900.0, VR + 30)], 1):
+    fr = frames[stations.index(s)]; zt = terrain_at(s, v); top = zt - 0.30
+    layers = [('Muld', zt, top, st_muld, {'Jordart': 'Muld, sandet'})]
+    for nm, d, _, props in STRATA:
+        bot = min(zt - d(s, v), top - 0.10); layers.append((nm, top, bot, st_strata[nm], props)); top = bot
+    bh = run('root.create_entity', ifc_class='IfcBorehole', name=f'B{nr}')
+    run('geometry.edit_object_placement', product=bh); run('spatial.assign_container', products=[bh], relating_structure=site); fagtag(bh)
+    run('pset.edit_pset', pset=run('pset.add_pset', product=bh, name='Vispecta_Geoteknik'), properties={
+        'Boring_nr': f'B{nr}', 'Station': f'{int(START_STATION + s) // 1000}+{int(START_STATION + s) % 1000:03d}', 'Afstand_spormidte_m': round(v, 2), 'Kote_terraen_m': round(zt, 2),
+        'Slutdybde_m': round(zt - top, 2), 'Metode': 'Snegleboring med prøvetagning', **antaget})
+    place(bh, [element('IfcGeotechnicalStratum', nm, cyl(world(fr, v, z0), world(fr, v, z1), BH_R, 12), site, st, 'SOLID',
+                       psets={'Vispecta_Geoteknik': {**props, 'Fra_m': round(zt - z0, 2), 'Til_m': round(zt - z1, 2), **antaget}}) for nm, z0, z1, st, props in layers])
+print('boreholes 5, down to', round(zt - top, 1), 'm')
 
 # ------------------------------------------------------------------ existing utilities under the corridor
 CUR[0] = '14-Ledninger'

@@ -32,7 +32,7 @@ export class QtoTable {
     this.bnd = new Boundary(ctx);
   }
 
-  /** only: a test of the index entry that limits the takeoff (e.g. the geotechnical strata, #374), told by onlyText. */
+  /** only(entry, model, id): a test that limits the takeoff (e.g. the geotechnical strata, #374), told by onlyText. */
   async open({ only = null, onlyText = '', group1 } = {}) {
     if (!this.ctx.viewer.models.length) return this.ctx.toast(t('msg.loadFirst'));
     if (this.only && !only) this.group1 = 'attr:Class';
@@ -89,7 +89,7 @@ export class QtoTable {
     let clipped = 0;
     for (const [m, id] of this.#elements()) {
       const d0 = m._pindex?.data.get(id);
-      if (!d0 || (this.only && !this.only(d0))) continue;
+      if (!d0 || (this.only && !this.only(d0, m, id))) continue;
       let d = d0;
       if (bound) {
         const sh = shareOf(m, id);

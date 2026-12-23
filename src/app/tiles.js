@@ -3,11 +3,14 @@ import { t } from '../i18n.js';
 import { tileGrid } from '../drawing.js';
 import { $, toast } from './core.js';
 
-const TILE_KEYS = ['cols', 'rows', 'orient', 'overlap', 'skip'];
+const TILE_KEYS = ['cols', 'rows', 'orient', 'overlap', 'skip', 'key'];
 export const tileIds = (p) => TILE_KEYS.map((k) => `${p}-tile-${k}`);
 const tileSpec = (p) => {
   const v = (k) => $(`#${p}-tile-${k}`);
-  return { cols: +v('cols').value, rows: +v('rows').value, orient: v('orient').value, overlap: Math.max(0, +v('overlap').value || 0), skipEmpty: v('skip').checked };
+  const s = { cols: +v('cols').value, rows: +v('rows').value, orient: v('orient').value, overlap: Math.max(0, +v('overlap').value || 0), skipEmpty: v('skip').checked };
+  // the texts of the key plan page (#313); {n} is filled in with the number of sheets printed
+  const grid = t('tile.keyGrid', { cols: s.cols, rows: s.rows, orient: t(`tile.${s.orient}`), overlap: s.overlap, n: '{n}' });
+  return { ...s, keyPlan: v('key').checked && { grid, note: t('tile.keyNote'), empty: t('tile.keyEmpty') } };
 };
 const tileOk = (s) => Number.isInteger(s.cols) && Number.isInteger(s.rows) && s.cols >= 1 && s.rows >= 1 && Math.max(s.cols, s.rows) <= 8 && Math.min(s.cols, s.rows) <= 3;
 /** The paper of a dialog (prefix 'drw' or 'prof'): a size name, or the tile spec for layout() when "A4 tiles" is chosen. */
