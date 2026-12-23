@@ -8,7 +8,8 @@ import { bucketBox } from './ifc-geometry.js';
 import { logoSize, reportLogo } from './logo.js';
 import { topAlong } from './profilebands.js';
 import { envelope } from './silhouette.js';
-import { ruleIndex, simplifyLine } from './dxflayers.js';
+import { projectEdges } from './hiddenline.js';
+import { LINETYPES, ruleIndex, simplifyLine } from './dxflayers.js';
 
 /** Drawing axes for a section plane: we look from the cut-away side towards the kept side. */
 export function planeAxes(entry) {
@@ -51,9 +52,9 @@ function itemBoxes(b) {
 /**
  * The 2D cut of a section plane. annot: the break point annotation (#48); dims: the dimensions and labels
  * added by hand (#336), {items(entry) -> [item], fmt: annotation options for the number formats,
- * text(model, id, tpl) -> label text}.
+ * text(model, id, tpl) -> label text}. proj: the edges seen behind the cut (#335), {depth (m), hidden (dashed too)}.
  */
-export function computeSection(viewer, entry, { marks = [], annot = null, dims = null } = {}) {
+export function computeSection(viewer, entry, { marks = [], annot = null, dims = null, proj = null } = {}) {
   const ax = planeAxes(entry);
   const plane = entry.plane.clone();
   plane.constant += 1e-7; // avoid vertices exactly on the plane
@@ -76,6 +77,16 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
   const lim = sectionLimit(viewer, entry);
   const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
   const pts = [va, vb, vc];
+  // the view behind the cut (#335): elements up to `depth` behind the plane give their edges
+  const depth = proj?.depth > 0 ? proj.depth : 0;
+  const n0 = plane.normal, ctr = new THREE.Vector3(), ext = new THREE.Vector3();
+  const reaches = (bx) => {
+    if (plane.intersectsBox(bx)) return true;
+    if (!depth) return false;
+    const c = plane.distanceToPoint(bx.getCenter(ctr)), r = bx.getSize(ext).multiplyScalar(0.5).dot({ x: Math.abs(n0.x), y: Math.abs(n0.y), z: Math.abs(n0.z) });
+    return c + r >= 0 && c - r <= depth;
+  };
+  const projTri = [], projOwn = [], projEls = [], caps = new Map();
   for (const m of viewer.models) {
     if (!m.visible) continue;
     m.group.updateMatrixWorld(true);
@@ -84,15 +95,35 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
     for (const b of m.buckets) {
       const P = b.positions, I = b.index;
       // only buckets and elements whose box the plane crosses (#226: a series has up to 500 sections)
-      if (!plane.intersectsBox(box.copy(bucketBox(b)).applyMatrix4(mw))) continue;
+      if (!reaches(box.copy(bucketBox(b)).applyMatrix4(mw))) continue;
       const boxes = itemBoxes(b);
       const origCol = `#${b.color.getHexString()}`;
       for (let n = 0; n < b.items.length; n++) {
         const it = b.items[n];
         if (m.hidden.has(it.id) || (m.elementOpacity.get(it.id) ?? 1) < 0.1) continue;
         box.min.fromArray(boxes, n * 6); box.max.fromArray(boxes, n * 6 + 3);
-        if (!plane.intersectsBox(box.applyMatrix4(mw))) continue;
+        box.applyMatrix4(mw);
+        if (!reaches(box)) continue;
         const cls = m.typeName(it.id) || 'IfcElement';
+        // colours of the element: as in the IFC file, and as currently shown in the viewer
+        const own = m.elementColor.get(it.id);
+        const col = { original: origCol, shown: own !== undefined ? `#${own.toString(16).padStart(6, '0')}` : modelCol || origCol };
+        const ref = { m, id: it.id }; // the element of each line, for labels pinned to it (#336)
+        // its triangles behind the plane, projected (terrain left out: thousands of edges, little to see)
+        const pi = depth && !m.terrain ? projEls.length : -1;
+        if (pi >= 0) {
+          for (let k = it.start; k + 2 < it.start + it.count; k += 3) {
+            for (let j = 0; j < 3; j++) { const vi = I[k + j] * 3; pts[j].set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(mw); }
+            const d0 = plane.distanceToPoint(va), d1 = plane.distanceToPoint(vb), d2 = plane.distanceToPoint(vc);
+            if ((d0 < 0 && d1 < 0 && d2 < 0) || (d0 > depth && d1 > depth && d2 > depth)) continue;
+            // shortcut: a triangle only partly beyond another active plane is kept whole; clip it if that shows
+            if (others.some((o) => o.distanceToPoint(va) < 0 && o.distanceToPoint(vb) < 0 && o.distanceToPoint(vc) < 0)) continue;
+            for (const [p, d] of [[va, d0], [vb, d1], [vc, d2]]) projTri.push(...to2d(p), d);
+            projOwn.push(pi);
+          }
+          projEls.push({ cls, col, ref, cut: false });
+        }
+        if (!plane.intersectsBox(box)) continue;
         let segs = null;
         for (let k = it.start; k + 2 < it.start + it.count; k += 3) {
           for (let j = 0; j < 3; j++) { const vi = I[k + j] * 3; pts[j].set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(mw); }
@@ -129,15 +160,11 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
           if (!layers.has(cls)) layers.set(cls, { segments: [], elements: 0 });
           const L = layers.get(cls);
           L.elements++;
-          // colours of the element: as in the IFC file, and as currently shown in the viewer
-          const own = m.elementColor.get(it.id);
-          const col = { original: origCol, shown: own !== undefined ? `#${own.toString(16).padStart(6, '0')}` : modelCol || origCol };
+          if (pi >= 0) { projEls[pi].cut = true; if (loops.length) caps.set(pi, loops); }
           (L.loops ||= []).push(...loops);
           (L.loopCols ||= []).push(...loops.map(() => col));
           (L.open ||= []).push(...open);
           (L.openCols ||= []).push(...open.map(() => col));
-          // the element of each line, for labels pinned to it (#336)
-          const ref = { m, id: it.id };
           (L.loopRefs ||= []).push(...loops.map(() => ref));
           (L.openRefs ||= []).push(...open.map(() => ref));
           L.segments.push(...segs);
@@ -145,6 +172,7 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
       }
     }
   }
+  if (projOwn.length) addProjected(layers, projectEdges(new Float64Array(projTri), Int32Array.from(projOwn), { depth, caps }), projEls, !!proj.hidden, lim, grow);
   // point clouds (#27): the points within ±slab of the plane, as dots (colour as shown, grouped)
   const cloud = cloudSlab(viewer, entry, others, to2d, bounds, lim);
   // cross section at a station: the alignment axis (offset 0) is part of the drawing
@@ -219,6 +247,30 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
     section.marksFor = (lay) => [...annotationMarks(section, lay), ...(section.dims ? dimMarks(section.dims.items, { ...section.dims, k: lay ? lay.scale / 1000 : 0.1 }) : [])];
   }
   return section;
+}
+
+/**
+ * The projected edges (#335) into the layers, joined into lines per element: L.vis / L.hid with their
+ * colours and elements (visCols, visRefs …), like the cut's loops and open lines.
+ */
+function addProjected(layers, res, els, hidden, lim, grow) {
+  for (const [pi, r] of res) {
+    const el = els[pi];
+    for (const kind of hidden ? ['vis', 'hid'] : ['vis']) {
+      let segs = r[kind];
+      if (lim) segs = segs.flatMap((sg) => clipPolylineX(sg, lim.lo, lim.hi)).filter((sg) => sg.length === 2);
+      if (!segs.length) continue;
+      const { loops, open } = stitch(segs);
+      const lines = [...loops.map((l) => [...l, l[0]]), ...open];
+      if (!layers.has(el.cls)) layers.set(el.cls, { segments: [], elements: 0, loops: [], open: [] });
+      const L = layers.get(el.cls);
+      if (!el.cut && !el.counted) { L.elements++; el.counted = true; }
+      for (const l of lines) for (const p of l) grow(p);
+      (L[kind] ||= []).push(...lines);
+      (L[`${kind}Cols`] ||= []).push(...lines.map(() => el.col));
+      (L[`${kind}Refs`] ||= []).push(...lines.map(() => el.ref));
+    }
+  }
 }
 
 const guids = new WeakMap(); // model -> Map(id -> GlobalId)
@@ -1377,6 +1429,27 @@ function outline(hex) {
   return `#${[r, g, b].map((x) => Math.round(x * f).toString(16).padStart(2, '0')).join('')}`;
 }
 
+const HIDDEN_DASH = [1.5, 1]; // mm on paper
+
+/**
+ * The projected edges (#335) as line groups for the writers, drawn under the cut: [{color, w, dash, lines}].
+ * Colours as the cut's (class, model or black), thinner: seen lines half the cut's weight, hidden ones dashed.
+ */
+export function projGroups(section, opts) {
+  const groups = new Map(), lw = opts.lw ?? 0.35;
+  let i = 0;
+  for (const [cls, L] of section.layers) {
+    const col = isModelColors(opts) ? null : opts.mono ? '#000000' : classColor(cls, i++);
+    for (const kind of ['vis', 'hid']) (L[kind] || []).forEach((l, j) => {
+      const c = col || outline(L[`${kind}Cols`]?.[j]?.[opts.colors] || '#c8c8c8');
+      const k = `${kind}|${c}`;
+      if (!groups.has(k)) groups.set(k, { color: c, w: kind === 'vis' ? lw * 0.5 : lw * 0.35, dash: kind === 'hid' ? HIDDEN_DASH : null, lines: [] });
+      groups.get(k).lines.push(l);
+    });
+  }
+  return [...groups.values()];
+}
+
 // --------------------------------------------------------------- writers
 const f2 = (x) => (Math.round(x * 100) / 100).toString();
 
@@ -1455,6 +1528,7 @@ export function toSvg(section, lay, info, opts) {
   const clip = clipBox(section, lay);
   if (clip) out.push(`<clipPath id="drawing-area"><rect x="${f2(clip[0])}" y="${f2(clip[1])}" width="${f2(clip[2])}" height="${f2(clip[3])}"/></clipPath><g clip-path="url(#drawing-area)">`);
   out.push(marksSvg(section, lay, true));
+  for (const g of projGroups(section, opts)) out.push(`<path class="projected" d="${g.lines.map((l) => path(l, false)).join('')}" fill="none" stroke="${g.color}" stroke-width="${f2(g.w)}" stroke-linecap="round"${g.dash ? ` stroke-dasharray="${g.dash.join(' ')}"` : ''}/>`);
   for (const [cls, L] of section.layers) {
     if (isModelColors(opts)) {
       // model colours: one path per colour, filled with the element colour and a darker outline
@@ -1713,6 +1787,11 @@ function pdfPage(section, lay, info, opts) {
   const clip = clipBox(section, lay);
   if (clip) c.push(`q ${P(clip[0], clip[1] + clip[3])} ${(clip[2] * k).toFixed(2)} ${(clip[3] * k).toFixed(2)} re W n`);
   c.push(...marksPdf(section, lay, P, k, rgb, true));
+  for (const g of projGroups(section, opts)) {
+    c.push(`q ${rgb(g.color)} RG ${(g.w * k).toFixed(3)} w ${g.dash ? `[${g.dash.map((v) => (v * k).toFixed(2)).join(' ')}] 0 d` : ''}`);
+    for (const l of g.lines) { const pts = l.map((p) => lay.map(p)); c.push(`${P(...pts[0])} m ${pts.slice(1).map((p) => `${P(...p)} l`).join(' ')} S`); }
+    c.push('Q');
+  }
   for (const [cls, L] of section.layers) {
     if (isModelColors(opts)) {
       c.push(`${((opts.lw ?? 0.35) * k).toFixed(3)} w`);
@@ -1871,13 +1950,19 @@ export function toDxf(section, info, opts = {}) {
       const key = ref ? `${ref.m.modelID}|${ref.id}` : cls;
       if (!byKey.has(key)) {
         const r = map ? ruleIndex(map, cls, ref && opts.dataOf ? opts.dataOf(ref) : null) : -1;
-        const gr = { cls, ref, loops: [], open: [], cut: r >= 0 ? map.rules[r].cut : cut, fill: r >= 0 ? map.rules[r].fill : fill };
+        const c = r >= 0 ? map.rules[r].cut : cut;
+        // the edges behind the cut (#335) on layers of their own, seen and hidden
+        const gr = { cls, ref, loops: [], open: [], vis: [], hid: [], cut: c, fill: r >= 0 ? map.rules[r].fill : fill,
+          visL: (r >= 0 && map.rules[r].visible) || { layer: `${c.layer}_VISIBLE`.slice(0, 31), aci: c.aci, ltype: 'CONTINUOUS' },
+          hidL: (r >= 0 && map.rules[r].hidden) || { layer: `${c.layer}_HIDDEN`.slice(0, 31), aci: c.aci, ltype: 'HIDDEN' } };
         byKey.set(key, gr); groups.push(gr);
       }
       byKey.get(key)[kind].push(tol ? simplifyLine(l, tol, kind === 'loops') : l);
     });
     add(Lr.loops, Lr.loopRefs, 'loops');
     add(Lr.open, Lr.openRefs, 'open');
+    add(Lr.vis, Lr.visRefs, 'vis');
+    add(Lr.hid, Lr.hidRefs, 'hid');
   });
   for (const gr of groups) gr.hatch = hatchSp ? hatchSegments(gr.loops, hatchSp) : [];
   const markLayers = [...new Set(dxfMarks.map((mk) => mk.layer || 'ANNOTATION'))];
@@ -1885,19 +1970,22 @@ export function toDxf(section, info, opts = {}) {
   def('0', 7);
   for (const ml of markLayers) { const s = markStyle(ml); def(ML(ml), s ? s.aci : MARK_ACI[ml] ?? 1, s?.ltype); }
   for (const gr of groups) if (gr.hatch.length) def(gr.fill.layer, gr.fill.aci, gr.fill.ltype);
-  for (const gr of groups) def(gr.cut.layer, gr.cut.aci, gr.cut.ltype);
+  for (const gr of groups) if (gr.loops.length || gr.open.length || (opts.blocks && gr.ref)) def(gr.cut.layer, gr.cut.aci, gr.cut.ltype);
+  for (const gr of groups) if (gr.vis.length) def(gr.visL.layer, gr.visL.aci, gr.visL.ltype);
+  for (const gr of groups) if (gr.hid.length) def(gr.hidL.layer, gr.hidL.aci, gr.hidL.ltype);
   g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009');
   g(9, '$EXTMIN'); g(10, section.bounds.minX); g(20, section.bounds.minY);
   g(9, '$EXTMAX'); g(10, section.bounds.maxX); g(20, section.bounds.maxY);
   g(0, 'ENDSEC');
   g(0, 'SECTION'); g(2, 'TABLES');
-  if (map) {
+  const lts = map?.linetypes || LINETYPES;
+  if (map || groups.some((gr) => gr.hid.length)) {
     // the linetypes the layers use, their dashes scaled from mm on paper to metres
     const used = [...new Set(['CONTINUOUS', ...[...layerDefs.values()].map(([, lt]) => lt)])];
     const k = (opts.scale || 100) / 1000;
     g(0, 'TABLE'); g(2, 'LTYPE'); g(70, used.length);
     for (const lt of used) {
-      const d = map.linetypes[lt] || [];
+      const d = lts[lt] || [];
       g(0, 'LTYPE'); g(2, lt); g(70, 0); g(3, lt === 'CONTINUOUS' ? 'Solid line' : lt); g(72, 65); g(73, d.length);
       g(40, (d.reduce((s, x) => s + Math.abs(x), 0) * k).toFixed(5));
       for (const x of d) g(49, (x * k).toFixed(5));
@@ -1936,6 +2024,7 @@ export function toDxf(section, info, opts = {}) {
   // an element's lines; in a block on layer 0, so they take the layer of the INSERT
   const hatchLines = (ln, segs) => { for (const [a, b] of segs) { g(0, 'LINE'); g(8, ln); g(10, a[0].toFixed(5)); g(20, a[1].toFixed(5)); g(30, 0); g(11, b[0].toFixed(5)); g(21, b[1].toFixed(5)); g(31, 0); } };
   const elementLines = (gr, ln) => { for (const l of gr.loops) poly(ln, l, true); for (const l of gr.open) poly(ln, l, false); };
+  const projLines = (gr) => { for (const l of gr.vis) poly(gr.visL.layer, l, false); for (const l of gr.hid) poly(gr.hidL.layer, l, false); };
   const blocks = opts.blocks ? groups.filter((gr) => gr.ref) : [];
   // dimensions added by hand (#336): DIMENSION entities, each drawn by an anonymous block of its lines and text
   const dimGroups = new Map(); // dimId -> {dxf, marks}
@@ -1959,6 +2048,7 @@ export function toDxf(section, info, opts = {}) {
     g(0, 'BLOCK'); g(8, '0'); g(2, gr.block); g(70, 0); g(10, 0); g(20, 0); g(30, 0); g(3, gr.block);
     elementLines(gr, '0');
     hatchLines(gr.fill.layer, gr.hatch);
+    projLines(gr);
     g(0, 'ENDBLK'); g(8, '0');
   });
   g(0, 'ENDSEC');
@@ -1967,7 +2057,7 @@ export function toDxf(section, info, opts = {}) {
     if (gr.block) { g(0, 'INSERT'); g(8, gr.cut.layer); g(2, gr.block); g(10, 0); g(20, 0); g(30, 0); } else elementLines(gr, gr.cut.layer);
   }
   // hatching (#50): lines on a layer of its own per class, so it can be switched off
-  for (const gr of groups) if (!gr.block) hatchLines(gr.fill.layer, gr.hatch);
+  for (const gr of groups) if (!gr.block) { hatchLines(gr.fill.layer, gr.hatch); projLines(gr); }
   // point cloud dots (#27)
   for (const pg of section.cloud || []) for (let q = 0; q < pg.xy.length; q += 2) { g(0, 'POINT'); g(8, 'POINTCLOUD'); g(10, pg.xy[q].toFixed(4)); g(20, pg.xy[q + 1].toFixed(4)); g(30, 0); }
   for (const mk of dxfMarks) if (!dimGroups.get(mk.dimId)?.dxf) writeMark(mk);
@@ -2050,8 +2140,9 @@ export function renderBackground(viewer, section, lay) {
  * [{d, fill, stroke}] grouped by colour. opts like the writers ({colors, fill, mono}).
  */
 export function sectionPaths(section, opts = { colors: 'shown', fill: true }) {
-  const out = [];
   const path = (poly, close) => `M${poly.map((p) => `${p[0].toFixed(4)} ${(-p[1]).toFixed(4)}`).join('L')}${close ? 'Z' : ''}`;
+  // the projected edges (#335) first, so the cut is drawn over them
+  const out = projGroups(section, opts).map((g) => ({ d: g.lines.map((l) => path(l, false)).join(''), fill: 'none', stroke: g.color, proj: g.dash ? 'hid' : 'vis' }));
   let i = 0;
   for (const [cls, L] of section.layers) {
     if (isModelColors(opts)) {

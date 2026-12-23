@@ -179,6 +179,8 @@ export default {
   'err.number': '"{value}" no es un número.',
   'err.notIfc': 'No es un archivo IFC (no tiene cabecera ISO-10303-21) o está vacío.',
   'msg.truncated': '{name} está incompleto: el archivo termina antes de END-ISO-10303-21 (¿cortado durante la exportación o la descarga?). Se pudieron leer {n} elementos – pueden faltar partes del modelo.',
+  'msg.heightsLifted': '{name}: {n} elementos colocados a lo largo de un eje se han movido a la altura de su perfil longitudinal (web-ifc los coloca mal).',
+  'msg.sweptHeights': '{name} tiene {n} sólidos que siguen el perfil longitudinal de un eje. Pueden dibujarse a una altura incorrecta o faltar.',
   'msg.noGeometry': '{name} no tiene elementos con geometría que mostrar.',
   'merge.title': 'Combinar modelos',
   'merge.name': 'Nombre de archivo',
@@ -2325,4 +2327,7 @@ export default {
   'dxl.blocks': "Un bloque por elemento",
   'dxl.simplify': "Simplificar (mm)",
   'dxl.simplifyTitle': "Omitir los puntos más cercanos a la línea que este valor (0 = exacto)",
+  'drw.depth': "Profundidad de vista (m)",
+  'drw.depthHint': "Dibujar las aristas de los elementos detrás del corte hasta esta distancia (0 = desactivado)",
+  'drw.hiddenLines': "Líneas ocultas discontinuas",
 };

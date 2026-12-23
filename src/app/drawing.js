@@ -203,6 +203,12 @@ export function drawingOpts() {
   };
 }
 
+/** The view behind the cut (#335) for computeSection: edges up to the view depth, hidden ones dashed; null when off. */
+export function projOptions() {
+  const depth = Math.min(200, +$('#drw-depth').value || 0);
+  return depth > 0 ? { depth, hidden: $('#drw-hidden').checked } : null;
+}
+
 // ------------------------------------------------- drawing presets (#51)
 /**
  * A preset holds every setting of the drawing dialog (paper, scale, colours, hatching, line weight,
@@ -211,7 +217,7 @@ export function drawingOpts() {
  * this browser and in the project, and can be exported / imported as a small JSON file.
  */
 const PRESET_KEY = 'onlineifc.drawingPresets';
-const presetIds = () => ['drw-format', 'drw-paper', ...tileIds('drw'), 'drw-scale', 'drw-colors', 'drw-fill', 'drw-bg', 'drw-hatch', 'drw-lw',
+const presetIds = () => ['drw-format', 'drw-paper', ...tileIds('drw'), 'drw-scale', 'drw-colors', 'drw-fill', 'drw-bg', 'drw-hatch', 'drw-lw', 'drw-depth', 'drw-hidden',
   'ann-on', 'ann-mode', 'ann-slopes', 'ann-outline', 'ann-angle', 'ann-mindist', 'ann-band', 'ann-text', 'ann-dims', ...ANN_FMT_IDS, 'drw-dxf-blocks', 'drw-dxf-simplify'];
 const BUILTIN_PRESETS = [
   { name: 'preset.rail', builtin: true, values: { 'drw-format': 'pdf', 'drw-paper': 'A3', 'drw-scale': '100', 'drw-colors': 'shown', 'drw-fill': true, 'drw-bg': false, 'drw-hatch': true, 'drw-lw': '0.35',
@@ -447,7 +453,7 @@ export function annotOptions({ force = false } = {}) {
 function saveDrawingOptions() {
   try { localStorage.setItem(ANN_EXCLUDED, JSON.stringify($$('#ann-classes input').filter((b) => !b.checked).map((b) => b.value))); } catch { /* ignore */ }
   const out = {};
-  for (const id of ['drw-format', 'drw-paper', ...tileIds('drw'), 'drw-scale', 'drw-colors', 'drw-fill', 'drw-bg', 'ann-on', 'ann-mode', 'ann-slopes', 'ann-outline', 'ann-angle', 'ann-mindist', 'drw-hatch', 'drw-lw', 'ann-band', 'ann-text', 'ann-dims', ...ANN_FMT_IDS, 'drw-dxf-blocks', 'drw-dxf-simplify']) {
+  for (const id of ['drw-format', 'drw-paper', ...tileIds('drw'), 'drw-scale', 'drw-colors', 'drw-fill', 'drw-bg', 'ann-on', 'ann-mode', 'ann-slopes', 'ann-outline', 'ann-angle', 'ann-mindist', 'drw-hatch', 'drw-lw', 'drw-depth', 'drw-hidden', 'ann-band', 'ann-text', 'ann-dims', ...ANN_FMT_IDS, 'drw-dxf-blocks', 'drw-dxf-simplify']) {
     const el = $(`#${id}`);
     if (el) out[id] = el.type === 'checkbox' ? el.checked : el.value;
   }
@@ -470,7 +476,7 @@ export async function exportDrawing() {
   try {
     if (entry.station) entry.stationLabel = `${t('st.axis')} ${formatStation(stationAt(entry.station.al, entry.station.s))}`;
     const plan = planeAxes(entry).horizontal;
-    section = await withLoading(async (progress) => { progress(t('drw.cutting'), 0.3); await new Promise((r) => setTimeout(r, 30)); return computeSection(viewer, entry, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions(), dims: dimOptions() }); });
+    section = await withLoading(async (progress) => { progress(t('drw.cutting'), 0.3); await new Promise((r) => setTimeout(r, 30)); return computeSection(viewer, entry, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions(), dims: dimOptions(), proj: projOptions() }); });
   } catch (e) { console.error(e); return toast(t('drw.failed', { error: e.message || e })); }
   if (!section.layers.size) return toast(t('drw.empty'));
   const name = $('#drw-name').value.trim() || 'Section';
