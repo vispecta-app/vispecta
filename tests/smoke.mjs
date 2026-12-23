@@ -1075,6 +1075,24 @@ async function main() {
     check('standard property set added from a template, undone and redone (#343)',
       sp.n > 0 && spAdded.includes(`${sp.text}=Smoke-343`) && spAdded.includes(`${sp.pick}=`) && !spUndone.includes('Smoke-343') && spIndex === 'ok' && spRedone === spAdded,
       JSON.stringify({ sp, spAdded, spUndone, spIndex, spRedone }));
+    // a number read from the file (STEP text "167.") is written back by undo and redo
+    const realUndo = await page.evaluate(() => {
+      const m = window.onlineIfc.viewer.models.find((x) => x.name === 'Infra-Landscaping.ifc'), api = m.api, mid = m.modelID;
+      const ids = api.GetLineIDsWithType(mid, api.GetTypeCodeFromName('IFCPROPERTYSINGLEVALUE'));
+      let pid = null;
+      for (let i = 0; i < ids.size() && !pid; i++) { const p = api.GetLine(mid, ids.get(i), false); if (typeof p.NominalValue?._internalValue === 'string') pid = p.expressID; }
+      if (!pid) return null;
+      const val = () => api.GetLine(mid, pid, false).NominalValue?._representationValue;
+      const pos = m.editPos, before = val();
+      try {
+        m.setPropertyValue(pid, '12.5');
+        m.rewindEdits(pos); const undone = val();
+        m.rewindEdits(pos + 1); const redone = val();
+        m.rewindEdits(pos);
+        return { before, undone, redone };
+      } catch (e) { return { before, error: e.message }; }
+    });
+    check('undo and redo of an edited number read from the file', realUndo && realUndo.undone === realUndo.before && realUndo.redone === 12.5, JSON.stringify(realUndo));
     // the original file changed or synced on disk after it was opened: reads throw NotFoundError, so
     // IDS/Python, merge, split and save use the model in memory instead of failing
     const stale = await page.evaluate(async () => {
