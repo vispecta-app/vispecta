@@ -2741,8 +2741,10 @@ async function main() {
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; window.onlineIfc.measure.cancel(); window.onlineIfc.measure.setMode(null); v.removePlane(window.__snapPlane); v.fitAll?.(); });
 
     // two elements under the mouse: for the object distance and the annotations
-    await page2.evaluate(() => window.onlineIfc.viewer.fitAll?.());
-    await page2.waitForTimeout(1500); // the camera's flight
+    // a fixed view, flown to the end: the direction earlier checks leave the camera in varies with the
+    // load on the machine, and with it which elements (and which panels over them) the points below hit
+    await page2.evaluate(() => window.onlineIfc.viewer.setView('iso'));
+    await idle(page2);
     const twoHits = await page2.evaluate(() => {
       const v = window.onlineIfc.viewer, rect = v.renderer.domElement.getBoundingClientRect();
       v.renderFrame({ still: true });
@@ -2773,14 +2775,17 @@ async function main() {
     await page2.keyboard.press('n');
     await page2.waitForFunction(() => window.onlineIfc.notes.mode === 'note');
     await page2.evaluate(() => Object.assign(document.querySelector('#notes-list').closest('.float').style, { left: '8px', top: '8px', right: 'auto', bottom: 'auto', transform: 'none' }));
-    // a point on the model that the mouse can reach: the measure panel (with the rows just added) may cover the first one
+    // a point on the model that the mouse can reach, right of the notes panel: the panel grows down with
+    // the note's row, and the shapes below are drawn up to 120 px left of the note
     const notePt = await page2.evaluate((first) => {
       const v = window.onlineIfc.viewer, c = v.renderer.domElement, rect = c.getBoundingClientRect();
-      if (document.elementFromPoint(first.x, first.y) === c) return first;
+      const panel = document.querySelector('#notes-list').closest('.float').getBoundingClientRect();
+      const free = (x, y) => x > panel.right + 140 && document.elementFromPoint(x, y) === c;
+      if (free(first.x, first.y)) return first;
       for (let j = 2; j < 18; j++) {
         for (let i = 2; i < 18; i++) {
           const x = rect.left + rect.width * i / 20, y = rect.top + rect.height * j / 20;
-          if (document.elementFromPoint(x, y) === c && v.pick(x, y)) return { x, y };
+          if (free(x, y) && v.pick(x, y)) return { x, y };
         }
       }
       return first;
