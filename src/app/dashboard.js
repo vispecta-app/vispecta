@@ -387,6 +387,7 @@ export async function openDashboard(ctx) {
   filters = {};
   data = build();
   let dlg = $('#dashboard');
+  if (dlg && !dlg.open) { dlg.remove(); dlg = null; } // closed, its async 'close' removal still pending
   if (!dlg) {
     // not modal: the 3D view stays usable beside it
     dlg = h('dialog', { id: 'dashboard', class: 'dash', 'aria-labelledby': 'dash-title' },
