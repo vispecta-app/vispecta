@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { t } from '../i18n.js';
 import { ANNOT_COLORS, AnnotationLayer, SHAPES, kindOf } from '../annotations.js';
 import { $, $$, ICONS, h, toast, viewer } from './core.js';
-import { projects, setMeasureMode } from '../main.js';
+import { projects } from '../main.js';
+import { setMeasureMode } from './measure.js';
 
 export const notes = new AnnotationLayer(viewer);
 viewer.annotations = notes; // bcf.js: saved views and issues keep them, arrows as BCF lines

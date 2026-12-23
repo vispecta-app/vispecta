@@ -12,7 +12,8 @@ import { $, ICONS, download, h, markInvalid, state, toast, viewer } from './core
 import { allAlignments, alnLabel } from './sections.js';
 import { modelTitle } from './browser.js';
 import { openIfcFiles, runTerrainWorker, terrainGeoref, terrainLandXml, terrainTriangles } from './terrain.js';
-import { afterModelsChanged, projects } from '../main.js';
+import { projects } from '../main.js';
+import { afterModelsChanged } from './files.js';
 
 let current = null; // the layer model the dialog edits, null for a new one
 let busy = null;

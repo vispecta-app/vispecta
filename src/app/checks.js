@@ -8,7 +8,8 @@ import { fmtBytes } from '../format.js';
 import { reportLogo } from '../logo.js';
 import { compareModels, showComparison, clearComparison, comparisonCsv, comparisonHtml, comparisonXlsx, geomText, matchText, summaryText, CMP_COLORS, MATCH_KEYS } from '../compare.js';
 import { $, $$, download, ICONS, h, state, toast, viewer, withLoading } from './core.js';
-import { applySelection, issues, projects, python, refreshVisibilityUi, select } from '../main.js';
+import { applySelection, issues, projects, refreshVisibilityUi, select } from '../main.js';
+import { python } from './python.js';
 import { modelTitle, renderModels } from './browser.js';
 
 // ========================================================================== IDS
