@@ -38,6 +38,7 @@ import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/pr
 import { parseQuery, queryMatches, fuzzyScore } from '../src/scenequery.js';
 import { comboOf, actionFor, conflictOf, effectiveKeys, keysFromJSON } from '../src/shortcuts.js';
 import { TEMPLATE as IDS_TEMPLATE, tableToSpecs, specsToTable, parseCsv } from '../src/idstable.js';
+import { parseRules, matchRules, templateCsv } from '../src/rules.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -4816,6 +4817,41 @@ ENDSEC;
         && rc2.cls === 'IfcSignal' && /=IFCSIGNAL\(.*\.VISUAL\.\);$/.test(rc2.rec) && rc2.n === rc0.n && rc2.changes === rc0.changes + 2
         && rc3.cls === 'IfcBuildingElementProxy' && rc4.cls === 'IfcSign' && /=IFCSIGN\(/.test(rc4.rec),
       JSON.stringify({ rcName, rc0, rc1, rc2, rc3, rc4 }));
+    // #331: properties by rule – in Node the template parses, bad rows are named, wildcards match; on
+    // the sample a CSV writes a property and an attribute on every sign, and one undo takes both back
+    {
+      const tpl = parseRules(parseCsv(templateCsv()));
+      const bad = parseRules(parseCsv('Class;Property set;Property;Value;Kind\r\nIfcWall;P;;1;\r\nIfcWall;P;X;1;colour\r\nIfcWall;;Height;1;\r\n;;Tag;T1;\r\n'));
+      const idx = { data: new Map([[1, { 'attr:Class': 'IfcSignal', 'attr:Name': 'Mast 12' }], [2, { 'attr:Class': 'IfcSign', 'attr:Name': 'Board', 'pset:P.S': 'EXISTING' }]]) };
+      const m = matchRules(parseRules([['Class', 'Name', 'If property', 'If value', 'Property', 'Value'], ['ifcsign*', 'mast ??', '', '', 'Tag', 'x'], ['*', '', 'P.S', 'EXIST*', 'Tag', 'y'], ['', '', 'P.S', '', 'Tag', 'z']]).rules, idx);
+      check('Rule table: the template parses, bad rows are named by row number, class/name/property wildcards match (#331)',
+        tpl.rules.length === 3 && !tpl.errors.length && bad.errors.map((e) => `${e.row}:${e.key}`).join() === '2:noProp,3:kind,4:attr' && bad.rules.length === 1
+          && m.map(([, ids]) => ids.join('+')).join() === '1,2,2', JSON.stringify({ tpl: tpl.errors, bad: bad.errors, m: m.map(([, ids]) => ids) }));
+      const signs = await page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + [...(m.elementIds || [])].filter((i) => m.typeName(i) === 'IfcSign').length, 0));
+      await page2.evaluate(() => document.querySelector('[data-action="rules"]').click());
+      await page2.setInputFiles('#rules-file', { name: 'rules.csv', mimeType: 'text/csv', buffer: Buffer.from('Class;Name;If property;If value;Property set;Property;Value;Kind\r\nIfcSign;*;;;Pset_Smoke;Checked;yes;text\r\nIfcSign;;;;;Description;smoke rule;\r\n') });
+      await page2.waitForFunction(() => document.querySelectorAll('#rules-dialog tbody tr').length === 2 && !document.querySelector('#rules-run').disabled, null, { timeout: 120000 });
+      const counts = await page2.evaluate(() => [...document.querySelectorAll('#rules-dialog tbody td.num')].map((td) => td.textContent));
+      await page2.click('#rules-run');
+      await idle(page2);
+      const ruleRead = () => page2.evaluate(async () => {
+        const out = [];
+        for (const m of window.onlineIfc.viewer.models) {
+          if (!m.buildPropertyIndex || !m.elementIds?.size) continue;
+          const ix = await m.buildPropertyIndex();
+          for (const [id, o] of ix.data) if (o['attr:Class'] === 'IfcSign') out.push(`${o['pset:Pset_Smoke.Checked'] || ''}|${o['attr:Description'] === 'smoke rule'}|${id > 0}`);
+        }
+        return out;
+      });
+      const r1 = await ruleRead();
+      await page2.evaluate(() => window.onlineIfc.history.commit());
+      await page2.click('#undo-btn');
+      await idle(page2);
+      const r2 = await ruleRead();
+      check('Rule table: a CSV writes a property and an attribute on every sign, and one undo takes both back (#331)',
+        signs > 0 && counts.join() === `${signs},${signs}` && r1.length === signs && r1.every((x) => x === 'yes|true|true') && r2.length === signs && r2.every((x) => x === '|false|true'),
+        JSON.stringify({ signs, counts, r1: r1.slice(0, 3), r2: r2.slice(0, 3) }));
+    }
     // #162: the menus open on top of the 3D view, also when the toolbar scrolls sideways (its fade
     // was a mask, which hid the menus below the bar); at a laptop width (no scrolling now) and a phone width
     const menusOnTop = [];

@@ -1823,6 +1823,22 @@ export class IfcModel {
     this.#touch(t('chg.attr', { key, id, old, value: text }));
   }
 
+  /** Sets a string attribute on many elements as one edit (#331); elements without it are skipped. Returns the count set. */
+  setAttributeOnElements(ids, key, text) {
+    const api = this.api, mid = this.modelID;
+    let n = 0;
+    for (const id of ids) {
+      const line = api.GetLine(mid, id, false);
+      if (!line || !(key in line)) continue;
+      const typeName = line[key]?.name || STRING_ATTRS[key] || 'IFCLABEL';
+      line[key] = text === '' ? null : api.CreateIfcType(mid, api.GetTypeCodeFromName(typeName), text);
+      this.#write(line);
+      n++;
+    }
+    if (n) this.#touch(t('chg.attrBatch', { key, value: text, count: n }));
+    return n;
+  }
+
   /** Changes the value of an IfcPropertySingleValue, keeping its value type. */
   setPropertyValue(propId, text, kind = null) {
     const api = this.api;
