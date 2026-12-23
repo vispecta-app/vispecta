@@ -10,6 +10,7 @@ import { boreholeOf } from '../geotech.js';
 import { descendantIds, renderTree, revealInTree, searchIndex } from './tree.js';
 import { history, select, selectionCount, setEditMode } from '../main.js';
 import { openStdPset } from './stdpset.js';
+import { openReclass } from './reclass.js';
 
 // =================================================================== properties
 let propsToken = 0;
@@ -228,7 +229,9 @@ function batchForm() {
       h('label', { text: t('edit.value') }), h('div', { class: 'edit-cell' }, value, kind)),
     datalist,
     h('div', { class: 'batch-foot' }, h('span', { class: 'muted small', text: t('edit.batchHelp') }), apply),
-  ), h('button', { class: 'btn sm', id: 'std-pset-btn', onclick: () => openStdPset(commitEdit), text: t('sp.button') })];
+  ), h('div', { class: 'batch-more' },
+    h('button', { class: 'btn sm', id: 'std-pset-btn', onclick: () => openStdPset(commitEdit), text: t('sp.button') }),
+    h('button', { class: 'btn sm', id: 'reclass-btn', onclick: openReclass, text: t('rc.button') }))];
 }
 
 function findNode(node, id) {

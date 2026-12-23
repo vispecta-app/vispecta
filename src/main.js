@@ -84,7 +84,7 @@ import { applyTreeSelection, descendantIds, refreshTreeEyes, renderClasses, rend
 import { renderProps } from './app/props.js';
 import { python } from './app/python.js';
 import { openMergeDialog, openSplitDialog, runMerge, runSplit } from './app/merge.js';
-import { afterModelsChanged, openFiles, openSamples, updateAlignments } from './app/files.js';
+import { afterModelsChanged, loadBytes, openFiles, openSamples, updateAlignments } from './app/files.js';
 
 
 
@@ -1425,7 +1425,7 @@ function captureState() {
   };
   const r = (x) => Math.round(x * 1e4) / 1e4;
   const key = JSON.stringify({
-    models: st.models.map((x) => [uidOf(x.m), x.hidden.length, x.hidden, x.colors, x.opac, x.vis, x.color, x.opacity, x.group, x.move, x.edit]),
+    models: st.models.map((x) => [uidOf(x.m), x.hidden.length, x.hidden, x.colors, x.opac, x.vis, x.color, x.opacity, x.group, x.move, x.edit, fileOf.get(x.m)?.n || 0]),
     groups: st.groups.map((g) => [g.id, g.name, g.visible]),
     planes: st.planes.map((p) => [p.axis, p.n.map(r), r(p.c), p.enabled, p.cut3d, p.boxPart, p.station ? [p.station.al.id || p.station.al.name, r(p.station.s)] : null]),
     measures: st.measures.map((m) => m.id),
@@ -1440,7 +1440,57 @@ function captureState() {
   return { key, models: viewer.models.map(uidOf).join(','), state: st };
 }
 
+// A model whose file was rewritten and opened again (a change of class, #331) keeps its place in the
+// history (same uid). fileOf: model -> {blob, edit}: its file, equal to the model at that editPos.
+// Undo or redo across the rewrite opens the other file again; snapshots of that model at another
+// editPos are dropped then, as the new model has no journal of them.
+const fileOf = new WeakMap();
+let fileSeq = 0;
+
+async function swapFile(cur, file, changes) {
+  const nm = await loadBytes(cur.name, file.blob, { replace: cur });
+  modelUid.set(nm, uidOf(cur));
+  fileOf.set(nm, file);
+  nm.changes = changes;
+  return nm;
+}
+
+/** Replaces a model by a rewritten file of it (undoable). Returns the new model. */
+export async function replaceModelFile(old, blob, description) {
+  history.commit();
+  const before = history.current;
+  fileOf.set(old, { blob: new Blob([await old.getBytes()]), edit: old.editPos ?? 0, n: ++fileSeq });
+  const nm = await swapFile(old, { blob, edit: 0, n: ++fileSeq }, [...old.changes, { time: new Date(), description }]);
+  nm.version = (old.version || 0) + 1;
+  // hidden elements, colours … carry over to the new model; the state before stays on the undo stack
+  restoreState({ ...before.state, models: before.state.models.map((x) => (x.m === old ? { ...x, m: nm, edit: 0 } : x)) });
+  history.commit();
+  return nm;
+}
+
 function restoreState(st) {
+  // a model to open again from its other file first (#331); the rest follows once it is open
+  for (const x of st.models) {
+    if (viewer.models.includes(x.m) || !fileOf.has(x.m)) continue;
+    const cur = viewer.models.find((v) => uidOf(v) === uidOf(x.m));
+    if (!cur) continue;
+    const gone = x.m, file = fileOf.get(gone);
+    swapFile(cur, file, gone.changes).then((nm) => {
+      history.rewrite((snap) => {
+        const y = snap.state.models.find((q) => q.m === gone);
+        if (!y) return true;
+        y.m = nm;
+        if (y.edit !== file.edit) return false;
+        y.edit = 0;
+        return true;
+      });
+      for (const y of st.models) if (y.m === gone) { y.m = nm; y.edit = 0; } // also when it is no longer a snapshot
+      history.restoring = true;
+      try { restoreState(st); } finally { history.restoring = false; }
+      history.settled();
+    }, (e) => { console.error(e); toast(e.message || String(e)); });
+    return;
+  }
   let ifcEdited = false;
   // models: colours, transparency and hidden elements, own visibility, colour, opacity, group
   for (const x of st.models) {
@@ -1509,6 +1559,7 @@ function restoreState(st) {
 /** What changed between two snapshots, in words (for "Undid: …"). */
 function describeChange(a, b) {
   const A = a.state, B = b.state, out = [];
+  for (const x of A.models) if (B.models.some((y) => y.m !== x.m && uidOf(y.m) === uidOf(x.m))) out.push(t('rc.undo', { name: x.m.name })); // (#331)
   for (const x of A.models) { const y = B.models.find((q) => q.m === x.m); if (y && x.edit !== y.edit) out.push(...x.m.editsBetween(x.edit, y.edit)); } // IFC edits (#343)
   const hid = (s) => s.models.reduce((n, x) => n + x.hidden.length, 0);
   const dh = hid(B) - hid(A);

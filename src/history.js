@@ -78,6 +78,23 @@ export class History {
     return text;
   }
 
+  /**
+   * Changes the snapshots in place, e.g. when a model was opened again (main.js): fn(snap) returns
+   * false to drop one from the stacks (the current one is kept).
+   */
+  rewrite(fn) {
+    if (this.current) fn(this.current);
+    this.undoStack = this.undoStack.filter(fn);
+    this.redoStack = this.redoStack.filter(fn);
+    this.#notify();
+  }
+
+  /** The state as it now is becomes the current snapshot, without an undo step (after a late restore). */
+  settled() {
+    const now = this.ctx.capture();
+    if (this.current && now.models === this.current.models) this.current = { ...this.current, key: now.key, state: now.state };
+  }
+
   #apply(snap) {
     this.restoring = true;
     try { this.ctx.restore(snap.state); } finally {
