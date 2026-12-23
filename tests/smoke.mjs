@@ -3172,8 +3172,10 @@ ENDSEC;
       const { cols, rows } = await m.exportRows();
       v.removeModel(m);
       const col = [...cols].find((c) => c.includes('Hoejde_ved_skinneleje'));
-      return { col, values: [...new Set(rows.map((r) => r[col]).filter((x) => x !== undefined))] };
+      const own = [...cols].filter((c) => c.startsWith('Vispecta_BN1-6-7.'));
+      return { col, values: [...new Set(rows.map((r) => r[col]).filter((x) => x !== undefined))], own: own.length, ownRows: rows.filter((r) => own.some((c) => r[c] !== undefined)).length };
     });
+    check('property CSV: an element\'s own property sets are exported, not only its type\'s', csvUnits.own > 0 && csvUnits.ownRows > 0, JSON.stringify({ own: csvUnits.own, ownRows: csvUnits.ownRows }));
     check('property CSV: a measured value is a number with its unit in the column name', / \(m\)$/.test(csvUnits.col || '') && csvUnits.values.length > 0 && csvUnits.values.every((x) => typeof x === 'number'), JSON.stringify(csvUnits));
     check('corridor: an element across the band with its ends far away crosses it', corLong.across === 'crosses' && corLong.along === 'inside' && !corLong.beside, JSON.stringify(corLong));
     // ---------------------------------------------------------------- quick quality check (#138): the bridge loaded twice
