@@ -382,13 +382,52 @@ def stream_dip(s):
     x = abs(s - c) - b / 2
     return d if x <= 0 else max(0.0, d - x / 2.0)
 
+HILL_H, HILL_S0, HILL_S1 = 9.5, 790.0, 970.0   # a hill at the far end: the railway runs into a deep cutting there
+def hill(s):
+    x = min(1.0, max(0.0, (s - HILL_S0) / (HILL_S1 - HILL_S0)))
+    return HILL_H * x * x * (3 - 2 * x)
+
 def terrain_at(s, v):
-    return -stream_dip(s) + height(s) - 2.6 - 0.9 * math.sin(2 * math.pi * s / 760.0) - 0.4 * math.sin(2 * math.pi * s / 230.0) + 0.012 * v
+    return hill(s) - stream_dip(s) + height(s) - 2.6 - 0.9 * math.sin(2 * math.pi * s / 760.0) - 0.4 * math.sin(2 * math.pi * s / 230.0) + 0.012 * v
 
 # ------------------------------------------------------------------ meshes
 stations = sorted(set([i * STEP for i in range(int(TOTAL1 / STEP))] + [TOTAL1, BR_S0, BR_S1, BR_S0 - LOZ, BR_S1 + LOZ, BR_S0 - FILTER_W, BR_S1 + FILTER_W, 198.0, 212.0]))
 frames = [frame(basis1, s) for s in stations]
 secs = [section(s, lambda v, s=s: terrain_at(s, v)) for s in stations]
+
+# ------------------------------------------------------------------ the cutting at the far end (sheet pile walls)
+# Where the hill rises above the formation the embankment ends and the railway runs between two anchored sheet
+# pile walls (AZ 26-700, assumed) 1.50 m beyond the cable bench edges, down to the bottom of the sub-ballast.
+# Between the sub-ballast and the walls: drainage gravel with a perforated drain pipe falling >= 2 permille back to
+# the start of the cutting, where it runs into a well at the end of the track ditch.
+SP_GAP, SP_H, SP_W, SP_T = 1.50, 0.43, 1.26, 0.012   # wall axis beyond the cable bench edge; pile depth, double pile width, steel thickness
+def fill_ok(k):   # the embankment still stands on the terrain at both toes of the fill
+    sc, s_ = secs[k], stations[k]
+    return all(terrain_at(s_, p[0]) < p[1] - 0.10 for p in (sc['emb'][0], sc['emb'][2]))
+K_C = next(k for k in range(len(stations)) if stations[k] > HILL_S0 and not fill_ok(k))   # first station without fill
+CUT = list(range(K_C - 1, len(stations)))                                               # the walls start at the last fill station
+FILL_N = K_C                                                                            # stations 0 .. K_C-1 have the embankment and ditches
+def zsub(k, v):   # bottom of the sub-ballast (the excavation bottom) at v, out to the cable bench edges
+    el, er = secs[k]['edges']
+    return secs[k]['zp'](min(el, max(er, v))) - UT1 - UT2
+cutw = {}
+for side, sg in (('left', 1), ('right', -1)):
+    edge = lambda k: secs[k]['edges'][0 if sg > 0 else 1]
+    v_w = edge(CUT[-1]) + sg * SP_GAP
+    v_face = v_w - sg * SP_H / 2
+    zs_ = [zsub(CUT[0] + j, edge(k)) for j, k in enumerate(CUT)]
+    zd = [0.0] * len(CUT); zd[-1] = zs_[-1] - 0.20
+    for j in range(len(CUT) - 2, -1, -1):      # the drain falls >= 2 permille towards the start of the cutting
+        zd[j] = min(zs_[j] - 0.20, zd[j + 1] - 0.002 * (stations[CUT[j + 1]] - stations[CUT[j]]))
+    ztr = [min(a - 0.05, b - 0.15) for a, b in zip(zs_, zd)]        # trench bottom under the gravel at the wall
+    T = [terrain_at(stations[k], v_face) for k in CUT]
+    cutw[side] = {'sg': sg, 'v_w': v_w, 'v_face': v_face, 'zsub': zs_, 'zd': zd, 'ztr': ztr, 'T': T, 'edge': [edge(k) for k in CUT]}
+def cut_prof(k, side):   # the excavation at the wall, ordered like a ditch profile (inner top, inner bottom, outer bottom, outer top)
+    c = cutw[side]; j = k - CUT[0]; sg = c['sg']
+    v0 = c['edge'][j] + sg * EMB * (UT1 + UT2)
+    return [(v0, c['zsub'][j]), (v0, c['ztr'][j]), (c['v_face'], c['ztr'][j]), (c['v_face'], max(c['T'][j], c['ztr'][j] + 0.05))]
+print(f'cutting: walls from {START_STATION + stations[CUT[0]]:.0f} to {START_STATION + stations[CUT[-1]]:.0f}, retained height up to',
+      round(max(max(t - z for t, z in zip(c['T'], c['ztr'])) for c in cutw.values()), 2), 'm')
 
 def world(fr, v, z):
     px, py, tx, ty = fr
@@ -416,6 +455,7 @@ def ear_clip(poly):
     return tris
 
 SPLIT = {'ballast', 'bal_up1', 'bal_up2', 'bal_lo', 'emb', 'muld_l', 'muld_r'}                                                                   # interrupted by the bridge
+CUT_F = {'emb', 'muld_l', 'muld_r'}
 SPLIT_F = {'sub1', 'sub2', 'ctl_body', 'ctl_lid', 'ctr_body', 'ctr_lid'}                      # stop at the filter behind the abutments
 def sweep(key):
     pts, tris = [], []
@@ -423,6 +463,7 @@ def sweep(key):
     idx = list(range(len(stations)))
     g = FILTER_W if key in SPLIT_F else 0.0
     runs = [[i for i in idx if stations[i] <= BR_S0 - g + 1e-9], [i for i in idx if stations[i] >= BR_S1 + g - 1e-9]] if key in SPLIT | SPLIT_F else [idx]
+    if key in CUT_F: runs = [[i for i in r if i < FILL_N] for r in runs]   # the embankment ends where the cutting begins
     for run_ in runs:
         o = len(pts)
         for i in run_:
@@ -596,9 +637,12 @@ def design_bottom(ss, z0):
 
 ditch = {}
 for side, key, sg in (('left', 'toe_l', 1), ('right', 'toe_r', -1)):
-    v1 = [sec[key][0] + sg * GB for sec in secs]
+    v1 = [sec[key][0] + sg * GB for sec in secs[:FILL_N]]
     zt = [terrain_at(s, v) for s, v in zip(stations, v1)]
-    zb, lows = design_bottom(stations, [z - D_DITCH for z in zt])
+    z0 = [z - D_DITCH for z in zt]
+    z0[-1] = min(z0[-1], cutw[side]['zd'][0] - 0.10)    # the ditch ends in the well that takes the drain of the cutting
+    zb, lows = design_bottom(stations[:FILL_N], z0)
+    lows = lows + [FILL_N - 1]
     profs = []
     for s, a, ztop, b in zip(stations, v1, zt, zb):
         zt0, k = terrain_at(s, 0.0), terrain_at(s, 1.0) - terrain_at(s, 0.0)
@@ -606,6 +650,7 @@ for side, key, sg in (('left', 'toe_l', 1), ('right', 'toe_r', -1)):
         vob = vib + sg * B_DITCH
         vot = (zt0 - b + sg * vob / A_DITCH) / (sg / A_DITCH - k)
         profs.append([(a, ztop), (vib, b), (vob, b), (vot, zt0 + k * vot)])
+    profs += [cut_prof(k_, side) for k_ in range(FILL_N, len(stations))]   # the cutting: the excavation at the wall
     ditch[side] = {'prof': profs, 'zb': zb, 'lows': lows, 'depth': [z - b for z, b in zip(zt, zb)]}
     falls = [abs(zb[i + 1] - zb[i]) / (stations[i + 1] - stations[i]) for i in range(len(zb) - 1)]
     print(f'ditch {side}: depth {min(ditch[side]["depth"]):.3f}–{max(ditch[side]["depth"]):.3f} m, smallest fall {min(falls) * 1000:.2f} permille, '
@@ -619,19 +664,19 @@ cut_els = []
 for side, name in (('left', 'Track ditch left'), ('right', 'Track ditch right')):
     d = ditch[side]
     pts, tris = [], []
-    for fr, pr in zip(frames, d['prof']):
+    for fr, pr in zip(frames[:FILL_N], d['prof'][:FILL_N]):
         for v, z in pr: pts.append(world(fr, v, z))
     n = 4
-    for i in range(len(stations) - 1):
+    for i in range(FILL_N - 1):
         a0, b0 = i * n, (i + 1) * n
         for j in range(n):
             j2 = (j + 1) % n
             tris += [(a0 + j, b0 + j, b0 + j2), (a0 + j, b0 + j2, a0 + j2)]
-    last = (len(stations) - 1) * n
+    last = (FILL_N - 1) * n
     ends = [(0, 1, 2), (0, 2, 3)]
     for a, b, c in ends: tris.append((c, b, a)); tris.append((last + a, last + b, last + c))
     # the solid's orientation does not matter for viewing; IfcEarthworksCut is the excavated volume
-    falls = [abs(d['zb'][i + 1] - d['zb'][i]) / (stations[i + 1] - stations[i]) for i in range(len(stations) - 1)]
+    falls = [abs(d['zb'][i + 1] - d['zb'][i]) / (stations[i + 1] - stations[i]) for i in range(FILL_N - 1)]
     el = cut_els.append(None) or element('IfcEarthworksElement', f'{name} (bottom 0.35 m, slopes 1:1.5)', (pts, tris), part_drain, dstyle, None, 'TRACKDITCH',
                  psets={'Vispecta_BN1-11-1': {**bn11, 'Depth_min_model': round(min(d['depth']), 3), 'Depth_max_model': round(max(d['depth']), 3),
                                               'LongitudinalFall_min_model_permille': round(min(falls) * 1000, 2), 'NumberOfWells': len(d['lows'])}})
@@ -686,7 +731,7 @@ far_r = [v for v in sorted(vs, reverse=True) if v < R_out - 0.5]
 tp, tt = [], []
 terrain_rows = []   # (v, z) per station, also the top of the ground model
 for k, (fr, s) in enumerate(zip(frames, stations)):
-    row = [(v, terrain_at(s, v)) for v in far_l] + ditch['left']['prof'][k][::-1] + [(v, terrain_at(s, v)) for v in mid] \
+    row = [(v, terrain_at(s, v)) for v in far_l] + ditch['left']['prof'][k][::-1] + [(v, min(terrain_at(s, v), zsub(k, v))) for v in mid] \
         + ditch['right']['prof'][k] + [(v, terrain_at(s, v)) for v in far_r]
     terrain_rows.append(row)
     for v, z in row: tp.append(world(fr, v, z))
@@ -1227,6 +1272,75 @@ def k_at(s):   # index of the station nearest s
 V_L, V_R = VR + 55.0, VR - 55.0                  # edges of the terrain
 antaget = {'Assumed': 'Fictitious example: all dimensions are assumed'}
 
+# ------------------------------------------------------------------ the cutting: sheet pile walls, anchors, drainage
+CUR[0] = '03-Jord'
+st_sp = style('Sheet pile (steel)', (0.38, 0.33, 0.30)); st_cap = style('Capping beam (concrete)', (0.74, 0.74, 0.72))
+st_anc = style('Ground anchor (steel)', (0.55, 0.20, 0.15)); st_fence = style('Fence (steel, galvanised)', (0.62, 0.64, 0.66))
+st_grav = style('Drainage gravel', (0.70, 0.68, 0.62))
+sp_s0, sp_s1 = stations[CUT[0]], stations[CUT[-1]]
+s_cut = [stations[k] for k in CUT]; f_cut = [frames[k] for k in CUT]
+import numpy as np
+ip = lambda arr, s_: float(np.interp(s_, s_cut, arr))
+# one double pile in plan (v across, a along): a trapezoidal wave, flanges at the back at both ends and in front in the middle
+_c = [(0.0, -SP_H / 2), (0.15, -SP_H / 2), (SP_W / 2 - 0.15, SP_H / 2), (SP_W / 2 + 0.15, SP_H / 2), (SP_W - 0.15, -SP_H / 2), (SP_W, -SP_H / 2)]
+L_, R_ = cutw['left'], cutw['right']
+n_anc = 0
+for side, c in cutw.items():
+    sg, v_w, v_face = c['sg'], c['v_w'], c['v_face']
+    sn = side
+    piles, wal, anc, posts = [], [], [], []
+    a_pos = [sp_s0 + SP_W * i for i in range(int((sp_s1 - sp_s0) / SP_W))]
+    for i, s_ in enumerate(a_pos):
+        fr = frame(basis1, s_); sm = s_ + SP_W / 2
+        T_, ztr_ = ip(c['T'], sm), ip(c['ztr'], sm); H = max(0.0, T_ - ztr_)
+        z_cap = max(T_, ztr_ + 0.7) + 0.30                   # top of the capping beam, 0.30 m above the ground behind
+        z_top, z_toe = z_cap - 0.50, ztr_ - (2.0 + 0.7 * H)   # the piles reach 0.10 m into the capping beam; embedment 2.0 m + 0.7 H
+        poly = [(sg * (v + SP_T / 2), a) for a, v in _c] + [(sg * (v - SP_T / 2), a) for a, v in _c[::-1]]
+        piles.append(prism(poly, z_toe, z_top, fr, v_w))
+        if H > 4.0:                                          # one row of anchors on a waling 1.5 m below the top
+            z_a = z_cap - 1.80
+            P = lambda x, y, z, fr=fr: w3(fr, x, y, z)
+            wal.append(pbox(P, *sorted((v_face, v_face - sg * 0.30)), 0.0, SP_W, z_a - 0.15, z_a + 0.15))
+            if i % 2 == 0:
+                d30 = (math.cos(math.radians(30)), math.sin(math.radians(30)))
+                p0 = w3(fr, v_face, SP_W / 2, z_a); p1 = w3(fr, v_face + sg * 9.0 * d30[0], SP_W / 2, z_a - 9.0 * d30[1])
+                p2 = w3(fr, v_face + sg * 15.0 * d30[0], SP_W / 2, z_a - 15.0 * d30[1])
+                anc.append(merge(cyl(p0, p1, 0.04, 6), cyl(p1, p2, 0.08, 8))); n_anc += 1
+        if i % 2 == 0: posts.append(cyl(w3(fr, v_w, 0.0, z_cap), w3(fr, v_w, 0.0, z_cap + 1.20), 0.03, 6))
+    zc_ = lambda j: max(c['T'][j], c['ztr'][j] + 0.7) + 0.30
+    cap = gloft('p', s_cut, f_cut, [{'p': [(v_w - 0.40, zc_(j) - 0.60), (v_w + 0.40, zc_(j) - 0.60), (v_w + 0.40, zc_(j)), (v_w - 0.40, zc_(j))]} for j in range(len(CUT))])
+    rails = [tube([world(fr, v_w, zc_(j) + h) for j, fr in enumerate(f_cut)], 0.025, 6) for h in (0.60, 1.15)]
+    sp_ps = {'Profile': 'AZ 26-700 (double piles 1.26 m)', 'SteelGrade': 'S355GP', 'Embedment': '2.0 m + 0.7 × retained height',
+             'RetainedHeight_max_m': round(max(t - z for t, z in zip(c['T'], c['ztr'])), 2), 'DistanceToTrackCentre_m': round(abs(v_w - TRACKS[0 if sg > 0 else 1]), 2), **antaget}
+    a_w = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Sheet pile wall {sn} {START_STATION + sp_s0:.0f}–{START_STATION + sp_s1:.0f}', predefined_type='USERDEFINED')
+    a_w.ObjectType = 'RETAININGWALL'
+    run('geometry.edit_object_placement', product=a_w); run('spatial.assign_container', products=[a_w], relating_structure=part_sub); fagtag(a_w)
+    parts_w = [element('IfcWall', f'Sheet pile wall {sn}: sheet piles ({len(a_pos)} double piles, AZ 26-700)', merge(*piles), part_sub, st_sp, 'RETAININGWALL', psets={'Vispecta_Earthworks': sp_ps}),
+               element('IfcBeam', f'Sheet pile wall {sn}: capping beam (0.80 × 0.60 m)', cap, part_sub, st_cap, 'BEAM'),
+               element('IfcRailing', f'Sheet pile wall {sn}: fence on the capping beam (h = 1.20 m)', merge(*posts, *rails), part_sub, st_fence, 'FENCE')]
+    if anc:
+        parts_w.append(element('IfcBeam', f'Sheet pile wall {sn}: waling (steel, 2 × UPE 300)', merge(*wal), part_sub, st_fence, 'USERDEFINED', 'WALING'))
+        parts_w.append(element('IfcMember', f'Sheet pile wall {sn}: ground anchors ({len(anc)}, 15 m at 30°, every 2.52 m)', merge(*anc), part_sub, st_anc, 'TIEBAR',
+                               psets={'Vispecta_Earthworks': {'Type': 'Grouted strand anchor', 'Length_m': 15.0, 'FreeLength_m': 9.0, 'Inclination_deg': 30, 'Spacing_m': 2 * SP_W, **antaget}}))
+    place(a_w, parts_w)
+    # drainage gravel between the sub-ballast and the wall, a perforated drain pipe in it, into the well at the ditch end
+    CUR[0] = '04-Afvanding'
+    def grav(j, k):
+        e_ = c['edge'][j]; zp_e = secs[k]['zp'](e_); v0 = e_ + sg * EMB * (UT1 + UT2)
+        return [(e_, zp_e), (v_face, zp_e - XP * abs(v_face - e_)), (v_face, c['ztr'][j]), (v0, c['ztr'][j]), (v0, c['zsub'][j])]
+    element('IfcCourse', f'Drainage gravel at the sheet pile wall {sn}', gloft('p', s_cut, f_cut, [{'p': grav(j, k)[::sg]} for j, k in enumerate(CUT)]),
+            part_drain, st_grav, 'USERDEFINED', 'DRAINAGEGRAVEL')
+    v_d = v_face - sg * 0.25
+    pr = ditch[side]['prof'][FILL_N - 1]; vc, zc = (pr[1][0] + pr[2][0]) / 2, pr[1][1]
+    dpts = [world(fr, v_d, z + 0.10) for fr, z in zip(f_cut, c['zd'])][::-1] + [world(frames[FILL_N - 1], vc, zc + 0.10)]
+    falls = [(a[2] - b[2]) / math.dist(a[:2], b[:2]) for a, b in zip(dpts, dpts[1:])]
+    assert min(falls) >= 0.0019, falls
+    element('IfcPipeSegment', f'Drain pipe {sn} in the cutting (PE ø200, perforated), to the well at st. {START_STATION + stations[FILL_N - 1]:.0f}', tube(dpts, 0.10, 10),
+            part_drain, style('Drain pipe (PE)', (0.15, 0.15, 0.15)), 'PERFORATED',
+            psets={'Vispecta_BN1-11-1': {'Dimension': 'PE ø200, perforated', 'Fall_min_permille': round(min(falls) * 1000, 2), 'Outfall': 'Well at the end of the track ditch', **antaget}})
+    CUR[0] = '03-Jord'
+print('sheet pile walls: anchors', n_anc)
+
 # ------------------------------------------------------------------ 132 kV overhead line crossing the railway
 CUR[0] = '11-Hoejspaending'
 fac_hv = facility('132 kV overhead line (existing)')
@@ -1531,7 +1645,7 @@ def stratum(top, bot):   # a closed solid between two grids of rows of (v, z), o
     for (r0, c0), (r1, c1) in zip(edge, edge[1:] + edge[:1]):
         tris += [(ix(r0, c0), ix(r1, c1, o), ix(r1, c1)), (ix(r0, c0), ix(r0, c0, o), ix(r1, c1, o))]
     return pts, tris
-top = [[(v, z - 0.30) for v, z in terrain_rows[i]] for i in G_IDX]; parts = []   # the topsoil (0.30 m) is left to the terrain surface
+top = [[(v, min(z, terrain_at(stations[i], v) - 0.30)) for v, z in terrain_rows[i]] for i in G_IDX]; parts = []   # the topsoil (0.30 m) is left to the terrain surface
 for nm, d, rgb, props in STRATA:
     bot = [[(v, min(terrain_at(s, v) - d(s, v), zt - 0.10)) for v, zt in row] for s, row in zip([stations[i] for i in G_IDX], top)]   # at least 0.10 m thick
     el = element('IfcGeotechnicalStratum', nm, stratum(top, bot), site, style(nm, rgb), 'SOLID', psets={'Vispecta_Geotechnics': {**props, **antaget}})
@@ -1601,12 +1715,16 @@ BREAK = [   # name, code, (v, z) from the section k
     ('Ballast split plane track 2, inner edge', 'BS-2I', lambda k: secs[k]['bal_cut'][2]), ('Ballast split plane track 2, outer edge', 'BS-2O', lambda k: secs[k]['bal_cut'][3]),
     ('Cable bench edge left', 'CB-L', lambda k: (secs[k]['edges'][0], secs[k]['zp'](secs[k]['edges'][0]))),
     ('Cable bench edge right', 'CB-R', lambda k: (secs[k]['edges'][1], secs[k]['zp'](secs[k]['edges'][1]))),
-    ('Slope toe left', 'ST-L', lambda k: secs[k]['toe_l']), ('Slope toe right', 'ST-R', lambda k: secs[k]['toe_r']),
-] + [(f'Track ditch {sn} – {pn}', f'TD-{sc}{pc}', lambda k, sd=sd, j=j: ditch[sd]['prof'][k][j])
-     for sd, sn, sc in (('left', 'left', 'L'), ('right', 'right', 'R')) for j, pn, pc in ((0, 'top inner side', 'TI'), (1, 'bottom inner side', 'BI'), (2, 'bottom outer side', 'BO'), (3, 'top outer side', 'TO'))]
+    ('Slope toe left', 'ST-L', lambda k: secs[k]['toe_l'], 'fill'), ('Slope toe right', 'ST-R', lambda k: secs[k]['toe_r'], 'fill'),
+] + [(f'Track ditch {sn} – {pn}', f'TD-{sc}{pc}', lambda k, sd=sd, j=j: ditch[sd]['prof'][k][j], 'fill')
+     for sd, sn, sc in (('left', 'left', 'L'), ('right', 'right', 'R')) for j, pn, pc in ((0, 'top inner side', 'TI'), (1, 'bottom inner side', 'BI'), (2, 'bottom outer side', 'BO'), (3, 'top outer side', 'TO'))] \
+  + [(f'Sheet pile wall {sd} – {pn}', f'SP-{sc}{pc}', lambda k, sd=sd, j=j: cut_prof(k, sd)[j], 'cut')
+     for sd, sc in (('left', 'L'), ('right', 'R')) for j, pn, pc in ((2, 'foot', 'F'), (3, 'top of the ground behind', 'T'))]
 runs_bl = [[i for i in range(len(stations)) if stations[i] <= BR_S0 + 1e-9], [i for i in range(len(stations)) if stations[i] >= BR_S1 - 1e-9]]   # broken at the bridge
-for nm, code, at in BREAK:
-    curves = [f.createIfcIndexedPolyCurve(f.createIfcCartesianPointList3D([tuple(float(c) for c in world(frames[i], *at(i))) for i in r]), None, False) for r in runs_bl]
+for nm, code, at, *zone in BREAK:
+    zone = zone[0] if zone else None
+    runs_ = [CUT] if zone == 'cut' else [[i for i in r if i < FILL_N] for r in runs_bl] if zone == 'fill' else runs_bl
+    curves = [f.createIfcIndexedPolyCurve(f.createIfcCartesianPointList3D([tuple(float(c) for c in world(frames[i], *at(i))) for i in r]), None, False) for r in runs_]
     el = run('root.create_entity', ifc_class='IfcAnnotation', name=f'Breakline: {nm}', predefined_type='USERDEFINED'); el.ObjectType = 'BREAKLINE'
     run('geometry.edit_object_placement', product=el)
     run('geometry.assign_representation', product=el, representation=f.createIfcShapeRepresentation(ann_ctx, 'Annotation', 'Curve3D', curves))
