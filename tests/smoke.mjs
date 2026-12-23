@@ -38,6 +38,7 @@ import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/pr
 import { parseQuery, queryMatches, fuzzyScore } from '../src/scenequery.js';
 import { comboOf, actionFor, conflictOf, effectiveKeys, keysFromJSON } from '../src/shortcuts.js';
 import { TEMPLATE as IDS_TEMPLATE, tableToSpecs, specsToTable, parseCsv } from '../src/idstable.js';
+import { parseRules, matchRules, templateCsv } from '../src/rules.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -4826,6 +4827,89 @@ ENDSEC;
       mvNear(mv1.x - mv0.x, 10) && mvNear(mv1.y, mv0.y) && mvNear(mv1.z - mv0.z, -2) && mv1.badge && (!mv0.al || mvNear(mv1.al[0] - mv0.al[0], 10))
         && mvNear(mv2.x, mv0.x) && mvNear(mv2.z, mv0.z) && !mv2.move && !mv2.badge,
       JSON.stringify({ mv0, mv1, mv2 }));
+    // #331: change of class – a sign becomes a proxy, the proxy an IfcSignal (VISUAL), read back from
+    // the file; undo goes back one class at a time
+    const rcName = await page2.evaluate(() => {
+      const { viewer, state } = window.onlineIfc;
+      const m = viewer.models.find((x) => [...(x.elementIds || [])].some((i) => x.typeName(i) === 'IfcSign'));
+      const id = [...m.elementIds].find((i) => m.typeName(i) === 'IfcSign');
+      state.selection.clear(); state.selection.set(m, new Set([id])); state.active = null; // the edit form is open without an active element
+      viewer.dispatchEvent(new Event('selectionchanged'));
+      window.__rc = { name: m.name, id };
+      if (!state.editMode) document.querySelector('[data-action="toggle-edit"]').click();
+      return m.name;
+    });
+    const rcRead = () => page2.evaluate(async () => {
+      const { viewer } = window.onlineIfc;
+      const m = viewer.models.find((x) => x.name === window.__rc.name);
+      const txt = new TextDecoder().decode(await m.getBytes());
+      const rec = txt.split('\n').find((l) => l.startsWith(`#${window.__rc.id}=`)) || '';
+      return { cls: m.typeName(window.__rc.id), rec: rec.replace(/\((.*)\)/, (a, b) => `(…${b.slice(-14)})`), n: viewer.models.length, changes: m.changes.length };
+    });
+    const rcTo = async (cls, pdt = '') => {
+      await page2.click('#reclass-btn');
+      await page2.fill('#rc-class', cls);
+      await page2.dispatchEvent('#rc-class', 'input');
+      if (pdt) await page2.selectOption('#rc-pdt', pdt);
+      await page2.click('#rc-run');
+      await page2.waitForFunction((c) => window.onlineIfc.viewer.models.find((x) => x.name === window.__rc.name)?.typeName(window.__rc.id) === c, cls, { timeout: 60000 });
+      await idle(page2);
+    };
+    const rc0 = await rcRead();
+    await rcTo('IfcBuildingElementProxy');
+    const rc1 = await rcRead();
+    await rcTo('IfcSignal', 'VISUAL');
+    const rc2 = await rcRead();
+    await page2.evaluate(() => window.onlineIfc.history.commit());
+    await page2.click('#undo-btn');
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.find((x) => x.name === window.__rc.name)?.typeName(window.__rc.id) === 'IfcBuildingElementProxy', null, { timeout: 60000 });
+    await idle(page2);
+    const rc3 = await rcRead();
+    await page2.click('#undo-btn');
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.find((x) => x.name === window.__rc.name)?.typeName(window.__rc.id) === 'IfcSign', null, { timeout: 60000 });
+    await idle(page2);
+    const rc4 = await rcRead();
+    await page2.evaluate(() => { const { state } = window.onlineIfc; if (state.editMode) document.querySelector('[data-action="toggle-edit"]').click(); state.selection.clear(); state.active = null; });
+    check('Change class: a sign becomes a proxy and then an IfcSignal (VISUAL) in the file, and undo goes back step by step (#331)',
+      rc0.cls === 'IfcSign' && rc1.cls === 'IfcBuildingElementProxy' && /=IFCBUILDINGELEMENTPROXY\(/.test(rc1.rec)
+        && rc2.cls === 'IfcSignal' && /=IFCSIGNAL\(.*\.VISUAL\.\);$/.test(rc2.rec) && rc2.n === rc0.n && rc2.changes === rc0.changes + 2
+        && rc3.cls === 'IfcBuildingElementProxy' && rc4.cls === 'IfcSign' && /=IFCSIGN\(/.test(rc4.rec),
+      JSON.stringify({ rcName, rc0, rc1, rc2, rc3, rc4 }));
+    // #331: properties by rule – in Node the template parses, bad rows are named, wildcards match; on
+    // the sample a CSV writes a property and an attribute on every sign, and one undo takes both back
+    {
+      const tpl = parseRules(parseCsv(templateCsv()));
+      const bad = parseRules(parseCsv('Class;Property set;Property;Value;Kind\r\nIfcWall;P;;1;\r\nIfcWall;P;X;1;colour\r\nIfcWall;;Height;1;\r\n;;Tag;T1;\r\n'));
+      const idx = { data: new Map([[1, { 'attr:Class': 'IfcSignal', 'attr:Name': 'Mast 12' }], [2, { 'attr:Class': 'IfcSign', 'attr:Name': 'Board', 'pset:P.S': 'EXISTING' }]]) };
+      const m = matchRules(parseRules([['Class', 'Name', 'If property', 'If value', 'Property', 'Value'], ['ifcsign*', 'mast ??', '', '', 'Tag', 'x'], ['*', '', 'P.S', 'EXIST*', 'Tag', 'y'], ['', '', 'P.S', '', 'Tag', 'z']]).rules, idx);
+      check('Rule table: the template parses, bad rows are named by row number, class/name/property wildcards match (#331)',
+        tpl.rules.length === 3 && !tpl.errors.length && bad.errors.map((e) => `${e.row}:${e.key}`).join() === '2:noProp,3:kind,4:attr' && bad.rules.length === 1
+          && m.map(([, ids]) => ids.join('+')).join() === '1,2,2', JSON.stringify({ tpl: tpl.errors, bad: bad.errors, m: m.map(([, ids]) => ids) }));
+      const signs = await page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + [...(m.elementIds || [])].filter((i) => m.typeName(i) === 'IfcSign').length, 0));
+      await page2.evaluate(() => document.querySelector('[data-action="rules"]').click());
+      await page2.setInputFiles('#rules-file', { name: 'rules.csv', mimeType: 'text/csv', buffer: Buffer.from('Class;Name;If property;If value;Property set;Property;Value;Kind\r\nIfcSign;*;;;Pset_Smoke;Checked;yes;text\r\nIfcSign;;;;;Description;smoke rule;\r\n') });
+      await page2.waitForFunction(() => document.querySelectorAll('#rules-dialog tbody tr').length === 2 && !document.querySelector('#rules-run').disabled, null, { timeout: 120000 });
+      const counts = await page2.evaluate(() => [...document.querySelectorAll('#rules-dialog tbody td.num')].map((td) => td.textContent));
+      await page2.click('#rules-run');
+      await idle(page2);
+      const ruleRead = () => page2.evaluate(async () => {
+        const out = [];
+        for (const m of window.onlineIfc.viewer.models) {
+          if (!m.buildPropertyIndex || !m.elementIds?.size) continue;
+          const ix = await m.buildPropertyIndex();
+          for (const [id, o] of ix.data) if (o['attr:Class'] === 'IfcSign') out.push(`${o['pset:Pset_Smoke.Checked'] || ''}|${o['attr:Description'] === 'smoke rule'}|${id > 0}`);
+        }
+        return out;
+      });
+      const r1 = await ruleRead();
+      await page2.evaluate(() => window.onlineIfc.history.commit());
+      await page2.click('#undo-btn');
+      await idle(page2);
+      const r2 = await ruleRead();
+      check('Rule table: a CSV writes a property and an attribute on every sign, and one undo takes both back (#331)',
+        signs > 0 && counts.join() === `${signs},${signs}` && r1.length === signs && r1.every((x) => x === 'yes|true|true') && r2.length === signs && r2.every((x) => x === '|false|true'),
+        JSON.stringify({ signs, counts, r1: r1.slice(0, 3), r2: r2.slice(0, 3) }));
+    }
     // #162: the menus open on top of the 3D view, also when the toolbar scrolls sideways (its fade
     // was a mask, which hid the menus below the bar); at a laptop width (no scrolling now) and a phone width
     const menusOnTop = [];

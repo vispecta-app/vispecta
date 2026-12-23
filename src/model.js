@@ -10,6 +10,7 @@ import { layerSetUsage } from './inspect.js';
 import { ramp, percentiles } from './pointcloud.js';
 import { meshEdges } from './edges.js';
 import { unitScale, readLengthScale } from './units.js';
+import { canChangeClass, predefinedOf, targetClasses } from './reclass.js';
 
 // a natural ramp for terrain heights (#90): green lowland, ochre, brown, white tops
 const EARTH = [[70, 125, 70], [150, 170, 90], [200, 180, 110], [150, 110, 70], [235, 235, 230]];
@@ -1866,6 +1867,22 @@ export class IfcModel {
     this.#touch(t('chg.attr', { key, id, old, value: text }));
   }
 
+  /** Sets a string attribute on many elements as one edit (#331); elements without it are skipped. Returns the count set. */
+  setAttributeOnElements(ids, key, text) {
+    const api = this.api, mid = this.modelID;
+    let n = 0;
+    for (const id of ids) {
+      const line = api.GetLine(mid, id, false);
+      if (!line || !(key in line)) continue;
+      const typeName = line[key]?.name || STRING_ATTRS[key] || 'IFCLABEL';
+      line[key] = text === '' ? null : api.CreateIfcType(mid, api.GetTypeCodeFromName(typeName), text);
+      this.#write(line);
+      n++;
+    }
+    if (n) this.#touch(t('chg.attrBatch', { key, value: text, count: n }));
+    return n;
+  }
+
   /** Changes the value of an IfcPropertySingleValue, keeping its value type. */
   setPropertyValue(propId, text, kind = null) {
     const api = this.api;
@@ -2075,6 +2092,54 @@ export class IfcModel {
     const count = missing.length + [...merged].reduce((n, pid) => n + (index.psetToElements.get(pid) || []).filter((e) => want.has(e)).length, 0);
     this.#touch(t('chg.copyPset', { pset: name, n: count }));
     return { props: props.length, skipped, created: missing.length, merged: count - missing.length, others };
+  }
+
+  /** The classes an element of this model can get (#331), e.g. ['IfcActuator', …]. */
+  targetClasses() { return targetClasses(WebIFC, this.api, this.schema); }
+
+  /** The predefined type attribute of a class in this model's schema and its values, or null. */
+  predefinedOf(cls) {
+    const code = this.api.GetTypeCodeFromName(cls.toUpperCase());
+    return predefinedOf(WebIFC, this.schema, cls, Object.keys(this.api.CreateIfcEntity(this.modelID, code)));
+  }
+
+  /**
+   * What a change of class (#331) writes, for reclassIfcBlob: `ids` the elements, `cls` the new class
+   * (IfcSignal), `pdt` the predefined type ('' keeps a value the new class knows, else NOTDEFINED).
+   * Elements that are not elements (or openings) are skipped, as are those that have the class already.
+   * Returns {edits, untype, skipped, untyped}. The model itself is not changed.
+   */
+  classChangePlan(ids, cls, pdt = '') {
+    const api = this.api, mid = this.modelID;
+    const code = api.GetTypeCodeFromName(String(cls).toUpperCase());
+    if (!code || !targetClasses(WebIFC, api, this.schema).includes(cls)) throw new Error(t('rc.badClass', { cls, schema: this.schema }));
+    const attrs = (c) => Object.keys(api.CreateIfcEntity(mid, c)).filter((k) => k !== 'expressID' && k !== 'type');
+    const to = attrs(code);
+    const pd = predefinedOf(WebIFC, this.schema, cls, to);
+    const fromOf = new Map();
+    const edits = new Map();
+    let skipped = 0;
+    for (const id of ids) {
+      const c = api.GetLineType(mid, id);
+      if (c === code || !canChangeClass(WebIFC, this.schema, c)) { skipped++; continue; }
+      if (!fromOf.has(c)) fromOf.set(c, attrs(c));
+      let value = null;
+      if (pd) {
+        const cur = fmtValue(api.GetLine(mid, id, false)?.[pd.name]);
+        value = pdt || (pd.values.includes(cur) ? cur : pd.values.includes('NOTDEFINED') ? 'NOTDEFINED' : null);
+      }
+      edits.set(id, { type: cls.toUpperCase(), from: fromOf.get(c), to, pdt: pd && { name: pd.name, value } });
+    }
+    // a type object of another class no longer fits (IfcSignal needs an IfcSignalType)
+    const untype = new Set();
+    const rels = api.GetLineIDsWithType(mid, WebIFC.IFCRELDEFINESBYTYPE);
+    for (let i = 0; i < rels.size(); i++) {
+      const rel = api.GetLine(mid, rels.get(i), false);
+      const tcls = prettyTypeName(api, api.GetLineType(mid, rel.RelatingType?.value));
+      if (tcls === `${cls}Type` || (tcls === `${cls}Style` && /^IFC2X3/i.test(this.schema))) continue;
+      for (const r of rel.RelatedObjects || []) if (edits.has(r.value)) untype.add(r.value);
+    }
+    return { edits, untype, skipped };
   }
 
   /**
