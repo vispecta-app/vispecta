@@ -1076,6 +1076,13 @@ async function main() {
       sp.n > 0 && spAdded.includes(`${sp.text}=Smoke-343`) && spAdded.includes(`${sp.pick}=`) && !spUndone.includes('Smoke-343') && spIndex === 'ok' && spRedone === spAdded,
       JSON.stringify({ sp, spAdded, spUndone, spIndex, spRedone }));
     // ---------------------------------------------------------------- standard quantity set with calculated values, undo (#343 part 2)
+    const sqRead = (name) => page.evaluate(async (name) => {
+      const [m, set] = [...window.onlineIfc.state.selection][0], id = [...set][0];
+      const sec = (await m.getElementData(id)).sections.find((q) => q.psetName === name && q.kind === 'qto');
+      const q = m.computeQuantities(id);
+      const text = new TextDecoder().decode(await m.getBytes());
+      return { rows: sec ? Object.fromEntries(sec.rows.map((r) => [r[0], parseFloat(r[1])])) : null, calc: q && { volume: q.volume, length: q.length }, inFile: text.includes(`IFCELEMENTQUANTITY(`) && text.includes(`'${name}'`) };
+    }, name);
     await page.click('#std-pset-btn');
     await page.waitForSelector('#std-pset-dialog[open] #sp-set option');
     const sq = await page.evaluate(() => {
@@ -1096,27 +1103,24 @@ async function main() {
       }
       return { qto: opt.textContent, calc, typed: other?.cells[1].textContent || null, blocked, runOff: d.querySelector('#sp-run').disabled };
     });
+    const sqBefore = sq ? await sqRead(sq.qto) : null; // the element may have the set already: undo brings it back
     if (sq) {
       await page.click('#sp-run');
       await page.waitForSelector('#std-pset-dialog', { state: 'detached' });
     }
-    const sqRead = () => page.evaluate(async (name) => {
-      const [m, set] = [...window.onlineIfc.state.selection][0], id = [...set][0];
-      const sec = (await m.getElementData(id)).sections.find((q) => q.psetName === name && q.kind === 'qto');
-      const q = m.computeQuantities(id);
-      const text = new TextDecoder().decode(await m.getBytes());
-      return { rows: sec ? Object.fromEntries(sec.rows.map((r) => [r[0], parseFloat(r[1])])) : null, calc: q && { volume: q.volume, length: q.length }, inFile: text.includes(`IFCELEMENTQUANTITY(`) && text.includes(`'${name}'`) };
-    }, sq?.qto);
-    const sqAdded = sq ? await sqRead() : null;
+    const sqAdded = sq ? await sqRead(sq.qto) : null;
     await page.waitForTimeout(400);
     if (sq) await page.click('#undo-btn');
-    const sqUndone = sq ? await sqRead() : null;
+    const sqUndone = sq ? await sqRead(sq.qto) : null;
+    if (sq) await page.click('#redo-btn');
+    const sqRedone = sq ? await sqRead(sq.qto) : null;
+    if (sq) await page.click('#undo-btn');
     const nearQ = (a, b) => Number.isFinite(a) && Math.abs(a - b) <= 1e-3 * Math.max(1, Math.abs(b));
     const sqVol = sqAdded?.rows && Object.keys(sqAdded.rows).find((k) => /^(Net)?Volume$/.test(k));
     check('standard quantity set (Qto_) with calculated quantities, typed value, undo (#343)',
       sq && sq.calc.length > 0 && sq.blocked !== false && !sq.runOff && sqAdded.rows && sq.calc.every((n) => n in sqAdded.rows || /^Gross/.test(n))
-        && (!sqVol || nearQ(sqAdded.rows[sqVol], sqAdded.calc.volume)) && (!sq.typed || sqAdded.rows[sq.typed] === 7) && sqAdded.inFile && !sqUndone.rows,
-      JSON.stringify({ sq, sqAdded, undone: sqUndone?.rows }));
+        && (!sqVol || nearQ(sqAdded.rows[sqVol], sqAdded.calc.volume)) && (!sq.typed || sqAdded.rows[sq.typed] === 7) && sqAdded.inFile && JSON.stringify(sqUndone.rows) === JSON.stringify(sqBefore.rows) && JSON.stringify(sqRedone.rows) === JSON.stringify(sqAdded.rows),
+      JSON.stringify({ sq, sqAdded, before: sqBefore?.rows, undone: sqUndone?.rows, redone: sqRedone?.rows }));
     // the original file changed or synced on disk after it was opened: reads throw NotFoundError, so
     // IDS/Python, merge, split and save use the model in memory instead of failing
     const stale = await page.evaluate(async () => {
