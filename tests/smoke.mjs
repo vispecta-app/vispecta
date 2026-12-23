@@ -3055,6 +3055,8 @@ ENDSEC;
     const projDw = await page2.evaluate(async () => {
       const { projects, viewer, notes } = window.onlineIfc;
       await projects.saveNow();
+      if (!notes.items.length) { notes.fromJSON([{ p: [0, 0, 0], text: 'audit 4', color: '#e15759' }]); projects.touch?.(); }
+      await projects.saveNow();
       const id = projects.current?.id, hadNotes = notes.items.length;
       await projects.close();
       const closed = viewer.drawings.length, notesLeft = notes.items.length;

@@ -102,13 +102,15 @@ export function openSchedule(c, date = null) {
   ctx = c;
   if (!hasSchedule()) return toast(t('sch.none'));
   stop();
+  // opened again (a saved view): what the elements looked like before the first opening stays the state to go back to
+  const prev = new Map(scheds.map((x) => [x.m, x.before]));
   reset();
   scheds = viewer.models.filter((m) => m.hasTasks()).map((m) => {
     const s = buildSchedule(m.tasks());
     const touched = new Set();
     for (const task of s.tasks.values()) for (const e of task.elements) touched.add(e);
-    const before = { col: new Map(), op: new Map(), hid: [] };
-    for (const e of touched) {
+    const before = prev.get(m) || { col: new Map(), op: new Map(), hid: [] };
+    if (!prev.has(m)) for (const e of touched) {
       if (m.elementColor.has(e)) before.col.set(e, m.elementColor.get(e));
       if (m.elementOpacity.has(e)) before.op.set(e, m.elementOpacity.get(e));
       if (m.hidden.has(e)) before.hid.push(e);
