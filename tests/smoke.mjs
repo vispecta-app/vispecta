@@ -1145,6 +1145,29 @@ async function main() {
       await pi.context().close();
     }
 
+    // ---------------------------------------------------------------- heights on IfcLinearPlacement (#406)
+    {
+      // tests/fixtures/make_linear_placement.py: boxes on an alignment with a vertical curve. web-ifc puts
+      // them at the height of the first gradient; they are lifted to the profile that Vispecta reads itself
+      const pl = await newPage(browser, base, errors);
+      await pl.setInputFiles('#file-input', path.join(ROOT, 'tests/fixtures/linear-placement.ifc'));
+      await pl.waitForFunction(() => window.onlineIfc.viewer.models.length === 1 && window.onlineIfc.viewer.models[0].alignments, null, { timeout: 60000 });
+      await idle(pl);
+      const got = await pl.evaluate(() => {
+        const v = window.onlineIfc.viewer, m = v.models[0];
+        const base = {};
+        for (const id of m.elementIds) base[m.api.GetLine(m.modelID, id).Name.value] = v.toIfc(m.getBox([id]).min).z;
+        return { base, vertical: m.alignments[0]?.vertical, heights: m.heights,
+          ok: [...document.querySelectorAll('#toasts-status .toast')].map((x) => x.textContent), alert: [...document.querySelectorAll('#toasts-alert .toast')].map((x) => x.textContent) };
+      });
+      const want = { 'at 100 m': [100, 0], 'at 250 m, 1 m above': [250, 1], 'at 300 m, RefDirection +Y': [300, 0], 'at 200 m': [200, 0], 'on the 200 m signal, 0.5 m up': [200, 0.5] };
+      const off = Object.entries(want).map(([n, [s, dz]]) => Math.abs(got.base[n] - (heightAt({ vertical: got.vertical }, s) + dz)));
+      check('elements on IfcLinearPlacement stand on the vertical profile, also one placed relative to them (#406)', got.vertical?.length && off.every((d) => d < 0.01) && got.heights?.lifted === 5, JSON.stringify({ off, got }));
+      check('a solid swept along the alignment is reported as possibly wrong in height; the lift is reported (#406)', got.heights?.sweeps === 1
+        && got.alert.some((x) => x.includes('1 solids')) && got.ok.some((x) => x.includes('5 elements')), JSON.stringify(got));
+      await pl.context().close();
+    }
+
     // ---------------------------------------------------------------- 4D schedule (#346)
     {
       const sch = buildSchedule([{ id: 1, children: [2] }, { id: 2, start: '2027-03-08', duration: 'P4D', elements: [7] }, { id: 3, type: 'DEMOLITION', start: '2027-03-01', finish: '2027-03-03', elements: [8] }]);

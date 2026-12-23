@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { OVERLAY_ORDER } from './cutlines.js';
 import { WebIFC } from './webifc.js'; // loaded with the first model (getApi)
 import { fmtValue } from './ifc.js';
+import { verticalSegment } from './linear-placement.js';
 
 const num = (v) => {
   if (v === null || v === undefined) return null;
@@ -225,20 +226,7 @@ export async function readAlignments(model) {
     const vertical = [];
     for (const child of nests.get(aid) || []) {
       if (typeName(child) !== 'IFCALIGNMENTVERTICAL') continue;
-      for (const sid of nests.get(child) || []) {
-        const seg = api.GetLine(mid, sid, false);
-        const dp = seg?.DesignParameters?.value ? api.GetLine(mid, seg.DesignParameters.value, false) : null;
-        if (!dp) continue;
-        const vs = {
-          s0: num(dp.StartDistAlong) * scale, L: num(dp.HorizontalLength) * scale, h0: num(dp.StartHeight) * scale,
-          g0: num(dp.StartGradient) ?? 0, g1: num(dp.EndGradient) ?? num(dp.StartGradient) ?? 0,
-          type: dp.PredefinedType?.value || 'CONSTANTGRADIENT',
-        };
-        // radius of a rounding (vertical) curve: given, or from the change of gradient over its length
-        const rv = Math.abs(num(dp.RadiusOfCurvature) || 0) * scale;
-        vs.R = vs.type === 'CONSTANTGRADIENT' ? 0 : rv || (Math.abs(vs.g1 - vs.g0) > 1e-9 ? vs.L / Math.abs(vs.g1 - vs.g0) : 0);
-        vertical.push(vs);
-      }
+      for (const sid of nests.get(child) || []) { const vs = verticalSegment(api, mid, sid, scale); if (vs) vertical.push(vs); }
     }
     vertical.sort((a, b) => a.s0 - b.s0);
     if (place) { const dz = place.elements[14]; if (dz) for (const vs of vertical) vs.h0 += dz; }
