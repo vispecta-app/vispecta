@@ -177,6 +177,7 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
   if (projOwn.length) addProjected(layers, projectEdges(new Float64Array(projTri), Int32Array.from(projOwn), { depth, caps }), projEls, !!proj.hidden, lim, grow);
   // point clouds (#27): the points within ±slab of the plane, as dots (colour as shown, grouped)
   const cloud = cloudSlab(viewer, entry, others, to2d, bounds, lim);
+  const annPts = annotationCrossings(viewer, plane, others, to2d, bounds, lim);
   // cross section at a station: the alignment axis (offset 0) is part of the drawing
   // marks may depend on the extent of the cut (e.g. the part of an alignment inside the plan)
   if (typeof marks === 'function') marks = Number.isFinite(bounds.minX) ? marks({ ...bounds }) : [];
@@ -236,7 +237,8 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
     section.marksFor = (lay) => dimMarks(items, { ...section.dims, k: lay ? lay.scale / 1000 : 0.1 });
   }
   if (annot && !ax.horizontal && Number.isFinite(bounds.minX)) {
-    const runs = outlinePoints(layers, { outline: annot.outline, classes: annot.classes, angle: annot.angle ?? 10 });
+    let runs = outlinePoints(layers, { outline: annot.outline, classes: annot.classes, angle: annot.angle ?? 10 });
+    if (annPts.length && (!annot.classes || annot.classes.has('IfcAnnotation'))) runs = [...runs, annPts];
     section.annot = { ...annot, runs: applyPointEdits(runs, annot.editsFor?.(entry)), originX, zeroHeight, station: !!entry.station };
     const f = annotFormat(section.annot);
     const nRows = (f.rows.offset ? 1 : 0) + (f.rows.height ? 1 : 0) + (f.rows.dist ? 1 : 0);
@@ -249,6 +251,33 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
     section.marksFor = (lay) => [...annotationMarks(section, lay), ...(section.dims ? dimMarks(section.dims.items, { ...section.dims, k: lay ? lay.scale / 1000 : 0.1 }) : [])];
   }
   return section;
+}
+
+/**
+ * Where the IfcAnnotation curves (e.g. breaklines) cross the plane, as a run of points to annotate,
+ * in order along x. web-ifc makes no meshes of curves, so they have no cut of their own. Only
+ * crossings within the cut's width (and its limit) count: a long breakline can cross the plane far away.
+ */
+function annotationCrossings(viewer, plane, others, to2d, bounds, lim) {
+  if (!Number.isFinite(bounds.minX)) return [];
+  const out = [], a = new THREE.Vector3(), b = new THREE.Vector3();
+  for (const m of viewer.models) {
+    const L = m.annotationLines;
+    if (!m.visible || !L) continue;
+    const mw = m.group.matrixWorld;
+    for (let k = 0; k + 5 < L.length; k += 6) {
+      a.set(L[k], L[k + 1], L[k + 2]).applyMatrix4(mw);
+      b.set(L[k + 3], L[k + 4], L[k + 5]).applyMatrix4(mw);
+      const d0 = plane.distanceToPoint(a), d1 = plane.distanceToPoint(b);
+      if ((d0 > 0) === (d1 > 0)) continue;
+      const p = a.lerp(b, d0 / (d0 - d1));
+      if (others.some((o) => o.distanceToPoint(p) < 0)) continue;
+      const [x, y] = to2d(p);
+      if (x < bounds.minX - 0.5 || x > bounds.maxX + 0.5 || (lim && (x < lim.lo || x > lim.hi))) continue;
+      out.push({ x, y, sig: 190 });
+    }
+  }
+  return out.sort((p, q) => p.x - q.x);
 }
 
 /**

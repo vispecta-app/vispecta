@@ -10,6 +10,7 @@ import { projects } from '../main.js';
 import { AXIS_LABEL, planMarks, secViewer, sectionLetter, stationText } from './sections.js';
 import { exportSeries, updateSeriesUi } from './profile.js';
 import { today } from '../format.js';
+import { WebIFC } from '../webifc.js';
 import { stationSets } from './stationsets.js';
 import { basicAttrs } from '../compare.js';
 import { fillTemplate } from '../dims.js';
@@ -92,6 +93,8 @@ export function renderAnnotClasses() {
     if (!m.visible) continue;
     // spatial elements with geometry count too (e.g. the terrain of IfcSite); spaces do not
     for (const [cls, ids] of m.classes) if (cls !== 'IfcSpace') counts.set(cls, (counts.get(cls) || 0) + ids.length);
+    // annotation curves (e.g. breaklines) have no mesh, but where they cross the section can be annotated
+    if (m.annotationLines && !m.classes.has('IfcAnnotation')) counts.set('IfcAnnotation', (counts.get('IfcAnnotation') || 0) + m.api.GetLineIDsWithType(m.modelID, WebIFC.IFCANNOTATION).size());
   }
   $('#ann-classes').replaceChildren(...[...counts].sort((a, b) => a[0].localeCompare(b[0])).map(([cls, n]) =>
     h('label', { class: 'chk', title: cls }, h('input', { type: 'checkbox', value: cls, checked: !excluded.includes(cls) }), ` ${cls} `, h('small', { text: `(${fmtNum(n)})` }))));

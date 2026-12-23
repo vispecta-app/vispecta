@@ -1412,6 +1412,7 @@ export default {
   'ann.classes': 'Klasser med annoterte konturer',
   'ann.all': 'alle',
   'ann.none': 'ingen',
+  'ann.onlyAnnot': 'bare IFC-annotasjoner', 'ann.onlyAnnotTitle': 'Annoter bare IfcAnnotation-elementene, f.eks. der bruddlinjer krysser snittet',
   'ann.note': 'Knekkpunktene i den øvre konturen til de avkryssede klassene annoteres (knekk på minst 10°; små fasetter på runde former hoppes over). Sideavstander måles fra linjeføringens akse (høyre +) eller, uten linjeføring, fra venstre kant av tegningen.',
   'ann.offset': 'Sideavstand',
   'ann.height': 'Høyde',

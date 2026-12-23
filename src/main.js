@@ -388,6 +388,14 @@ document.addEventListener('click', (e) => {
     'model-group-new': () => newModelGroup(),
     'ann-all': () => { for (const b of $$('#ann-classes input')) b.checked = true; },
     'ann-none': () => { for (const b of $$('#ann-classes input')) b.checked = false; },
+    // only the IfcAnnotation elements and curves (e.g. breaklines), with the annotation turned on
+    'ann-only-annot': () => {
+      for (const b of $$('#ann-classes input')) b.checked = b.value === 'IfcAnnotation';
+      const on = $('#ann-on');
+      if (!on.checked) on.checked = true;
+      if (secViewer) secViewer.showPoints = true; // the section window shows the points (it follows the change below)
+      on.dispatchEvent(new Event('change', { bubbles: true }));
+    },
     fit: () => fitSelection(),
     'fit-all': () => viewer.fitAll(),
     'sel-hide': () => hideSelected({ keepSelection: true }),

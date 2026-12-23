@@ -1412,6 +1412,7 @@ export default {
   'ann.classes': 'Classes aux contours annotés',
   'ann.all': 'toutes',
   'ann.none': 'aucune',
+  'ann.onlyAnnot': 'annotations IFC seulement', 'ann.onlyAnnotTitle': 'Annoter seulement les éléments IfcAnnotation, p. ex. là où les lignes de rupture croisent la coupe',
   'ann.note': 'Les points de cassure du contour supérieur des classes cochées sont annotés (cassures d\'au moins 10° ; les petites facettes des formes arrondies sont ignorées). Les déports sont mesurés depuis l\'axe (à droite +) ou, sans axe, depuis le bord gauche du dessin.',
   'ann.offset': 'Déport',
   'ann.height': 'Altitude',

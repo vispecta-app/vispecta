@@ -1019,6 +1019,7 @@ export default {
   'ann.classes': 'Klasser hvis kontur koteres',
   'ann.all': 'alle',
   'ann.none': 'ingen',
+  'ann.onlyAnnot': 'kun IFC-annotationer', 'ann.onlyAnnotTitle': 'Annotér kun IfcAnnotation-elementerne, fx hvor brudlinjer krydser snittet',
   'ann.note': 'Knækpunkterne i den øverste kontur af de valgte klasser koteres (knæk på mindst 10°; små facetter på runde former springes over). Offset måles fra sporaksen (højre +) eller, uden linjeføring, fra tegningens venstre kant.',
   'ann.offset': 'Offset',
   'ann.height': 'Kote',
