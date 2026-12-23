@@ -11,6 +11,7 @@ import { envelope } from './silhouette.js';
 import { projectEdges } from './hiddenline.js';
 import { LINETYPES, ruleIndex, simplifyLine } from './dxflayers.js';
 import { aciColor } from './cadflatten.js';
+import { STRATUM, boreholeOf, soilKind } from './geotech.js';
 
 /** Drawing axes for a section plane: we look from the cut-away side towards the kept side. */
 export function planeAxes(entry) {
@@ -179,7 +180,7 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
   // cross section at a station: the alignment axis (offset 0) is part of the drawing
   // marks may depend on the extent of the cut (e.g. the part of an alignment inside the plan)
   if (typeof marks === 'function') marks = Number.isFinite(bounds.minX) ? marks({ ...bounds }) : [];
-  const out = [...marks];
+  const out = [...marks, ...stratumLabels(layers.get(STRATUM))];
   if (entry.station && Number.isFinite(bounds.minX)) {
     bounds.minX = Math.min(bounds.minX, 0); bounds.maxX = Math.max(bounds.maxX, 0);
     const pad = 0.06 * (bounds.maxY - bounds.minY || 1);
@@ -867,6 +868,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
         (L.loopCols ||= []).push(...loops.map(() => col));
         (L.open ||= []).push(...open);
         (L.openCols ||= []).push(...open.map(() => col));
+        (L.loopRefs ||= []).push(...loops.map(() => ({ m, id: it.id })));
         L.segments.push(...pieces);
         if (m.terrain) terrainPieces.push(...pieces);
       }
@@ -875,7 +877,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
 
   // silhouettes (#296): elements (not terrain) with a corner within ±silhouette m of the path, every corner
   // moved to its nearest point on the path, outlined in grey under the cut
-  const marks = [];
+  const marks = stratumLabels(layers.get(STRATUM));
   if (silhouette > 0 && segs.length) {
     const W = silhouette, res = Math.max(0.05, (s1 - s0) / 1500);
     const near = (x, y, lim = W) => { // distance along at the nearest point of the path, or null beyond lim
@@ -1188,6 +1190,50 @@ export function hatchSegments(loops, spacing, angle = 45) {
     us.sort((x, y) => x - y);
     for (let i = 0; i + 1 < us.length; i += 2) if (us[i + 1] - us[i] > 1e-9) out.push([back(us[i], v), back(us[i + 1], v)]);
   }
+  return out;
+}
+
+/** Dots every sp along the hatch line a-b (sand), staggered by half a step from row to row. */
+function dotsAlong(a, b, sp) {
+  const off = Math.abs(Math.round(a[1] / sp)) % 2 ? sp / 2 : 0, out = [];
+  for (let x = Math.ceil((a[0] - off) / sp) * sp + off; x <= b[0]; x += sp) out.push([[x, a[1]], [x + sp * 0.12, a[1]]]);
+  return out;
+}
+
+/** The hatch of the cut faces of a class: 45° lines; geotechnical strata (#374) by their soil type (refs: each loop's element). */
+export function hatchOf(cls, loops, refs, sp) {
+  if (cls !== STRATUM) return hatchSegments(loops, sp);
+  const by = new Map();
+  (loops || []).forEach((l, k) => {
+    const r = refs?.[k], kind = r ? soilKind(r.m.nameOf(r.id)) : null;
+    if (!by.has(kind)) by.set(kind, []);
+    by.get(kind).push(l);
+  });
+  return [...by].flatMap(([kind, ls]) => kind === 'clay' ? hatchSegments(ls, sp, 0)
+    : kind === 'organic' ? hatchSegments(ls, sp, 90)
+    : kind === 'rock' ? [...hatchSegments(ls, sp, 0), ...hatchSegments(ls, sp * 2, 90)] // shortcut: crossed lines, not a staggered brick bond
+    : kind === 'sand' ? hatchSegments(ls, sp, 0).flatMap(([a, b]) => dotsAlong(a, b, sp))
+    : hatchSegments(ls, sp));
+}
+
+/** The name of each stratum (#374) amid its cut face, on the longest vertical chord through the middle; not for borehole layers. */
+export function stratumLabels(L) {
+  const out = [];
+  (L?.loops || []).forEach((l, k) => {
+    const r = L.loopRefs?.[k];
+    if (!r || boreholeOf(r.m, r.id) !== null) return;
+    let x0 = Infinity, x1 = -Infinity;
+    for (const p of l) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); }
+    const x = (x0 + x1) / 2, ys = [];
+    for (let i = 0; i < l.length; i++) {
+      const p = l[i], q = l[(i + 1) % l.length];
+      if ((p[0] > x) !== (q[0] > x)) ys.push(p[1] + ((x - p[0]) / (q[0] - p[0])) * (q[1] - p[1]));
+    }
+    ys.sort((a, b) => a - b);
+    let best = null;
+    for (let i = 0; i + 1 < ys.length; i += 2) if (!best || ys[i + 1] - ys[i] > best[1] - best[0]) best = [ys[i], ys[i + 1]];
+    if (best) out.push({ text: r.m.nameOf(r.id), at: [x, (best[0] + best[1]) / 2], dy: 0.9, size: 2.5, anchor: 'middle', color: '#222222', layer: 'SOIL_LABELS', live: true });
+  });
   return out;
 }
 const HATCH_MM = 2.0; // hatch spacing on paper
@@ -1605,7 +1651,7 @@ export function toSvg(section, lay, info, opts) {
   if (opts.hatch) {
     const sp = (HATCH_MM * lay.scale) / 1000;
     for (const [cls, L] of section.layers) {
-      const segs = hatchSegments(L.loops, sp);
+      const segs = hatchOf(cls, L.loops, L.loopRefs, sp);
       if (segs.length) out.push(`<path id="${escXml(cls)}_HATCH" d="${segs.map(([a, b]) => `M${lay.map(a).map(f2).join(' ')}L${lay.map(b).map(f2).join(' ')}`).join('')}" stroke="#333" stroke-width="${HATCH_W}" fill="none"/>`);
     }
   }
@@ -1890,8 +1936,8 @@ function pdfPage(section, lay, info, opts) {
   if (opts.hatch) {
     const sp = (HATCH_MM * lay.scale) / 1000;
     c.push(`q 0.2 0.2 0.2 RG ${(HATCH_W * k).toFixed(3)} w`);
-    for (const [, L] of section.layers) {
-      for (const [a, b] of hatchSegments(L.loops, sp)) c.push(`${P(...lay.map(a))} m ${P(...lay.map(b))} l S`);
+    for (const [cls, L] of section.layers) {
+      for (const [a, b] of hatchOf(cls, L.loops, L.loopRefs, sp)) c.push(`${P(...lay.map(a))} m ${P(...lay.map(b))} l S`);
     }
     c.push('Q');
   }
@@ -2015,7 +2061,7 @@ export function toDxf(section, info, opts = {}) {
   const dxfMarks = allMarks(section, opts.scale ? { scale: opts.scale, map: (p) => p } : null);
   const hatchSp = opts.hatch ? (HATCH_MM * (opts.scale || 100)) / 1000 : 0;
   // layer colours (AutoCAD colour index): band 7, points 4, slopes 3, dimensions 5, axis/marks 1, hatch 8
-  const MARK_ACI = { PROFILE_SILHOUETTE: 8, ANNOTATION_BAND: 7, ANNOTATION_POINTS: 4, ANNOTATION_SLOPES: 3, DIMENSIONS: 5, LABELS: 7, ALIGNMENT_AXIS: 1, OFFSET_LINES: 6, SECTION_MARKS: 1, CONTOURS: 32 };
+  const MARK_ACI = { PROFILE_SILHOUETTE: 8, ANNOTATION_BAND: 7, ANNOTATION_POINTS: 4, ANNOTATION_SLOPES: 3, DIMENSIONS: 5, LABELS: 7, ALIGNMENT_AXIS: 1, OFFSET_LINES: 6, SECTION_MARKS: 1, CONTOURS: 32, SOIL_LABELS: 7 };
   const layerDefs = new Map(); // name -> [aci, linetype], in the order of the LAYER table
   const def = (name, c, lt = 'CONTINUOUS') => { if (!layerDefs.has(name)) layerDefs.set(name, [c, lt]); return name; };
   const markStyle = (ml) => map?.annotations[ml] || map?.annotations['*'];
@@ -2038,13 +2084,14 @@ export function toDxf(section, info, opts = {}) {
         byKey.set(key, gr); groups.push(gr);
       }
       byKey.get(key)[kind].push(tol ? simplifyLine(l, tol, kind === 'loops') : l);
+      if (kind === 'loops') (byKey.get(key).loopRefs ||= []).push(refs?.[k]);
     });
     add(Lr.loops, Lr.loopRefs, 'loops');
     add(Lr.open, Lr.openRefs, 'open');
     add(Lr.vis, Lr.visRefs, 'vis');
     add(Lr.hid, Lr.hidRefs, 'hid');
   });
-  for (const gr of groups) gr.hatch = hatchSp ? hatchSegments(gr.loops, hatchSp) : [];
+  for (const gr of groups) gr.hatch = hatchSp ? hatchOf(gr.cls, gr.loops, gr.loopRefs, hatchSp) : [];
   const markLayers = [...new Set(dxfMarks.map((mk) => mk.layer || 'ANNOTATION'))];
   if (section.cloud) def('POINTCLOUD', 8);
   def('0', 7);
@@ -2228,20 +2275,20 @@ export function sectionPaths(section, opts = { colors: 'shown', fill: true }) {
     if (opts.rules) {
       for (const g of ruleStyles(section, opts).get(cls)) {
         if (g.kind !== 'cut') continue;
-        if (g.loops.length) out.push({ d: g.loops.map((l) => path(l, true)).join(''), fill: g.fill, stroke: g.stroke });
+        if (g.loops.length) out.push({ d: g.loops.map((l) => path(l, true)).join(''), fill: g.fill, stroke: g.stroke, cls });
         if (g.open.length) out.push({ d: g.open.map((l) => path(l, false)).join(''), fill: 'none', stroke: g.stroke });
       }
       continue;
     }
     if (isModelColors(opts)) {
       for (const [hex, g] of groupByColor(L, opts.colors)) {
-        if (g.loops.length) out.push({ d: g.loops.map((l) => path(l, true)).join(''), fill: opts.fill ? hex : 'none', stroke: outline(hex) });
+        if (g.loops.length) out.push({ d: g.loops.map((l) => path(l, true)).join(''), fill: opts.fill ? hex : 'none', stroke: outline(hex), cls });
         if (g.open.length) out.push({ d: g.open.map((l) => path(l, false)).join(''), fill: 'none', stroke: outline(hex) });
       }
       continue;
     }
     const col = opts.mono ? '#000000' : classColor(cls, i++);
-    if (L.loops?.length) out.push({ d: L.loops.map((l) => path(l, true)).join(''), fill: opts.fill ? (opts.mono ? '#d0d0d0' : tint(col, 0.75)) : 'none', stroke: col });
+    if (L.loops?.length) out.push({ d: L.loops.map((l) => path(l, true)).join(''), fill: opts.fill ? (opts.mono ? '#d0d0d0' : tint(col, 0.75)) : 'none', stroke: col, cls });
     if (L.open?.length) out.push({ d: L.open.map((l) => path(l, false)).join(''), fill: 'none', stroke: col });
   }
   return out;

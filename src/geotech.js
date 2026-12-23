@@ -51,3 +51,14 @@ export function strataGroups(models, key) {
   }
   return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
 }
+
+// The hatch of a soil type in sections and profiles (#374), after the usual symbols of soil logs: rock as
+// crossed lines, clay horizontal lines, sand and gravel dots, organic soil vertical lines; anything else
+// the plain 45° hatch. From the name, in the app's languages; rock first ("kalk"), then clay ("moræneler").
+const SOIL_KINDS = [
+  ['rock', /kalk|lime|chalk|rock|fels|bedrock|berggrund|calcaire|craie|caliza|roca|krijt|granit|gneis|sandsten|sandstone|grès|arenisca/i],
+  ['clay', /ler\b|clay|\bton\b|lera\b|leire|klei|argile|arcilla|mergel|marl/i],
+  ['sand', /sand|grus|gravel|kies|grind|sable|gravier|arena|grava|zand/i],
+  ['organic', /tørv|torv|peat|torf|muld|humus|gytj|veen|tourbe|turba|topsoil/i],
+];
+export const soilKind = (name) => SOIL_KINDS.find(([, re]) => re.test(name || ''))?.[0] || null;

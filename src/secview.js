@@ -2,7 +2,8 @@
 // Step through the sections (‹ › or the arrow keys) while the model shows where the cut is.
 // The window floats over the viewport and can be popped out into a browser window of its own
 // (e.g. on a second screen); its controls keep working there.
-import { sectionPaths, annotFormat } from './drawing.js';
+import { sectionPaths, annotFormat, hatchOf } from './drawing.js';
+import { STRATUM } from './geotech.js';
 import { ICONS } from './icons.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -472,7 +473,13 @@ export class SectionViewer {
       for (const p of paths) {
         // the edges behind the cut (#335): thinner, the hidden ones dashed
         svg.append(mk('path', { d: p.d, fill: p.fill, stroke: p.stroke, 'stroke-width': p.proj ? 0.7 : 1.2, ...(p.proj === 'hid' ? { 'stroke-dasharray': '4 3' } : {}), 'fill-rule': 'evenodd', 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
-        if (hatch && p.fill && p.fill !== 'none') svg.append(mk('path', { d: p.d, fill: 'url(#sv-hatch)', stroke: 'none', 'fill-rule': 'evenodd' }));
+        if (hatch && p.fill && p.fill !== 'none' && p.cls !== STRATUM) svg.append(mk('path', { d: p.d, fill: 'url(#sv-hatch)', stroke: 'none', 'fill-rule': 'evenodd' }));
+      }
+      // geotechnical strata (#374): hatched by soil type, lines about 9 px apart
+      const strata = hatch && sec.layers?.get(STRATUM);
+      if (strata) {
+        const segs = hatchOf(STRATUM, strata.loops, strata.loopRefs, 9 * px);
+        svg.append(mk('path', { class: 'sv-soil', d: segs.map(([a, b]) => `M${a[0]} ${-a[1]}L${b[0]} ${-b[1]}`).join(''), stroke: '#000', 'stroke-opacity': 0.5, 'stroke-width': 1.1, 'stroke-linecap': 'round', fill: 'none', 'vector-effect': 'non-scaling-stroke' }));
       }
       // point cloud dots (#27): small squares, about 3 px
       if (sec.cloud) {
