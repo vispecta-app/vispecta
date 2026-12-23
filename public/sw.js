@@ -6,7 +6,8 @@
 // - Requests to other origins (map tiles, Pyodide, Python wheels) are not touched.
 // - Large files – the sample models (/samples/) and the Python runtime (/py/) – go into a cache of
 //   their own, only once they are used, and it is kept under BIG_MAX bytes: the files used longest
-//   ago are dropped first (#64).
+//   ago are dropped first (#64). A cached sample is checked against the server (ETag, 304) before
+//   it is used, so a changed sample shows up at once.
 // IFC files are opened locally and never pass through here.
 const CACHE = 'vispecta-v3'; // v3: large files in a cache of their own (#64)
 const BIG = 'vispecta-big-v1';
@@ -115,12 +116,14 @@ async function bigFile(req) {
   };
   if (hit) {
     updateIndex(cache, (x) => { if (x[req.url]) x[req.url].used = Date.now(); });
-    // a newer version (other ETag) replaces it, without making the page wait
     const etag = hit.headers.get('etag');
     if (etag) {
       // only the headers come back (304) unless the file changed
-      fetch(req.url, { headers: { 'If-None-Match': etag }, cache: 'no-store' })
-        .then((res) => (res.status === 200 ? store(res) : null)).catch(() => {});
+      const check = fetch(req.url, { headers: { 'If-None-Match': etag }, cache: 'no-store' })
+        .then((res) => (res.status === 200 ? store(res) : hit)).catch(() => hit);
+      // a changed sample model is shown at once, not only on the next visit; the Python runtime is
+      // only updated in the background so the page does not wait on it. Offline: the cached copy.
+      if (/\/samples\//.test(new URL(req.url).pathname)) return check;
     }
     return hit;
   }
