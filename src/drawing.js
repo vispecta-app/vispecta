@@ -1326,6 +1326,8 @@ export function layout(section, opts) {
   const ox = (W - dw) / 2, oy = margin + padT + (H - 2 * margin - title - padT - padB - dh) / 2;
   // on tiles the title block sits on the bottom-right sheet only, right of its left trim line, so no joint cuts it (#312)
   const titleX = grid && grid.tiles.some((t) => t.col) ? Math.max(...grid.tiles.map((t) => t.x)) + grid.overlap / 2 + 2 - margin / 2 : 0;
+  // the key plan (#313) shows every sheet, those left out greyed, so it keeps the full list
+  if (grid) Object.assign(grid, { all: grid.tiles, key: opts.paper.keyPlan || null });
   if (grid && opts.paper.skipEmpty) {
     // shortcut: a sheet counts as empty when it misses the drawing's box and the title block; frame lines alone do not keep it
     const boxes = [[ox, oy - padT, dw, dh + padT + padB], [titleX + margin / 2, H - margin / 2 - title, W - titleX - margin, title]];
@@ -1604,6 +1606,13 @@ function tilePages(objs, kids, grid, content, Hpt, img, logo, label) {
   objs.push({ dict: `<< /Type /XObject /Subtype /Form /BBox [0 0 ${W.toFixed(2)} ${Hpt.toFixed(2)}] /Resources << ${pdfRes(img, logo, formNo + 1)} >> /Length ${latin1Length(content)} >>`, stream: content });
   pushImages(objs, img, logo);
   const m = grid.margin * k, tw = grid.tw * k, th = grid.th * k;
+  if (grid.key) {
+    const pageNo = objs.length + 1, [pw, ph] = grid.W >= grid.H ? PAPERS.A4 : [PAPERS.A4[1], PAPERS.A4[0]];
+    kids.push(`${pageNo} 0 R`);
+    const kp = keyPlan(grid, Hpt / k, label);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${(pw * k).toFixed(2)} ${(ph * k).toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Fm1 ${formNo} 0 R >> >> /Contents ${pageNo + 1} 0 R >>`);
+    objs.push({ dict: `<< /Length ${latin1Length(kp)} >>`, stream: kp });
+  }
   for (const [i, t] of grid.tiles.entries()) {
     const pageNo = objs.length + 1;
     kids.push(`${pageNo} 0 R`);
@@ -1611,6 +1620,34 @@ function tilePages(objs, kids, grid, content, Hpt, img, logo, label) {
     const tile = `q ${m.toFixed(2)} ${m.toFixed(2)} ${(tw - 2 * m).toFixed(2)} ${(th - 2 * m).toFixed(2)} re W n 1 0 0 1 ${(-t.x * k).toFixed(2)} ${(-(Hpt - (t.y + grid.th) * k)).toFixed(2)} cm /Fm1 Do Q\n${tileMarks(grid, t, i, label)}`;
     objs.push({ dict: `<< /Length ${latin1Length(tile)} >>`, stream: tile });
   }
+}
+
+/**
+ * The key plan (#313): an A4 page (landscape for a wide grid) with the whole drawing (Fm1, H mm high) scaled to fit and
+ * the grid on top, each cell between the trim lines named like its sheet with its number; sheets left out are grey.
+ * grid.key {grid, note, empty}: texts, `{n}` in grid is the number of sheets printed.
+ */
+function keyPlan(grid, H, label) {
+  const k = 72 / 25.4, [pw, ph] = grid.W >= grid.H ? PAPERS.A4 : [PAPERS.A4[1], PAPERS.A4[0]], m = 12, top = 36;
+  const s = Math.min((pw - 2 * m) / grid.W, (ph - m - top) / H), ox = (pw - grid.W * s) / 2, oy = top;
+  const P = (x, y) => `${(x * k).toFixed(2)} ${((ph - y) * k).toFixed(2)}`;
+  const text = (x, y, size, str, bold = false) => `BT /${bold ? 'F2' : 'F1'} ${(size * k).toFixed(2)} Tf ${P(x, y)} Td (${pdfStr(str)}) Tj ET`;
+  const { tw, th, overlap: ov, key } = grid, cols = Math.max(...grid.all.map((t) => t.col)), rows = Math.max(...grid.all.map((t) => t.row));
+  const no = new Map(grid.tiles.map((t, i) => [t, i + 1])), w = pw - 2 * m;
+  const c = [`q ${s.toFixed(4)} 0 0 ${s.toFixed(4)} ${(ox * k).toFixed(2)} ${((ph - oy - H * s) * k).toFixed(2)} cm /Fm1 Do Q`, `q ${(0.35 * k).toFixed(3)} w 0.122 0.435 0.922 RG`];
+  for (const t of grid.all) {
+    // the cell between the trim lines in the middle of the overlaps, so the cells meet without overlapping
+    const x0 = t.x + (t.col ? ov / 2 : 0), x1 = t.x + tw - (t.col < cols ? ov / 2 : 0), y0 = t.y + (t.row ? ov / 2 : 0), y1 = t.y + th - (t.row < rows ? ov / 2 : 0);
+    const [a, b, cw, ch] = [ox + x0 * s, oy + y0 * s, (x1 - x0) * s, (y1 - y0) * s], n = no.get(t);
+    c.push(`${n ? '' : '0.85 g '}${P(a, b + ch)} ${(cw * k).toFixed(2)} ${(ch * k).toFixed(2)} re ${n ? 'S' : 'B'}`);
+    const fs = Math.min(6, ch / 4, cw / 5), name = tileRef(t), sub = n ? `${n} / ${grid.tiles.length}` : '–';
+    c.push(n ? '0.122 0.435 0.922 rg' : '0.5 g', text(a + (cw - textW(name, fs, true)) / 2, b + ch / 2, fs, name, true),
+      text(a + (cw - textW(sub, fs * 0.6)) / 2, b + ch / 2 + fs * 0.9, fs * 0.6, sub));
+  }
+  const lines = [[label, 5, true], [key.grid.replace('{n}', grid.tiles.length), 3.2], [key.note, 3.2]];
+  if (grid.tiles.length < grid.all.length) lines.push([key.empty, 3.2]);
+  c.push('Q 0 0 0 rg', ...lines.map(([str, size, bold], i) => text(m, m + 2 + i * 5.5, size, fit(String(str ?? ''), size, w, bold), bold)));
+  return c.join('\n');
 }
 
 /** A4 sheet name: column letter and row number, e.g. B3. */
