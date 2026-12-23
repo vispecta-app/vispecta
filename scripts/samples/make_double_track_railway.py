@@ -1394,9 +1394,9 @@ for nm, a_, sg in (('south', a_s - 0.10, -1), ('north', a_n - 0.10, 1)):
             rb_sup, st_scr, 'USERDEFINED', 'PROTECTIONSCREEN', psets={'Vispecta_RoadBridge': {'Purpose': 'Protection against touching the overhead contact line (25 kV)', 'Height_m': 2.0, **antaget}})
 # screen roofs over the tracks on both bridge faces, after DAV Nordic's (photos from Rasmus): a row of separate
 # panels side by side along the bridge, each a hot-dip galvanised steel frame with a perforated plate infill,
-# slightly arched across its width (a scalloped outer edge), falling outwards; steel brackets under the panel
+# slightly arched across its width (a scalloped outer edge), falling towards the bridge (what lands on it stays off the track); steel brackets under the panel
 # joints, fixed to the edge beam face with a strut below; a yellow high-voltage warning sign near the outer edge
-# of every panel. Panels 1.25 m wide, 2.00 m out from the bridge face, falling 1:6. All dimensions assumed.
+# of every panel. Panels 1.25 m wide, 2.00 m out from the bridge face, rising outwards 1:6. All dimensions assumed.
 ST_OUT, ST_PAN, ST_FALL, ST_ARCH = 2.00, 1.25, 1 / 6, 0.05
 st_stf = style('Screen roof frame (steel, hot-dip galvanised)', (0.60, 0.62, 0.64))
 st_per = style('Screen roof panel (perforated plate)', (0.74, 0.76, 0.78))
@@ -1405,8 +1405,8 @@ n_pan = int(round((scr_v[1] - scr_v[0]) / ST_PAN))
 v_st = [scr_v[0] + ST_PAN * i for i in range(n_pan + 1)]
 for nm, sg in (('south', -1), ('north', 1)):
     a0_, a1_ = sg * RB_W, sg * (RB_W + ST_OUT)
-    # top of the frame: 0.10 m below the edge beam top at the bridge face, falling outwards
-    zt_ = lambda v, a: zr(v, sg * e_) + 0.15 - (abs(a) - RB_W) * ST_FALL
+    # top of the frame: 0.10 m below the edge beam top at the bridge face, rising outwards (falls towards the bridge)
+    zt_ = lambda v, a: zr(v, sg * e_) + 0.15 + (abs(a) - RB_W) * ST_FALL
     rect = lambda v, b0, b1, d0, d1: [(b0, zt_(v, b0) - d1), (b1, zt_(v, b1) - d1), (b1, zt_(v, b1) - d0), (b0, zt_(v, b0) - d0)][::sg]
     A = lambda x: a0_ + sg * x   # offset x out from the bridge face
     frame_, infill, signs = [], [], []
@@ -1429,7 +1429,7 @@ for nm, sg in (('south', -1), ('north', 1)):
         frame_.append(xloft(fr_rb, [(v_, rect(v_, a0_, A(ST_OUT - 0.10), 0.06, 0.16)) for v_ in (v - 0.05, v + 0.05)]))
         frame_.append(cyl(P_rb(v, a0_, zt_(v, a0_) - 0.55), P_rb(v, A(1.20), zt_(v, A(1.20)) - 0.16), 0.035, 8))
         frame_.append(pbox(P_rb, v - 0.12, v + 0.12, *sorted((a0_, A(0.015))), zt_(v, a0_) - 0.60, zt_(v, a0_) - 0.06))
-    ps_ = {'Purpose': 'Keeps people and objects away from the overhead contact line (25 kV)', 'Cantilever_m': ST_OUT, 'Fall_outwards': '1:6',
+    ps_ = {'Purpose': 'Keeps people and objects away from the overhead contact line (25 kV)', 'Cantilever_m': ST_OUT, 'Fall_towards_bridge': '1:6',
            'PanelWidth_m': ST_PAN, 'Panels': n_pan, **antaget}
     a_st = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Screen roof {nm} over the tracks ({n_pan} panels, {ST_OUT:.2f} m out from the bridge face)', predefined_type='USERDEFINED')
     a_st.ObjectType = 'SCREENROOF'
