@@ -3541,6 +3541,7 @@ ENDSEC;
       const [bl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('#sht-blocks-export').click())]);
       const exported = JSON.parse(fs.readFileSync(await bl.path(), 'utf8'));
       await page2.setInputFiles('#sht-blocks-file', { name: 'office.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ titleBlocks: [{ name: 'Office', w: 100, h: 20, cells: [{ x: 0, y: 0, w: 100, h: 20, field: 'project', label: 'Projekt' }] }] })) });
+      await page2.waitForFunction(() => [...document.querySelectorAll('#sht-block option')].some((o) => o.value === 'Office'), null, { timeout: 10000 }).catch(() => {}); // the file is read async
       const after = await page2.evaluate(() => {
         const blocks = [...document.querySelectorAll('#sht-block option')].map((o) => o.value);
         window.onlineIfc.viewer.removePlane(window.__shtPlane);
