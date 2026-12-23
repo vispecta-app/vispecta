@@ -209,6 +209,7 @@
           <div class="menu-head" data-i18n="tools.grpData"></div>
           <button class="menu-item" data-action="qto"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/></svg></span><span class="mi-text"><b data-i18n="mi.qto"></b><small data-i18n="qto.buttonTitle"></small></span><kbd>Q</kbd></button>
           <button class="menu-item" data-action="dashboard"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="mi-text"><b data-i18n="dash.menu"></b><small data-i18n="dash.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="schedule" hidden><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 9h16M8 3v4M16 3v4"/><path d="M7 13h5M10 16h6"/></svg></span><span class="mi-text"><b data-i18n="sch.menu"></b><small data-i18n="sch.menuDesc"></small></span></button>
           <div class="menu-head" data-i18n="tools.grpGround"></div>
           <button class="menu-item" data-action="terrain"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18l5-7 4 4 3-5 6 8z"/><path d="M6 6h.01M10 4h.01M14 6h.01M18 4h.01"/></svg></span><span class="mi-text"><b data-i18n="ter.menu"></b><small data-i18n="ter.menuDesc"></small></span></button>
           <button class="menu-item" data-action="volume"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 14c4-3 6 3 9 0s5-3 9 0M3 19h18"/><path d="M12 4v6m-3-3 3 3 3-3"/></svg></span><span class="mi-text"><b data-i18n="vol.menu"></b><small data-i18n="vol.menuDesc"></small></span></button>
@@ -621,6 +622,7 @@
           <label class="field"><span data-i18n="tile.overlap"></span><input id="drw-tile-overlap" type="number" min="0" max="50" step="1" value="10" /></label>
         </div>
         <label class="chk"><input type="checkbox" id="drw-tile-skip" /> <span data-i18n="tile.skip"></span></label>
+        <label class="chk"><input type="checkbox" id="drw-tile-key" checked /> <span data-i18n="tile.key"></span></label>
         <p class="muted small" id="drw-tile-info"></p>
       </fieldset>
       <label class="chk"><input type="checkbox" id="drw-fill" checked /> <span data-i18n="drw.fill"></span></label>
@@ -759,6 +761,7 @@
           <label class="field"><span data-i18n="tile.overlap"></span><input id="prof-tile-overlap" type="number" min="0" max="50" step="1" value="10" /></label>
         </div>
         <label class="chk"><input type="checkbox" id="prof-tile-skip" /> <span data-i18n="tile.skip"></span></label>
+        <label class="chk"><input type="checkbox" id="prof-tile-key" checked /> <span data-i18n="tile.key"></span></label>
         <p class="muted small" id="prof-tile-info"></p>
       </fieldset>
       <fieldset class="prof-sheet">

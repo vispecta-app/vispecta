@@ -90,11 +90,13 @@ export class ViewsPanel {
     return {
       id: uuid(), name, created: new Date().toISOString(), thumb: thumb ? this.#thumb() : null,
       viewpoint: vp, models, opacity, xray: !!state.xray, renderStyle: viewer.renderStyle,
+      schedule: this.ctx.schedule?.() || null,
     };
   }
 
   apply(view) {
     const { viewer } = this.ctx;
+    this.ctx.applySchedule?.(null); // its colours go before the view's own
     const missing = applyViewpoint(view.viewpoint, this.ctx);
     const byName = new Map((view.models || []).map((x) => [x.name, x]));
     for (const m of viewer.models) {
@@ -115,6 +117,7 @@ export class ViewsPanel {
     }
     this.ctx.setXray?.(!!view.xray);
     if (view.renderStyle) viewer.setRenderStyle(view.renderStyle); // views saved before #321 keep the current style
+    if (view.schedule) this.ctx.applySchedule?.(view.schedule);
     this.ctx.afterVisibility?.();
     if (missing) this.ctx.toast(t('bcf.missing', { n: fmtNum(missing) }));
   }

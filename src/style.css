@@ -1391,6 +1391,20 @@ details.idse-spec > .idse-row:last-child { margin-top: 8px; }
 dialog.geo { position: fixed; inset: 56px 12px auto auto; margin: 0; width: min(520px, calc(100vw - 24px)); z-index: 40; }
 .geo .swatch-dot { display: inline-block; vertical-align: -1px; }
 
+.bh-log { padding: 0 4px 10px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.bh-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 8px; margin-bottom: 6px; }
+.bh-col { list-style: none; margin: 0; padding: 0; }
+.bh-layer {
+  display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 8px; width: 100%; padding: 0 6px 0 0;
+  border: 0; border-radius: 0; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
+}
+.bh-layer:hover .bh-name, .bh-layer.on .bh-name { color: var(--accent); }
+.bh-layer.on { background: var(--accent-soft); }
+.bh-band { align-self: stretch; border-inline: 1px solid rgba(0, 0, 0, 0.25); }
+.bh-col li:first-child .bh-band { border-top: 1px solid rgba(0, 0, 0, 0.25); }
+.bh-col li:last-child .bh-band { border-bottom: 1px solid rgba(0, 0, 0, 0.25); }
+.bh-depth { color: var(--muted); font-variant-numeric: tabular-nums; }
+
 /* ============================================================ dashboard (#372) */
 dialog.dash {
   position: fixed; inset: 56px 12px 12px auto; margin: 0; width: min(760px, calc(100vw - 24px)); height: auto;
@@ -1431,3 +1445,24 @@ dialog .dash-bars td, dialog .dash-bars th { padding: 1px 0; vertical-align: mid
 .dash-bars tr.on .dash-val { font-weight: 600; }
 .dash-topics { list-style: none; padding: 0; margin: 8px 0 0; font-size: var(--fs-sm); }
 .dash-topics li { padding: 2px 0; }
+
+/* 4D schedule (#346) */
+dialog.sch { position: fixed; inset: 56px 12px auto auto; margin: 0; width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 68px); overflow: auto; z-index: 40; }
+.sch-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 8px; margin: 6px 0; }
+.sch-controls .spacer { flex: 1; }
+.sch #sch-date { width: 100%; }
+.sch #sch-at { font-variant-numeric: tabular-nums; margin-left: auto; align-self: center; }
+.sch-key { font-size: var(--fs-sm); align-self: center; }
+.sch-key .swatch-dot { display: inline-block; vertical-align: -1px; }
+.sch-table th[scope="row"] { font-weight: 400; text-align: left; white-space: nowrap; }
+.sch-table tbody tr[data-i] { cursor: pointer; }
+.sch-table tbody tr[data-i]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sch-model th { text-align: left; font-weight: 600; }
+.sch-gantt { position: relative; width: 45%; min-width: 120px; }
+.sch-track { position: absolute; inset: 0 8px; } /* room for a milestone at either end */
+.sch-bar { position: absolute; top: 30%; height: 40%; background: color-mix(in srgb, #f59e0b 35%, transparent); border-radius: 2px; overflow: hidden; }
+.sch-bar.rem { background: color-mix(in srgb, #dc2626 35%, transparent); }
+.sch-fill { display: block; height: 100%; width: 0; background: #f59e0b; }
+.sch-bar.rem .sch-fill { background: #dc2626; }
+.sch-ms { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; background: currentColor; transform: rotate(45deg); }
+.sch-now { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--accent); }

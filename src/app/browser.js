@@ -9,6 +9,7 @@ import { openSubLayer } from './sublayer.js';
 import { cloudCard } from './clouds.js';
 import { cadCard, drawings } from './cad.js';
 import { crsChanged, crsRow } from './crs.js';
+import { hasSchedule } from './schedule.js';
 import { moveText, openMoveDialog, setMove } from './move.js';
 import { statsDetails } from './inspect.js';
 import { csvRow } from '../csv.js';
@@ -75,6 +76,7 @@ export function renderModels() {
   list.replaceChildren();
   $('#models-empty').hidden = viewer.models.length + viewer.clouds.length + drawnPaths.length + drawings.length > 0;
   $('#model-actions').hidden = viewer.models.length === 0;
+  $('[data-action="schedule"]').hidden = !hasSchedule(); // 4D (#346): only for models with tasks
   // groups whose models are all gone stay until removed; models of a removed group are loose
   const loose = viewer.models.filter((m) => !groupOf(m));
   for (const g of state.modelGroups) list.append(groupSection(g, viewer.models.filter((m) => m.groupId === g.id)));

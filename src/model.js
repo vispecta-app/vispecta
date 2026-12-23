@@ -1133,6 +1133,57 @@ export class IfcModel {
     return out;
   }
 
+  /** Whether the file has tasks (IfcTask, #346): cheap, for showing the Schedule menu item. */
+  hasTasks() {
+    try { return this.api.GetLineIDsWithType(this.modelID, WebIFC.IFCTASK).size() > 0; } catch { return false; }
+  }
+
+  /**
+   * The tasks of the file as src/schedule.js reads them (#346): IFC4 IfcTask with IfcTaskTime
+   * (scheduled time, else actual), subtasks by IfcRelNests, elements by IfcRelAssignsToProcess
+   * (an assigned assembly or spatial element counts with the elements under it).
+   * shortcut: IFC2x3 schedules (IfcScheduleTimeControl via IfcRelAssignsTasks) are not read; add when a real file needs it.
+   */
+  tasks() {
+    if (this._tasks?.version === this.version) return this._tasks.list;
+    const api = this.api, mid = this.modelID;
+    const ids = (T) => { try { const v = api.GetLineIDsWithType(mid, T); const r = []; for (let i = 0; i < v.size(); i++) r.push(v.get(i)); return r; } catch { return []; } };
+    const line = (id) => { try { return api.GetLine(mid, id, false); } catch { return null; } };
+    const val = (x) => (x && typeof x === 'object' ? x.value : x) ?? null;
+    const byId = new Map();
+    for (const id of ids(WebIFC.IFCTASK)) {
+      const l = line(id);
+      const tt = l?.TaskTime?.value ? line(l.TaskTime.value) : null;
+      byId.set(id, {
+        id, name: val(l?.Name) || '', ident: val(l?.Identification) || '', type: val(l?.PredefinedType) || '',
+        milestone: val(l?.IsMilestone) === true || val(l?.IsMilestone) === 'T',
+        start: val(tt?.ScheduleStart) || val(tt?.ActualStart), finish: val(tt?.ScheduleFinish) || val(tt?.ActualFinish),
+        duration: val(tt?.ScheduleDuration) || val(tt?.ActualDuration), children: [], elements: [],
+      });
+    }
+    if (byId.size) {
+      const geo = new Set(this.elementIds), nodes = new Map();
+      const walk = (n) => { nodes.set(n.expressID, n); for (const c of n.children || []) walk(c); };
+      if (this.tree) walk(this.tree);
+      const under = (id, out) => {
+        if (geo.has(id)) out.push(id);
+        for (const c of nodes.get(id)?.children || []) under(c.expressID, out);
+        return out;
+      };
+      for (const rid of ids(WebIFC.IFCRELNESTS)) {
+        const r = line(rid), p = byId.get(r?.RelatingObject?.value);
+        if (p) for (const o of r.RelatedObjects || []) if (byId.has(o?.value)) p.children.push(o.value);
+      }
+      for (const rid of ids(WebIFC.IFCRELASSIGNSTOPROCESS)) {
+        const r = line(rid), t = byId.get(r?.RelatingProcess?.value);
+        if (t) for (const o of r.RelatedObjects || []) if (o?.value) under(o.value, t.elements);
+      }
+    }
+    const list = [...byId.values()];
+    this._tasks = { version: this.version, list };
+    return list;
+  }
+
   /**
    * Corrects a wrong length unit: the geometry is scaled by f, the origin moved accordingly.
    * Called through Viewer.setUnitFix, which places the model again.
@@ -1939,14 +1990,17 @@ export class IfcModel {
         }
       }
       try {
-        const psets = await this.api.properties.getPropertySets(this.modelID, id, true, true);
-        for (const ps of psets) {
+        // the element's own sets, then its type's: the last argument true alone gives only the type's
+        const own = await this.api.properties.getPropertySets(this.modelID, id, true, false);
+        const psets = [...own, ...await this.api.properties.getPropertySets(this.modelID, id, true, true)];
+        for (const [i, ps] of psets.entries()) {
           const sec = this.#psetSection(ps, '', true);
           for (const [k, v, meta] of sec.rows) {
             // a number: its unit in the column name, so the cell is a number in the decimal sign of the language
             const num = meta && !STRING_TYPES.has(meta.valueType) && meta.raw !== '' && Number.isFinite(+meta.raw);
             const col = `${sec.title}.${k}${num && meta.unit ? ` (${meta.unit})` : ''}`;
             cols.add(col);
+            if (i >= own.length && col in row) continue; // the element's own value wins over its type's
             row[col] = num ? +meta.raw : v;
           }
         }

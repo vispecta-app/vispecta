@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A small IFC4 ifcXML for the smoke test (#340): spatial tree and property set nested under
+     inverse attributes, references by ref and href, simple values as XML attributes, a typed
+     value in a select, lowercase enumerations and non-ASCII text. Written by hand. -->
+<ifcXML xmlns="http://www.buildingsmart-tech.org/ifcXML/IFC4/Add2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.buildingsmart-tech.org/ifcXML/IFC4/Add2 IFC4_ADD2.xsd">
+  <header>
+    <name>wall.ifcxml</name>
+    <time_stamp>2026-12-22T00:00:00</time_stamp>
+    <author>Vispecta</author>
+    <organization>Vispecta</organization>
+    <preprocessor_version>hand</preprocessor_version>
+    <originating_system>hand</originating_system>
+    <authorization>none</authorization>
+  </header>
+  <IfcProject id="i1" GlobalId="0xmlProject0000000000a" Name="ifcXML project">
+    <RepresentationContexts>
+      <IfcGeometricRepresentationContext id="i2" ContextType="Model" CoordinateSpaceDimension="3" Precision="1E-05">
+        <WorldCoordinateSystem>
+          <IfcAxis2Placement3D id="i3">
+            <Location><IfcCartesianPoint id="i4" Coordinates="0 0 0"/></Location>
+          </IfcAxis2Placement3D>
+        </WorldCoordinateSystem>
+      </IfcGeometricRepresentationContext>
+    </RepresentationContexts>
+    <UnitsInContext>
+      <IfcUnitAssignment id="i5">
+        <Units>
+          <IfcSIUnit id="i6" UnitType="lengthunit" Name="metre"/>
+          <IfcSIUnit id="i7" UnitType="planeangleunit" Name="radian"/>
+        </Units>
+      </IfcUnitAssignment>
+    </UnitsInContext>
+    <IsDecomposedBy>
+      <IfcRelAggregates id="i10" GlobalId="0xmlRelAgg00000000000a">
+        <RelatedObjects>
+          <IfcSite id="i11" GlobalId="0xmlSite00000000000000" Name="Site" CompositionType="element">
+            <ObjectPlacement>
+              <IfcLocalPlacement id="i12"><RelativePlacement><IfcAxis2Placement3D ref="i3" xsi:nil="true"/></RelativePlacement></IfcLocalPlacement>
+            </ObjectPlacement>
+            <IsDecomposedBy>
+              <IfcRelAggregates id="i13" GlobalId="0xmlRelAgg00000000000b">
+                <RelatedObjects>
+                  <IfcBuilding id="i14" GlobalId="0xmlBuilding0000000000" Name="Building" CompositionType="element">
+                    <IsDecomposedBy>
+                      <IfcRelAggregates id="i15" GlobalId="0xmlRelAgg00000000000c">
+                        <RelatedObjects>
+                          <IfcBuildingStorey id="i16" GlobalId="0xmlStorey000000000000" Name="Ground floor" Elevation="0.">
+                            <ContainsElements>
+                              <IfcRelContainedInSpatialStructure id="i17" GlobalId="0xmlRelCont00000000000">
+                                <RelatedElements>
+                                  <IfcWall ref="i20" xsi:nil="true"/>
+                                  <IfcBuildingElementProxy ref="i40" xsi:nil="true"/>
+                                </RelatedElements>
+                              </IfcRelContainedInSpatialStructure>
+                            </ContainsElements>
+                          </IfcBuildingStorey>
+                        </RelatedObjects>
+                      </IfcRelAggregates>
+                    </IsDecomposedBy>
+                  </IfcBuilding>
+                </RelatedObjects>
+              </IfcRelAggregates>
+            </IsDecomposedBy>
+          </IfcSite>
+        </RelatedObjects>
+      </IfcRelAggregates>
+    </IsDecomposedBy>
+  </IfcProject>
+  <IfcWall id="i20" GlobalId="0xmlWall00000000000000" Name="Støttevæg 'A'" PredefinedType="solidwall">
+    <ObjectPlacement>
+      <IfcLocalPlacement id="i21">
+        <PlacementRelTo><IfcLocalPlacement href="i12" xsi:nil="true"/></PlacementRelTo>
+        <RelativePlacement><IfcAxis2Placement3D ref="i3" xsi:nil="true"/></RelativePlacement>
+      </IfcLocalPlacement>
+    </ObjectPlacement>
+    <Representation>
+      <IfcProductDefinitionShape id="i22">
+        <Representations>
+          <IfcShapeRepresentation id="i23" RepresentationIdentifier="Body" RepresentationType="SweptSolid">
+            <ContextOfItems><IfcGeometricRepresentationContext ref="i2" xsi:nil="true"/></ContextOfItems>
+            <Items>
+              <IfcExtrudedAreaSolid id="i24" Depth="3.">
+                <SweptArea>
+                  <IfcRectangleProfileDef id="i25" ProfileType="area" XDim="5." YDim="0.3">
+                    <Position>
+                      <IfcAxis2Placement2D id="i26"><Location><IfcCartesianPoint id="i27" Coordinates="2.5 0.15"/></Location></IfcAxis2Placement2D>
+                    </Position>
+                  </IfcRectangleProfileDef>
+                </SweptArea>
+                <Position><IfcAxis2Placement3D ref="i3" xsi:nil="true"/></Position>
+                <ExtrudedDirection><IfcDirection id="i28" DirectionRatios="0 0 1"/></ExtrudedDirection>
+              </IfcExtrudedAreaSolid>
+            </Items>
+          </IfcShapeRepresentation>
+        </Representations>
+      </IfcProductDefinitionShape>
+    </Representation>
+    <IsDefinedBy>
+      <IfcRelDefinesByProperties id="i30" GlobalId="0xmlRelProps0000000000">
+        <RelatingPropertyDefinition>
+          <IfcPropertySet id="i31" GlobalId="0xmlPset00000000000000" Name="Pset_WallCommon">
+            <HasProperties>
+              <IfcPropertySingleValue id="i32" Name="Reference">
+                <NominalValue><IfcIdentifier-wrapper>W-01</IfcIdentifier-wrapper></NominalValue>
+              </IfcPropertySingleValue>
+              <IfcPropertySingleValue id="i33" Name="IsExternal">
+                <NominalValue><IfcBoolean-wrapper>true</IfcBoolean-wrapper></NominalValue>
+              </IfcPropertySingleValue>
+              <IfcPropertySingleValue id="i34" Name="ThermalTransmittance">
+                <NominalValue><IfcThermalTransmittanceMeasure-wrapper>0.25</IfcThermalTransmittanceMeasure-wrapper></NominalValue>
+              </IfcPropertySingleValue>
+            </HasProperties>
+          </IfcPropertySet>
+        </RelatingPropertyDefinition>
+      </IfcRelDefinesByProperties>
+    </IsDefinedBy>
+  </IfcWall>
+  <IfcBuildingElementProxy id="i40" GlobalId="0xmlProxy0000000000000" Name="Kegle">
+    <ObjectPlacement><IfcLocalPlacement ref="i21" xsi:nil="true"/></ObjectPlacement>
+    <Representation>
+      <IfcProductDefinitionShape id="i41">
+        <Representations>
+          <IfcShapeRepresentation id="i42" RepresentationIdentifier="Body" RepresentationType="Tessellation">
+            <ContextOfItems><IfcGeometricRepresentationContext ref="i2" xsi:nil="true"/></ContextOfItems>
+            <Items>
+              <IfcTriangulatedFaceSet id="i43" Closed="true">
+                <Coordinates>
+                  <IfcCartesianPointList3D id="i44">
+                    <CoordList>
+                      <IfcLengthMeasure-wrapper>8 0 0</IfcLengthMeasure-wrapper>
+                      <IfcLengthMeasure-wrapper>9 0 0</IfcLengthMeasure-wrapper>
+                      <IfcLengthMeasure-wrapper>8 1 0</IfcLengthMeasure-wrapper>
+                      <IfcLengthMeasure-wrapper>8 0 1</IfcLengthMeasure-wrapper>
+                    </CoordList>
+                  </IfcCartesianPointList3D>
+                </Coordinates>
+                <CoordIndex>
+                  <IfcPositiveInteger-wrapper>1 3 2</IfcPositiveInteger-wrapper>
+                  <IfcPositiveInteger-wrapper>1 2 4</IfcPositiveInteger-wrapper>
+                  <IfcPositiveInteger-wrapper>2 3 4</IfcPositiveInteger-wrapper>
+                  <IfcPositiveInteger-wrapper>3 1 4</IfcPositiveInteger-wrapper>
+                </CoordIndex>
+              </IfcTriangulatedFaceSet>
+            </Items>
+          </IfcShapeRepresentation>
+        </Representations>
+      </IfcProductDefinitionShape>
+    </Representation>
+  </IfcBuildingElementProxy>
+</ifcXML>

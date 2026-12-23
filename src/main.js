@@ -75,7 +75,9 @@ import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
 import { openDataExport } from './app/dataexport.js';
 import { openMeshExport } from './app/meshexport.js';
 import { openDashboard } from './app/dashboard.js';
-import { openGeotech } from './app/geotech.js';
+import { applyScheduleState, openSchedule, scheduleState } from './app/schedule.js';
+import { boreholePanel, openGeotech } from './app/geotech.js';
+import { boreholeOf } from './geotech.js';
 import { openSubLayer } from './app/sublayer.js';
 import { initShortcuts, openShortcuts, applyKeys, shortcutFor } from './app/shortcuts.js';
 import { initPalette } from './app/palette.js';
@@ -178,10 +180,7 @@ narrow.addEventListener?.('change', restorePanels);
 
 async function openFiles(files) {
   const all = [...files];
-  const list = all.filter((f) => /\.(ifc|ifczip)$/i.test(f.name));
-  // ifcXML (#340): IfcOpenShell cannot read it either (0.8.5: "temporarily disabled", 0.9: not implemented), so say what to do instead of "cannot be opened"
-  const xmlIfcs = all.filter((f) => /\.ifcxml$/i.test(f.name));
-  if (xmlIfcs.length) toast(t('msg.ifcXml', { names: xmlIfcs.map((f) => f.name).join(', ') }));
+  const list = all.filter((f) => /\.(ifc|ifczip|ifcxml)$/i.test(f.name));
   const workspaces = all.filter((f) => /\.json$/i.test(f.name));
   const bcfs = all.filter((f) => /\.(bcf|bcfzip)$/i.test(f.name));
   // .xml: an IDS file while the IDS dialog is open, else LandXML (surface -> terrain #45, alignments #174)
@@ -203,7 +202,7 @@ async function openFiles(files) {
     if (tif) tif.__world = await w.text();
   }
   const cads = all.filter((f) => CAD_FILE.test(f.name)); // DWG / DXF drawings (#135)
-  const rest = all.filter((f) => ![list, xmlIfcs, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads, meshes, meshParts].some((g) => g.includes(f)));
+  const rest = all.filter((f) => ![list, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads, meshes, meshParts].some((g) => g.includes(f)));
   if (rest.length) toast(t('msg.unknownFiles', { names: rest.map((f) => f.name).join(', ') }));
   if (!list.length && !workspaces.length && !bcfs.length && !idss.length && !clouds.length && !landxmls.length && !tiffs.length && !cads.length && !meshes.length) return;
   if (list.length) await openIfcFiles(list);
@@ -845,6 +844,7 @@ document.addEventListener('click', (e) => {
     qto: () => qto.open(),
     cobie: () => openCobieDialog(),
     dashboard: () => openDashboard({ ensureIndex: () => filters.ensureIndex() }),
+    schedule: () => openSchedule(scheduleCtx()),
     sublayer: () => openSubLayer(),
     'mesh-export': () => openMeshExport(),
     geotech: () => openGeotech({ ensureIndex: () => filters.ensureIndex(), setSelection: (map) => qto.ctx.setSelection(map), qto: (opts) => qto.open(opts) }),
@@ -1462,6 +1462,9 @@ async function renderProps({ keepScroll = false } = {}) {
         data.guid ? h('div', { class: 'guid' }, h('span', { text: data.guid }), guidBtn) : null,
         viewer.models.length > 1 ? h('div', { class: 'muted', text: model.name }) : null,
       ));
+      // a borehole, or a layer of one: its log (#374)
+      const bh = boreholeOf(model, id);
+      if (bh !== null) parts.push(boreholePanel(model, bh, id, (l) => { select(model, [l], { activeId: l }); revealInTree(model, l); }));
       for (const sec of data.sections) parts.push(renderSection(model, id, sec));
     }
   }
@@ -1862,7 +1865,12 @@ export const issues = new IssuesPanel({
   formatStation,
 });
 
+// 4D schedule (#346): selection from a task row, the visibility panel after a date change
+const scheduleCtx = () => ({ setSelection: (map) => qto.ctx.setSelection(map), afterVisibility: () => refreshVisibilityUi() });
+
 export const views = new ViewsPanel({
+  // the 4D schedule date of a view (#346)
+  schedule: () => scheduleState(), applySchedule: (s) => applyScheduleState(s, scheduleCtx()),
   viewer, h, toast, download, state, issues,
   // review flags in the workspace file (#334)
   flags: () => flagsToJSON() || [], mergeFlags: (list) => flagsMerge(list),

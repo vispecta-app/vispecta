@@ -6,6 +6,7 @@ import { IfcModel } from './model.js';
 import { buildGeometry, OPEN_SETTINGS } from './ifc-geometry.js';
 import { t } from './i18n.js';
 import { unzipSync } from 'fflate';
+import { isXml, ifcXmlToStep } from './ifcxml.js';
 import { findSignatures, verifySignatures } from './signature.js';
 
 let apiPromise = null;
@@ -75,6 +76,12 @@ export async function loadIfcFile(file, opts = {}) {
     data = unzipIfc(data);
     src = sourceBlob = new Blob([data]); // the model and "Download IFC" use the unzipped .ifc
     name = name.replace(/\.ifczip$/i, '.ifc');
+  }
+  // ifcXML (#340), also by its bytes: converted to STEP, which the model then keeps
+  if (isXml(data)) {
+    data = await ifcXmlToStep(data, name.replace(/\.ifcxml$/i, '.ifc'));
+    src = sourceBlob = new Blob([data]);
+    name = name.replace(/\.ifcxml$/i, '.ifc');
   }
   const fileSize = data.byteLength;
   lap('read');
