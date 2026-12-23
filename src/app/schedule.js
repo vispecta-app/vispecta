@@ -9,6 +9,7 @@ export const ACTIVE = 0xf59e0b, REMOVING = 0xdc2626;
 const SPEEDS = [1, 7, 30]; // days per second
 const TICK = 200; // ms between frames while playing
 
+let carried = null; // Map(model -> before) from a panel a saved view just closed
 let scheds = [], start = 0, finish = 0, at = 0, mode = 'ghost', speed = 7, timer = null, ctx = null;
 
 const fmtDate = (ms) => (ms === null ? '' : new Date(ms).toLocaleDateString(getLang(), { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' }));
@@ -91,19 +92,21 @@ export function scheduleState() {
 
 /** Opens the panel at a saved view's date, or closes it (null). */
 export function applyScheduleState(s, c) {
-  if (!s) return closeSchedule();
+  // a view closes the panel first and may open it again right after: the state before 4D carries over
+  if (!s) { carried = scheds.length ? new Map(scheds.map((x) => [x.m, x.before])) : null; return closeSchedule(); }
   if (!hasSchedule()) return;
   mode = s.mode === 'hide' ? 'hide' : 'ghost';
-  openSchedule(c, Date.parse(s.at));
+  openSchedule(c, Date.parse(s.at), true);
 }
 
 /** c: {setSelection(Map), afterVisibility()} */
-export function openSchedule(c, date = null) {
+export function openSchedule(c, date = null, fromView = false) {
   ctx = c;
   if (!hasSchedule()) return toast(t('sch.none'));
   stop();
   // opened again (a saved view): what the elements looked like before the first opening stays the state to go back to
-  const prev = new Map(scheds.map((x) => [x.m, x.before]));
+  const prev = scheds.length ? new Map(scheds.map((x) => [x.m, x.before])) : fromView ? carried || new Map() : new Map();
+  carried = null;
   reset();
   scheds = viewer.models.filter((m) => m.hasTasks()).map((m) => {
     const s = buildSchedule(m.tasks());
