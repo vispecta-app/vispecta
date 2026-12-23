@@ -2970,14 +2970,15 @@ async function main() {
         const ok = await page2.waitForFunction(() => document.activeElement?.id === 'palette-input', null, { timeout: 5000 }).then(() => true, () => false);
         if (!ok) throw new Error(`palette did not open; focus on ${await page2.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))}, open dialogs ${await page2.evaluate(() => [...document.querySelectorAll('dialog[open]')].map((d) => d.id).join())}`);
       };
+      // the count of a query comes after a short delay (palette.js): wait for it, not for a fixed time
+      const statusText = () => page2.waitForFunction(() => document.querySelector('#palette-status').textContent).then((h) => h.jsonValue());
       const h0 = await hidden();
       pal.open = await openPal().then(() => true, (e) => e.message);
       await page2.keyboard.type('quantity');
       pal.first = await page2.evaluate(() => document.querySelector('#palette-list [aria-selected="true"]')?.textContent);
       pal.combobox = await page2.evaluate(() => { const i = document.querySelector('#palette-input'); return i.getAttribute('aria-activedescendant') === 'palette-opt-0' && i.getAttribute('aria-expanded') === 'true'; });
       await page2.fill('#palette-input', 'hide class:column');
-      await page2.waitForTimeout(300);
-      pal.status = await page2.textContent('#palette-status');
+      pal.status = await statusText();
       await page2.keyboard.press('Enter');
       await page2.waitForTimeout(400);
       pal.hid = (await hidden()) - h0;
@@ -2991,8 +2992,7 @@ async function main() {
       await page2.keyboard.press('Control+z'); await page2.waitForTimeout(400);
       await openPal();
       await page2.fill('#palette-input', 'hide class:door');
-      await page2.waitForTimeout(300);
-      pal.none = await page2.textContent('#palette-status');
+      pal.none = await statusText();
       await page2.keyboard.press('Enter');
       pal.stillOpen = await page2.evaluate(() => document.querySelector('#palette-dialog').open);
       await page2.keyboard.press('Escape');
