@@ -84,6 +84,7 @@ import { applyTreeSelection, descendantIds, refreshTreeEyes, renderClasses, rend
 import { renderProps } from './app/props.js';
 import { python } from './app/python.js';
 import { openMergeDialog, openSplitDialog, runMerge, runSplit } from './app/merge.js';
+import { openRules } from './app/rules.js';
 import { afterModelsChanged, loadBytes, openFiles, openSamples, updateAlignments } from './app/files.js';
 
 
@@ -485,6 +486,7 @@ document.addEventListener('click', (e) => {
     'merge-run': () => runMerge(),
     ...notesActions,
     split: () => openSplitDialog(),
+    rules: () => openRules(),
     'split-run': () => runSplit(),
     'toggle-python': () => python.toggle(),
     'toggle-measure': () => setMeasureMode(measure.mode ? null : lastMeasureMode),
