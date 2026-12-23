@@ -50,7 +50,7 @@ export function meshStats(models) {
 export function sizeEstimate({ triangles }, fmt) {
   if (fmt === 'stl') return 84 + 50 * triangles;
   if (fmt === 'pdf') return triangles * 16 + 50000; // U3D: positions, one normal a face, packed indices; deflated
-  if (fmt === 'html') return Math.round(triangles * 24 * 4 / 3) + 20000; // positions + indices as base64, one vertex per triangle
+  if (fmt === 'html') return triangles * 64 + 20000; // positions (one vertex per corner) and indices, as base64
   const glb = triangles * (3 * 4 + 3 * 24); // index + (shared) vertex data, roughly one vertex per index
   return fmt === 'gltf' ? Math.round(glb * 4 / 3) : glb;
 }
