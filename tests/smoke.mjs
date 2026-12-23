@@ -1160,6 +1160,7 @@ async function main() {
       const res = await ps.evaluate(async () => {
         const { viewer, state, views } = window.onlineIfc;
         const m = viewer.models[0];
+        m.hide([30]); m.setElementColor([40], 0x123456); // the user's own, before 4D (audit 4)
         document.querySelector('[data-action="schedule"]').click();
         const d = () => document.querySelector('#schedule[open]');
         const rows = () => [...d().querySelectorAll('#sch-table tbody tr[data-i]')];
@@ -1184,12 +1185,13 @@ async function main() {
         d().querySelector('.dlg-x button').click();
         await new Promise((r) => setTimeout(r, 50));
         out.closed = !document.querySelector('#schedule[open]') && look();
+        out.kept = m.isHidden(30) && m.elementColor.get(40) === 0x123456 && !m.isHidden(60);
         return out;
       });
-      check('4D schedule: menu only with tasks, task tree, day/week steps colour, ghost and hide elements, date in saved views, keyboard rows select, reset on close (#346)',
+      check('4D schedule: menu only with tasks, task tree, day/week steps colour, ghost and hide elements, date in saved views, keyboard rows select, own colours and hidden elements back on close (#346)',
         hiddenBefore && res.rows === '1 Removal/1.1 Remove old track/2 Catenary/2.1 Foundations/2.2 Masts/3 Handover'
         && res.at0 === 'rgg' && res.mar3 === 'hag' && res.mar10 === 'hna' && res.hide === 'hah' && res.saved?.mode === 'hide' && res.saved.at.startsWith('2027-03-03')
-        && res.end === 'hnn' && res.restored.startsWith('hah') && res.sel === '60,70' && res.focus === '3 Handover' && res.closed === 'nnn',
+        && res.end === 'hnn' && res.restored.startsWith('hah') && res.sel === '60,70' && res.focus === '3 Handover' && res.closed === 'hnn' && res.kept,
         JSON.stringify({ hiddenBefore, ...res }));
       await ps.context().close();
     }
@@ -3051,18 +3053,21 @@ ENDSEC;
     check('measuring snaps to the corners of a DWG/DXF drawing', cadSnap?.kind === 'vertex' && cadSnap.off < 1e-6, JSON.stringify(cadSnap));
     // the drawings are kept in the project: closed and opened again, with a layer still off
     const projDw = await page2.evaluate(async () => {
-      const { projects, viewer } = window.onlineIfc;
+      const { projects, viewer, notes } = window.onlineIfc;
       await projects.saveNow();
-      const id = projects.current?.id;
+      const id = projects.current?.id, hadNotes = notes.items.length;
       await projects.close();
-      const closed = viewer.drawings.length;
+      const closed = viewer.drawings.length, notesLeft = notes.items.length;
       await projects.open(id);
       const dw = viewer.drawings.find((d) => d.name === 'example_2000.dwg');
       const ln = dw?.layers.find((l) => l.obj)?.obj.material;
-      return { id: !!id, closed, n: viewer.drawings.length, models: viewer.models.length, layerOff: !!dw && !dw.layers[1].on && !dw.layers[1].obj.visible, opacity: dw?.opacity, lineOpacity: ln?.opacity };
+      return { id: !!id, closed, n: viewer.drawings.length, models: viewer.models.length, layerOff: !!dw && !dw.layers[1].on && !dw.layers[1].obj.visible, opacity: dw?.opacity, lineOpacity: ln?.opacity,
+        hadNotes, notesLeft, notesBack: notes.items.length };
     });
     await idle(page2);
     check('drawings are saved in the project and come back with their layers and transparency', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 14 && projDw.layerOff && projDw.opacity === 0.4 && projDw.lineOpacity === 0.4, JSON.stringify(projDw));
+    check('closing a project clears its notes, so a new project does not inherit them; they come back on open (audit 4)',
+      projDw.hadNotes > 0 && projDw.notesLeft === 0 && projDw.notesBack === projDw.hadNotes, JSON.stringify(projDw));
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; while (v.drawings.length) { const d = v.drawings.pop(); d.dispose(); } });
     // no room for an edited model, an issue made while a save is running, and the project open in another tab
     const projSafe = await page2.evaluate(async () => {

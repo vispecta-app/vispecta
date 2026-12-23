@@ -478,6 +478,7 @@ export class ProjectManager extends EventTarget {
     try {
       await this.#own(null);
       this.ctx.clearModels();
+      this.ctx.setExtra?.(null); // notes, check results, dimensions … of the closed project go too
       this.keys.clear();
       this.saved.clear();
       this.current = null;

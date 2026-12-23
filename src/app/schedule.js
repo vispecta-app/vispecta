@@ -18,8 +18,17 @@ const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
 /** Whether any open model has tasks: the menu item shows only then. */
 export const hasSchedule = () => viewer.models.some((m) => m.hasTasks?.());
 
+// puts back the colour, transparency and visibility the elements had before the panel opened
 function reset() {
-  for (const { m, touched } of scheds) { m.setElementColor(touched, null); m.setElementOpacity(touched, 1); m.show(touched); }
+  for (const { m, touched, before } of scheds) {
+    for (const e of touched) {
+      const c = before.col.get(e), o = before.op.get(e);
+      if (c === undefined) m.elementColor.delete(e); else m.elementColor.set(e, c);
+      if (o === undefined) m.elementOpacity.delete(e); else m.elementOpacity.set(e, o);
+      m.hidden.delete(e);
+    }
+    m.hide(before.hid); // (redraws once)
+  }
 }
 
 function apply() {
@@ -98,7 +107,13 @@ export function openSchedule(c, date = null) {
     const s = buildSchedule(m.tasks());
     const touched = new Set();
     for (const task of s.tasks.values()) for (const e of task.elements) touched.add(e);
-    return { m, s, touched: [...touched] };
+    const before = { col: new Map(), op: new Map(), hid: [] };
+    for (const e of touched) {
+      if (m.elementColor.has(e)) before.col.set(e, m.elementColor.get(e));
+      if (m.elementOpacity.has(e)) before.op.set(e, m.elementOpacity.get(e));
+      if (m.hidden.has(e)) before.hid.push(e);
+    }
+    return { m, s, touched: [...touched], before };
   });
   const dated = scheds.filter((x) => x.s.start !== null);
   if (!dated.length) { scheds = []; return toast(t('sch.noDates')); }
