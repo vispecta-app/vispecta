@@ -1948,6 +1948,20 @@ const en = {
   'dxl.simplifyTitle': "Leave out points closer than this to the line (0 = exact)",
   'drw.depth': 'View depth (m)', 'drw.depthHint': 'Draw the edges of the elements behind the cut up to this distance (0 = off)', 'drw.hiddenLines': 'Hidden lines dashed',
   'drw.colRules': "Line rules from the layer standard",
+  "rc.button": "Change class …",
+  "rc.title": "Change class",
+  "rc.for": "{n} element(s): {classes}",
+  "rc.class": "New class",
+  "rc.pdt": "Predefined type",
+  "rc.keepType": "Keep where valid, else NOTDEFINED",
+  "rc.note": "Attributes, property sets, placement, geometry and relations are kept. A type object of another class is detached. The model is opened again; undo goes back to the file as it was.",
+  "rc.progress": "Changing class …",
+  "rc.done": "{n} element(s) are now {cls}.",
+  "rc.skipped": "{n} skipped (not an element, or already that class).",
+  "rc.untyped": "{n} detached from a type of another class.",
+  "rc.badClass": "{cls} is not an element class in {schema}.",
+  "rc.undo": "change of class in {name}",
+  "chg.class": "Class changed to {cls} on {n} element(s)",
 };
 
 // The other languages: loaded when chosen. A key missing in one of them is shown in English.

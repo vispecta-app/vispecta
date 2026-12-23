@@ -4770,6 +4770,54 @@ ENDSEC;
       mvNear(mv1.x - mv0.x, 10) && mvNear(mv1.y, mv0.y) && mvNear(mv1.z - mv0.z, -2) && mv1.badge && (!mv0.al || mvNear(mv1.al[0] - mv0.al[0], 10))
         && mvNear(mv2.x, mv0.x) && mvNear(mv2.z, mv0.z) && !mv2.move && !mv2.badge,
       JSON.stringify({ mv0, mv1, mv2 }));
+    // #331: change of class – a sign becomes a proxy, the proxy an IfcSignal (VISUAL), read back from
+    // the file; undo goes back one class at a time
+    const rcName = await page2.evaluate(() => {
+      const { viewer, state } = window.onlineIfc;
+      const m = viewer.models.find((x) => [...(x.elementIds || [])].some((i) => x.typeName(i) === 'IfcSign'));
+      const id = [...m.elementIds].find((i) => m.typeName(i) === 'IfcSign');
+      state.selection.clear(); state.selection.set(m, new Set([id])); state.active = null; // the edit form is open without an active element
+      viewer.dispatchEvent(new Event('selectionchanged'));
+      window.__rc = { name: m.name, id };
+      if (!state.editMode) document.querySelector('[data-action="toggle-edit"]').click();
+      return m.name;
+    });
+    const rcRead = () => page2.evaluate(async () => {
+      const { viewer } = window.onlineIfc;
+      const m = viewer.models.find((x) => x.name === window.__rc.name);
+      const txt = new TextDecoder().decode(await m.getBytes());
+      const rec = txt.split('\n').find((l) => l.startsWith(`#${window.__rc.id}=`)) || '';
+      return { cls: m.typeName(window.__rc.id), rec: rec.replace(/\((.*)\)/, (a, b) => `(…${b.slice(-14)})`), n: viewer.models.length, changes: m.changes.length };
+    });
+    const rcTo = async (cls, pdt = '') => {
+      await page2.click('#reclass-btn');
+      await page2.fill('#rc-class', cls);
+      await page2.dispatchEvent('#rc-class', 'input');
+      if (pdt) await page2.selectOption('#rc-pdt', pdt);
+      await page2.click('#rc-run');
+      await page2.waitForFunction((c) => window.onlineIfc.viewer.models.find((x) => x.name === window.__rc.name)?.typeName(window.__rc.id) === c, cls, { timeout: 60000 });
+      await idle(page2);
+    };
+    const rc0 = await rcRead();
+    await rcTo('IfcBuildingElementProxy');
+    const rc1 = await rcRead();
+    await rcTo('IfcSignal', 'VISUAL');
+    const rc2 = await rcRead();
+    await page2.evaluate(() => window.onlineIfc.history.commit());
+    await page2.click('#undo-btn');
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.find((x) => x.name === window.__rc.name)?.typeName(window.__rc.id) === 'IfcBuildingElementProxy', null, { timeout: 60000 });
+    await idle(page2);
+    const rc3 = await rcRead();
+    await page2.click('#undo-btn');
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.find((x) => x.name === window.__rc.name)?.typeName(window.__rc.id) === 'IfcSign', null, { timeout: 60000 });
+    await idle(page2);
+    const rc4 = await rcRead();
+    await page2.evaluate(() => { const { state } = window.onlineIfc; if (state.editMode) document.querySelector('[data-action="toggle-edit"]').click(); state.selection.clear(); state.active = null; });
+    check('Change class: a sign becomes a proxy and then an IfcSignal (VISUAL) in the file, and undo goes back step by step (#331)',
+      rc0.cls === 'IfcSign' && rc1.cls === 'IfcBuildingElementProxy' && /=IFCBUILDINGELEMENTPROXY\(/.test(rc1.rec)
+        && rc2.cls === 'IfcSignal' && /=IFCSIGNAL\(.*\.VISUAL\.\);$/.test(rc2.rec) && rc2.n === rc0.n && rc2.changes === rc0.changes + 2
+        && rc3.cls === 'IfcBuildingElementProxy' && rc4.cls === 'IfcSign' && /=IFCSIGN\(/.test(rc4.rec),
+      JSON.stringify({ rcName, rc0, rc1, rc2, rc3, rc4 }));
     // #162: the menus open on top of the 3D view, also when the toolbar scrolls sideways (its fade
     // was a mask, which hid the menus below the bar); at a laptop width (no scrolling now) and a phone width
     const menusOnTop = [];
