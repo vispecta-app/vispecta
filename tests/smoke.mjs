@@ -1830,6 +1830,12 @@ async function main() {
     });
     check('profile layer list: groups switch together (mixed state), a filter, the count and saved settings (#296)',
       lay.n0 === '10 / 10' && lay.off && lay.n1 === '6 / 10' && lay.mixed && lay.saved && lay.shown === 'speed' && lay.groups === 4 && lay.n2 === '10 / 10', JSON.stringify(lay));
+    // unslop run 4: every disclosure shows the house marker (▸ that turns), none the browser's triangle or nothing
+    const discl = await page2.evaluate(() => ['.prof-layers > summary', '#clash-exc > summary', '.ann-format > summary'].map((x) => {
+      const el = document.querySelector(x);
+      return el ? `${getComputedStyle(el, '::before').content}|${getComputedStyle(el).listStyleType}` : 'missing';
+    }));
+    check('disclosures use the house marker, not the browser triangle (unslop 4)', discl.every((m) => m === '"▸"|none'), JSON.stringify(discl));
     check('profile window: design height and difference rows, vertical curves in the gradient row can be turned off (#304)',
       bands1.slice(0, 3).join() === 'Design height,Terrain,Difference' && diffs >= 2 && lines2 === lines1 - 1, JSON.stringify({ bands1, diffs, lines1, lines2 }));
     // silhouettes (#296): elements within ±4 m of the path in grey under the cut; off with the checkbox

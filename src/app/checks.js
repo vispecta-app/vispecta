@@ -135,7 +135,7 @@ function idsTable(entry, i, view, box) {
   const from = view.page * IDS_PAGE, shown = rows.slice(from, from + IDS_PAGE);
   const redraw = () => idsTable(entry, i, view, box);
   const th = (key) => h('th', { 'aria-sort': view.sort === key ? (view.dir > 0 ? 'ascending' : 'descending') : null },
-    h('button', { class: 'link', text: `${t(`ids.col.${key}`)}${view.sort === key ? (view.dir > 0 ? ' ▴' : ' ▾') : ''}`,
+    h('button', { class: 'link', text: `${t(`ids.col.${key}`)}${view.sort === key ? (view.dir > 0 ? ' ▲' : ' ▼') : ''}`,
       onclick: () => { view.dir = view.sort === key ? -view.dir : 1; view.sort = key; redraw(); } }));
   const tr = (r) => {
     const el = h('tr', { tabindex: '0' }, ['cls', 'name', 'prop', 'exp', 'act'].map((k) => h('td', { text: r[k], title: k === 'act' ? r.reason : r[k] })));

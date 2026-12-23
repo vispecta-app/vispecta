@@ -128,7 +128,7 @@ export function openSchedule(c, date = null, fromView = false) {
   let dlg = $('#schedule');
   if (!dlg) {
     // not modal: the 3D view stays usable beside it
-    dlg = h('dialog', { id: 'schedule', class: 'sch', 'aria-labelledby': 'sch-title' });
+    dlg = h('dialog', { id: 'schedule', class: 'sch', 'aria-labelledby': 'sch-title', style: `--sch-active:${hex(ACTIVE)};--sch-removing:${hex(REMOVING)}` });
     dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') dlg.close(); });
     dlg.addEventListener('close', () => { if (dlg.isConnected) closeSchedule(); });
     document.body.append(dlg);
