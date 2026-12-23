@@ -117,7 +117,7 @@ $('#ann-on').addEventListener('change', updateAnnotUi);
  * sections by plane and position. Saved in the project.
  */
 export const annotEdits = new Map();
-function editKey(entry) {
+export function editKey(entry) {
   if (entry.station) return `st:${entry.station.al.id || entry.station.al.name}@${Math.round(stationAt(entry.station.al, entry.station.s) * 1000)}`;
   return `pl:${entry.plane.normal.toArray().map((v) => v.toFixed(4)).join(',')}@${entry.plane.constant.toFixed(3)}`;
 }
@@ -363,7 +363,7 @@ export async function dxfOptions() {
 const dataOf = (ref) => ref.m._pindex?.data.get(ref.id) || basicAttrs(ref.m, ref.id);
 let rulesOf = null; // the same object for the same mapping, so the drawings can keep their styles
 const lineRules = (map) => (rulesOf?.map === map ? rulesOf : (rulesOf = { map, dataOf }));
-async function indexFor(map) {
+export async function indexFor(map) {
   if (!needsIndex(map)) return;
   for (const m of viewer.models) if (m.visible && m.buildPropertyIndex) await m.buildPropertyIndex();
 }
@@ -475,6 +475,13 @@ function saveDrawingOptions() {
   try { localStorage.setItem(DRW_OPTS, JSON.stringify(out)); } catch { /* ignore */ }
 }
 
+/** The section of a plane with the annotation, dimensions and view depth of the drawing dialog (also for sheets, #338). */
+export function cutFor(entry) {
+  if (entry.station) entry.stationLabel = `${t('st.axis')} ${formatStation(stationAt(entry.station.al, entry.station.s))}`;
+  const plan = planeAxes(entry).horizontal;
+  return computeSection(viewer, entry, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions(), dims: dimOptions(), proj: projOptions() });
+}
+
 export async function exportDrawing() {
   const entry = viewer.planes.find((p) => String(p.id) === $('#drw-plane').value);
   if (!entry) return;
@@ -490,9 +497,7 @@ export async function exportDrawing() {
   }
   let section;
   try {
-    if (entry.station) entry.stationLabel = `${t('st.axis')} ${formatStation(stationAt(entry.station.al, entry.station.s))}`;
-    const plan = planeAxes(entry).horizontal;
-    section = await withLoading(async (progress) => { progress(t('drw.cutting'), 0.3); await new Promise((r) => setTimeout(r, 30)); return computeSection(viewer, entry, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions(), dims: dimOptions(), proj: projOptions() }); });
+    section = await withLoading(async (progress) => { progress(t('drw.cutting'), 0.3); await new Promise((r) => setTimeout(r, 30)); return cutFor(entry); });
   } catch (e) { console.error(e); return toast(t('drw.failed', { error: e.message || e })); }
   if (!section.layers.size) return toast(t('drw.empty'));
   const name = $('#drw-name').value.trim() || 'Section';

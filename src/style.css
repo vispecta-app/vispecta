@@ -946,6 +946,7 @@ dialog > h2 { padding-right: 36px; }
 #projects-dialog .proj-list { max-height: 52vh; overflow: auto; margin-bottom: 8px; }
 #profile-dialog { width: min(960px, calc(100vw - 32px)); }
 .psh-list { max-height: 34vh; overflow: auto; margin: 8px 0; }
+.sht-preview { display: block; width: 100%; max-height: 30vh; margin: 8px 0; border: 1px solid var(--border); background: #fff; }
 .psh-table input { width: 7em; }
 .prof-row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
 .prof-row .field { flex: 1; min-width: 220px; margin-bottom: 0; }

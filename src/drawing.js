@@ -1504,10 +1504,10 @@ const charW = (ch, bold) => {
   if (/[A-Z]/.test(ch)) return bold ? 0.74 : 0.70;
   return bold ? 0.6 : 0.56;
 };
-const textW = (str, size, bold = false) => { let w = 0; for (const ch of str) w += charW(ch, bold); return w * size; };
+export const textW = (str, size, bold = false) => { let w = 0; for (const ch of str) w += charW(ch, bold); return w * size; };
 
 /** Cuts text to a width, ending with '...'. */
-function fit(str, size, maxW, bold = false) {
+export function fit(str, size, maxW, bold = false) {
   if (textW(str, size, bold) <= maxW) return str;
   let out = '';
   for (const ch of str) {
@@ -1907,6 +1907,8 @@ function pdfPage(section, lay, info, opts) {
   }
   if (clip) c.push('Q');
   c.push(...marksPdf(section, lay, P, k, rgb));
+  // a drawing placed on a sheet (#338): no frame and no title block of its own
+  if (opts.bare) return { content: c.join('\n'), W: (lay.W * k).toFixed(2), Hpt, img: null, logo: null };
   const m = lay.margin;
   c.push(`0 0 0 RG ${(0.5 * k).toFixed(3)} w ${P(m / 2, lay.H - m / 2)} ${((lay.W - m) * k).toFixed(2)} ${((lay.H - m) * k).toFixed(2)} re S`);
   // the title block, on tiles moved right onto the bottom-right sheet (#312) and as wide as the rest of the sheet
@@ -1945,6 +1947,18 @@ function pdfPage(section, lay, info, opts) {
   if (lay.titleX) c.push('Q');
   const content = c.join('\n');
   return { content, W: (lay.W * k).toFixed(2), Hpt, img: opts.background?.jpeg || null, logo: lg?.logo.jpeg || null };
+}
+
+/**
+ * A drawing for a sheet (#338): the section at a fixed scale with 3 mm around it and room for its annotation band,
+ * as PDF operators in its own box. -> {w, h} in mm and content in pt with (0, 0) at the box's bottom left.
+ */
+export function drawingForm(section, scale, opts) {
+  const b = section.bounds, pad = 3, padT = section.padTopMm || 0, padB = section.padBottomMm || 0;
+  const dw = (Math.max(b.maxX - b.minX, 0.01) * 1000) / scale, dh = (Math.max(b.maxY - b.minY, 0.01) * 1000) / scale;
+  const lay = { W: dw + 2 * pad, H: dh + 2 * pad + padT + padB, scale, margin: 0, title: 0, fieldsH: 0, fits: true,
+    map: (p) => [pad + ((p[0] - b.minX) * 1000) / scale, pad + padT + ((b.maxY - p[1]) * 1000) / scale] };
+  return { w: lay.W, h: lay.H, content: pdfPage(section, lay, {}, { ...opts, background: null, bare: true }).content };
 }
 
 export function pdfBytes(objs, title) {
