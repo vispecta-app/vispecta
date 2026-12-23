@@ -4959,6 +4959,75 @@ ENDSEC;
     check('every toolbar menu opens on top of the 3D view, also when the toolbar scrolls (#162)', menusOnTop.length >= 8 && menusOnTop.every((x) => x.endsWith(':ok')), menusOnTop.filter((x) => !x.endsWith(':ok')).join(', ') || `${menusOnTop.length} menus`);
     await page2.context().close();
 
+    // ---------------------------------------------------------------- Open from ACC (#42), against a mocked Autodesk API:
+    // PKCE sign-in in a pop-up, hub, project, folder, version list, download from signed storage, opened as a model
+    const pAcc = await newPage(browser, base, errors);
+    const accSeen = [];
+    const wall = fs.readFileSync(path.join(ROOT, 'tests/fixtures/layered-wall.ifc'));
+    const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+    await pAcc.context().route('https://developer.api.autodesk.com/**', async (route) => {
+      const u = new URL(route.request().url());
+      accSeen.push(`${route.request().method()} ${u.pathname}`);
+      if (u.pathname.endsWith('/authorize')) {
+        const q = u.searchParams;
+        accSeen.push(`pkce:${q.get('code_challenge_method')}:${q.get('code_challenge')?.length}:${q.get('client_id')}:${q.get('scope')}`);
+        return route.fulfill({ status: 302, headers: { Location: `${q.get('redirect_uri')}?code=c0de&state=${q.get('state')}` } });
+      }
+      if (u.pathname.endsWith('/token')) {
+        const b = new URLSearchParams(route.request().postData());
+        accSeen.push(`token:${b.get('grant_type')}:${b.get('code')}:${b.get('code_verifier')?.length}`);
+        return json(route, { access_token: 'tok', refresh_token: 'ref', expires_in: 3600 });
+      }
+      if (u.pathname === '/project/v1/hubs') return json(route, { data: [{ id: 'b.hub', type: 'hubs', attributes: { name: 'Rail hub' } }] });
+      if (u.pathname.endsWith('/projects')) return json(route, { data: [{ id: 'b.p1', type: 'projects', attributes: { name: 'Line 1' } }] });
+      if (u.pathname.endsWith('/topFolders')) return json(route, { data: [{ id: 'urn:f1', type: 'folders', attributes: { displayName: 'Project Files' } }] });
+      if (u.pathname.endsWith('/contents')) {
+        return json(route, {
+          data: [{ id: 'urn:i1', type: 'items', attributes: { displayName: 'wall.ifc' }, relationships: { tip: { data: { id: 'urn:v2' } } } },
+            { id: 'urn:i2', type: 'items', attributes: { displayName: 'notes.docx' }, relationships: { tip: { data: { id: 'urn:v9' } } } }],
+          included: [{ id: 'urn:v2', type: 'versions', attributes: { versionNumber: 2, storageSize: wall.length }, relationships: { storage: { data: { id: 'urn:adsk.objects:os.object:wip.dm.prod/w2.ifc' } } } },
+            { id: 'urn:v9', type: 'versions', attributes: { versionNumber: 1 }, relationships: { storage: { data: { id: 'urn:adsk.objects:os.object:wip.dm.prod/n.docx' } } } }],
+        });
+      }
+      if (u.pathname.endsWith('/versions')) {
+        return json(route, { data: [1, 2].map((n) => ({ id: `urn:v${n}`, type: 'versions', attributes: { versionNumber: n, storageSize: wall.length }, relationships: { storage: { data: { id: `urn:adsk.objects:os.object:wip.dm.prod/w${n}.ifc` } } } })) });
+      }
+      if (u.pathname.endsWith('/signeds3download')) return json(route, { status: 'complete', url: `https://cdn.us.oss.api.autodesk.com/com.autodesk.oss-persistent/${u.pathname.split('/').at(-2)}?sig=1` });
+      return route.fulfill({ status: 404 });
+    });
+    await pAcc.context().route('https://cdn.us.oss.api.autodesk.com/**', (route) => {
+      accSeen.push(`s3:${new URL(route.request().url()).pathname.split('/').pop()}:${route.request().headers().authorization || 'no-auth'}`);
+      return route.fulfill({ status: 200, contentType: 'application/octet-stream', headers: { 'Access-Control-Allow-Origin': '*' }, body: wall });
+    });
+    const accBefore = [...accSeen];
+    await pAcc.evaluate(() => document.querySelector('#welcome-acc').click());
+    await pAcc.waitForSelector('#acc-dialog[open] #acc-sign-in');
+    await pAcc.fill('#acc-client-id', 'test-client');
+    await pAcc.click('#acc-sign-in');
+    await pAcc.waitForSelector('#acc-list .acc-folder');
+    const accTop = await pAcc.evaluate(() => ({ hub: document.querySelector('#acc-hub').selectedOptions[0].textContent, project: document.querySelector('#acc-project').selectedOptions[0].textContent, folder: document.querySelector('#acc-list .acc-folder').textContent }));
+    await pAcc.click('#acc-list .acc-folder');
+    await pAcc.waitForSelector('#acc-list .acc-row:not(.muted) .acc-ver');
+    await pAcc.focus('#acc-list .acc-row:not(.muted) .acc-ver');
+    await pAcc.waitForFunction(() => document.querySelector('#acc-list .acc-row:not(.muted) .acc-ver').options.length === 2);
+    const accRows = await pAcc.evaluate(() => ({
+      path: document.querySelector('#acc-path').textContent,
+      rows: [...document.querySelectorAll('#acc-list .acc-row')].map((r) => `${r.querySelector('.acc-name').textContent}:${r.querySelector('input').disabled ? 'off' : 'on'}`).join(','),
+      vers: [...document.querySelector('#acc-list .acc-row:not(.muted) .acc-ver').options].map((o) => o.textContent.split(' ')[0]).join(','),
+    }));
+    await pAcc.selectOption('#acc-list .acc-row:not(.muted) .acc-ver', 'urn:v1');
+    await pAcc.check('#acc-list .acc-row:not(.muted) input');
+    await pAcc.click('#acc-open');
+    await pAcc.waitForFunction(() => window.onlineIfc.viewer.models.length === 1 && !document.querySelector('#acc-dialog'));
+    await idle(pAcc);
+    const accModel = await pAcc.evaluate(() => ({ name: window.onlineIfc.viewer.models[0].displayName, stored: sessionStorage.getItem('vispecta.acc.token') ? 'session' : '', local: Object.keys(localStorage).filter((k) => /acc/.test(k) && /token/.test(k)).length }));
+    check('ACC (#42): nothing is contacted before sign-in; PKCE sign-in in a pop-up, browse, pick an older version, download and open',
+      accBefore.length === 0 && accSeen.includes('pkce:S256:43:test-client:data:read') && accSeen.includes('token:authorization_code:c0de:43')
+      && accTop.hub === 'Rail hub' && accTop.project === 'Line 1' && /Project Files/.test(accTop.folder) && /Line 1 \/ Project Files/.test(accRows.path)
+      && accRows.rows === 'notes.docx:off,wall.ifc:on' && accRows.vers === 'v2,v1' && accSeen.includes('s3:w1.ifc:no-auth') && /wall/.test(accModel.name)
+      && accModel.stored === 'session' && accModel.local === 0, JSON.stringify({ accTop, accRows, accModel, seen: accSeen.filter((x) => !x.startsWith('GET /p')) }));
+    await pAcc.context().close();
+
     // ---------------------------------------------------------------- the about page's live 3D hero
     const ctxA = await browser.newContext({ viewport: { width: 1400, height: 900 } });
     const pa = await ctxA.newPage();

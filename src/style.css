@@ -1489,3 +1489,13 @@ dialog.sch { position: fixed; inset: 56px 12px auto auto; margin: 0; width: min(
 .sch-bar.rem .sch-fill { background: var(--sch-removing); }
 .sch-ms { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; background: currentColor; transform: rotate(45deg); }
 .sch-now { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--accent); }
+
+/* Open from Autodesk Construction Cloud (#42) */
+#welcome-acc { margin-top: 8px; }
+.acc-path { margin: 8px 0 4px; font-size: 13px; }
+.acc-list { display: flex; flex-direction: column; min-height: 120px; }
+.acc-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.acc-row:not(.muted):hover { background: var(--accent-soft); }
+.acc-row.muted { cursor: default; }
+.acc-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.acc-ver { max-width: 45%; }

@@ -394,10 +394,11 @@ Vispecta is a static website without a backend, cookies, analytics or tracking.
 - **Other servers are contacted only when you ask for it:**
   - *Check for updates* in the About dialog asks the GitHub API for the latest release;
   - *Other EPSG code…* under coordinate systems asks epsg.io for the definition of that code (only the code is sent);
+  - *Open from Autodesk Construction Cloud* (Tools menu, #42) contacts Autodesk only after you click *Sign in with Autodesk*: the sign-in at `developer.api.autodesk.com` (OAuth 2.0 with PKCE, scope `data:read`, no client secret), the Data Management API there for hubs, projects, folders and versions, and Autodesk's signed file storage (`*.oss.api.autodesk.com` or Amazon S3) for the files you open. Files go from Autodesk straight into the browser, never through a Vispecta server. The sign-in is kept in `sessionStorage` until the tab is closed or you sign out;
   - a Python script of your own that imports a package which is not hosted (e.g. pandas) fetches it from jsDelivr, and `micropip.install` in your script fetches from PyPI.
 
   No model data is sent in any of these cases.
-- **Enforced by the browser:** the pages carry a Content Security Policy (#64). The page may load only from vispecta.com itself (scripts, styles, fonts, images, WebAssembly), and the only other servers it may contact are the GitHub API (update check) and epsg.io. There are no inline scripts. The Python and point-cloud workers are not covered by the tag: GitHub Pages cannot send the header that would cover them.
+- **Enforced by the browser:** the pages carry a Content Security Policy (#64). The page may load only from vispecta.com itself (scripts, styles, fonts, images, WebAssembly), and the only other servers it may contact are the GitHub API (update check), epsg.io and, for Open from ACC, Autodesk's API and file storage. There are no inline scripts. The Python and point-cloud workers are not covered by the tag: GitHub Pages cannot send the header that would cover them.
 
 ## Status
 

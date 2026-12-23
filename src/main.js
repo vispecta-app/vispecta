@@ -78,6 +78,7 @@ import { initShortcuts, openShortcuts, applyKeys, shortcutFor } from './app/shor
 import { initPalette } from './app/palette.js';
 import { queryMatches } from './scenequery.js';
 import { openCobieDialog } from './app/cobie.js';
+import { openAccDialog } from './app/acc.js';
 import { presentClick, renderPresentation } from './app/present.js';
 import { clearReportLogo, reportLogo, setReportLogo } from './logo.js';
 import { closeMeasure, lastMeasureMode, measure, setMeasureMode } from './app/measure.js';
@@ -477,6 +478,7 @@ document.addEventListener('click', (e) => {
     walk: () => walk.toggle(),
     qto: () => qto.open(),
     cobie: () => openCobieDialog(),
+    acc: () => openAccDialog(),
     dashboard: () => openDashboard({ ensureIndex: () => filters.ensureIndex(), boundary: qto.bnd }),
     schedule: () => openSchedule(scheduleCtx()),
     sublayer: () => openSubLayer(),
