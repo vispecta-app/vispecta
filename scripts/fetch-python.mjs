@@ -62,7 +62,7 @@ const add = (n) => {
   hosted.add(n);
   for (const d of lock.packages[n].depends || []) add(d);
 };
-for (const p of spec.pyodidePackages) add(p);
+for (const p of [...spec.pyodidePackages, ...(spec.rulePackages || [])]) add(p);
 for (const n of hosted) {
   const pkg = lock.packages[n];
   const buf = localPackages ? readFileSync(join(localPackages, pkg.file_name)) : await get(cdn + pkg.file_name);

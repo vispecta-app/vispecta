@@ -15,7 +15,7 @@ The interface is in **English**, **Danish**, **German**, **Swedish**, **Norwegia
 Vispecta is an open-source project by Rasmus Roien Molbaek (AGPL-3.0 licence). It grows out of the challenges I met in my work as an engineer in railway projects: alignments and stationing, cross sections and longitudinal profiles, combining the models of several disciplines, and quick checks of metadata.
 
 ## Features
-The toolbar groups the functions: **View**, **Section**, **Visibility**, **Alignment** (stationing, cross sections, longitudinal profiles, drive along, draw a line), **Annotate**, **Measure** and **Tools** (quick quality check, merge, save part as IFC, compare, IDS check, quantity takeoff, Python). On small screens the side panels are drawers over the 3D view.
+The toolbar groups the functions: **View**, **Section**, **Visibility**, **Alignment** (stationing, cross sections, longitudinal profiles, drive along, draw a line), **Annotate**, **Measure** and **Tools** (quick quality check, schema validation, merge, save part as IFC, compare, IDS check, quantity takeoff, Python). On small screens the side panels are drawers over the 3D view.
 
 **Undo / redo:** Ctrl+Z (Cmd+Z on Mac) or ↶ in the toolbar undoes the last change, Ctrl+Y / Ctrl+Shift+Z or ↷ redoes it (#67). It covers hidden and isolated elements, colours and transparency, models and groups switched on or off, section planes (added, moved, removed, 3D cut on/off), measurements, drawn lines and the corridor – up to 50 steps. The camera is not part of it (saved views cover that), and in a text field Ctrl+Z stays the field's own. Opening or removing a model starts the history again.
 
@@ -81,6 +81,9 @@ The **Filters** tab indexes the attributes, storey, type, material, property set
 
 ### Quick quality check
 *Tools → Quick quality check* (#138) checks what often goes wrong in deliveries and that an IDS file does not ask about: GlobalIds (missing, malformed, twice in a model, the same element in two files), elements twice (same class and geometry in the same place), elements outside the spatial structure, without a name, with almost no geometry or far from the rest of their model (a wrong placement), structure entries without geometry, proxies, models that are not georeferenced and length units other than the metre. Each check lists its elements (select, zoom), and can become a BCF issue; all as CSV.
+
+### Schema validation
+*Tools → Schema validation* (#341) checks whether a model is valid IFC, with IfcOpenShell's `ifcopenshell.validate` in the browser's Python worker: syntax errors, references to instances that are not in the file, attribute types and numbers of values, required attributes, abstract entities, GlobalIds, inverse relations, and as an option the EXPRESS rules of the schema (WHERE and global rules; pytest is loaded the first time). Findings are listed per rule, errors first, each with who usually has to fix it (the authoring tool's export or the modeller) and up to 500 instances (#id, class, GlobalId); a click selects the element that uses the instance. HTML and CSV report, and a BCF issue per rule. The file is validated as it was read, so a large model takes as long as reading it again; *Cancel* stops Python.
 
 ### IDS check
 **IDS** checks models against an `.ids` file (buildingSMART Information Delivery Specification) with IfcOpenShell's **ifctester**, running in the browser. Results are listed per specification with the requirements and the failing elements and their reasons. Failing elements can be selected, results coloured pass/fail, and everything exported as CSV. ifctester is installed the first time (a few seconds).
