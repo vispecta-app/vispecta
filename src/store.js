@@ -13,7 +13,7 @@ const DB_NAME = 'onlineifc';
 const DB_VERSION = 2; // 2: property indexes (#61)
 // Bump when the loader changes in a way that changes the geometry (invalidates the geometry cache).
 // g3: long models split into cells (#60); g4: with the picking index (BVH) of each bucket
-export const GEOMETRY_FORMAT = 'g5-webifc0.0.78-seg16-cells-bvh-inst';
+export const GEOMETRY_FORMAT = 'g6-webifc0.0.78-seg16-cells-bvh-inst-heights'; // g6: alignment heights fixed (#406)
 
 let dbPromise = null;
 function db() {
@@ -115,7 +115,7 @@ export async function fingerprint(blob) {
 const align4 = (n) => (n + 3) & ~3;
 
 /** Saves the prepared geometry of a model ({buckets, spaceIds, coordMatrix}). */
-export async function putGeometry(key, { buckets, spaceIds, coordMatrix, schema, tree = null }) {
+export async function putGeometry(key, { buckets, spaceIds, coordMatrix, schema, tree = null, heights = null }) {
   const parts = [];
   let offset = 0;
   const add = (arr) => {
@@ -126,7 +126,7 @@ export async function putGeometry(key, { buckets, spaceIds, coordMatrix, schema,
     offset += arr.byteLength + pad;
     return [at, arr.length];
   };
-  const header = { format: GEOMETRY_FORMAT, schema, coordMatrix: [...coordMatrix.elements], spaceIds: [...spaceIds], buckets: [], tree };
+  const header = { format: GEOMETRY_FORMAT, schema, coordMatrix: [...coordMatrix.elements], spaceIds: [...spaceIds], buckets: [], tree, heights };
   for (const b of buckets) {
     if (b.inst) { // instanced (#60): one geometry, a matrix per element
       const { verts, index, ids, matrices } = b.inst;
@@ -173,7 +173,7 @@ export async function getGeometry(key) {
   // remember when it was used (oldest unused caches are removed first). The record is written
   // again with its blob, which can be hundreds of MB: at most once a day.
   if (!(Date.now() - (rec.lastUsed || 0) < 864e5)) put('geom', { ...rec, lastUsed: Date.now() }).catch(() => {});
-  return { buckets, spaceIds: new Set(rec.header.spaceIds), coordMatrix: new THREE.Matrix4().fromArray(rec.header.coordMatrix), schema: rec.header.schema, tree: rec.header.tree || null };
+  return { buckets, spaceIds: new Set(rec.header.spaceIds), coordMatrix: new THREE.Matrix4().fromArray(rec.header.coordMatrix), schema: rec.header.schema, tree: rec.header.tree || null, heights: rec.header.heights || null };
 }
 
 /** Removes geometry caches (oldest first) until the cache is below maxBytes; keeps `keep` keys. */
