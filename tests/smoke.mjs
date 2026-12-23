@@ -2792,6 +2792,9 @@ async function main() {
         && parseQuery('hide foo').error === 'foo' && parseQuery('zap class:x').error === 'zap' && parseQuery('hide').error === 'hide'
         && fuzzyScore('Show all', 'show') > fuzzyScore('Section box', 'show') && fuzzyScore('Quantity takeoff', 'qto') > 0 && fuzzyScore('Fit', 'zzz') === -1,
         JSON.stringify({ q, c }));
+      const big = Array.from({ length: 300000 }, (_, i) => i);
+      check('palette: a class of 300,000 elements matches without a stack overflow (audit 4)',
+        queryMatches([{ name: 'long.ifc', classes: new Map([['IfcTrackElement', big]]), nameOf: () => '' }], parseQuery('hide class:IfcTrackElement').crit).values().next().value?.length === 300000);
       const pal = {};
       const hidden = () => page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + m.hidden.size - m.spaceIds.size, 0));
       // Ctrl+K from the page (not a field); if it does not open, say what had the focus instead of timing out

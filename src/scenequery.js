@@ -38,7 +38,7 @@ export function queryMatches(models, crit) {
     const names = `${m.name} ${m.displayName || ''}`.toLowerCase();
     if (!crit.every((c) => c.key !== 'model' || names.includes(c.value))) continue;
     let ids = [];
-    for (const [cls, list] of m.classes) if (crit.every((c) => c.key !== 'class' || bare(cls) === bare(c.value))) ids.push(...list);
+    for (const [cls, list] of m.classes) if (crit.every((c) => c.key !== 'class' || bare(cls) === bare(c.value))) for (const id of list) ids.push(id); // not push(...list): over ~120k ids that overflows the stack
     for (const c of crit) if (c.key === 'name') ids = ids.filter((id) => (m.nameOf(id) || '').toLowerCase().includes(c.value));
     if (ids.length) out.set(m, ids);
   }
