@@ -17,7 +17,7 @@ import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 import { csvRow } from '../src/csv.js';
 import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { toggleFlags, flagsFromJSON } from '../src/flags.js';
-import { crossFilter, chartBars, toggleFilter, dueBucket } from '../src/dashboard.js';
+import { crossFilter, chartBars, toggleFilter, dueBucket, issuesOverTime } from '../src/dashboard.js';
 import { boreholeLog, strataGroups } from '../src/geotech.js';
 import { buildSchedule, stateAt, parseDate } from '../src/schedule.js';
 import { layerMesh, parseOffsets } from '../src/sublayer.js';
@@ -3497,6 +3497,31 @@ ENDSEC;
       });
       check('dashboard: a class bar selects its elements in 3D, a chip shows the filter, clearing deselects; charts are tables',
         dash.n > 0 && dash.sel === dash.n && dash.chip && dash.tiles >= 2 && dash.tableA11y && dash.after === 0 && dash.closed, JSON.stringify(dash));
+      // issues over time: weeks from Monday, a closed issue on its last change; months past half a year
+      const ot = issuesOverTime([{ created: '2026-03-03T10:00:00Z', status: 'Open' }, { created: '2026-03-04T10:00:00Z', modified: '2026-03-11T10:00:00Z', status: 'Closed' }, { status: 'Open' }], new Date('2026-03-12T00:00:00Z'));
+      const otM = issuesOverTime([{ created: '2025-01-15T00:00:00Z', status: 'Open' }], new Date('2026-03-12T00:00:00Z'), 3);
+      check('dashboard: issues opened and closed per week, still open at the end; months over a long span (#372)',
+        ot?.unit === 'week' && ot.rows.map((r) => `${r.period}:${r.opened}/${r.closed}/${r.open}`).join() === '2026-03-02:2/0/2,2026-03-09:0/1/1'
+        && otM?.unit === 'month' && otM.rows.map((r) => r.period).join() === '2026-01,2026-02,2026-03' && issuesOverTime([{ status: 'Open' }]) === null, JSON.stringify({ ot, otM }));
+      // limited to the first 100 m of the track: fewer elements; then one page as PNG and PDF
+      await page2.evaluate(() => document.querySelector('[data-action="dashboard"]').click());
+      await page2.waitForSelector('#dashboard[open] #dash-scope');
+      const tileN = () => page2.evaluate(() => +document.querySelector('#dash-tiles .dash-tile-n').textContent.replace(/\D/g, ''));
+      const allN = await tileN();
+      await page2.selectOption('#dash-scope', 'station');
+      await page2.fill('#dashboard [data-qto="to"]', await page2.evaluate(() => document.querySelector('#dashboard [data-qto="from"]').value.replace(/^(\d+)\+(\d+)/, (_, km, m) => `${km}+${String(+m + 100).padStart(3, '0')}`)));
+      await page2.press('#dashboard [data-qto="to"]', 'Tab');
+      const rangeN = await tileN();
+      const rangeInfo = await page2.evaluate(() => document.querySelector('.dash-scope-info')?.textContent || '');
+      const [pngDl] = await Promise.all([page2.waitForEvent('download'), page2.click('#dash-png')]);
+      const [pdfDl] = await Promise.all([page2.waitForEvent('download'), page2.click('#dash-pdf')]);
+      const png = fs.readFileSync(await pngDl.path()), pdf = fs.readFileSync(await pdfDl.path()).toString('latin1');
+      await page2.selectOption('#dash-scope', '');
+      const backN = await tileN();
+      await page2.evaluate(() => document.querySelector('#dashboard').close());
+      check('dashboard: limited to a station range it counts fewer elements and says so; exported as one PNG and a one-page PDF (#372)',
+        rangeN > 0 && rangeN < allN && backN === allN && /\(100\.000 m\)/.test(rangeInfo) && png.subarray(1, 4).toString() === 'PNG' && /\.png$/.test(pngDl.suggestedFilename())
+        && pdf.startsWith('%PDF-') && /\/Count 1 /.test(pdf) && /DCTDecode/.test(pdf) && /\.pdf$/.test(pdfDl.suggestedFilename()), JSON.stringify({ allN, rangeN, backN, rangeInfo, png: png.length, pdf: pdf.length }));
     }
     // a 25 km alignment every metre (#152): the station list stops at 20,000 rows and says so, in the
     // report and in the exports (a straight stand-in alignment, removed again)

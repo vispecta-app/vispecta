@@ -841,7 +841,7 @@ document.addEventListener('click', (e) => {
     walk: () => walk.toggle(),
     qto: () => qto.open(),
     cobie: () => openCobieDialog(),
-    dashboard: () => openDashboard({ ensureIndex: () => filters.ensureIndex() }),
+    dashboard: () => openDashboard({ ensureIndex: () => filters.ensureIndex(), boundary: qto.bnd }),
     schedule: () => openSchedule(scheduleCtx()),
     sublayer: () => openSubLayer(),
     'mesh-export': () => openMeshExport(),
