@@ -191,6 +191,7 @@ export class Viewer extends EventTarget {
       lastOrtho = this.isOrtho ? this.orthoHeight : -1;
       lastRender = now;
       this.#updateClip();
+      if (this.split) this.#renderSplit(now, camMove);
       this.renderFrame();
       for (const fn of this.renderHooks) fn();
     };
@@ -210,7 +211,7 @@ export class Viewer extends EventTarget {
   }
 
   resize() {
-    const w = this.container.clientWidth || 1;
+    const w = Math.round((this.container.clientWidth || 1) * (this.split ? 0.5 : 1));
     const h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
     this.invalidate?.();
@@ -224,7 +225,7 @@ export class Viewer extends EventTarget {
 
   #updateOrthoFrustum() {
     const c = this.orthoCamera;
-    const aspect = (this.container.clientWidth || 1) / (this.container.clientHeight || 1);
+    const aspect = (this.renderer.domElement.clientWidth || 1) / (this.container.clientHeight || 1);
     const h = this.orthoHeight / 2;
     c.left = -h * aspect; c.right = h * aspect; c.top = h; c.bottom = -h;
     const r = Math.max(this.sceneRadius * 20, 2000);
@@ -1463,6 +1464,97 @@ export class Viewer extends EventTarget {
     g.fillStyle = grad;
     g.fillRect(0, 0, w, h);
     return true;
+  }
+
+  /**
+   * Exploded view (#345): f = 0 … 1, every element moves out from the middle of the visible models
+   * by f times its distance from it. Display only (IfcModel.setExplode); 0 turns it off.
+   */
+  setExplode(f) {
+    if (f && !this.explodeCenter) {
+      const box = this.sceneBox({ clouds: false });
+      if (box.isEmpty()) return;
+      this.explodeCenter = box.getCenter(new THREE.Vector3());
+    }
+    if (!f) this.explodeCenter = null;
+    this.explode = f || 0;
+    for (const m of this.models) if (f || m.explodeF) m.setExplode(f, this.explodeCenter);
+    this.invalidate();
+  }
+
+  /**
+   * Split view (#345): the 3D view in the left half and a plan (straight down, orthographic) in the
+   * right half, with a camera of its own: drag pans, the wheel zooms. Both show the same scene, so
+   * selection, sections and colours are shared.
+   */
+  setSplit(on) {
+    if (!!on === !!this.split) return;
+    if (on) {
+      const el = document.createElement('canvas');
+      el.className = 'split-plan';
+      el.setAttribute('role', 'img');
+      const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1);
+      const box = this.sceneBox();
+      const c = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3()), size = box.isEmpty() ? new THREE.Vector3(20, 20, 20) : box.getSize(new THREE.Vector3());
+      const zUp = this.fromIfc(0, 0, 1).sub(this.fromIfc(0, 0, 0)).normalize();
+      cam.up.copy(this.fromIfc(0, 1, 0).sub(this.fromIfc(0, 0, 0)).normalize()); // north up
+      const far = size.length() + 20;
+      cam.position.copy(c).addScaledVector(zUp, far / 2);
+      cam.far = far * 2;
+      cam.lookAt(c);
+      this.split = { el, cam, height: Math.max(size.x, size.z, 1) * 1.1, drawnAt: 0, dirty: true };
+      let drag = null;
+      el.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); });
+      el.addEventListener('pointermove', (e) => {
+        if (!drag || !this.split) return;
+        const k = this.split.height / (el.clientHeight || 1), right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+        cam.position.addScaledVector(right, -(e.clientX - drag.x) * k).addScaledVector(cam.up, (e.clientY - drag.y) * k);
+        drag = { x: e.clientX, y: e.clientY };
+        this.split.dirty = true;
+      });
+      el.addEventListener('pointerup', () => { drag = null; });
+      el.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (!this.split) return;
+        // about the point under the cursor
+        const r = el.getBoundingClientRect(), S = this.split, aspect = r.width / (r.height || 1);
+        const dx = ((e.clientX - r.left) / r.width - 0.5) * S.height * aspect, dy = (0.5 - (e.clientY - r.top) / r.height) * S.height;
+        const f = Math.exp(Math.sign(e.deltaY) * 0.15), right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+        cam.position.addScaledVector(right, dx * (1 - f)).addScaledVector(cam.up, dy * (1 - f));
+        S.height = Math.max(0.5, S.height * f);
+        S.dirty = true;
+        this.invalidate();
+      }, { passive: false });
+      this.renderer.domElement.after(el); // under the status bar and the panels over the view
+    } else {
+      this.split.el.remove();
+      this.split = null;
+    }
+    this.container.classList.toggle('split', !!on);
+    this.renderer.domElement.style.width = on ? '50%' : '';
+    this.resize();
+  }
+
+  /**
+   * Draws the plan of the split view into its canvas: rendered into the 3D view's own canvas (its
+   * shaders are compiled already), copied, and the 3D view drawn over it in the same task. Within the
+   * budget of the 3D view: not while its camera moves, and at most four times a second unless the plan's own camera moved.
+   */
+  #renderSplit(now, camMove) {
+    const S = this.split;
+    if (!S.dirty && (camMove || now - S.drawnAt < 250)) return;
+    S.dirty = false;
+    S.drawnAt = now;
+    const r = this.renderer, src = r.domElement, el = S.el;
+    if (el.width !== src.width || el.height !== src.height) { el.width = src.width; el.height = src.height; }
+    const cam = S.cam, aspect = src.width / (src.height || 1), h = S.height / 2;
+    cam.left = -h * aspect; cam.right = h * aspect; cam.top = h; cam.bottom = -h;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    r.render(this.scene, cam);
+    const g = el.getContext('2d');
+    g.clearRect(0, 0, el.width, el.height);
+    g.drawImage(src, 0, 0);
   }
 
   screenshot() {

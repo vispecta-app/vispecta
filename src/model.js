@@ -266,6 +266,8 @@ export class IfcModel {
    */
   #deinstance() {
     if (!this.buckets.some((b) => b.inst)) return;
+    const ex = this.explodeF;
+    if (ex) this.setExplode(0);
     this.buckets = this.buckets.map((b) => {
       if (!b.inst) return b;
       for (const o of [b.mesh, b.highlight, b.pickMesh, ...(b.fades || [])]) if (o) dropView(o);
@@ -275,6 +277,7 @@ export class IfcModel {
     });
     this._itemsById = null;
     this.#rebuildAll();
+    if (ex) this.setExplode(ex);
   }
 
   // ---------------------------------------------------------------- appearance
@@ -683,7 +686,7 @@ export class IfcModel {
         g.setIndex(new THREE.BufferAttribute(b.index, 1));
         // built in the IFC worker or read from the cache; built now when there is none, or when the
         // positions were moved (warpPositions: b.positions0 holds them as loaded)
-        g.boundsTree = bvhFor(g, b.positions0 ? null : b.bvh);
+        g.boundsTree = bvhFor(g, b.positions0 || b.pos0 ? null : b.bvh);
         const mesh = new THREE.Mesh(g, PICK_MATERIAL);
         mesh.raycast = acceleratedRaycast;
         mesh.visible = false;
@@ -728,39 +731,54 @@ export class IfcModel {
         b.highlight = null;
       }
       if (!this.selected.size || !this.highlightMaterial) continue;
-      if (b.inst) {
-        const ks = [];
-        b.inst.ids.forEach((id, k) => { if (this.selected.has(id) && !this.hidden.has(id)) ks.push(k); });
-        if (!ks.length) continue;
-        const hm = instancesOf(b, ks, this.highlightMaterial);
-        hm.renderOrder = 10;
-        b.highlight = hm;
-        this.group.add(hm);
-        continue;
-      }
-      let total = 0;
-      for (const it of b.items) if (this.selected.has(it.id) && !this.hidden.has(it.id)) total += it.count;
-      if (!total) continue;
-      const out = new Uint32Array(total);
-      let o = 0;
-      for (const it of b.items) {
-        if (!this.selected.has(it.id) || this.hidden.has(it.id)) continue;
-        out.set(b.index.subarray(it.start, it.start + it.count), o);
-        o += it.count;
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', b.geometry.getAttribute('position'));
-      g.setAttribute('normal', b.geometry.getAttribute('normal'));
-      g.setIndex(new THREE.BufferAttribute(out, 1));
-      g.boundingBox = b.geometry.boundingBox;
-      g.boundingSphere = b.geometry.boundingSphere;
-      const hm = new THREE.Mesh(g, this.highlightMaterial);
-      hm.renderOrder = 10;
-      hm.raycast = () => {}; // the highlight itself must not be pickable
+      const hm = this.#viewOf(b, (id) => this.selected.has(id) && !this.hidden.has(id), this.highlightMaterial);
+      if (!hm) continue;
       b.highlight = hm;
       this.group.add(hm);
     }
     this.onChange?.();
+  }
+
+  /** A mesh of the elements of bucket b that keep(id) accepts, drawn over the model in `material`; null for none. */
+  #viewOf(b, keep, material) {
+    if (b.inst) {
+      const ks = [];
+      b.inst.ids.forEach((id, k) => { if (keep(id)) ks.push(k); });
+      if (!ks.length) return null;
+      const hm = instancesOf(b, ks, material);
+      hm.renderOrder = 10;
+      return hm;
+    }
+    let total = 0;
+    for (const it of b.items) if (keep(it.id)) total += it.count;
+    if (!total) return null;
+    const out = new Uint32Array(total);
+    let o = 0;
+    for (const it of b.items) {
+      if (!keep(it.id)) continue;
+      out.set(b.index.subarray(it.start, it.start + it.count), o);
+      o += it.count;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', b.geometry.getAttribute('position'));
+    g.setAttribute('normal', b.geometry.getAttribute('normal'));
+    g.setIndex(new THREE.BufferAttribute(out, 1));
+    g.boundingBox = b.geometry.boundingBox;
+    g.boundingSphere = b.geometry.boundingSphere;
+    const hm = new THREE.Mesh(g, material);
+    hm.renderOrder = 10;
+    hm.raycast = () => {}; // the highlight itself must not be pickable
+    return hm;
+  }
+
+  /** One element drawn over the model in `material` (the hover highlight, #345), as a group in this.group; null without geometry. */
+  elementView(id, material) {
+    const g = new THREE.Group();
+    for (const b of this.buckets) { const m = this.#viewOf(b, (x) => x === id, material); if (m) g.add(m); }
+    if (!g.children.length) return null;
+    g.dispose = () => { for (const m of g.children) dropView(m); };
+    this.group.add(g);
+    return g;
   }
 
   /**
@@ -826,7 +844,7 @@ export class IfcModel {
     }
     return (this._itemsById.get(id) || []).map(([b, it]) => {
       if (!b.inst) return [b, it];
-      const { verts, index, matrices } = b.inst;
+      const { verts, index, matrices } = b.inst0 || b.inst; // as loaded, not as exploded
       const one = { color: b.color, opacity: b.opacity, positions: transformVerts(verts, matrices.subarray(it * 16, it * 16 + 16)).pos, index };
       return [one, { id, start: 0, count: index.length }];
     });
@@ -1133,8 +1151,11 @@ export class IfcModel {
    * coordinate system point by point, where one similarity transform is not exact enough).
    */
   warpPositions(fn) {
+    const ex = this.explodeF;
+    if (ex) this.setExplode(0); // (from the positions as they are now)
     if (fn) this.#deinstance();
     for (const b of this.buckets) {
+      b.centers = null;
       if (!fn && !b.positions0) continue;
       const P = b.geometry.getAttribute('position');
       b.positions0 ||= P.array.slice();
@@ -1150,6 +1171,77 @@ export class IfcModel {
       if (b.pickMesh) { b.pickMesh.removeFromParent(); b.pickMesh.geometry.boundsTree = null; b.pickMesh = null; }
     }
     this.warped = !!fn;
+    if (ex) this.setExplode(ex);
+  }
+
+  /**
+   * Exploded view (#345): every element moved away from `center` (viewer coordinates) by f times
+   * its distance from it; 0 puts them back. Display only: the meshes get vertices (or instance
+   * matrices) of their own, while b.positions and the loaded matrices – what exports, quantities,
+   * drawings and the cache read – stay as they are.
+   */
+  setExplode(f, center = this.explodeCenter) {
+    this.explodeF = f || 0;
+    this.explodeCenter = center;
+    this.group.updateMatrixWorld(true);
+    const c = f ? this.group.worldToLocal(center.clone()) : null, v = new THREE.Vector3(), M4 = new THREE.Matrix4();
+    for (const b of this.buckets) {
+      if (b.inst) {
+        b.inst0 ||= b.inst;
+        if (!f) b.inst = b.inst0;
+        else {
+          const M = b.inst0.matrices.slice(), mid = b.geometry.boundingBox.getCenter(new THREE.Vector3());
+          for (let k = 0; k < M.length; k += 16) {
+            v.copy(mid).applyMatrix4(M4.fromArray(M, k)).sub(c).multiplyScalar(f);
+            M[k + 12] += v.x; M[k + 13] += v.y; M[k + 14] += v.z;
+          }
+          b.inst = { ...b.inst0, matrices: M };
+        }
+        // the bounds of all instances, kept while some are hidden (culling)
+        const box = new THREE.Box3(), gb = b.geometry.boundingBox, M = b.inst.matrices;
+        for (let k = 0; k < M.length; k += 16) box.union(gb.clone().applyMatrix4(M4.fromArray(M, k)));
+        b.mesh.boundingBox = box;
+        b.mesh.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        continue;
+      }
+      const cur = b.geometry.getAttribute('position');
+      if (!f) {
+        if (!b.pos0) continue;
+        b.pos0.version = cur.version; // a version not seen yet: the cut faces (cutlines.js) are found again
+        b.pos0.needsUpdate = true;
+        b.geometry.setAttribute('position', b.pos0);
+        b.pos0 = null;
+      } else {
+        const fresh = !b.pos0;
+        b.pos0 ||= cur;
+        const src = b.pos0.array, dst = fresh ? new Float32Array(src.length) : cur.array, I = b.index;
+        dst.set(src);
+        if (!b.centers) {
+          // the middle of each element's bounding box
+          b.centers = new Float32Array(b.items.length * 3);
+          b.items.forEach((it, j) => {
+            const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+            for (let k = it.start; k < it.start + it.count; k++) for (let a = 0; a < 3; a++) { const x = src[I[k] * 3 + a]; if (x < lo[a]) lo[a] = x; if (x > hi[a]) hi[a] = x; }
+            for (let a = 0; a < 3; a++) b.centers[j * 3 + a] = (lo[a] + hi[a]) / 2;
+          });
+        }
+        b.items.forEach((it, j) => {
+          const ox = (b.centers[j * 3] - c.x) * f, oy = (b.centers[j * 3 + 1] - c.y) * f, oz = (b.centers[j * 3 + 2] - c.z) * f;
+          for (let k = it.start; k < it.start + it.count; k++) { const i = I[k] * 3; dst[i] = src[i] + ox; dst[i + 1] = src[i + 1] + oy; dst[i + 2] = src[i + 2] + oz; }
+        });
+        if (fresh) {
+          const attr = new THREE.BufferAttribute(dst, 3);
+          attr.version = cur.version;
+          b.geometry.setAttribute('position', attr);
+        }
+        b.geometry.getAttribute('position').needsUpdate = true;
+      }
+      b.geometry.computeBoundingBox();
+      b.geometry.computeBoundingSphere();
+      // picking builds its tree from the shown positions, on the next pick
+      if (b.pickMesh) { b.pickMesh.removeFromParent(); b.pickMesh.geometry.boundsTree = null; b.pickMesh = null; }
+    }
+    this.#rebuildAll(); // highlights, fades and lines take the new positions and matrices
   }
 
   /** Metres per length unit as the model is shown (after a unit correction). */
