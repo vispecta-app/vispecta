@@ -10,6 +10,7 @@ import { topAlong } from './profilebands.js';
 import { envelope } from './silhouette.js';
 import { projectEdges } from './hiddenline.js';
 import { LINETYPES, ruleIndex, simplifyLine } from './dxflayers.js';
+import { aciColor } from './cadflatten.js';
 
 /** Drawing axes for a section plane: we look from the cut-away side towards the kept side. */
 export function planeAxes(entry) {
@@ -1410,7 +1411,7 @@ const tint = (hex, f) => {
 };
 
 /** opts.colors: 'class' (a colour per IFC class), 'original' (IFC file), 'shown' (as in the viewer), 'mono' */
-const isModelColors = (opts) => !opts.mono && (opts.colors === 'original' || opts.colors === 'shown');
+const isModelColors = (opts) => !opts.mono && (opts.colors === 'original' || opts.colors === 'shown' || !!opts.rules); // no class legend
 
 /** Loops and open lines of a layer grouped by element colour. */
 function groupByColor(L, which) {
@@ -1436,6 +1437,7 @@ const HIDDEN_DASH = [1.5, 1]; // mm on paper
  * Colours as the cut's (class, model or black), thinner: seen lines half the cut's weight, hidden ones dashed.
  */
 export function projGroups(section, opts) {
+  if (opts.rules) return [...ruleStyles(section, opts).values()].flat().filter((g) => g.kind !== 'cut').map((g) => ({ color: g.stroke, w: g.w, dash: g.dash, lines: g.open }));
   const groups = new Map(), lw = opts.lw ?? 0.35;
   let i = 0;
   for (const [cls, L] of section.layers) {
@@ -1448,6 +1450,47 @@ export function projGroups(section, opts) {
     });
   }
   return [...groups.values()];
+}
+
+const ruleCache = new WeakMap(); // section -> {opts, res}
+
+/**
+ * Line rules (#335): opts.rules = {map, dataOf}, the layer standard of the DXF export (src/dxflayers.js), styles
+ * each element's lines in SVG, PDF and the section window by the first rule that takes it: colour (nearest ACI),
+ * weight (mm, else the dialog's), linetype and fill ("fill": false = none). Elements no rule takes keep their
+ * class colour. Returns Map(cls -> [{kind: 'cut' | 'vis' | 'hid', stroke, fill, w, dash, loops, open}]).
+ */
+function ruleStyles(section, opts) {
+  const c = ruleCache.get(section);
+  if (c && c.rules === opts.rules && c.lw === opts.lw && c.fill === opts.fill) return c.res;
+  const { map, dataOf } = opts.rules, lw = opts.lw ?? 0.35, res = new Map();
+  const hexOf = (aci) => `#${aciColor(aci).toString(16).padStart(6, '0')}`;
+  const dashOfLt = (lt) => (map.linetypes[lt]?.length ? map.linetypes[lt].map((x) => Math.abs(x) || 0.2) : null); // a dot (0) as 0.2 mm
+  const FACTOR = { cut: 1, vis: 0.5, hid: 0.35 };
+  let i = 0;
+  for (const [cls, L] of section.layers) {
+    const own = classColor(cls, i++), groups = new Map(), picked = new Map();
+    const ruleOf = (ref) => {
+      const k = ref ? `${ref.m.modelID}|${ref.id}` : '';
+      if (!picked.has(k)) picked.set(k, map.rules[ruleIndex(map, cls, ref ? dataOf(ref) : null)] || null);
+      return picked.get(k);
+    };
+    for (const [list, refs, kind, closed] of [[L.loops, L.loopRefs, 'cut', true], [L.open, L.openRefs, 'cut'], [L.vis, L.visRefs, 'vis'], [L.hid, L.hidRefs, 'hid']]) {
+      (list || []).forEach((l, j) => {
+        const r = ruleOf(refs?.[j]), st = r && { cut: r.cut, vis: r.visible, hid: r.hidden }[kind];
+        const stroke = r ? hexOf((st || r.cut).aci) : own;
+        const w = st?.weight ?? (r?.cut.weight ?? lw) * FACTOR[kind];
+        const dash = st ? dashOfLt(st.ltype) : kind === 'hid' ? HIDDEN_DASH : null;
+        const fill = kind === 'cut' && opts.fill && !r?.noFill ? tint(stroke, 0.75) : 'none';
+        const key = `${kind}|${stroke}|${w}|${dash}|${fill}`;
+        if (!groups.has(key)) groups.set(key, { kind, stroke, fill, w, dash, loops: [], open: [] });
+        groups.get(key)[closed ? 'loops' : 'open'].push(l);
+      });
+    }
+    res.set(cls, [...groups.values()]);
+  }
+  ruleCache.set(section, { rules: opts.rules, lw: opts.lw, fill: opts.fill, res });
+  return res;
 }
 
 // --------------------------------------------------------------- writers
@@ -1530,6 +1573,18 @@ export function toSvg(section, lay, info, opts) {
   out.push(marksSvg(section, lay, true));
   for (const g of projGroups(section, opts)) out.push(`<path class="projected" d="${g.lines.map((l) => path(l, false)).join('')}" fill="none" stroke="${g.color}" stroke-width="${f2(g.w)}" stroke-linecap="round"${g.dash ? ` stroke-dasharray="${g.dash.join(' ')}"` : ''}/>`);
   for (const [cls, L] of section.layers) {
+    if (opts.rules) {
+      // line rules (#335): one path per style
+      out.push(`<g id="${escXml(cls)}" stroke-linejoin="round" stroke-linecap="round">`);
+      for (const g of ruleStyles(section, opts).get(cls)) {
+        if (g.kind !== 'cut') continue;
+        const st = `stroke="${g.stroke}" stroke-width="${f2(g.w)}"${g.dash ? ` stroke-dasharray="${g.dash.join(' ')}"` : ''}`;
+        if (g.loops.length) out.push(`<path d="${g.loops.map((l) => path(l, true)).join('')}" ${st} fill="${g.fill}" fill-rule="evenodd"/>`);
+        if (g.open.length) out.push(`<path d="${g.open.map((l) => path(l, false)).join('')}" ${st} fill="none"/>`);
+      }
+      out.push('</g>');
+      continue;
+    }
     if (isModelColors(opts)) {
       // model colours: one path per colour, filled with the element colour and a darker outline
       out.push(`<g id="${escXml(cls)}" stroke-width="${opts.lw ?? 0.35}" stroke-linejoin="round" stroke-linecap="round">`);
@@ -1793,6 +1848,17 @@ function pdfPage(section, lay, info, opts) {
     c.push('Q');
   }
   for (const [cls, L] of section.layers) {
+    if (opts.rules) {
+      // line rules (#335): fill and stroke per style
+      for (const g of ruleStyles(section, opts).get(cls)) {
+        if (g.kind !== 'cut') continue;
+        c.push(`q ${rgb(g.stroke)} RG ${g.fill !== 'none' ? `${rgb(g.fill)} rg ` : ''}${(g.w * k).toFixed(3)} w ${g.dash ? `[${g.dash.map((v) => (v * k).toFixed(2)).join(' ')}] 0 d` : ''}`);
+        for (const l of g.loops) { const pts = l.map((p) => lay.map(p)); c.push(`${P(...pts[0])} m ${pts.slice(1).map((p) => `${P(...p)} l`).join(' ')} h ${g.fill !== 'none' ? 'B*' : 'S'}`); }
+        for (const l of g.open) { const pts = l.map((p) => lay.map(p)); c.push(`${P(...pts[0])} m ${pts.slice(1).map((p) => `${P(...p)} l`).join(' ')} S`); }
+        c.push('Q');
+      }
+      continue;
+    }
     if (isModelColors(opts)) {
       c.push(`${((opts.lw ?? 0.35) * k).toFixed(3)} w`);
       for (const [hex, g] of groupByColor(L, opts.colors)) {
@@ -2145,6 +2211,14 @@ export function sectionPaths(section, opts = { colors: 'shown', fill: true }) {
   const out = projGroups(section, opts).map((g) => ({ d: g.lines.map((l) => path(l, false)).join(''), fill: 'none', stroke: g.color, proj: g.dash ? 'hid' : 'vis' }));
   let i = 0;
   for (const [cls, L] of section.layers) {
+    if (opts.rules) {
+      for (const g of ruleStyles(section, opts).get(cls)) {
+        if (g.kind !== 'cut') continue;
+        if (g.loops.length) out.push({ d: g.loops.map((l) => path(l, true)).join(''), fill: g.fill, stroke: g.stroke });
+        if (g.open.length) out.push({ d: g.open.map((l) => path(l, false)).join(''), fill: 'none', stroke: g.stroke });
+      }
+      continue;
+    }
     if (isModelColors(opts)) {
       for (const [hex, g] of groupByColor(L, opts.colors)) {
         if (g.loops.length) out.push({ d: g.loops.map((l) => path(l, true)).join(''), fill: opts.fill ? hex : 'none', stroke: outline(hex) });

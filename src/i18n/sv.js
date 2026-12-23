@@ -2330,4 +2330,5 @@ export default {
   'drw.depth': "Siktdjup (m)",
   'drw.depthHint': "Rita kanterna på elementen bakom snittet upp till detta avstånd (0 = av)",
   'drw.hiddenLines': "Dolda linjer streckade",
+  'drw.colRules': "Linjeregler från lagerstandarden",
 };

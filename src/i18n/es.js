@@ -2330,4 +2330,5 @@ export default {
   'drw.depth': "Profundidad de vista (m)",
   'drw.depthHint': "Dibujar las aristas de los elementos detrás del corte hasta esta distancia (0 = desactivado)",
   'drw.hiddenLines': "Líneas ocultas discontinuas",
+  'drw.colRules': "Reglas de línea del estándar de capas",
 };

@@ -2330,4 +2330,5 @@ export default {
   'drw.depth': "Kijkdiepte (m)",
   'drw.depthHint': "De randen van de elementen achter de doorsnede tekenen tot deze afstand (0 = uit)",
   'drw.hiddenLines': "Verborgen lijnen gestreept",
+  'drw.colRules': "Lijnregels uit de laagstandaard",
 };

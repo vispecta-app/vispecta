@@ -200,6 +200,8 @@ export function drawingOpts() {
     paper: paperOf('drw'), scale: scaleVal === 'fit' ? 'fit' : +scaleVal, fill: $('#drw-fill').checked,
     mono: $('#drw-colors').value === 'mono', colors: $('#drw-colors').value,
     hatch: $('#drw-hatch').checked, lw: +$('#drw-lw').value || 0.35, // hatching and line weight (#50)
+    // line rules from the layer standard (#335); without a loaded standard the class colours
+    rules: $('#drw-colors').value === 'rules' && dxfLayerMap ? lineRules(dxfLayerMap) : null,
   };
 }
 
@@ -356,14 +358,27 @@ export async function dxfOptions() {
   const o = { blocks: $('#drw-dxf-blocks').checked, simplify: Math.max(0, numIn('#drw-dxf-simplify')) / 1000 };
   if (!dxfLayerMap) return o;
   await indexFor(dxfLayerMap);
-  return { ...o, layerMap: dxfLayerMap, dataOf: (ref) => ref.m._pindex?.data.get(ref.id) || basicAttrs(ref.m, ref.id) };
+  return { ...o, layerMap: dxfLayerMap, dataOf };
 }
+const dataOf = (ref) => ref.m._pindex?.data.get(ref.id) || basicAttrs(ref.m, ref.id);
+let rulesOf = null; // the same object for the same mapping, so the drawings can keep their styles
+const lineRules = (map) => (rulesOf?.map === map ? rulesOf : (rulesOf = { map, dataOf }));
 async function indexFor(map) {
   if (!needsIndex(map)) return;
   for (const m of viewer.models) if (m.visible && m.buildPropertyIndex) await m.buildPropertyIndex();
 }
-function updateDxfUi() { $('#drw-dxf').hidden = $('#drw-format').value !== 'dxf'; }
+// the layer standard is shown for DXF, and for SVG/PDF when its rules style the lines (#335)
+function updateDxfUi() {
+  const dxf = $('#drw-format').value === 'dxf', rules = $('#drw-colors').value === 'rules';
+  $('#drw-dxf').hidden = !dxf && !rules;
+  for (const id of ['#drw-dxf-blocks', '#drw-dxf-simplify']) $(id).closest('label').hidden = !dxf;
+}
 $('#drw-format').addEventListener('change', updateDxfUi);
+$('#drw-colors').addEventListener('change', () => {
+  updateDxfUi();
+  // the section window styles by property rules once the property index is there
+  if ($('#drw-colors').value === 'rules' && dxfLayerMap) indexFor(dxfLayerMap).then(() => secViewer?.isOpen && secViewer.update());
+});
 $('#dxl-load').addEventListener('click', () => $('#dxl-file').click());
 $('#dxl-clear').addEventListener('click', () => setLayerMap(null));
 $('#dxl-file').addEventListener('change', async (e) => {
@@ -465,6 +480,7 @@ export async function exportDrawing() {
   if (!entry) return;
   const format = $('#drw-format').value;
   const opts = drawingOpts();
+  if (opts.rules) await indexFor(opts.rules.map); // rules on properties need the property index
   $('#drawing-dialog').close();
   saveDrawingOptions();
   if (entry.station && $('#ser-on').checked) {

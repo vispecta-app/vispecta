@@ -2330,4 +2330,5 @@ export default {
   'drw.depth': "Profondeur de vue (m)",
   'drw.depthHint': "Dessiner les arêtes des éléments derrière la coupe jusqu'à cette distance (0 = désactivé)",
   'drw.hiddenLines': "Lignes cachées en tirets",
+  'drw.colRules': "Règles de traits du standard de calques",
 };

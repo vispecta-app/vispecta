@@ -1875,4 +1875,5 @@ export default {
   'drw.depth': "Synsdybde (m)",
   'drw.depthHint': "Tegn kanterne af elementerne bag snittet op til denne afstand (0 = fra)",
   'drw.hiddenLines': "Skjulte linjer stiplet",
+  'drw.colRules': "Linjeregler fra lagstandarden",
 };

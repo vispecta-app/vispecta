@@ -2330,4 +2330,5 @@ export default {
   'drw.depth': "Siktdybde (m)",
   'drw.depthHint': "Tegn kantene av elementene bak snittet opp til denne avstanden (0 = av)",
   'drw.hiddenLines': "Skjulte linjer stiplet",
+  'drw.colRules': "Linjeregler fra lagstandarden",
 };

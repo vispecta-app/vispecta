@@ -31,7 +31,7 @@ const str = (v, max = 200) => (typeof v === 'string' || typeof v === 'number' ? 
 /**
  * The mapping from a parsed JSON file (an untrusted file: everything is checked and bounded):
  * {name, linetypes: {NAME: [mm …]}, rules: [{key, value, test, cut: style, fill: style, visible: style, hidden: style}], annotations: {LAYER: style}},
- * style = {layer, aci, ltype}. Throws when the file is not a layer mapping.
+ * style = {layer, aci, ltype, weight (mm, optional)}; a rule's "fill": false draws its cut faces unfilled. Throws when the file is not a layer mapping.
  */
 export function parseLayerMap(data) {
   if (!data || typeof data !== 'object' || !Array.isArray(data.rules)) throw new Error('no "rules" list');
@@ -43,7 +43,9 @@ export function parseLayerMap(data) {
     if (!s || typeof s !== 'object' || !str(s.layer)) return null;
     const lt = dxfName(s.linetype || 'CONTINUOUS');
     if (!linetypes[lt]) throw new Error(`unknown linetype ${lt}`);
-    return { layer: dxfName(s.layer), aci: aciOf(s.color, fallbackAci), ltype: lt };
+    // weight: mm on paper, for SVG/PDF only (R12 has no lineweight) (#335)
+    const w = +s.weight;
+    return { layer: dxfName(s.layer), aci: aciOf(s.color, fallbackAci), ltype: lt, ...(w > 0 && w <= 5 ? { weight: w } : {}) };
   };
   const rules = data.rules.slice(0, 2000).map((r, i) => {
     if (!r || typeof r !== 'object' || !str(r.key)) throw new Error(`rule ${i + 1}: no "key"`);
@@ -52,7 +54,7 @@ export function parseLayerMap(data) {
     const value = r.value === undefined || r.value === null ? null : str(r.value);
     // the edges seen behind the cut and the hidden ones (#335), optional: else <cut layer>_VISIBLE / _HIDDEN
     const visible = style(r.visible, cut.aci), hidden = r.hidden ? style({ linetype: 'HIDDEN', ...r.hidden }, cut.aci) : null;
-    return { key: str(r.key), value, test: valueTest(value), cut, fill: style(r.fill, 8) || { layer: dxfName(`${cut.layer}_HATCH`), aci: 8, ltype: 'CONTINUOUS' }, visible, hidden };
+    return { key: str(r.key), value, test: valueTest(value), cut, fill: style(r.fill, 8) || { layer: dxfName(`${cut.layer}_HATCH`), aci: 8, ltype: 'CONTINUOUS' }, visible, hidden, noFill: r.fill === false };
   });
   const annotations = {};
   for (const [k, v] of Object.entries(data.annotations && typeof data.annotations === 'object' ? data.annotations : {}).slice(0, 100)) {
