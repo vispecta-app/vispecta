@@ -913,6 +913,13 @@ async function main() {
     });
     check('section planes not shown as sheets by default, also not the one of the section window; the choice is remembered',
       !helpers.box && !helpers.viewer && helpers.hidden && helpers.pointed && helpers.on && helpers.stored === '1' && helpers.after === '0', JSON.stringify(helpers));
+    // a default section plane lies in the middle of the models, not of the point cloud (noise points lifted it above them)
+    const mid = await page.evaluate(() => {
+      const v = window.onlineIfc.viewer, b = v.sceneBox({ clouds: false }), e = v.addPlane('y');
+      const pos = v.getPlanePos(e); v.removePlane(e);
+      return { pos, min: b.min.y, max: b.max.y };
+    });
+    check('default plan section lies within the models', mid.pos >= mid.min && mid.pos <= mid.max, JSON.stringify(mid));
     // the Python runtime override (localStorage): only https: or this site, and shown in the About dialog
     const about = async () => {
       await page.evaluate(() => document.querySelector('[data-action="about"]').click());
