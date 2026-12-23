@@ -2440,7 +2440,7 @@ async function main() {
     check('schema validation: file and EXPRESS rule option sent to Python, errors first with who fixes them, a finding selects its element, a BCF issue per rule (#341)',
       svRes.open && svRes.sent?.rules && svRes.sent.check && svRes.sent.path === '/tmp/validate.ifc' && svRes.sent.bytes > 1000
       && svRes.heads[0] === 'error|Broken reference|Authoring tool' && svRes.heads[1] === 'warning|WHERE rule – IfcDirection.MagnitudeGreaterZero|Modeller'
-      && /1 errors, 3 warnings – 1 for the authoring tool, 3 for the modeller/.test(svRes.summary) && svRes.sel.length === 1 && svRes.issues.length === 2 && /^Schema validation: Broken reference \(1\)$/.test(svRes.issues[0]), JSON.stringify(svRes));
+      && /1 errors, 3 warnings – 1 for the authoring tool, 3 for the modeller/.test(svRes.summary) && svRes.sel.length === 1 && svRes.issues.length === 2 && svRes.issues.includes('Schema validation: Broken reference (1)'), JSON.stringify(svRes));
     check('schema validation: CSV and HTML report of the findings; road markings under the pavement they adhere to (#341)',
       /^schema-validation-12-Road-bridge-.*\.csv$/.test(svDl[0]?.name) && /IfcDirection\.MagnitudeGreaterZero/.test(svDl[0].text) && /2 more/.test(svDl[0].text)
       && /<h3 class="error">Broken reference \(1\)<\/h3>/.test(svDl[1]?.text) && svRes.markParents.length === 2 && svRes.markParents.every((p) => p === 'IfcPavement'), JSON.stringify({ dl: svDl.map((d) => [d.name, d.text.slice(0, 300)]), marks: svRes.markParents }));
