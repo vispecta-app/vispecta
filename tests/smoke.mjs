@@ -3461,7 +3461,7 @@ ENDSEC;
       return Object.fromEntries(hits.map((x) => [names[x.id], x.status]));
     });
     // property CSV: a measured value is a number, its unit in the column name (so it gets the decimal sign of the language)
-    const unitText = fs.readFileSync(path.join(DIST, 'samples/double-track-railway/02-Track.ifc'), 'utf8').replaceAll("'Hoejde_ved_skinneleje',$,IFCREAL(", "'Hoejde_ved_skinneleje',$,IFCLENGTHMEASURE(");
+    const unitText = fs.readFileSync(path.join(DIST, 'samples/double-track-railway/02-Track.ifc'), 'utf8').replaceAll("'HeightAtRailSeat',$,IFCREAL(", "'HeightAtRailSeat',$,IFCLENGTHMEASURE(");
     await page2.setInputFiles('#file-input', { name: 'units.ifc', mimeType: 'application/x-step', buffer: Buffer.from(unitText) });
     await page2.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === 'units.ifc'), null, { timeout: 60000 });
     await idle(page2);
@@ -3469,7 +3469,7 @@ ENDSEC;
       const v = window.onlineIfc.viewer, m = v.models.find((x) => x.name === 'units.ifc');
       const { cols, rows } = await m.exportRows();
       v.removeModel(m);
-      const col = [...cols].find((c) => c.includes('Hoejde_ved_skinneleje'));
+      const col = [...cols].find((c) => c.includes('HeightAtRailSeat'));
       const own = [...cols].filter((c) => c.startsWith('Vispecta_BN1-6-7.'));
       return { col, values: [...new Set(rows.map((r) => r[col]).filter((x) => x !== undefined))], own: own.length, ownRows: rows.filter((r) => own.some((c) => r[c] !== undefined)).length };
     });
