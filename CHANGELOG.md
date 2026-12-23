@@ -29,6 +29,9 @@ This file is updated when a release is made, from the pull requests merged since
   model tree ([#366](https://github.com/vispecta-app/vispecta/pull/366)).
 - **Schema validation** ([#341](https://github.com/vispecta-app/vispecta/issues/341), [#426](https://github.com/vispecta-app/vispecta/pull/426)): IFC schema and EXPRESS rule
   findings per rule, linked to the element, with HTML, CSV and BCF export.
+- **Standard property sets** from buildingSMART templates, and undo/redo for all IFC edits ([#427](https://github.com/vispecta-app/vispecta/pull/427)).
+- **Change class** and **properties from a CSV/XLSX rule table** ([#429](https://github.com/vispecta-app/vispecta/pull/429)).
+- **Only IFC annotations** in cross sections: crossings of IfcAnnotation curves are annotated ([#430](https://github.com/vispecta-app/vispecta/pull/430)).
 - **IDS editor** ([#371](https://github.com/vispecta-app/vispecta/pull/371), [#389](https://github.com/vispecta-app/vispecta/pull/389)) and a richer IDS result view ([#391](https://github.com/vispecta-app/vispecta/pull/391)).
 - **Compare versions** without GlobalIds ([#357](https://github.com/vispecta-app/vispecta/pull/357)), **clash** exceptions and groups ([#362](https://github.com/vispecta-app/vispecta/pull/362)), **review flags**
   ([#358](https://github.com/vispecta-app/vispecta/pull/358)), station and offset in new BCF issues ([#396](https://github.com/vispecta-app/vispecta/pull/396)).
