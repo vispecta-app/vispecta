@@ -14,6 +14,23 @@ function look(m, b, id) {
 
 const shown = (m, id) => !m.hidden.has(id) && (m.elementOpacity.get(id) ?? 1) > 0;
 
+/** Viewer world -> IFC coordinates (Z up, before the local offset). */
+export function ifcMatrix(referenceMatrix) {
+  const m = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1);
+  return referenceMatrix ? m.multiply(referenceMatrix.clone().invert()) : m;
+}
+
+/** The camera as a PDF 3D view {c2w, co, fov} in the export's coordinates (Z up, offset subtracted).
+ *  PDF cameras look along their +z with y down; three.js cameras look along -z with y up. */
+export function pdfView(camera, target, fov, referenceMatrix, offset) {
+  const T = ifcMatrix(referenceMatrix), e = camera.matrixWorld.elements;
+  const dir = (k, s) => new THREE.Vector3(e[k] * s, e[k + 1] * s, e[k + 2] * s).transformDirection(T);
+  const pos = camera.getWorldPosition(new THREE.Vector3());
+  const co = pos.distanceTo(target);
+  pos.applyMatrix4(T).sub(new THREE.Vector3(...offset));
+  return { c2w: [...dir(0, 1).toArray(), ...dir(4, -1).toArray(), ...dir(8, -1).toArray(), ...pos.toArray()], co, fov };
+}
+
 /** {elements, triangles} of what an export would hold, without reading the geometry. */
 export function meshStats(models) {
   let elements = 0, triangles = 0;
@@ -32,6 +49,8 @@ export function meshStats(models) {
 /** Rough file size in bytes: GLB holds positions, normals and indices; STL 50 bytes a triangle; glTF as base64. */
 export function sizeEstimate({ triangles }, fmt) {
   if (fmt === 'stl') return 84 + 50 * triangles;
+  if (fmt === 'pdf') return triangles * 16 + 50000; // U3D: positions, one normal a face, packed indices; deflated
+  if (fmt === 'html') return triangles * 64 + 20000; // positions (one vertex per corner) and indices, as base64
   const glb = triangles * (3 * 4 + 3 * 24); // index + (shared) vertex data, roughly one vertex per index
   return fmt === 'gltf' ? Math.round(glb * 4 / 3) : glb;
 }
@@ -44,8 +63,7 @@ export function sizeEstimate({ triangles }, fmt) {
  * Returns {group, triangles, elements, offset: [x, y, z] in IFC coordinates}.
  */
 export async function buildMeshScene(models, { referenceMatrix = null, perElement = true, localOrigin = true, zUp = false, describe = null, onModel = async () => {} } = {}) {
-  const toIfc = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1);
-  if (referenceMatrix) toIfc.multiply(referenceMatrix.clone().invert());
+  const toIfc = ifcMatrix(referenceMatrix);
   const M = new THREE.Matrix4(), v = new THREE.Vector3();
   const pieces = []; // {m, id, color, op, pos: Float64Array (IFC), idx: Uint32Array}
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];

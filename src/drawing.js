@@ -2007,11 +2007,11 @@ export function drawingForm(section, scale, opts) {
   return { w: lay.W, h: lay.H, content: pdfPage(section, lay, {}, { ...opts, background: null, bare: true }).content };
 }
 
-export function pdfBytes(objs, title) {
+export function pdfBytes(objs, title, version = '1.4') {
   const parts = [];
   let len = 0;
   const push = (x) => { const b = typeof x === 'string' ? latin1(x) : x; parts.push(b); len += b.length; };
-  push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  push(`%PDF-${version}\n%\xE2\xE3\xCF\xD3\n`);
   const offsets = [];
   objs.forEach((o, idx) => {
     offsets.push(len);
