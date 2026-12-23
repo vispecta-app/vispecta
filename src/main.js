@@ -30,6 +30,7 @@ import { QtoTable } from './qto.js';
 import { drawings, openCadFiles, removeDrawing } from './app/cad.js';
 import { clearSight, openSightDialog, runSight } from './app/sight.js';
 import { openQcDialog, qcCsv, runQc } from './app/qc.js';
+import { openSchemaDialog, runSchema, cancelSchema, svCsvDownload, svHtmlDownload, svIssues } from './app/schemacheck.js';
 import { clashActions, clashState, restoreClashes } from './app/clash.js';
 import { exportTrack, openTrackReport, toggleTrackParams } from './app/track.js';
 import { boxSelect, initBoxSelect, setBoxSelect } from './app/boxselect.js';
@@ -514,6 +515,12 @@ document.addEventListener('click', (e) => {
     qc: () => openQcDialog(),
     'qc-run': () => runQc(),
     'qc-csv': () => qcCsv(),
+    'schema-check': () => openSchemaDialog(),
+    'sv-run': () => runSchema(),
+    'sv-cancel': () => cancelSchema(),
+    'sv-csv': () => svCsvDownload(),
+    'sv-html': () => svHtmlDownload(),
+    'sv-bcf': () => svIssues(),
     'toggle-trackparams': () => toggleTrackParams(),
     trackreport: () => openTrackReport(),
     'trk-csv': () => exportTrack('csv'),

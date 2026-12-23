@@ -1290,6 +1290,9 @@ body:has(#welcome:not([hidden])) .viewcube { display: none; }
 .qc-head .qc-count { color: var(--muted); }
 .qc-head.error .qc-icon { color: var(--bad); } .qc-head.warning .qc-icon { color: var(--warn); } .qc-head.info .qc-icon { color: var(--accent); } .qc-head.ok .qc-icon { color: var(--ok); }
 .qc-body { padding: 4px 10px 8px; }
+.qc-head .sv-who { font-size: var(--fs-sm); color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 0 6px; }
+.sv-progress { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: var(--fs-sm); }
+.sv-progress progress { flex: 1; }
 .qc-items { margin: 4px 0 0; padding-left: 18px; max-height: 220px; overflow: auto; font-size: var(--fs-sm); }
 
 /* dragging models into groups */

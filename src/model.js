@@ -1090,10 +1090,33 @@ export class IfcModel {
   }
 
   // -------------------------------------------------------- spatial structure
+  /** Surface features (road markings …) are not contained in the structure (IfcFeatureElement.NotContained)
+   * but adhere to an element (IfcRelAdheresToElement): they go under that element in the tree (#341). */
+  #addAdhering() {
+    const api = this.api, mid = this.modelID;
+    const rels = api.GetLineIDsWithType(mid, WebIFC.IFCRELADHERESTOELEMENT);
+    if (!rels.size()) return;
+    const nodes = new Map();
+    const walk = (n) => { nodes.set(n.expressID, n); for (const c of n.children || []) walk(c); };
+    walk(this.tree);
+    for (let i = 0; i < rels.size(); i++) {
+      const rel = api.GetLine(mid, rels.get(i), false);
+      const host = nodes.get(rel?.RelatingElement?.value);
+      if (!host) continue;
+      for (const r of [rel.RelatedSurfaceFeatures || []].flat()) {
+        if (!r?.value || nodes.has(r.value)) continue;
+        const n = { expressID: r.value, type: api.GetNameFromTypeCode(api.GetLineType(mid, r.value)), children: [] };
+        (host.children ||= []).push(n);
+        nodes.set(r.value, n);
+      }
+    }
+  }
+
   /** Reads the spatial structure (tree); `tree` is a stored copy from the project cache, if any. */
   async loadStructure(tree = null) {
     const api = this.api;
     this.tree = tree || await api.properties.getSpatialStructure(this.modelID, false);
+    if (!tree) this.#addAdhering();
     this.parent = new Map();
     this.spatialIds = new Set();
     const walk = (node, parent) => {

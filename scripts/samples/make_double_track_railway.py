@@ -517,7 +517,8 @@ def element(cls, name, mesh, container, st, predefined=None, object_type=None, c
     rep = mesh_shape(pts, tris, closed)
     run('geometry.assign_representation', product=el, representation=rep)
     run('style.assign_representation_styles', shape_representation=rep, styles=[st])
-    run('spatial.assign_container', products=[el], relating_structure=container)
+    if container is not None:   # a surface feature adheres to its element instead (IfcFeatureElement.NotContained)
+        run('spatial.assign_container', products=[el], relating_structure=container)
     for pname, props in (psets or {}).items():
         ps = run('pset.add_pset', product=el, name=pname)
         run('pset.edit_pset', pset=ps, properties=props)
@@ -1361,8 +1362,8 @@ def mark(a, v0, v1, w=0.12):   # a road marking: 3 mm thick on the asphalt
     vs_ = [v0 + (v1 - v0) * i / max(1, math.ceil(abs(v1 - v0) / 4)) for i in range(max(1, math.ceil(abs(v1 - v0) / 4)) + 1)]
     return flat(a - w / 2, a + w / 2, lambda v, a_: zr(v, a_), lambda v, a_: zr(v, a_) + 0.003, vs_)
 dash = [v for v in [V_R + 12.0 * i for i in range(int((V_L - V_R) / 12) + 1)] if v + 3.0 <= V_L]
-rb_marks = [element('IfcSurfaceFeature', 'Edge lines (white, 12 cm)', merge(mark(CW0 + 0.15, V_R, V_L), mark(CW1 - 0.15, V_R, V_L)), road, st_mark, 'LINEMARKING'),
-           element('IfcSurfaceFeature', 'Centre line (white, 3 m dash / 9 m gap)', merge(*[mark((CW0 + CW1) / 2, v, v + 3.0, 0.10) for v in dash]), road, st_mark, 'LINEMARKING')]
+rb_marks = [element('IfcSurfaceFeature', 'Edge lines (white, 12 cm)', merge(mark(CW0 + 0.15, V_R, V_L), mark(CW1 - 0.15, V_R, V_L)), None, st_mark, 'LINEMARKING'),
+           element('IfcSurfaceFeature', 'Centre line (white, 3 m dash / 9 m gap)', merge(*[mark((CW0 + CW1) / 2, v, v + 3.0, 0.10) for v in dash]), None, st_mark, 'LINEMARKING')]
 f.createIfcRelAdheresToElement(ifcopenshell.guid.new(), None, None, None, rb_pave, rb_marks)   # the markings are painted on the asphalt
 # safety barriers (N2 W2, W-beam on posts every 2 m) on both sides of the carriageway along the whole road,
 # over the bridge too: south on the edge beam (with a handrail at 1.20 m over the railway), north between the

@@ -2427,7 +2427,63 @@ async function main() {
       idsView.ov === 4 && idsView.ovRail && idsView.rows === 100 && /of 13,333$/.test(idsView.pager) && idsView.selected === idsView.wantSel && new RegExp(`of ${idsView.nReq1.toLocaleString('en')}$`).test(idsView.pagerReq)
       && idsView.allPartOf && idsView.searched === 1 && idsView.sorted === 'ascending' && idsView.issues === 2 && idsView.issueSel > 0 && idsView.openMs < 1500 && idsView.filterMs < 1500, JSON.stringify(idsView));
 
-    check('accessibility with the rail sample: Views, Issues, Settings, IDS, IDS editor (axe-core, #204)', Object.values(axe2).every((v) => !v.length), JSON.stringify(axe2).slice(0, 600));
+    // Schema validation (#341): Tools → Schema validation sends the model's file and the rule option to
+    // Python (stood in for: the real runtime was tested by hand); findings errors first with who should fix
+    // them, a finding selects its element, CSV/HTML, a BCF issue per rule. Road markings (IfcSurfaceFeature,
+    // not contained by rule) sit under the pavement they adhere to in the tree.
+    const svRes = await page2.evaluate(async () => {
+      const { python, viewer, state, issues } = window.onlineIfc, orig = python.runCodeResult;
+      const q = (s) => document.querySelector(s), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const rb = viewer.models.find((m) => m.name === '12-Road-bridge.ifc');
+      const marks = [...rb.elementIds].filter((id) => rb.typeName(id) === 'IfcSurfaceFeature');
+      const markParents = marks.map((id) => rb.typeName(rb.parent.get(id)));
+      const el = [...rb.elementIds][0];
+      let sent = null;
+      python.runCodeResult = async (code, { files }) => {
+        sent = { rules: /_sv_rules = True/.test(code) && /loadPackage/.test(code), check: /schema_check_json\("\/tmp\/validate\.ifc"/.test(code), path: files[0]?.path, bytes: files[0]?.text?.length || 0 };
+        return { result: JSON.stringify({ schema: 'IFC4X3_ADD2', rules: true, maxId: 10, seconds: 1, groups: [
+          { cat: 'where', rule: 'IfcDirection.MagnitudeGreaterZero', level: 'error', count: 3, items: [{ id: 14, cls: 'IfcDirection', el, elCls: 'IfcWall', msg: 'sizeof(...) > 0\n\nViolated by' }] },
+          { cat: 'ref', rule: null, level: 'error', count: 1, items: [{ id: el, cls: 'IfcWall', gid: 'G1', name: 'Wall', el, msg: 'Instance reference #999 used by instance #10 at attribute index 5 not found' }] }] }) };
+      };
+      const out = { markParents };
+      try {
+        q('[data-action="schema-check"]').click();
+        out.open = q('#sv-dialog').open;
+        q('#sv-model').value = String(rb.uid);
+        q('#sv-rules').checked = true;
+        q('[data-action="sv-run"]').click();
+        for (let i = 0; i < 50 && !q('#sv-results .qc-head'); i++) await sleep(50);
+      } finally { python.runCodeResult = orig; }
+      out.sent = sent;
+      out.heads = [...document.querySelectorAll('#sv-results .qc-head')].map((x) => `${x.className.split(' ')[1]}|${x.querySelector('.qc-name').textContent}|${x.querySelector('.sv-who').textContent}`);
+      out.summary = q('#sv-results p').textContent;
+      q('#sv-results .qc-head').click();
+      q('#sv-results .qc-items a').click();
+      out.sel = [...(state.selection.get(rb) || [])];
+      const before = issues.topics.length;
+      q('[data-action="sv-bcf"]').click();
+      for (let i = 0; i < 60 && issues.topics.length < before + 2; i++) await sleep(100);
+      out.issues = issues.topics.slice(before).map((x) => x.title);
+      q('#sv-dialog').close();
+      state.selection.clear();
+      return out;
+    });
+    const svDl = [];
+    for (const a of ['sv-csv', 'sv-html']) {
+      await page2.evaluate(() => document.querySelector('#sv-dialog').showModal());
+      const [dl] = await Promise.all([page2.waitForEvent('download'), page2.click(`[data-action="${a}"]`)]);
+      svDl.push({ name: dl.suggestedFilename(), text: fs.readFileSync(await dl.path(), 'utf8') });
+      await page2.evaluate(() => document.querySelector('#sv-dialog').close());
+    }
+    check('schema validation: file and EXPRESS rule option sent to Python, errors first with who fixes them, a finding selects its element, a BCF issue per rule (#341)',
+      svRes.open && svRes.sent?.rules && svRes.sent.check && svRes.sent.path === '/tmp/validate.ifc' && svRes.sent.bytes > 1000
+      && svRes.heads[0] === 'error|Broken reference|Authoring tool' && svRes.heads[1] === 'warning|WHERE rule – IfcDirection.MagnitudeGreaterZero|Modeller'
+      && /1 errors, 3 warnings – 1 for the authoring tool, 3 for the modeller/.test(svRes.summary) && svRes.sel.length === 1 && svRes.issues.length === 2 && svRes.issues.includes('Schema validation: Broken reference (1)'), JSON.stringify(svRes));
+    check('schema validation: CSV and HTML report of the findings; road markings under the pavement they adhere to (#341)',
+      /^schema-validation-12-Road-bridge-.*\.csv$/.test(svDl[0]?.name) && /IfcDirection\.MagnitudeGreaterZero/.test(svDl[0].text) && /2 more/.test(svDl[0].text)
+      && /<h3 class="error">Broken reference \(1\)<\/h3>/.test(svDl[1]?.text) && svRes.markParents.length === 2 && svRes.markParents.every((p) => p === 'IfcPavement'), JSON.stringify({ dl: svDl.map((d) => [d.name, d.text.slice(0, 300)]), marks: svRes.markParents }));
+
+    check('accessibility with the rail sample: Views, Issues, Settings, IDS, IDS editor (axe-core, #204)',Object.values(axe2).every((v) => !v.length), JSON.stringify(axe2).slice(0, 600));
     // Python (#150): a model whose load failed in the worker is sent again with the next run, and the
     // chosen model stays the active one (the build has no Python runtime: a stand-in worker answers)
     const pyFail = await page2.evaluate(async () => {
