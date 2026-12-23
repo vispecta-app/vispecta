@@ -179,6 +179,8 @@ export default {
   'err.number': '"{value}" n\'est pas un nombre.',
   'err.notIfc': 'Ce n\'est pas un fichier IFC (pas d\'en-tête ISO-10303-21), ou il est vide.',
   'msg.truncated': '{name} est incomplet : le fichier se termine avant END-ISO-10303-21 (coupé pendant l\'export ou le téléchargement ?). {n} éléments ont pu être lus – il peut manquer des parties du modèle.',
+  'msg.heightsLifted': '{name} : {n} éléments placés le long d\'un tracé ont été déplacés à la hauteur de son profil en long (web-ifc les place mal).',
+  'msg.sweptHeights': '{name} contient {n} solides qui suivent le profil en long d\'un tracé. Ils peuvent être dessinés à une mauvaise hauteur, ou manquer.',
   'msg.noGeometry': '{name} n\'a aucun élément avec une géométrie à afficher.',
   'merge.title': 'Fusionner des modèles',
   'merge.name': 'Nom du fichier',
@@ -2325,4 +2327,7 @@ export default {
   'dxl.blocks': "Un bloc par élément",
   'dxl.simplify': "Simplifier (mm)",
   'dxl.simplifyTitle': "Omettre les points plus proches de la ligne que cette valeur (0 = exact)",
+  'drw.depth': "Profondeur de vue (m)",
+  'drw.depthHint': "Dessiner les arêtes des éléments derrière la coupe jusqu'à cette distance (0 = désactivé)",
+  'drw.hiddenLines': "Lignes cachées en tirets",
 };

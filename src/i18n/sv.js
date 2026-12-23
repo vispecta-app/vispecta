@@ -179,6 +179,8 @@ export default {
   'err.number': '"{value}" är inget tal.',
   'err.notIfc': 'Det här är ingen IFC-fil (inget ISO-10303-21-huvud), eller så är den tom.',
   'msg.truncated': '{name} är ofullständig: filen slutar före END-ISO-10303-21 (avbruten vid export eller nedladdning?). {n} element kunde läsas – modellen kan sakna delar.',
+  'msg.heightsLifted': '{name}: {n} element placerade längs en linjeföring flyttades till höjden för dess profil (web-ifc placerar dem fel).',
+  'msg.sweptHeights': '{name} har {n} solider som följer profilen för en linjeföring. De kan ritas på fel höjd eller saknas.',
   'msg.noGeometry': '{name} har inga element med geometri att visa.',
   'merge.title': 'Slå ihop modeller',
   'merge.name': 'Filnamn',
@@ -2325,4 +2327,7 @@ export default {
   'dxl.blocks': "Ett block per element",
   'dxl.simplify': "Förenkla (mm)",
   'dxl.simplifyTitle': "Utelämna punkter som ligger närmare linjen än detta (0 = exakt)",
+  'drw.depth': "Siktdjup (m)",
+  'drw.depthHint': "Rita kanterna på elementen bakom snittet upp till detta avstånd (0 = av)",
+  'drw.hiddenLines': "Dolda linjer streckade",
 };

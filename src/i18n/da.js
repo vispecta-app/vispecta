@@ -91,7 +91,7 @@ export default {
   'err.noAttribute': 'Elementet har ingen attribut {key}.', 'err.nameRequired': 'Angiv et navn på egenskabssæt og egenskab.',
   'err.propExists': 'Der findes allerede en egenskab med navnet "{name}".', 'err.lastProperty': 'Et egenskabssæt skal have mindst én egenskab.',
   'err.boolean': '"{value}" er ikke en ja/nej-værdi (brug sand eller falsk).', 'err.integer': '"{value}" er ikke et heltal.',
-  'err.number': '"{value}" er ikke et tal.', 'err.notIfc': 'Dette er ikke en IFC-fil (ingen ISO-10303-21-header), eller den er tom.', 'msg.truncated': '{name} er ufuldstændig: filen slutter før END-ISO-10303-21 (afbrudt under eksport eller download?). {n} elementer kunne læses – modellen kan mangle dele.', 'msg.noGeometry': '{name} har ingen elementer med geometri at vise.',
+  'err.number': '"{value}" er ikke et tal.', 'err.notIfc': 'Dette er ikke en IFC-fil (ingen ISO-10303-21-header), eller den er tom.', 'msg.truncated': '{name} er ufuldstændig: filen slutter før END-ISO-10303-21 (afbrudt under eksport eller download?). {n} elementer kunne læses – modellen kan mangle dele.', 'msg.heightsLifted': '{name}: {n} elementer placeret langs en linjeføring er flyttet til højden af dens længdeprofil (web-ifc placerer dem forkert).', 'msg.sweptHeights': '{name} har {n} solider, der følger længdeprofilet af en linjeføring. De kan være tegnet i forkert højde eller mangle.', 'msg.noGeometry': '{name} har ingen elementer med geometri at vise.',
   'merge.title': 'Flet modeller',
   'merge.name': 'Filnavn', 'merge.replace': 'Erstat kildemodellerne i visningen med den flettede model',
   'merge.download': 'Download den flettede fil', 'merge.run': 'Flet',
@@ -1872,4 +1872,7 @@ export default {
   'dxl.blocks': "Én blok pr. element",
   'dxl.simplify': "Forenkl (mm)",
   'dxl.simplifyTitle': "Udelad punkter, der ligger tættere end dette på linjen (0 = præcis)",
+  'drw.depth': "Synsdybde (m)",
+  'drw.depthHint': "Tegn kanterne af elementerne bag snittet op til denne afstand (0 = fra)",
+  'drw.hiddenLines': "Skjulte linjer stiplet",
 };

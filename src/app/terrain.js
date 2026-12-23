@@ -553,6 +553,9 @@ export async function openIfcFiles(list, keys = null, { fit = true } = {}) {
         // tell when the file is cut off or has nothing to show, instead of silently showing less
         if (model.truncated) toast(t('msg.truncated', { name: file.name, n: fmtNum(model.elementIds.size) }));
         else if (!model.elementIds.size && !model.alignments.length && !model.annotationLines) toast(t('msg.noGeometry', { name: file.name }));
+        // heights along an alignment that web-ifc gets wrong (#406): what was corrected, and what could not be
+        if (model.heights?.lifted) toast(t('msg.heightsLifted', { name: file.name, n: fmtNum(model.heights.lifted) }), true);
+        if (model.heights?.sweeps) toast(t('msg.sweptHeights', { name: file.name, n: fmtNum(model.heights.sweeps) }));
         // Build the picking index (BVH) in the background so the first click is instant
         // (not for a model that was closed again in the meantime: that would cost seconds for nothing)
         setTimeout(() => { if (!viewer.models.includes(model)) return; try { model.pickTargets(); } catch { /* built on first pick instead */ } }, 300);

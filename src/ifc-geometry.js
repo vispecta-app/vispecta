@@ -13,6 +13,7 @@
 // Geometry that many elements share (type geometry / mapped items: sleepers, bolts, posts) is kept
 // once with a matrix per element (#60): an instanced bucket, drawn with one THREE.InstancedMesh.
 import { WebIFC } from './webifc.js'; // loaded by the caller first (getApi, or the worker)
+import { heightFixes } from './linear-placement.js';
 
 /** expressIDs of all objects that can have geometry (same set as StreamAllMeshes, without spaces). */
 const GEOMETRY_TYPES = ['IFCSITE', 'IFCBUILDING', 'IFCBUILDINGSTOREY', 'IFCFACILITY', 'IFCFACILITYPART', 'IFCBRIDGE', 'IFCROAD', 'IFCRAILWAY',
@@ -254,6 +255,7 @@ export async function buildGeometry(api, modelID, { progress = () => {}, pause =
     const expressID = flatMesh.expressID;
     if (prefix) spaceIds.add(expressID);
     const n = flatMesh.geometries.size();
+    const lift = heights.lifts.get(expressID) || 0;
     const mine = [];
     const ext = [Infinity, Infinity, -Infinity, -Infinity]; // x0, z0, x1, z1 in plan
     for (let i = 0; i < n; i++) {
@@ -268,13 +270,15 @@ export async function buildGeometry(api, modelID, { progress = () => {}, pause =
       // Spaces (IfcSpace) are semi-transparent so they don't hide the building.
       if (!colors.has(key)) colors.set(key, { color: [c.x, c.y, c.z], opacity: prefix ? Math.min(c.w, 0.25) : c.w });
 
+      let ft = pg.flatTransformation;
+      if (lift) { ft = Array.from(ft); ft[13] += lift; lifted.add(expressID); } // three.js Y is IFC Z
       if (geomCache.get(gid) === g) {
-        const m = Float32Array.from(pg.flatTransformation);
+        const m = Float32Array.from(ft);
         // small shared geometry: drawn instanced if it is used often enough (decided once all are read)
         g.box ||= localBox(verts);
         for (const [x, y, z] of g.box) extend(ext, m[0] * x + m[4] * y + m[8] * z + m[12], m[2] * x + m[6] * y + m[10] * z + m[14]);
         mine.push({ key, id: expressID, gid, g, m });
-      } else mine.push({ key, id: expressID, ...transformVerts(verts, pg.flatTransformation, ext), idx });
+      } else mine.push({ key, id: expressID, ...transformVerts(verts, ft, ext), idx });
     }
     // the element's centre in plan (three.js: x and z) decides its cell
     const cx = (ext[0] + ext[2]) / 2, cz = (ext[1] + ext[3]) / 2;
@@ -283,6 +287,10 @@ export async function buildGeometry(api, modelID, { progress = () => {}, pause =
 
   // Stream geometry in batches so the progress can be reported during large models.
   const productIds = listProductIds(api, modelID);
+  // heights along alignments that web-ifc gets wrong (#406); never a reason not to show the model
+  let heights = { lifts: new Map(), sweeps: 0 };
+  const lifted = new Set(); // the elements with geometry that were lifted
+  try { heights = heightFixes(api, modelID, productIds); } catch (e) { console.warn('alignment heights', e); }
   const BATCH = 1500;
   for (let s0 = 0; s0 < productIds.length; s0 += BATCH) {
     streamMeshes(api, modelID, productIds.slice(s0, s0 + BATCH), (fm) => onMesh(fm, ''));
@@ -300,5 +308,5 @@ export async function buildGeometry(api, modelID, { progress = () => {}, pause =
 
   const merged = mergePieces(pieces, colors);
   pieces.length = 0;
-  return { buckets: merged, spaceIds: [...spaceIds], coordMatrix: [...api.GetCoordinationMatrix(modelID)] };
+  return { buckets: merged, spaceIds: [...spaceIds], coordMatrix: [...api.GetCoordinationMatrix(modelID)], heights: { lifted: lifted.size, sweeps: heights.sweeps } };
 }

@@ -179,6 +179,8 @@ export default {
   'err.number': '"{value}" is geen getal.',
   'err.notIfc': 'Dit is geen IFC-bestand (geen ISO-10303-21-header), of het is leeg.',
   'msg.truncated': '{name} is onvolledig: het bestand eindigt vóór END-ISO-10303-21 (afgebroken bij export of download?). {n} elementen konden worden gelezen – er kunnen delen van het model ontbreken.',
+  'msg.heightsLifted': '{name}: {n} elementen langs een alignement zijn verplaatst naar de hoogte van het lengteprofiel (web-ifc plaatst ze verkeerd).',
+  'msg.sweptHeights': '{name} heeft {n} volumes die het lengteprofiel van een alignement volgen. Ze kunnen op een verkeerde hoogte staan of ontbreken.',
   'msg.noGeometry': '{name} heeft geen elementen met geometrie om te tonen.',
   'merge.title': 'Modellen samenvoegen',
   'merge.name': 'Bestandsnaam',
@@ -2325,4 +2327,7 @@ export default {
   'dxl.blocks': "Eén blok per element",
   'dxl.simplify': "Vereenvoudigen (mm)",
   'dxl.simplifyTitle': "Punten weglaten die dichter dan dit bij de lijn liggen (0 = exact)",
+  'drw.depth': "Kijkdiepte (m)",
+  'drw.depthHint': "De randen van de elementen achter de doorsnede tekenen tot deze afstand (0 = uit)",
+  'drw.hiddenLines': "Verborgen lijnen gestreept",
 };
