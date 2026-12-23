@@ -1,7 +1,8 @@
-// The app's user interface: start-up, opening files, the toolbar and its menus, selection, the
-// tree and properties, projects, measuring, merge, Python, the status bar and undo. The larger
-// areas live in src/app/ (#63): core.js (shared helpers and state) and one module per area; they
-// import from each other and from here, so only functions are used across the cycle at start-up.
+// The app's user interface: start-up, the toolbar and its menus, selection, projects, settings,
+// ortho/X-ray/storeys, the status bar and undo. The other areas live in src/app/ (#63, #119):
+// core.js (shared helpers and state) and one module per area (files, tree, props, measure, merge,
+// python …); they import from each other and from here, so only functions are used across the
+// cycle at start-up.
 import * as THREE from 'three';
 // Typefaces of the visual identity, bundled with the app (no requests to font services);
 // Latin and Latin Extended cover the European languages, the rest falls back to system fonts
@@ -20,43 +21,38 @@ import '@fontsource/jetbrains-mono/latin-ext-400.css';
 import '@fontsource/jetbrains-mono/latin-500.css';
 import '@fontsource/jetbrains-mono/latin-ext-500.css';
 // Vispecta – user interface.
-import { loadIfcFile } from './ifc.js';
-import { isSpatialType, KIND_TYPES, COLOR_STYLES, colorStyle, OKABE_ITO, RENDER_STYLES } from './model.js';
+import { COLOR_STYLES, colorStyle, OKABE_ITO, RENDER_STYLES } from './model.js';
 import { LIGHT_PRESETS } from './viewer.js';
 import { t, getLang, setLang, applyStaticTranslations, fmtNum, decimalSign } from './i18n.js';
-import { PythonPanel } from './scripting.js';
-import { MeasureTool } from './measure.js';
 import { WalkMode } from './walk.js';
 import { ViewsPanel } from './views.js';
 import { QtoTable } from './qto.js';
-import { mergeIfcBlobs } from './merge.js';
-import { splitIfcBlob } from './split.js';
-import { CAD_FILE, drawings, drawingsAfterModels, openCadFiles, removeDrawing } from './app/cad.js';
+import { drawings, openCadFiles, removeDrawing } from './app/cad.js';
 import { clearSight, openSightDialog, runSight } from './app/sight.js';
 import { openQcDialog, qcCsv, runQc } from './app/qc.js';
 import { clashActions, clashState, restoreClashes } from './app/clash.js';
-import { exportTrack, openTrackReport, renderTrackParams, toggleTrackParams, trackParamsShown } from './app/track.js';
+import { exportTrack, openTrackReport, toggleTrackParams } from './app/track.js';
 import { boxSelect, initBoxSelect, setBoxSelect } from './app/boxselect.js';
-import { closeNotes, initNotes, notes, notesActions, notesCancel, notesClick } from './app/notes.js';
+import { initNotes, notes, notesActions, notesCancel, notesClick } from './app/notes.js';
 import { ContextMenu } from './contextmenu.js';
-import { layersView, openInspector } from './app/inspect.js';
+import { openInspector } from './app/inspect.js';
 import { renderVersion } from './version.js';
 import { ProjectManager } from './projects.js';
 import { History } from './history.js';
 import { FilterPanel } from './filters.js';
 import { IssuesPanel } from './issues.js';
-import { AlignmentLayer, pointAt, heightAt, stationAt, sAtStation, formatStation, setStationFormat, stationFormat, STATION_FORMATS } from './alignment.js';
+import { AlignmentLayer, stationAt, formatStation, setStationFormat, stationFormat, STATION_FORMATS } from './alignment.js';
 import { customDefs, addDefs } from './crs.js';
 import { ViewCube } from './viewcube.js';
 import { initA11y, treeKeyboard } from './a11y.js';
 import { initFloating } from './floating.js';
 import { setIdsColors } from './ids.js';
 import { showComparison, setCompareColors } from './compare.js';
-import { $, $$, EYE, EYE_OFF, ICONS, PALETTE, setCheck, addCloseX, download, h, state, toast, viewer, withLoading } from './app/core.js';
-import { chosenIds, comparison, dropStaleChecks, endComparison, idsProjectState, openCompareDialog, openIdsDialog, renderComparison, restoreIdsResults, runCompare, runIds, showIdsOverview } from './app/checks.js';
+import { $, $$, ICONS, PALETTE, setCheck, addCloseX, download, h, state, toast, viewer, withLoading } from './app/core.js';
+import { chosenIds, comparison, endComparison, idsProjectState, openCompareDialog, openIdsDialog, renderComparison, restoreIdsResults, runCompare, runIds, showIdsOverview } from './app/checks.js';
 import { openIdsEditor } from './app/idseditor.js';
 import { annotEdits, drawDims, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
-import { closeTracker, flipDriveDir, openTracker, sectionAtTracker, setDrivePlaying, tracker, trackerAlignmentsChanged } from './app/station.js';
+import { closeTracker, flipDriveDir, openTracker, sectionAtTracker, setDrivePlaying, tracker } from './app/station.js';
 import { exportPlanSheets, openPlanSheets, togglePlanFrames } from './app/plansheets.js';
 import { exportSheet, openSheets, setSheets, sheetsToJSON } from './app/sheets.js';
 import { exportProfile, openProfileDialog, openProfileViewer, profilePath, profNotes, profNotesFromJSON, profNotesToJSON, showProfile } from './app/profile.js';
@@ -64,21 +60,18 @@ import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, li
 import { addStationPlane, allAlignments, alnLabel, autoSecView, renderPlanes, secViewer } from './app/sections.js';
 import { openSetsDialog, setsFromJSON, setsToJSON, stationSets } from './app/stationsets.js';
 import { flagSelected, flags, flagsMerge, flagsRestore, flagsToJSON, renderFlags } from './app/flags.js';
-import { groupOf, modelTitle, newModelGroup, renderModels } from './app/browser.js';
+import { groupOf, newModelGroup, renderModels } from './app/browser.js';
 import { crsChanged, openCrsOverview, projectCrsChosen, setProjectCrsChosen, updateCrsChip } from './app/crs.js';
-import { buildTerrain, openIfcFiles, openTerrainDialog, openVolumeDialog, openMeshFiles, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, terrainFromGeoTiff, terrainFromLandXml, alignmentsFromLandXml, volumeCsv } from './app/terrain.js';
-import { plyHasFaces } from './mesh.js';
+import { buildTerrain, openIfcFiles, openTerrainDialog, openVolumeDialog, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, volumeCsv } from './app/terrain.js';
 import { endMovePick, modelMoves, movePick, movePickClick, movesFromJSON, movesToJSON, setMove } from './app/move.js';
-import { CLOUD_FILE, cloudSettings, cloudsChanged, fileHandles, fileId, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
+import { cloudSettings, cloudsChanged, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
 import { corridor, findInCorridor, openCorridorDialog, renderCorridorHits, setCorridorHits, showCorridor } from './app/corridor.js';
-import { openCopyPset } from './app/copypset.js';
-import { applyWorkArea, setWorkAreas, workAreasJSON } from './app/workarea.js';
+import { setWorkAreas, workAreasJSON } from './app/workarea.js';
 import { openDataExport } from './app/dataexport.js';
 import { openMeshExport } from './app/meshexport.js';
 import { openDashboard } from './app/dashboard.js';
 import { applyScheduleState, openSchedule, scheduleState } from './app/schedule.js';
-import { boreholePanel, openGeotech } from './app/geotech.js';
-import { boreholeOf } from './geotech.js';
+import { openGeotech } from './app/geotech.js';
 import { openSubLayer } from './app/sublayer.js';
 import { initShortcuts, openShortcuts, applyKeys, shortcutFor } from './app/shortcuts.js';
 import { initPalette } from './app/palette.js';
@@ -86,10 +79,15 @@ import { queryMatches } from './scenequery.js';
 import { openCobieDialog } from './app/cobie.js';
 import { presentClick, renderPresentation } from './app/present.js';
 import { clearReportLogo, reportLogo, setReportLogo } from './logo.js';
+import { closeMeasure, lastMeasureMode, measure, setMeasureMode } from './app/measure.js';
+import { applyTreeSelection, descendantIds, refreshTreeEyes, renderClasses, renderTree, revealInTree, treeRegistry } from './app/tree.js';
+import { renderProps } from './app/props.js';
+import { python } from './app/python.js';
+import { openMergeDialog, openSplitDialog, runMerge, runSplit } from './app/merge.js';
+import { afterModelsChanged, openFiles, openSamples, updateAlignments } from './app/files.js';
 
 
 
-export const measure = new MeasureTool(viewer, $('#viewport'));
 // view cube (#84): top right corner, can be turned off under View (remembered)
 const VIEWCUBE_KEY = 'onlineifc.viewcube';
 const viewCube = new ViewCube(viewer, { onHome: () => viewer.setView('iso') });
@@ -109,7 +107,7 @@ walk.addEventListener('change', () => {
   renderStatus();
 });
 walk.addEventListener('speed', () => renderStatus());
-const alignmentLayer = new AlignmentLayer(viewer, $('#viewport'));
+export const alignmentLayer = new AlignmentLayer(viewer, $('#viewport'));
 measure.alignments = alignmentLayer;
 
 // ===================================================================== language
@@ -177,383 +175,6 @@ function restorePanels() {
 restorePanels();
 narrow.addEventListener?.('change', restorePanels);
 
-// ======================================================================== files
-
-async function openFiles(files) {
-  const all = [...files];
-  const list = all.filter((f) => /\.(ifc|ifczip|ifcxml)$/i.test(f.name));
-  const workspaces = all.filter((f) => /\.json$/i.test(f.name));
-  const bcfs = all.filter((f) => /\.(bcf|bcfzip)$/i.test(f.name));
-  // .xml: an IDS file while the IDS dialog is open, else LandXML (surface -> terrain #45, alignments #174)
-  const xmls = all.filter((f) => /\.xml$/i.test(f.name) && !$('#ids-dialog').open);
-  const landxmls = [];
-  for (const f of xmls) { try { if (/<LandXML\b/i.test(await f.slice(0, 4096).text())) landxmls.push(f); } catch { /* not readable */ } }
-  const idss = all.filter((f) => /\.ids$/i.test(f.name) || (/\.xml$/i.test(f.name) && $('#ids-dialog').open));
-  // meshes (#330): OBJ, and PLY with faces (a PLY without faces is a point cloud), with their MTL files and textures
-  const meshes = [];
-  for (const f of all) if (/\.obj$/i.test(f.name) || (/\.ply$/i.test(f.name) && plyHasFaces(new Uint8Array(await f.slice(0, 65536).arrayBuffer())))) meshes.push(f);
-  const meshParts = meshes.length ? all.filter((f) => /\.(mtl|png|jpe?g|webp|bmp)$/i.test(f.name)) : [];
-  const clouds = all.filter((f) => CLOUD_FILE.test(f.name) && !meshes.includes(f)); // point clouds (#27)
-  const tiffs = all.filter((f) => /\.tiff?$/i.test(f.name)); // height models (DHM GeoTIFF, #92) or orthophotos
-  // world files (.tfw …) go with the TIFF of the same name: the georeference of an orthophoto without GeoTIFF tags
-  const worlds = all.filter((f) => /\.(tfw|tifw|tiffw|wld)$/i.test(f.name));
-  for (const w of worlds) {
-    const base = w.name.replace(/\.[^.]+$/, '').toLowerCase();
-    const tif = tiffs.find((f) => f.name.replace(/\.[^.]+$/, '').toLowerCase() === base);
-    if (tif) tif.__world = await w.text();
-  }
-  const cads = all.filter((f) => CAD_FILE.test(f.name)); // DWG / DXF drawings (#135)
-  const rest = all.filter((f) => ![list, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads, meshes, meshParts].some((g) => g.includes(f)));
-  if (rest.length) toast(t('msg.unknownFiles', { names: rest.map((f) => f.name).join(', ') }));
-  if (!list.length && !workspaces.length && !bcfs.length && !idss.length && !clouds.length && !landxmls.length && !tiffs.length && !cads.length && !meshes.length) return;
-  if (list.length) await openIfcFiles(list);
-  if (clouds.length) await openCloudFiles(clouds, { ask: true });
-  if (meshes.length) await openMeshFiles(meshes, meshParts);
-  if (cads.length) await openCadFiles(cads);
-  for (const f of landxmls) {
-    // alignments (#174) and/or a surface (terrain, #45): a file with both gives both
-    const text = await f.text();
-    const hasAlignments = /<Alignments\b/i.test(text), hasSurface = /<Surface\b/i.test(text);
-    if (hasAlignments) await alignmentsFromLandXml(f, text);
-    if (hasSurface || !hasAlignments) await terrainFromLandXml(f);
-  }
-  if (tiffs.length) {
-    const { isOrthophoto } = await import('./raster.js');
-    const orthos = [];
-    for (const f of tiffs) { if (await isOrthophoto(f)) orthos.push(f); else await terrainFromGeoTiff(f); }
-    if (orthos.length) await openCadFiles(orthos, { offerGroup: true });
-  }
-  for (const w of workspaces) await views.openWorkspace(w);
-  for (const b of bcfs) {
-    await issues.importFile(b);
-    $('.tab[data-tab="issues"]').click();
-  }
-  if (idss.length) {
-    // put the IDS file into the IDS dialog and open it
-    const dt = new DataTransfer();
-    dt.items.add(idss[0]);
-    if (!$('#ids-dialog').open) openIdsDialog();
-    if ($('#ids-dialog').open) $('#ids-file').files = dt.files;
-  }
-}
-
-// "Try it with sample models": the site serves the sample files itself (public/samples) and they are
-// opened like local files.
-// - scene: buildingSMART's IFC 4.3 sample scene (CC BY 4.0) with Vispecta's alignments Track and
-//   Road, grouped into infrastructure and building
-// - cbbt: the Chesapeake Bay Bridge-Tunnel test model from buildingSMART's community samples (MIT,
-//   synthetic, geometry from OpenStreetMap) – 26 MB, two alignments of 31 km (#41)
-// - rail: Vispecta's fictitious double-track railway after Banedanmark norms, one IFC file per
-//   discipline and a survey point cloud (LAZ in UTM coordinates), opened at the bridge
-const SAMPLES = {
-  scene: {
-    dir: 'samples/simple-scene/',
-    files: ['Infra-Bridge', 'Infra-Electrical', 'Infra-Landscaping', 'Infra-Plumbing', 'Infra-Rail', 'Infra-Alignment', 'Infra-Road', 'Building-Architecture', 'Building-Hvac', 'Building-Landscaping', 'Building-Structural'],
-    groups: [['samples.infra', /^Infra-/], ['samples.building', /^Building-/]],
-  },
-  cbbt: {
-    dir: 'samples/chesapeake/',
-    files: ['chesapeake_bay_bridge_tunnel_4x3'],
-    // the corridor is 31 km long: start at Island #1 (station 6+083 on the northbound alignment)
-    focus: { station: 6083, back: 120, side: 90, up: 70 },
-  },
-  rail: {
-    dir: 'samples/double-track-railway/',
-    files: ['01-Alignment', '02-Track', '03-Earthworks', '04-Drainage', '05-Bridge', '06-Overhead-line', '07-Cables', '08-Terrain', '09-Landscape',
-      '11-Power-line', '12-Road-bridge', '13-Geotechnics', '14-Utilities', '15-Breaklines'],
-    clouds: ['10-Survey.laz'],
-    groups: [['samples.grpTrack', /^0[1267]-/], ['samples.grpCivil', /^(0[345]|1[245])-/], ['samples.grpLand', /^(0[89]|1[13])-/]],
-    // the bridge at 12+195–12+215, from the north-west, a little above the line
-    focus: { station: 12205, back: 28, side: 30, up: 9 },
-  },
-};
-async function openSamples(key = 'scene') {
-  const set = SAMPLES[key] || SAMPLES.scene;
-  let files, clouds;
-  try {
-    [files, clouds] = await withLoading(async (progress) => {
-      let done = 0;
-      const names = [...set.files.map((n) => `${n}.ifc`), ...(set.clouds || [])];
-      progress(t('samples.loading'), 0);
-      const all = await Promise.all(names.map(async (name) => {
-        const res = await fetch(`${set.dir}${name}`);
-        if (!res.ok) throw new Error(`${name}: ${res.status}`);
-        const file = new File([await res.blob()], name, { type: /\.ifc$/i.test(name) ? 'application/x-step' : 'application/octet-stream' });
-        progress(t('samples.loading'), ++done / names.length);
-        return file;
-      }));
-      return [all.slice(0, set.files.length), all.slice(set.files.length)];
-    });
-  } catch (err) { toast(t('samples.failed', { error: err.message || err })); return; }
-  const before = new Set(viewer.models);
-  await openIfcFiles(files);
-  if (clouds.length) await openCloudFiles(clouds);
-  const added = viewer.models.filter((m) => !before.has(m));
-  for (const [name, re] of set.groups || []) {
-    const models = added.filter((m) => re.test(m.name));
-    if (!models.length) continue;
-    const g = { id: `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, name: t(name), visible: true, open: true };
-    state.modelGroups.push(g);
-    for (const m of models) { m.groupId = g.id; m.setGroupHidden(false); }
-  }
-  afterModelsChanged();
-  const al = set.focus && added.flatMap((m) => m.alignments || [])[0];
-  if (al) {
-    // look at a point of the alignment from behind, to the side and above
-    const { station, back, side, up } = set.focus;
-    const s = sAtStation(al, station);
-    const p = pointAt(al, s);
-    const z = heightAt(al, s) ?? 0;
-    const at = viewer.fromIfc(p.x, p.y, z);
-    const eye = viewer.fromIfc(p.x - p.dx * back - p.dy * side, p.y - p.dy * back + p.dx * side, z + up);
-    viewer.flyTo(eye, at); // replaces the zoom to everything that loading started
-  }
-  projects.touch?.();
-}
-
-// ------------------------------------------------------------- length units
-// Some exporters write a length unit that does not match the coordinates (e.g. "millimetre" while
-// the coordinates are metres). Such a model is shown 1000× too small and far from the others, and the
-// view breaks down when zooming. checkUnits() detects the obvious cases and corrects them.
-const UNIT_SCALES = [1, 0.001, 0.01, 0.3048];
-const unitLabel = (sc) => ({ 1: 'm', 0.001: 'mm', 0.01: 'cm', 0.3048: 'ft' })[+sc.toPrecision(6)] || `${+sc.toPrecision(4)} m`;
-
-/** The model's local origin in metres (as it would be with the unit correction f). */
-function modelOrigin(m, f = m.unitFix) {
-  return new THREE.Vector3().setFromMatrixPosition(m.rawCoordMatrix.clone().invert()).multiplyScalar(f);
-}
-/** Corrections that turn the declared unit into one of the usual ones. */
-function unitCandidates(m) {
-  const s = m.declaredLengthScale ?? 1;
-  return UNIT_SCALES.filter((r) => Math.abs(r - s) / r > 1e-6).map((r) => r / s);
-}
-
-// ------------------------------------------------------------- coordinates far apart (#28)
-// Models of one project overlap or touch, even long track models. After loading, the models are
-// grouped by the gap between their boxes (not their centres); a group more than `coordWarnM` from
-// the main group probably uses another coordinate system or project base point.
-let coordWarnM = 1000;
-try { const v = +localStorage.getItem('onlineifc.coordWarnM'); if (v > 0) coordWarnM = v; } catch { /* ignore */ }
-
-function boxGap(a, b) {
-  const dx = Math.max(0, a.min.x - b.max.x, b.min.x - a.max.x);
-  const dy = Math.max(0, a.min.y - b.max.y, b.min.y - a.max.y);
-  const dz = Math.max(0, a.min.z - b.max.z, b.min.z - a.max.z);
-  return Math.hypot(dx, dy, dz);
-}
-
-/** Why a model may lie apart from the others (an i18n key), from its georeferencing and the offset. */
-function farCause(m, others) {
-  const mine = !!m.georef?.map, theirs = others.some((o) => o.georef?.map);
-  if (mine && !theirs) return 'coord.causeMapThis';
-  if (!mine && theirs) return 'coord.causeMapOthers';
-  if (mine && others.every((o) => o.georef?.map)) {
-    // all georeferenced: in different map coordinate systems (CRS), or far apart in the same one
-    const crs = (x) => x.georef.map.crs || '';
-    const theirsCrs = [...new Set(others.map(crs).filter(Boolean))];
-    if (crs(m) && theirsCrs.length && !theirsCrs.includes(crs(m))) return { key: 'coord.causeCrs', vars: { mine: crs(m), theirs: theirsCrs.join(', ') } };
-    return 'coord.causeMapApart';
-  }
-  // the offset between the models is about the eastings/northings of a map conversion: one model is
-  // in map coordinates, the other in local coordinates
-  const c = (x) => viewer.toIfc(x.getBox().getCenter(new THREE.Vector3())); // IFC coordinates, as placed
-  const a = c(m), d = Math.hypot(...['x', 'y'].map((k) => a[k] - (others.reduce((s, o) => s + c(o)[k], 0) / others.length)));
-  for (const g of [m, ...others].map((x) => x.georef?.map).filter(Boolean)) {
-    const en = Math.hypot(g.eastings * g.mapScale, g.northings * g.mapScale);
-    if (en > 0 && Math.abs(d - en) < en * 0.02) return 'coord.causeMapLocal';
-  }
-  return 'coord.causeBase';
-}
-
-/**
- * The box of a model in the coordinates it claims: map coordinates (easting, northing, height)
- * when it has an IfcMapConversion, else its IFC coordinates. Two georeferenced models with local
- * IFC coordinates around 0,0 can lie far apart on the map; a model without a map conversion next
- * to one with it shows as far apart when it is placed in local coordinates. null: no geometry.
- */
-function claimedBox(m) {
-  const b = m.getBox();
-  if (b.isEmpty()) return null;
-  const out = new THREE.Box3();
-  for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
-    const q = viewer.toIfc(new THREE.Vector3(x, y, z));
-    const mp = m.georef?.map ? m.toMap(q) : null;
-    out.expandByPoint(mp ? new THREE.Vector3(mp.e, mp.n, mp.h) : new THREE.Vector3(q.x, q.y, q.z));
-  }
-  return out;
-}
-
-export const causeText = (c) => (typeof c === 'string' ? t(c) : t(c.key, c.vars));
-
-export function checkCoordinates({ announce = true } = {}) {
-  const boxes = new Map();
-  for (const m of viewer.models) { const b = m.visible ? claimedBox(m) : null; if (b) boxes.set(m, b); }
-  const ms = [...boxes.keys()];
-  for (const m of viewer.models) if (!boxes.has(m)) m.coordWarning = null;
-  // groups: models whose boxes are within coordWarnM of each other (single linkage)
-  const groups = [];
-  for (const m of ms) {
-    const near = groups.filter((g) => g.some((o) => boxGap(boxes.get(m), boxes.get(o)) <= coordWarnM));
-    const merged = [m, ...near.flat()];
-    for (const g of near) groups.splice(groups.indexOf(g), 1);
-    groups.push(merged);
-  }
-  const prev = new Map(viewer.models.map((m) => [m, m.coordWarning]));
-  for (const m of ms) m.coordWarning = null;
-  if (groups.length > 1) {
-    // the main group: the most models, then the largest extent
-    const size = (g) => g.reduce((b, m) => b.union(boxes.get(m)), new THREE.Box3()).getSize(new THREE.Vector3()).length();
-    groups.sort((a, b) => b.length - a.length || size(b) - size(a));
-    const main = groups[0];
-    for (const g of groups.slice(1)) {
-      for (const m of g) {
-        const d = Math.min(...main.map((o) => boxGap(boxes.get(m), boxes.get(o))));
-        m.coordWarning = { km: d / 1000, cause: farCause(m, main), dismissed: prev.get(m)?.dismissed || false };
-      }
-    }
-  }
-  if (announce) {
-    const fresh = ms.filter((m) => m.coordWarning && !prev.get(m));
-    for (const m of fresh.slice(0, 3)) toast(`${t('coord.far', { name: m.alias || m.name, km: m.coordWarning.km.toFixed(1) })} ${causeText(m.coordWarning.cause)}`);
-  }
-  renderModels();
-}
-
-export function checkUnits(model) {
-  const others = viewer.models.filter((m) => m !== model);
-  const near = (a, fa, b, fb) => modelOrigin(a, fa).distanceTo(modelOrigin(b, fb));
-  const toMetre = (m, f) => Math.abs((m.declaredLengthScale ?? 1) * f - 1) < 1e-6;
-  let fix = null;
-  // 1) on its own: a model of a few metres whose origin lies at projected coordinates (≥ 100 km)
-  //    once corrected, or a model of thousands of kilometres
-  if (model.unitFix === 1) {
-    const size = model.getBox().getSize(new THREE.Vector3()).length();
-    for (const f of unitCandidates(model)) {
-      const o = modelOrigin(model, f);
-      const horiz = Math.max(Math.abs(o.x), Math.abs(o.z));
-      if (f > 1 && size < 50 && size * f < 50000 && horiz >= 1e5 && horiz < 2e7) { fix = { model, f }; break; }
-      if (f < 1 && size > 1e6 && size * f < 1e5) { fix = { model, f }; break; }
-    }
-  }
-  // 2) compared with the models already loaded: one is very far away, and a unit correction (of
-  //    this model or of the other one) brings them together. Corrections to metres are preferred.
-  if (!fix && others.length) {
-    const d0 = Math.min(...others.map((o) => near(model, model.unitFix, o, o.unitFix)));
-    if (d0 > 20000) {
-      let best = { score: Infinity };
-      // both origins must be at projected coordinates (≥ 100 km from 0,0): scaling moves everything
-      // towards 0,0, so a model at a local origin would otherwise "attract" any other model
-      const far = (m, f) => { const o = modelOrigin(m, f); return Math.hypot(o.x, o.z) >= 1e5; };
-      const consider = (d, m, f) => {
-        if (!far(m, f) || !others.concat(model).filter((x) => x !== m).some((x) => far(x, x.unitFix))) return;
-        const score = d * (toMetre(m, f) ? 1 : 10); if (d < 5000 && d < d0 / 50 && score < best.score) best = { score, model: m, f };
-      };
-      for (const o of others) {
-        for (const f of unitCandidates(model)) consider(near(model, f, o, o.unitFix), model, f);
-        for (const g of unitCandidates(o)) consider(near(model, model.unitFix, o, g), o, g);
-      }
-      if (best.model) fix = best;
-    }
-  }
-  if (!fix) return;
-  viewer.setUnitFix(fix.model, fix.f);
-  const declared = fix.model.declaredLengthScale ?? 1;
-  toast(t('units.fixed', { name: fix.model.name, declared: unitLabel(declared), shown: unitLabel(declared * fix.f) }));
-}
-
-/** Loads IFC bytes (e.g. produced by Python) into the viewer, optionally replacing a model. */
-export async function loadBytes(name, data, { replace = null } = {}) {
-  const blob = data instanceof Blob ? data : new Blob([data]);
-  let key = null;
-  if (projects.enabled) { try { key = await projects.keyOf(blob); } catch { key = null; } }
-  const model = await withLoading((progress) => loadIfcFile({ name, data: blob }, { onProgress: progress, geometryCache: key ? projects.geometryCacheFor(key) : null }));
-  if (key) { if (replace) projects.modelReplaced(replace, model, blob, key); else projects.modelAdded(model, blob, key); }
-  if (replace) {
-    viewer.replaceModel(replace, model);
-    // Express IDs survive the round trip through IfcOpenShell, so the selection can be kept
-    const prev = state.selection.get(replace);
-    state.selection.delete(replace);
-    if (prev) {
-      const kept = [...prev].filter((id) => model.elementIds.has(id) || model.parent.has(id));
-      if (kept.length) state.selection.set(model, new Set(kept));
-    }
-    if (state.active?.model === replace) state.active = { model, id: state.active.id };
-    searchIndex.delete(replace);
-    if (model.move) crsChanged({ quiet: true }); // placed again with its move (#326)
-  } else {
-    viewer.addModel(model);
-  }
-  if (state.spacesVisible) model.show(model.spaceIds);
-  afterModelsChanged();
-  return model;
-}
-
-export function updateAlignments() {
-  const all = allAlignments().filter((a) => !a.hidden); // a drawn line can be hidden (#74)
-  // the line being drawn
-  if (lineTool.active && lineTool.pts.length >= 2) all.push(makePath('…', lineTool.pts));
-  alignmentLayer.set(all);
-  setCheck($('#alignments-check'), alignmentLayer.visible);
-  setCheck($('#trackparams-check'), trackParamsShown());
-  renderTrackParams(); // the track parameters follow the alignments (#137)
-  trackerAlignmentsChanged();
-}
-
-export function afterModelsChanged() {
-  updateAlignments();
-  // undo (#67): a model was opened or removed – the history starts from the state as it is now
-  setTimeout(() => history.commit(), 0);
-  dropStaleChecks();
-  drawingsAfterModels();
-  $('#welcome').hidden = viewer.models.length + viewer.clouds.length + drawings.length > 0;
-  if (!viewer.models.length && !viewer.clouds.length) renderRecentProjects();
-  renderProjectBar();
-  if (state.storey && !viewer.models.includes(state.storey.model)) state.storey = null;
-  updateStoreyMenu();
-  applyWorkArea(); // the work area is stored in IFC coordinates: the origin may have changed
-  renderAll();
-}
-
-for (const input of [$('#file-input'), $('#file-input-2')]) {
-  input.addEventListener('change', (e) => { openFiles(e.target.files); e.target.value = ''; });
-}
-
-// Drag and drop: files can be dropped anywhere in the window at any time.
-// Capture phase, so editors (Python, CodeMirror) and dialogs do not swallow dropped files.
-const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
-let dragDepth = 0;
-const endDrag = () => { dragDepth = 0; document.body.classList.remove('dragging'); };
-window.addEventListener('dragenter', (e) => {
-  if (!hasFiles(e)) return;
-  e.preventDefault();
-  dragDepth++;
-  document.body.classList.add('dragging');
-}, true);
-window.addEventListener('dragleave', (e) => {
-  if (!hasFiles(e)) return;
-  if (--dragDepth <= 0 || !e.relatedTarget) endDrag();
-}, true);
-window.addEventListener('dragover', (e) => {
-  if (!hasFiles(e)) return;
-  e.preventDefault();
-  e.dataTransfer.dropEffect = 'copy';
-}, true);
-window.addEventListener('drop', (e) => {
-  if (!hasFiles(e)) return;
-  e.preventDefault();
-  e.stopPropagation();
-  endDrag();
-  // file handles (Chromium): a large point cloud in a project is then opened from where it is (#52)
-  for (const it of e.dataTransfer.items || []) {
-    if (it.kind !== 'file' || !it.getAsFileSystemHandle) continue;
-    const f = it.getAsFile();
-    if (f && CLOUD_FILE.test(f.name)) fileHandles.set(fileId(f), it.getAsFileSystemHandle().catch(() => null));
-  }
-  if (e.dataTransfer.files.length) openFiles(e.dataTransfer.files);
-}, true);
-window.addEventListener('blur', endDrag);
-
-
 // ==================================================================== selection
 export function select(model, ids, { activeId = null, additive = false, toggle = false, treeKey = null } = {}) {
   if (!additive) { state.selection.clear(); state.treeKeys.clear(); }
@@ -595,7 +216,7 @@ export function applySelection() {
 }
 
 /** Selection from tree/class rows: Ctrl/Cmd+click toggles a row, Shift+click selects a range. */
-function rowClick(e, key, entry, activeId = null) {
+export function rowClick(e, key, entry, activeId = null) {
   const toggle = e.ctrlKey || e.metaKey;
   if (e.shiftKey && state.lastTreeKey) {
     const container = entry.row.closest('.tab-body');
@@ -624,10 +245,10 @@ function rowClick(e, key, entry, activeId = null) {
 }
 
 /** Rows that can take part in multi-selection (tree and class list). */
-const rowRegistry = new Map();
+export const rowRegistry = new Map();
 
 /** Hides or shows everything selected; used by the eye of a selected row and by the selection bar. */
-function setSelectionVisible(visible) {
+export function setSelectionVisible(visible) {
   for (const [m, set] of state.selection) visible ? m.show(set) : m.hide(set);
   refreshVisibilityUi();
 }
@@ -641,7 +262,7 @@ function renderSelBars() {
   }
 }
 
-function selectionCount() {
+export function selectionCount() {
   let n = 0;
   for (const s of state.selection.values()) n += s.size;
   return n;
@@ -867,7 +488,7 @@ document.addEventListener('click', (e) => {
     'split-run': () => runSplit(),
     'toggle-python': () => python.toggle(),
     'toggle-measure': () => setMeasureMode(measure.mode ? null : lastMeasureMode),
-    'measure-close': () => { setMeasureMode(null); measurePanelClosed = true; renderMeasure(); },
+    'measure-close': () => closeMeasure(),
     'measure-clear': () => measure.clear(),
     'measure-copy': () => { navigator.clipboard?.writeText(measure.toText()); toast(t('measure.copied'), true); },
     screenshot: () => download(`vispecta-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`, dataUrlToBlob(viewer.screenshot())),
@@ -936,7 +557,7 @@ function dataUrlToBlob(url) {
 }
 
 /** Picking: 'face' (a section through a face), 'line' (a section through two points, #324), 'look' (look at a face, #322) or false. */
-function setPickPlaneMode(mode) {
+export function setPickPlaneMode(mode) {
   state.pickPlaneMode = mode;
   linePick.a = null;
   $('[data-action="plane-face"]').classList.toggle('on', mode === 'face');
@@ -971,7 +592,7 @@ function linePlaneClick(hit) {
   autoSecView(p);
 }
 
-function setEditMode(on) {
+export function setEditMode(on) {
   state.editMode = on;
   for (const b of $$('[data-action="toggle-edit"]')) b.classList.toggle('on', on);
   document.body.classList.toggle('editing', on);
@@ -1060,7 +681,7 @@ function toggleSpaces() {
   refreshVisibilityUi();
 }
 
-function updateSpacesUi() {
+export function updateSpacesUi() {
   setCheck($('#spaces-check'), state.spacesVisible);
 }
 
@@ -1117,7 +738,7 @@ for (const tab of $$('.tab')) {
   });
 }
 
-function renderAll() {
+export function renderAll() {
   filters.render();
   renderFlags();
   issues.render();
@@ -1135,576 +756,10 @@ export function refreshVisibilityUi() {
   renderStatus();
 }
 
-// ========================================================================= tree
-const treeRegistry = new Map(); // key -> {row, expand, ids}
 
-function descendantIds(model, node, out = []) {
-  if (model.elementIds.has(node.expressID)) out.push(node.expressID);
-  for (const c of node.children || []) descendantIds(model, c, out);
-  return out;
-}
-
-function renderTree() {
-  treeRegistry.clear();
-  for (const k of [...rowRegistry.keys()]) if (k.startsWith('tree:')) rowRegistry.delete(k);
-  const root = $('#tree');
-  root.replaceChildren();
-  const q = $('#tree-search').value.trim();
-  if (q) return renderTreeSearch(q);
-  if (!viewer.models.length) {
-    root.append(h('div', { class: 'empty-hint', text: t('tree.empty') }));
-    return;
-  }
-  const ul = h('ul');
-  for (const m of viewer.models) {
-    const modelNode = { expressID: -1, children: [m.tree, ...groupBranches(m)] };
-    ul.append(treeNode(m, modelNode, { open: true, label: modelTitle(m), rootModel: true }));
-  }
-  root.append(h('div', { class: 'tree' }, ul));
-}
-
-/** Zones, Systems, Groups and Types under a model (#329): virtual nodes, only when the model has them. */
-function groupBranches(m) {
-  const gr = m.groupings();
-  const nodeOf = (id, key, depth) => {
-    const sub = depth < 4 ? gr.byId.get(id)?.members : null; // nested systems/groups, guarded against cycles
-    return { expressID: id, key: `${key}:${id}`, children: (sub || []).map((x) => nodeOf(x, `${key}:${id}`, depth + 1)) };
-  };
-  return ['zones', 'systems', 'groups', 'types'].filter((k) => gr[k].length).map((k) => {
-    const key = `${m.uid}:br:${k}`;
-    return { expressID: -2, key, label: t(`tree.${k}`), cls: '', count: gr[k].length, children: gr[k].map((g) => nodeOf(g.id, key, 0)) };
-  });
-}
-
-function treeNode(model, node, { open = false, label = null, cls = null, rootModel = false, groupKey = null, groupChildren = null } = {}) {
-  const id = node.expressID;
-  const children = groupChildren || node.children || [];
-  const hasKids = children.length > 0;
-  const ids = groupChildren ? groupChildren.flatMap((c) => descendantIds(model, c)) : descendantIds(model, node);
-
-  const caret = h('span', { class: 'caret', text: hasKids ? '▸' : '' });
-  const typeName = rootModel ? 'Model' : cls ?? node.cls ?? model.typeName(id);
-  const text = label ?? node.label ?? model.label(id);
-  const virtual = rootModel || !!groupChildren || id < 0; // no IFC entity of its own
-  // every eye says whose it is, and aria-pressed whether it is shown (#200)
-  const eye = h('button', { class: 'eye', title: t('tree.toggleVisibility'), 'aria-label': `${t('tree.toggleVisibility')}: ${text}` });
-  const row = h('div', { class: `node${rootModel ? ' model-root' : ''}` },
-    caret,
-    ids.length ? eye : h('span', { class: 'eye' }),
-    h('span', { class: 'lbl', text }),
-    !virtual && text !== typeName ? h('span', { class: 'cls', text: typeName }) : null,
-    groupChildren || node.count ? h('span', { class: 'count', text: String(node.count ?? groupChildren.length) }) : null,
-  );
-  const li = h('li', {}, row);
-  let childUl = null;
-  let expanded = false;
-
-  const expand = () => {
-    if (!hasKids || expanded) return;
-    expanded = true;
-    caret.textContent = '▾';
-    childUl = h('ul');
-    renderChildren(model, node, children, childUl, !!groupChildren);
-    li.append(childUl);
-    applyTreeSelection();
-  };
-  const collapse = () => {
-    expanded = false;
-    caret.textContent = '▸';
-    childUl?.remove();
-    childUl = null;
-  };
-  caret.addEventListener('click', (e) => { e.stopPropagation(); expanded ? collapse() : expand(); });
-  row.addEventListener('dblclick', (e) => { e.stopPropagation(); const b = model.getBox(ids); if (!b.isEmpty()) viewer.fitBox(b); });
-  const key = groupKey ?? node.key ?? (rootModel ? `${model.uid}:model` : `${model.uid}:${id}`);
-  const rowKey = `tree:${key}`;
-  row.dataset.key = rowKey;
-  const entry = { row, expand, ids, eye, model, selfId: virtual ? null : id };
-  row.addEventListener('click', (e) => rowClick(e, rowKey, entry, virtual ? null : id));
-  eye.addEventListener('click', (e) => {
-    e.stopPropagation();
-    eyeClick(model, ids, rowKey);
-  });
-  treeRegistry.set(key, entry);
-  rowRegistry.set(rowKey, entry);
-  updateEye(treeRegistry.get(key));
-  if (open) expand();
-  return li;
-}
-
-function renderChildren(model, node, children, ul, isGroup) {
-  const parentSpatial = !isGroup && node.expressID !== -1 && isSpatialType(model.typeName(node.expressID));
-  if (!parentSpatial) {
-    // Long lists (e.g. thousands of walls) are rendered 500 rows at a time
-    const CHUNK = 500;
-    let shown = 0;
-    const more = () => {
-      const end = Math.min(children.length, shown + CHUNK);
-      const frag = document.createDocumentFragment();
-      for (; shown < end; shown++) frag.append(treeNode(model, children[shown], { open: node.expressID === -1 && !children[shown].label }));
-      ul.append(frag);
-      if (shown < children.length) {
-        const btn = h('li', {}, h('button', { class: 'link tree-more', text: t('tree.showMore', { n: fmtNum(Math.min(CHUNK, children.length - shown)), rest: fmtNum(children.length - shown) }) }));
-        btn.firstChild.addEventListener('click', (e) => { e.stopPropagation(); btn.remove(); more(); applyTreeSelection(); refreshTreeEyes(); });
-        ul.append(btn);
-      }
-    };
-    more();
-    return;
-  }
-  // Under spatial nodes: spatial children first, then elements grouped by class
-  const groups = new Map();
-  for (const c of children) {
-    const t0 = model.typeName(c.expressID);
-    if (isSpatialType(t0)) ul.append(treeNode(model, c, { open: t0 === 'IfcSite' || t0 === 'IfcBuilding' }));
-    else {
-      if (!groups.has(t0)) groups.set(t0, []);
-      groups.get(t0).push(c);
-    }
-  }
-  for (const [ty, list] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
-    ul.append(treeNode(model, node, { label: ty, cls: ty, groupChildren: list, groupKey: `${model.uid}:${node.expressID}:cls:${ty}` }));
-  }
-}
-
-function updateEye(entry) {
-  if (!entry?.eye || !entry.ids.length) return;
-  const allHidden = entry.ids.every((x) => entry.model.isHidden(x));
-  entry.eye.innerHTML = allHidden ? EYE_OFF : EYE;
-  entry.eye.classList.toggle('off', allHidden);
-  entry.eye.setAttribute('aria-pressed', String(!allHidden));
-  entry.row.classList.toggle('dim', allHidden);
-}
-
-function refreshTreeEyes() { for (const e of treeRegistry.values()) updateEye(e); }
-
-function applyTreeSelection() {
-  for (const [m, set] of state.selection) for (const id of set) treeRegistry.get(`${m.uid}:${id}`)?.row.classList.add('selected');
-  for (const k of state.treeKeys) rowRegistry.get(k)?.row.classList.add('selected');
-}
-
-/** Eye button: on a selected row it applies to the whole selection, otherwise just to that row. */
-function eyeClick(model, ids, rowKey) {
-  const rowSelected = state.treeKeys.has(rowKey) && selectionCount() > 0;
-  if (rowSelected) {
-    let allHidden = true;
-    for (const [m, set] of state.selection) for (const x of set) if (!m.isHidden(x)) { allHidden = false; break; }
-    setSelectionVisible(allHidden);
-    return;
-  }
-  const allHidden = ids.every((x) => model.isHidden(x));
-  if (allHidden) model.show(ids); else model.hide(ids);
-  refreshVisibilityUi();
-}
-
-function revealInTree(model, id) {
-  if ($('#tree-search').value.trim()) return;
-  const chain = [];
-  let p = model.parent.get(id);
-  while (p !== undefined) { chain.unshift(p); p = model.parent.get(p); }
-  treeRegistry.get(`${model.uid}:model`)?.expand();
-  for (let i = 0; i < chain.length; i++) {
-    treeRegistry.get(`${model.uid}:${chain[i]}`)?.expand();
-    const next = chain[i + 1] ?? id;
-    if (isSpatialType(model.typeName(chain[i])) && !isSpatialType(model.typeName(next))) {
-      treeRegistry.get(`${model.uid}:${chain[i]}:cls:${model.typeName(next)}`)?.expand();
-    }
-  }
-  const entry = treeRegistry.get(`${model.uid}:${id}`);
-  if (entry) {
-    entry.row.classList.add('selected');
-    if ($('#tab-tree').classList.contains('active')) entry.row.scrollIntoView({ block: 'nearest' });
-  }
-}
-
-// Search in the tree
-const searchIndex = new Map(); // model -> {version, items}
-function buildIndex(model) {
-  const cached = searchIndex.get(model);
-  if (cached && cached.version === model.version) return cached.items;
-  const out = [];
-  const walk = (n) => {
-    const line = (() => { try { return model.api.GetLine(model.modelID, n.expressID, false); } catch { return null; } })();
-    const name = model.label(n.expressID);
-    const cls = model.typeName(n.expressID);
-    const guid = line?.GlobalId?.value || '';
-    const tag = line?.Tag?.value || '';
-    out.push({ id: n.expressID, name, cls, hay: `${name} ${cls} ${guid} ${tag} #${n.expressID}`.toLowerCase() });
-    for (const c of n.children || []) walk(c);
-  };
-  walk(model.tree);
-  searchIndex.set(model, { version: model.version, items: out });
-  return out;
-}
-
-function renderTreeSearch(q) {
-  const root = $('#tree');
-  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const ul = h('ul');
-  let total = 0;
-  const LIMIT = 500;
-  for (const m of viewer.models) {
-    for (const item of buildIndex(m)) {
-      if (!terms.every((x) => item.hay.includes(x))) continue;
-      total++;
-      if (total > LIMIT) continue;
-      const row = h('div', { class: 'node' },
-        h('span', { class: 'caret' }),
-        h('span', { class: 'lbl', text: item.name }),
-        h('span', { class: 'cls', text: item.cls }),
-        viewer.models.length > 1 ? h('span', { class: 'count', text: m.displayName }) : null,
-      );
-      const ids = m.elementIds.has(item.id) ? [item.id] : [];
-      const rowKey = `tree:${m.uid}:${item.id}`;
-      row.dataset.key = rowKey;
-      const entry = { row, expand: () => {}, ids, model: m, selfId: item.id };
-      row.addEventListener('click', (e) => rowClick(e, rowKey, entry, item.id));
-      row.addEventListener('dblclick', () => { const b = m.getBox([item.id]); if (!b.isEmpty()) viewer.fitBox(b); });
-      treeRegistry.set(`${m.uid}:${item.id}`, entry);
-      rowRegistry.set(rowKey, entry);
-      ul.append(h('li', {}, row));
-    }
-  }
-  root.append(h('div', { class: 'muted', style: 'padding:0 4px 6px', text: total > LIMIT ? t('tree.resultsLimited', { n: fmtNum(total), limit: LIMIT }) : t('tree.results', { n: fmtNum(total) }) }));
-  root.append(h('div', { class: 'tree' }, ul));
-  applyTreeSelection();
-}
-
-let searchTimer = null;
-$('#tree-search').addEventListener('input', () => {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(renderTree, 250);
-});
-
-// ====================================================================== classes
-function renderClasses() {
-  const root = $('#classes');
-  root.replaceChildren();
-  if (!viewer.models.length) {
-    root.append(h('div', { class: 'empty-hint', text: t('classes.empty') }));
-    return;
-  }
-  for (const k of [...rowRegistry.keys()]) if (k.startsWith('cls:')) rowRegistry.delete(k);
-  for (const m of viewer.models) {
-    const ul = h('ul');
-    for (const [cls, ids] of [...m.classes].sort((a, b) => a[0].localeCompare(b[0]))) {
-      const rowKey = `cls:${m.uid}:${cls}`;
-      const allHidden = ids.every((x) => m.isHidden(x));
-      const eye = h('button', { class: `eye${allHidden ? ' off' : ''}`, title: t('classes.toggle'), 'aria-label': `${t('classes.toggle')}: ${cls}`, 'aria-pressed': String(!allHidden) });
-      eye.innerHTML = allHidden ? EYE_OFF : EYE;
-      eye.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (cls === 'IfcSpace' && !state.spacesVisible && ids.every((x) => m.isHidden(x))) { state.spacesVisible = true; updateSpacesUi(); }
-        eyeClick(m, ids, rowKey);
-      });
-      const row = h('div', { class: `node${allHidden ? ' dim' : ''}`, 'data-key': rowKey }, eye, h('span', { class: 'lbl', text: cls }), h('span', { class: 'count', text: fmtNum(ids.length) }));
-      const entry = { row, ids, model: m, selfId: null };
-      rowRegistry.set(rowKey, entry);
-      if (state.treeKeys.has(rowKey)) row.classList.add('selected');
-      row.addEventListener('click', (e) => rowClick(e, rowKey, entry));
-      row.addEventListener('dblclick', () => { const b = m.getBox(ids); if (!b.isEmpty()) viewer.fitBox(b); });
-      ul.append(h('li', {}, row));
-    }
-    root.append(h('div', { class: 'tree' }, h('div', { class: 'node model-root' }, h('span', { class: 'lbl', text: modelTitle(m) })), ul));
-  }
-}
-
-// =================================================================== properties
-let propsToken = 0;
-async function renderProps({ keepScroll = false } = {}) {
-  const token = ++propsToken;
-  const root = $('#props');
-  const scroll = root.scrollTop;
-  const count = selectionCount();
-  if (!state.active && !count) {
-    root.replaceChildren(h('div', { class: 'empty-hint', text: t('props.empty') }));
-    return;
-  }
-
-  const parts = [];
-  if (count > 1 || !state.active) {
-    const byClass = new Map();
-    for (const [m, set] of state.selection) for (const id of set) {
-      const ty = m.typeName(id);
-      byClass.set(ty, (byClass.get(ty) || 0) + 1);
-    }
-    parts.push(h('div', { class: 'prop-head' },
-      h('div', { class: 'cls', text: t('props.selection') }),
-      h('div', { class: 'name', text: t('props.nSelected', { n: fmtNum(count) }) }),
-      h('ul', { class: 'multi-list' }, [...byClass].sort((a, b) => b[1] - a[1]).map(([ty, n]) => h('li', {}, h('span', { text: ty }), h('span', { class: 'muted', text: fmtNum(n) })))),
-    ));
-    parts.push(selectionTotals());
-  }
-
-  if (state.editMode && count > 0) parts.push(batchForm());
-  else if (!state.editMode && count > 1) {
-    parts.push(h('button', { class: 'btn sm hint-btn', onclick: () => setEditMode(true), text: t('props.editHint') }));
-  }
-
-  if (state.active) {
-    const { model, id } = state.active;
-    let data;
-    try {
-      data = await model.getElementData(id);
-    } catch (e) {
-      console.error(e);
-      parts.push(h('div', { class: 'empty-hint', text: t('props.readFailed', { error: e.message }) }));
-    }
-    if (token !== propsToken) return;
-    if (data) {
-      // both labels share one cell, so the button keeps its width; "Copied" with a check goes back after 1.5 s (#223)
-      const guidBtn = h('button', { class: 'swap-btn guid-copy', onclick: () => {
-        navigator.clipboard?.writeText(data.guid);
-        guidBtn.classList.add('done');
-        clearTimeout(guidBtn.timer);
-        guidBtn.timer = setTimeout(() => guidBtn.classList.remove('done'), 1500);
-      } }, h('span', { text: t('props.copy') }), h('span', { html: ICONS.check }, t('props.copied')));
-      parts.push(h('div', { class: 'prop-head' },
-        h('div', { class: 'cls', text: data.cls }),
-        h('div', { class: 'name', text: data.name || `#${id}` }),
-        data.guid ? h('div', { class: 'guid' }, h('span', { text: data.guid }), guidBtn) : null,
-        viewer.models.length > 1 ? h('div', { class: 'muted', text: model.name }) : null,
-      ));
-      // a borehole, or a layer of one: its log (#374)
-      const bh = boreholeOf(model, id);
-      if (bh !== null) parts.push(boreholePanel(model, bh, id, (l) => { select(model, [l], { activeId: l }); revealInTree(model, l); }));
-      for (const sec of data.sections) parts.push(renderSection(model, id, sec));
-    }
-  }
-  if (token !== propsToken) return;
-  root.replaceChildren(...parts.filter(Boolean));
-  filterProps();
-  if (keepScroll) root.scrollTop = scroll;
-}
-
-/** Runs an edit, reports errors and refreshes the UI. */
-async function commitEdit(model, fn, { refreshTree = false } = {}) {
-  try {
-    const result = await fn();
-    searchIndex.delete(model);
-    renderModels();
-    if (refreshTree) renderTree();
-    await renderProps({ keepScroll: true });
-    return result;
-  } catch (e) {
-    console.error(e);
-    toast(e.message || String(e));
-    await renderProps({ keepScroll: true });
-    return null;
-  }
-}
-
-function kindSelect(value = 'text') {
-  return h('select', { class: 'kind' }, Object.keys(KIND_TYPES).map((k) => h('option', { value: k, text: t(`kind.${k}`), selected: k === value })));
-}
-
-function valueInput(meta) {
-  const vt = String(meta.valueType || '').toUpperCase();
-  if (vt === 'IFCBOOLEAN' || vt === 'IFCLOGICAL') {
-    const sel = h('select', {},
-      h('option', { value: 'true', text: t('val.true'), selected: meta.raw === 'true' }),
-      h('option', { value: 'false', text: t('val.false'), selected: meta.raw === 'false' }),
-      meta.raw === '' ? h('option', { value: '', text: '—', selected: true }) : null);
-    return sel;
-  }
-  return h('input', { type: 'text', value: meta.raw ?? '' });
-}
-
-function renderSection(model, elementId, sec) {
-  const tbody = h('tbody');
-  const editing = state.editMode;
-  for (const [k, v, meta] of sec.rows) {
-    const valueCell = h('td');
-    if (meta?.link !== undefined) {
-      const a = h('a', { text: v });
-      a.addEventListener('click', () => {
-        const node = findNode(model.tree, meta.link);
-        const ids = meta.ids ?? (node ? descendantIds(model, node) : []);
-        select(model, ids.length ? ids : [meta.link], { activeId: meta.link });
-        revealInTree(model, meta.link);
-      });
-      valueCell.append(a);
-    } else if (editing && meta?.attr) {
-      const input = h('input', { type: 'text', value: v });
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') { input.value = v; input.blur(); } });
-      input.addEventListener('change', () => commitEdit(model, () => model.setAttribute(elementId, meta.attr, input.value), { refreshTree: meta.attr === 'Name' }));
-      valueCell.append(input);
-    } else if (editing && meta?.propId) {
-      const input = valueInput(meta);
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
-      input.addEventListener('change', () => commitEdit(model, () => model.setPropertyValue(meta.propId, input.value)));
-      const del = h('button', { class: 'icon-btn', title: t('edit.removeProp'), html: ICONS.close });
-      del.addEventListener('click', () => {
-        if (!confirm(t('edit.removePropConfirm', { name: k }))) return;
-        commitEdit(model, () => model.removeProperty(sec.psetId, meta.propId));
-      });
-      valueCell.append(h('div', { class: 'edit-cell' }, input, del));
-    } else valueCell.textContent = v;
-    tbody.append(h('tr', { 'data-k': k.toLowerCase(), 'data-v': String(v).toLowerCase() }, h('td', { text: k }), valueCell));
-  }
-
-  if (editing && sec.psetId) {
-    const name = h('input', { type: 'text', placeholder: t('edit.propName') });
-    const value = h('input', { type: 'text', placeholder: t('edit.value') });
-    const kind = kindSelect();
-    const add = h('button', { class: 'btn sm primary', text: t('edit.add') });
-    add.addEventListener('click', () => commitEdit(model, () => model.addProperty(sec.psetId, name.value.trim(), value.value, kind.value)));
-    tbody.append(h('tr', { class: 'add-row', 'data-k': '', 'data-v': '' }, h('td', {}, name), h('td', {}, h('div', { class: 'edit-cell' }, value, kind, add))));
-  }
-
-  let badge = String(sec.rows.length);
-  let warn = null;
-  if (sec.isType && editing && sec.psetId) warn = t('edit.typeShared');
-  else if (sec.shared > 1) {
-    badge = `${sec.rows.length} · ${t('props.sharedBy', { n: sec.shared })}`;
-    if (editing && sec.psetId) warn = t('edit.sharedWarn', { n: sec.shared });
-  }
-  // copy the property set to other objects – the project, a site, the selection … (edit mode)
-  const copy = editing && sec.psetId
-    ? h('button', { class: 'icon-btn sec-copy', html: ICONS.copy, title: t('cp.button'), 'aria-label': t('cp.button'), onclick: (e) => {
-      e.preventDefault(); e.stopPropagation();
-      openCopyPset({ model, elementId, psetId: sec.psetId, name: sec.psetName || sec.title, count: sec.rows.length }, commitEdit);
-    } })
-    : null;
-  return h('details', { class: `sec${sec.kind === 'qto' ? ' qto' : ''}${sec.kind === 'calc' ? ' calc' : ''}`, open: sec.open },
-    h('summary', {}, h('span', { text: sec.title }), h('span', { class: 'badge', text: badge }), copy),
-    warn ? h('div', { class: 'warn', text: warn }) : null,
-    sec.note ? h('div', { class: 'sec-note', text: sec.note }) : null,
-    h('table', { class: 'props' }, tbody),
-    sec.layers ? layersView(sec.layers) : null,
-  );
-}
-
-/** Sums of the calculated quantities of the selected elements. */
-function selectionTotals() {
-  const tot = { count: 0, volume: 0, area: 0, planArea: 0, length: 0 };
-  for (const [m, set] of state.selection) {
-    const r = m.sumQuantities(set);
-    for (const k of Object.keys(tot)) tot[k] += r[k];
-  }
-  if (!tot.count) return null;
-  const f = (v, d = 3) => v.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
-  const tbody = h('tbody', {}, [
-    [t('q.volume'), `${f(tot.volume)} m³`],
-    [t('q.area'), `${f(tot.area, 2)} m²`],
-    [t('q.planArea'), `${f(tot.planArea, 2)} m²`],
-    [t('q.lengthSum'), `${f(tot.length)} m`],
-  ].map(([k, v]) => h('tr', { 'data-k': k.toLowerCase(), 'data-v': v.toLowerCase() }, h('td', { text: k }), h('td', { text: v }))));
-  return h('details', { class: 'sec calc', open: true },
-    h('summary', {}, h('span', { text: t('q.totals') }), h('span', { class: 'badge', text: t('q.count', { n: fmtNum(tot.count) }) })),
-    h('div', { class: 'sec-note', text: t('q.note') }),
-    h('table', { class: 'props' }, tbody));
-}
-
-/** Form for setting a property on all selected elements. */
-function batchForm() {
-  const count = selectionCount();
-  const pset = h('input', { type: 'text', placeholder: 'Pset_…', list: 'pset-names' });
-  const prop = h('input', { type: 'text', placeholder: t('edit.propName') });
-  const value = h('input', { type: 'text', placeholder: t('edit.value') });
-  const kind = kindSelect();
-  const apply = h('button', { class: 'btn primary sm', text: t('edit.applyTo', { n: fmtNum(count) }) });
-  const datalist = h('datalist', { id: 'pset-names' }, ['Pset_WallCommon', 'Pset_DoorCommon', 'Pset_WindowCommon', 'Pset_SlabCommon', 'Pset_BeamCommon', 'Pset_ColumnCommon', 'Pset_SpaceCommon'].map((n) => h('option', { value: n })));
-  apply.addEventListener('click', async () => {
-    const psetName = pset.value.trim();
-    const propName = prop.value.trim();
-    if (!psetName || !propName) return toast(t('err.nameRequired'));
-    let total = { edited: 0, added: 0, created: 0, others: 0 };
-    for (const [m, set] of state.selection) {
-      const r = await commitEdit(m, () => m.setPropertyOnElements([...set], psetName, propName, value.value, kind.value));
-      if (!r) return;
-      for (const k of Object.keys(total)) total[k] += r[k];
-    }
-    toast(t('edit.batchDone', total) + (total.others ? ` ${t('edit.batchOthers', { n: total.others })}` : ''), true);
-  });
-  return h('details', { class: 'batch', open: count > 1 || !state.active },
-    h('summary', { class: 'batch-title', text: t('edit.batchTitle', { n: fmtNum(count) }) }),
-    h('div', { class: 'batch-grid' },
-      h('label', { text: t('edit.pset') }), pset,
-      h('label', { text: t('edit.propName') }), prop,
-      h('label', { text: t('edit.value') }), h('div', { class: 'edit-cell' }, value, kind)),
-    datalist,
-    h('div', { class: 'batch-foot' }, h('span', { class: 'muted small', text: t('edit.batchHelp') }), apply),
-  );
-}
-
-function findNode(node, id) {
-  if (node.expressID === id) return node;
-  for (const c of node.children || []) { const r = findNode(c, id); if (r) return r; }
-  return null;
-}
-
-function filterProps() {
-  const q = $('#prop-search').value.trim().toLowerCase();
-  for (const sec of $$('#props details.sec')) {
-    let any = false;
-    const titleHit = q && sec.querySelector('summary').textContent.toLowerCase().includes(q);
-    for (const tr of $$('tr', sec)) {
-      const hit = !q || titleHit || tr.dataset.k.includes(q) || tr.dataset.v.includes(q);
-      tr.hidden = !hit;
-      any ||= hit;
-    }
-    sec.hidden = !any;
-    if (q && any) sec.open = true;
-  }
-}
-$('#prop-search').addEventListener('input', filterProps);
-
-// ====================================================================== measure
-let lastMeasureMode = 'distance';
-let measurePanelClosed = false;
-const measureOpen = new Set(); // ids of measurements whose detail lines are shown; collapsed by default
-
-export function setMeasureMode(mode) {
-  if (mode && !hasScene()) return toast(t('msg.loadFirst'));
-  if (mode) { lastMeasureMode = mode; measurePanelClosed = false; }
-  if (mode && state.pickPlaneMode) setPickPlaneMode(false);
-  if (mode) closeNotes();
-  measure.setMode(mode);
-}
-
-function renderMeasure() {
-  const panel = $('#measure-panel');
-  const rows = measure.rows();
-  panel.hidden = measurePanelClosed || (!measure.mode && !rows.length);
-  for (const b of $$('.toolbar [data-action="toggle-measure"]')) b.classList.toggle('on', !!measure.mode);
-  for (const b of $$('#measure-modes [data-measure]')) b.classList.toggle('on', b.dataset.measure === measure.mode);
-  $('#measure-hint').textContent = measure.mode ? t(measure.mode === 'objects' && measure.waitingForSecond ? 'measure.hint.objects2' : `measure.hint.${measure.mode}`) : t('measure.hint.off');
-  $('#measure-foot').hidden = !rows.length;
-  $('.lock-opts').hidden = measure.mode !== 'distance';
-  const list = $('#measure-list');
-  list.replaceChildren(...rows.map((r) => { const open = measureOpen.has(r.m.id); return h('div', { class: `m-item ${r.m.type}${r.m.id === measure.selected ? ' sel' : ''}` },
-    h('div', { class: 'm-item-head' },
-      r.lines.length ? h('button', { class: `mg-caret${open ? ' open' : ''}`, 'aria-expanded': String(open), 'aria-label': t('models.details'), title: t('models.details'),
-        onclick: () => { if (open) measureOpen.delete(r.m.id); else measureOpen.add(r.m.id); renderMeasure(); } }) : null,
-      h('span', { class: 'm-swatch' }),
-      h('a', { class: 'm-title', text: r.title, title: t('measure.zoomTo'), onclick: () => { measure.select(r.m.id); measure.focus(r.m.id); } }),
-      h('b', { class: 'm-value', text: r.value }),
-      open ? h('button', { class: 'icon-btn', title: t('measure.copyOne'), 'aria-label': t('measure.copyOne'), html: ICONS.copy,
-        onclick: () => { navigator.clipboard?.writeText(measure.toText(r.m.id)); toast(t('measure.copied'), true); } }) : null,
-      h('button', { class: 'icon-btn', title: t('measure.remove'), html: ICONS.close, onclick: () => measure.remove(r.m.id) })),
-    open && r.lines.length ? h('table', { class: 'm-lines' }, r.lines.map(([k, v]) => h('tr', {}, h('td', { text: k }), h('td', { text: v })))) : null,
-  ); }));
-  renderStatus();
-}
-measure.addEventListener('change', renderMeasure);
 initNotes();
 initBoxSelect();
-for (const b of $$('#measure-modes [data-measure]')) b.addEventListener('click', () => setMeasureMode(measure.mode === b.dataset.measure ? null : b.dataset.measure));
-$('#measure-snap').addEventListener('change', (e) => { measure.snapOn = e.target.checked; });
-$('#measure-unit').value = measure.unit;
-$('#measure-unit').addEventListener('change', (e) => measure.setUnit(e.target.value));
-{
-  const inp = $('#coord-warn-m');
-  inp.value = String(coordWarnM);
-  inp.addEventListener('change', () => {
-    const v = +inp.value;
-    if (!(v > 0)) { inp.value = String(coordWarnM); return; }
-    coordWarnM = v;
-    try { localStorage.setItem('onlineifc.coordWarnM', String(v)); } catch { /* ignore */ }
-    checkCoordinates();
-  });
-}
+// ==================================================================== stationing
 // stationing format (#29): one setting for labels, fields, the section window, profiles, series and drawings
 function applyStationFormat(fmt, { save = true } = {}) {
   if (save) setStationFormat(fmt); else stationFormat.value = fmt in STATION_FORMATS ? fmt : 'km';
@@ -2002,7 +1057,7 @@ viewer.addEventListener('modelremoved', ({ model }) => projects.modelRemoved(mod
 projects.addEventListener('change', () => { renderProjectBar(); if (!viewer.models.length) renderRecentProjects(); if ($('#projects-dialog').open) renderProjectsDialog(); });
 
 /** Recent projects on the start screen. */
-async function renderRecentProjects() {
+export async function renderRecentProjects() {
   const box = $('#recent-projects');
   if (!projects.enabled) { box.hidden = true; return; }
   const n = await projects.renderList($('#recent-list'), { limit: 4 });
@@ -2010,7 +1065,7 @@ async function renderRecentProjects() {
 }
 
 /** The project line at the top of the Models tab. */
-function renderProjectBar() {
+export function renderProjectBar() {
   const bar = $('#project-bar');
   bar.hidden = !viewer.models.length;
   if (bar.hidden) return;
@@ -2109,7 +1164,7 @@ function renderStoreyItems() {
 }
 
 /** The storey menu is shown when the visible models have storeys; its badge names the shown storey. */
-function updateStoreyMenu() {
+export function updateStoreyMenu() {
   const any = viewer.models.some((m) => m.visible) && allStoreys().some((st) => st.model.visible);
   $('#storey-menu').hidden = !any;
   const badge = $('#storey-badge');
@@ -2285,165 +1340,6 @@ for (const r of $$('[data-sel-opacity]')) {
   });
 }
 $('#measure-lock-xy').addEventListener('change', (e) => { measure.lockXY = e.target.checked; });
-
-// ======================================================================== merge
-function openMergeDialog() {
-  if (viewer.models.length < 2) return toast(t('merge.needTwo'));
-  const list = $('#merge-models');
-  list.replaceChildren(...viewer.models.map((m) => h('label', { class: 'chk' },
-    h('input', { type: 'checkbox', value: String(m.uid), checked: true }),
-    h('span', { text: `${modelTitle(m)} · ${m.schema}` }))));
-  $('#merge-dialog').showModal();
-}
-
-async function runMerge() {
-  const uids = $$('#merge-models input:checked').map((i) => +i.value);
-  const models = viewer.models.filter((m) => uids.includes(m.uid));
-  if (models.length < 2) return toast(t('merge.needTwo'));
-  // The merged file gets the length unit of the first file. Files whose geometry is in different
-  // units cannot be combined correctly in the text; a file whose unit was corrected should not be first.
-  const shown = new Set(models.map((m) => +m.shownLengthScale.toPrecision(6)));
-  if (shown.size > 1 && !confirm(t('units.mergeDiffer', { units: [...shown].map(unitLabel).join(' / ') }))) return;
-  if (models[0].unitFix !== 1) {
-    const i = models.findIndex((m) => m.unitFix === 1 && +m.shownLengthScale.toPrecision(6) === +models[0].shownLengthScale.toPrecision(6));
-    if (i > 0) models.unshift(...models.splice(i, 1));
-  }
-  const name = ($('#merge-name').value.trim() || 'merged.ifc').replace(/(\.ifc)?$/i, '.ifc');
-  const replace = $('#merge-replace').checked;
-  const dl = $('#merge-download').checked;
-  $('#merge-dialog').close();
-  // Streamed merge on the STEP text (merge.js): fast and needs little memory, also for large models
-  let res;
-  try {
-    const sources = [];
-    for (const m of models) sources.push({ name: m.name, blob: (await m.sourceFile()) || new Blob([await m.getBytes()]) });
-    res = await withLoading((progress) => mergeIfcBlobs(sources, (f, file) => progress(t('merge.progress', { name: file || '' }), f)));
-  } catch (e) {
-    console.error(e);
-    toast(t('merge.failed', { error: e.message || e }));
-    return;
-  }
-  if (dl) download(name, res.blob, 'application/x-step');
-  // The source models are removed only once the merged model is open (#149): removed first, a
-  // merged model that could not be opened (e.g. out of memory) took the sources and their edits
-  // with it. The merged file is then not lost either: it is downloaded, unless it already was.
-  try {
-    await loadBytes(name, res.blob);
-  } catch (e) {
-    console.error(e);
-    if (!dl) download(name, res.blob, 'application/x-step');
-    toast(t('merge.openFailed', { name, error: e.message || e }));
-    return;
-  }
-  if (replace) {
-    for (const m of models) {
-      state.selection.delete(m);
-      if (state.active?.model === m) state.active = null;
-      viewer.removeModel(m);
-    }
-    afterModelsChanged();
-  }
-  viewer.fitAll();
-  toast(t('merge.doneMsg', { n: models.length, entities: fmtNum(res.entities), combined: res.combined }), true);
-}
-
-// ======================================================================== split (#129)
-/** The elements to write per model: the selection, or what is visible. */
-function splitSets(what) {
-  const out = new Map();
-  if (what === 'selected') {
-    for (const [m, set] of state.selection) if (set.size && m.getBytes) out.set(m, new Set(set));
-  } else {
-    for (const m of viewer.models) {
-      if (!m.getBytes || !m.visible) continue;
-      const ids = new Set([...m.elementIds].filter((id) => !m.isHidden(id)));
-      if (ids.size) out.set(m, ids);
-    }
-  }
-  return out;
-}
-
-function openSplitDialog() {
-  if (!viewer.models.some((m) => m.getBytes)) return toast(t('split.noModels'));
-  const count = (map) => [...map.values()].reduce((n, s) => n + s.size, 0);
-  const sel = count(splitSets('selected')), vis = count(splitSets('visible'));
-  $('#split-n-sel').textContent = t('split.selected', { n: fmtNum(sel) });
-  $('#split-n-vis').textContent = t('split.visible', { n: fmtNum(vis) });
-  const radios = $$('input[name="split-what"]');
-  radios[0].disabled = !sel;
-  radios[sel ? 0 : 1].checked = true;
-  $('#split-dialog').showModal();
-}
-
-async function runSplit() {
-  const what = $('input[name="split-what"]:checked')?.value || 'selected';
-  const sets = splitSets(what);
-  if (!sets.size) return toast(t(what === 'selected' ? 'msg.selectFirst' : 'split.nothing'));
-  const suffix = $('#split-suffix').value.trim();
-  const dl = $('#split-download').checked, open = $('#split-open').checked;
-  $('#split-dialog').close();
-  const results = [];
-  try {
-    await withLoading(async (progress) => {
-      let i = 0;
-      for (const [m, ids] of sets) {
-        // as merge: the original file unless properties were edited in the viewer
-        const blob = (await m.sourceFile()) || new Blob([await m.getBytes()]);
-        const res = await splitIfcBlob(blob, ids, (f) => progress(t('split.progress', { name: modelTitle(m) }), (i + f) / sets.size), what === 'visible' ? m.hidden : undefined);
-        results.push({ name: `${m.name.replace(/\.ifc$/i, '')}${suffix}.ifc`, ...res });
-        i++;
-      }
-    });
-  } catch (e) {
-    console.error(e);
-    return toast(t('split.failed', { error: e.message || e }));
-  }
-  for (const r of results) {
-    if (dl) download(r.name, r.blob, 'application/x-step');
-    if (open) {
-      try { await loadBytes(r.name, r.blob); } catch (e) { console.error(e); toast(t('msg.loadFailed', { name: r.name, error: e.message || e })); }
-    }
-  }
-  toast(t('split.doneMsg', { n: fmtNum(results.reduce((a, r) => a + r.products, 0)), files: results.length }), true);
-}
-
-// ======================================================================= python
-export const python = new PythonPanel({
-  getContext: () => ({ models: viewer.models, active: state.active?.model || [...state.selection.keys()][0] || null, selection: state.selection }),
-  onActions: async (actions) => {
-    for (const a of actions) {
-      if (a.kind === 'update') {
-        const old = viewer.models.find((m) => String(m.uid) === a.key);
-        if (!old) continue;
-        const nm = await loadBytes(old.name, a.bytes, { replace: old });
-        python.engine.rekey(old, nm);
-        nm.changes = [...old.changes, { time: new Date(), description: t('chg.python') }];
-        nm.version = 1;
-        python.engine.sent.set(String(nm.uid), nm.version);
-        renderModels();
-      } else if (a.kind === 'add') {
-        await loadBytes(a.name, a.bytes);
-        viewer.fitAll();
-      } else if (a.kind === 'download') {
-        if (a.bytes) download(a.name, a.bytes, 'application/x-step');
-        else download(a.name, a.text, /\.csv$/i.test(a.name) ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8');
-      } else if (a.kind === 'select') {
-        state.selection.clear();
-        state.active = null;
-        for (const [key, ids] of Object.entries(a.ids)) {
-          const m = viewer.models.find((x) => String(x.uid) === key);
-          if (m) state.selection.set(m, new Set(ids));
-        }
-        applySelection();
-      }
-    }
-  },
-  onOpenChange: (open) => {
-    for (const b of $$('.toolbar [data-action="toggle-python"]')) b.classList.toggle('on', open);
-    document.body.classList.toggle('py-open', open);
-    viewer.resize();
-  },
-});
 
 // ======================================================================= status
 export function renderStatus() {
@@ -2629,7 +1525,7 @@ function describeChange(a, b) {
   return out.join(', ') || t('undo.change');
 }
 
-const history = new History({
+export const history = new History({
   capture: captureState,
   restore: restoreState,
   describe: describeChange,

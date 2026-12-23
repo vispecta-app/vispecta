@@ -7,7 +7,8 @@ import { runTerrainWorker } from './terrain.js';
 import { ICONS, h, toast, viewer, withLoading } from './core.js';
 import { crsFromRules } from './crs.js';
 import { renderModels } from './browser.js';
-import { afterModelsChanged, projects } from '../main.js';
+import { projects } from '../main.js';
+import { afterModelsChanged } from './files.js';
 
 export const CAD_FILE = /\.(dwg|dxf)$/i;
 export const drawings = [];
