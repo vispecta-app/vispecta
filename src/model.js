@@ -158,6 +158,27 @@ function lastStartAtOrBefore(starts, pos) {
   return lo;
 }
 
+/**
+ * web-ifc 0.0.78 still lists a deleted line in GetLineIDsWithType (GetLine then gives undefined), so
+ * every loop over a type would trip over a line that an undo deleted. The first deletion in a model
+ * wraps that call on its (shared) IfcAPI once, so it leaves out the deleted ids of each model.
+ */
+const deletedIds = new WeakMap(); // api -> Map(modelID -> Set of deleted ids)
+function hideDeleted(api, mid, gone) {
+  if (!deletedIds.has(api)) {
+    const byModel = new Map(), orig = api.GetLineIDsWithType.bind(api);
+    api.GetLineIDsWithType = (m, ...rest) => {
+      const v = orig(m, ...rest), g = byModel.get(m);
+      if (!g?.size) return v;
+      const ids = [];
+      for (let i = 0; i < v.size(); i++) if (!g.has(v.get(i))) ids.push(v.get(i));
+      return { size: () => ids.length, get: (i) => ids[i] };
+    };
+    deletedIds.set(api, byModel);
+  }
+  deletedIds.get(api).set(mid, gone);
+}
+
 export class IfcModel {
   constructor({ name, api, modelID, buckets, schema, fileSize, coordMatrix, spaceIds, sourceBlob }) {
     this.uid = nextUid++;
@@ -1787,7 +1808,7 @@ export class IfcModel {
     const cur = this.#cur(id);
     const exists = !this.#gone.has(cur);
     if (!line) {
-      if (exists) { api.DeleteLine(mid, cur); this.#gone.add(cur); }
+      if (exists) { api.DeleteLine(mid, cur); this.#gone.add(cur); hideDeleted(api, mid, this.#gone); }
       return;
     }
     const copy = this.#remap(line);
@@ -2129,6 +2150,7 @@ export class IfcModel {
       if (b.pickMesh) b.pickMesh.geometry.boundsTree = null;
     }
     this.group.removeFromParent();
+    deletedIds.get(this.api)?.delete(this.modelID);
     try { this.api.CloseModel(this.modelID); } catch { /* already closed */ }
   }
 }

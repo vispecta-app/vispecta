@@ -1067,11 +1067,13 @@ async function main() {
     await page.waitForTimeout(400);
     await page.click('#undo-btn');
     const spUndone = await spRows();
+    // a line deleted by undo is gone from every list of its type (web-ifc still lists it)
+    const spIndex = await page.evaluate(async () => { try { for (const [m] of window.onlineIfc.state.selection) await m.buildPropertyIndex(); return 'ok'; } catch (e) { return e.message; } });
     await page.click('#redo-btn');
     const spRedone = await spRows();
     check('standard property set added from a template, undone and redone (#343)',
-      sp.n > 0 && spAdded.includes(`${sp.text}=Smoke-343`) && spAdded.includes(`${sp.pick}=`) && !spUndone.includes('Smoke-343') && spRedone === spAdded,
-      JSON.stringify({ sp, spAdded, spUndone, spRedone }));
+      sp.n > 0 && spAdded.includes(`${sp.text}=Smoke-343`) && spAdded.includes(`${sp.pick}=`) && !spUndone.includes('Smoke-343') && spIndex === 'ok' && spRedone === spAdded,
+      JSON.stringify({ sp, spAdded, spUndone, spIndex, spRedone }));
     // the original file changed or synced on disk after it was opened: reads throw NotFoundError, so
     // IDS/Python, merge, split and save use the model in memory instead of failing
     const stale = await page.evaluate(async () => {
