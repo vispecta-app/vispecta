@@ -1419,6 +1419,7 @@ function captureState() {
       m, hidden: [...m.hidden], colors: [...m.elementColor], opac: [...m.elementOpacity],
       vis: m.ownVisible !== false, color: m.overrideColor ? m.overrideColor.getHex() : null, opacity: m.opacity, group: m.groupId || null,
       move: m.move || null, // (#326)
+      edit: m.editPos ?? 0, // IFC edits in effect (#343)
     })),
     groups: state.modelGroups.map((g) => ({ ...g })),
     planes: viewer.planes.map((p) => ({
@@ -1439,7 +1440,7 @@ function captureState() {
   };
   const r = (x) => Math.round(x * 1e4) / 1e4;
   const key = JSON.stringify({
-    models: st.models.map((x) => [uidOf(x.m), x.hidden.length, x.hidden, x.colors, x.opac, x.vis, x.color, x.opacity, x.group, x.move]),
+    models: st.models.map((x) => [uidOf(x.m), x.hidden.length, x.hidden, x.colors, x.opac, x.vis, x.color, x.opacity, x.group, x.move, x.edit]),
     groups: st.groups.map((g) => [g.id, g.name, g.visible]),
     planes: st.planes.map((p) => [p.axis, p.n.map(r), r(p.c), p.enabled, p.cut3d, p.boxPart, p.station ? [p.station.al.id || p.station.al.name, r(p.station.s)] : null]),
     measures: st.measures.map((m) => m.id),
@@ -1455,6 +1456,7 @@ function captureState() {
 }
 
 function restoreState(st) {
+  let ifcEdited = false;
   // models: colours, transparency and hidden elements, own visibility, colour, opacity, group
   for (const x of st.models) {
     const m = x.m;
@@ -1468,7 +1470,9 @@ function restoreState(st) {
     m.setOpacity(x.opacity);
     m.groupId = x.group;
     if (JSON.stringify(m.move || null) !== JSON.stringify(x.move)) setMove(m, x.move); // (#326)
+    if (x.edit !== undefined && m.editPos !== x.edit) { m.rewindEdits(x.edit); ifcEdited = true; }
   }
+  if (ifcEdited) { renderTree(); renderProps({ keepScroll: true }); }
   state.modelGroups = st.groups.map((g) => ({ ...g }));
   for (const m of viewer.models) { const g = state.modelGroups.find((x) => x.id === m.groupId); m.setGroupHidden(g ? !g.visible : false); }
   for (const x of st.alignments || []) { x.a.hidden = x.hidden; x.a.alias = x.alias; x.a.name = x.alias || x.a.ifcName || x.a.name; } // (#89)
@@ -1520,6 +1524,7 @@ function restoreState(st) {
 /** What changed between two snapshots, in words (for "Undid: …"). */
 function describeChange(a, b) {
   const A = a.state, B = b.state, out = [];
+  for (const x of A.models) { const y = B.models.find((q) => q.m === x.m); if (y && x.edit !== y.edit) out.push(...x.m.editsBetween(x.edit, y.edit)); } // IFC edits (#343)
   const hid = (s) => s.models.reduce((n, x) => n + x.hidden.length, 0);
   const dh = hid(B) - hid(A);
   if (dh > 0) out.push(t('undo.hide', { n: fmtNum(dh) }));
