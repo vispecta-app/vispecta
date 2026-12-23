@@ -58,6 +58,7 @@ import { openIdsEditor } from './app/idseditor.js';
 import { annotEdits, drawDims, exportDrawing, exportPlanOutline, openDrawingDialog, renderPresetSelect, userPresets } from './app/drawing.js';
 import { closeTracker, flipDriveDir, openTracker, sectionAtTracker, setDrivePlaying, tracker, trackerAlignmentsChanged } from './app/station.js';
 import { exportPlanSheets, openPlanSheets, togglePlanFrames } from './app/plansheets.js';
+import { exportSheet, openSheets, setSheets, sheetsToJSON } from './app/sheets.js';
 import { exportProfile, openProfileDialog, openProfileViewer, profilePath, profNotes, profNotesFromJSON, profNotesToJSON, showProfile } from './app/profile.js';
 import { confirmRemoveLine, drawnPaths, finishLineTool, lineEditor, lineTool, lineToolClick, makePath, pathPoints, removeDrawnPath, startLineTool } from './app/lines.js';
 import { addStationPlane, allAlignments, alnLabel, autoSecView, renderPlanes, secViewer } from './app/sections.js';
@@ -748,6 +749,8 @@ document.addEventListener('click', (e) => {
     profile: () => openProfileDialog(),
     'prof-show': () => showProfile(),
     plansheets: () => openPlanSheets(),
+    sheets: () => openSheets(),
+    'sht-pdf': () => exportSheet(),
     'psh-show': () => togglePlanFrames(),
     'psh-export': () => exportPlanSheets(btn.dataset.fmt),
     'prof-window': () => openProfileViewer(),
@@ -1940,9 +1943,11 @@ export const projects = new ProjectManager({
     workAreas: workAreasJSON(), // (#324)
     flags: flagsToJSON(), // review flags (#334)
     modelMoves: movesToJSON(), // models moved by hand, per file name (#326)
+    sheets: sheetsToJSON(), // drawing sheets and own title blocks (#338)
   }),
   setExtra: (x) => {
     setWorkAreas(x?.workAreas);
+    setSheets(x?.sheets);
     // drawing presets of the project join the ones in this browser (#51)
     for (const pr of x?.drawingPresets || []) if (pr?.name && !userPresets.some((q) => q.name === pr.name)) userPresets.push(pr);
     renderPresetSelect();

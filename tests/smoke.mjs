@@ -29,6 +29,8 @@ import { parseLayerMap, simplifyLine, aciOf } from '../src/dxflayers.js';
 import { envelope } from '../src/silhouette.js';
 import { projectEdges } from '../src/hiddenline.js';
 import { planSheets, sheetSection, sectionInPlan } from '../src/plansheets.js';
+import { TITLE_BLOCKS, parseTitleBlocks, titleBlocksJson, sheetPdf, scalesText } from '../src/sheets.js';
+import { drawingForm } from '../src/drawing.js';
 import { meshEdges } from '../src/edges.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
@@ -3571,6 +3573,56 @@ ENDSEC;
         gone: await page2.evaluate(() => !window.onlineIfc.viewer.scene.getObjectByName('plan-sheets')) });
       check('plan sheets: two A3 sheets at 1:1000 along the railway, frames in 3D that follow a sheet turned by hand; PDF with a page per sheet, match lines and "2 / 2", one DXF per sheet (#373)',
         psh.rows === 2 && psh.shown === 16 && psh.pressed === 'true' && psh.turned && psh.pages === 2 && psh.match >= 2 && psh.sheetNo && psh.dxf === 2 && psh.layers && psh.gone, JSON.stringify(psh));
+    }
+    // ---------------------------------------------------------------- drawing sheets (#338): a section at its scale and a 3D view on one A3 sheet
+    // with a title block; the drawing follows its plane (moved, cut again), the title block library goes out and in as JSON
+    {
+      const box = { layers: new Map([['IfcWall', { loops: [[[0, 0], [4, 0], [4, 3], [0, 3]]], open: [], elements: 1 }]]), bounds: { minX: 0, minY: 0, maxX: 4, maxY: 3 }, marks: [] };
+      const form = drawingForm(box, 50, { fill: true });
+      const unit = sheetPdf({ paper: 'A4' }, [{ ...form, caption: 'x' }, { ...form, w: 400 }], TITLE_BLOCKS[0]);
+      const lib = parseTitleBlocks(titleBlocksJson(TITLE_BLOCKS));
+      let bad = false;
+      try { parseTitleBlocks('{"titleBlocks":[{"name":"x","w":"wide","cells":[]}]}'); } catch { bad = true; }
+      const shUnit = { size: Math.abs(form.w - 86) < 0.01 && Math.abs(form.h - 66) < 0.01, overflow: !unit.fits, libUnit: lib.length === 2 && lib[0].cells.length === 8, bad, scales: scalesText([500, 100, 100, null]) === '1:100, 1:500' };
+      const added = await page2.evaluate(() => {
+        const v = window.onlineIfc.viewer;
+        window.__shtPlane = v.addPlane('x');
+        document.querySelector('[data-action="sheets"]').click();
+        const set = (q, val) => { const el = document.querySelector(q); el.value = val; el.dispatchEvent(new Event('change')); };
+        set('#sht-paper', 'A3');
+        set('#sht-add-plane', String(window.__shtPlane.id));
+        document.querySelector('#sht-add-section').click();
+        set('#sht-items tr:nth-child(2) select', '500');
+        set('#sht-add-view', '');
+        document.querySelector('#sht-add-view-btn').click();
+        document.querySelector('#sht-fields input[data-field="project"]').value = 'Testbane';
+        document.querySelector('#sht-fields input[data-field="project"]').dispatchEvent(new Event('change'));
+        return { open: document.querySelector('#sheets-dialog').open, rows: document.querySelectorAll('#sht-items tr').length - 1, frames: document.querySelectorAll('#sht-preview rect').length };
+      });
+      const sheetPdfText = async () => {
+        const [d] = await Promise.all([page2.waitForEvent('download', { timeout: 120000 }), page2.evaluate(() => document.querySelector('[data-action="sht-pdf"]').click())]);
+        return fs.readFileSync(await d.path(), 'latin1');
+      };
+      const p1 = await sheetPdfText();
+      await page2.evaluate(() => { const v = window.onlineIfc.viewer, e = window.__shtPlane; v.setPlanePos(e, v.getPlanePos(e) + 1e5); }); // out of the models: cut again, the drawing is empty and left out
+      const p2 = await sheetPdfText();
+      const [bl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('#sht-blocks-export').click())]);
+      const exported = JSON.parse(fs.readFileSync(await bl.path(), 'utf8'));
+      await page2.setInputFiles('#sht-blocks-file', { name: 'office.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ titleBlocks: [{ name: 'Office', w: 100, h: 20, cells: [{ x: 0, y: 0, w: 100, h: 20, field: 'project', label: 'Projekt' }] }] })) });
+      await page2.waitForFunction(() => [...document.querySelectorAll('#sht-block option')].some((o) => o.value === 'Office'), null, { timeout: 10000 }).catch(() => {}); // the file is read async
+      const after = await page2.evaluate(() => {
+        const blocks = [...document.querySelectorAll('#sht-block option')].map((o) => o.value);
+        window.onlineIfc.viewer.removePlane(window.__shtPlane);
+        document.querySelector('[data-action="sheets"]').click(); // opened again: the section is gone
+        const gone = document.querySelector('#sht-items .warn') !== null;
+        document.querySelector('#sht-delete').click();
+        document.querySelector('#sheets-dialog').close();
+        return { blocks, gone };
+      });
+      const sh = { ...shUnit, ...added, ...after, pages: (p1.match(/\/Type \/Page\b/g) || []).length, forms: (p1.match(/\/Subtype \/Form/g) || []).length, jpeg: /DCTDecode/.test(p1),
+        title: p1.includes('(Testbane)') && p1.includes('(1:500)'), moved: !/\/Subtype \/Form/.test(p2) && /DCTDecode/.test(p2), lib: exported.titleBlocks?.length === 2 };
+      check('drawing sheets: a section at 1:500 and a 3D view on one A3 PDF page with a title block; the drawing follows its plane; title blocks out and in as JSON (#338)',
+        Object.entries(sh).every(([k, val]) => (k === 'rows' ? val === 2 : k === 'pages' ? val === 1 : k === 'forms' ? val === 1 : k === 'frames' ? val === 5 : k === 'blocks' ? val.join() === 'Standard,Compact,Office' : val === true)), JSON.stringify(sh));
     }
     // ---------------------------------------------------------------- data export for BI (#339): calculated volume and station columns, the same columns again
     await page2.evaluate(() => document.querySelector('[data-action="data-export"]').click());

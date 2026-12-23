@@ -231,6 +231,7 @@
           <button class="menu-item" data-action="plan-outline"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 6h9v4h7v8H4z" stroke-dasharray="3 2"/></svg></span><span class="mi-text"><b data-i18n="outl.menu"></b><small data-i18n="outl.menuDesc"></small></span></button>
           <button class="menu-item" data-action="drawing"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 15h16M9 15v5"/></svg></span><span class="mi-text"><b data-i18n="mi.drawing"></b><small data-i18n="mi.drawingDesc"></small></span></button>
           <button class="menu-item" data-action="plansheets"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 7l7-3 4 3 7-3v13l-7 3-4-3-7 3z"/><path d="M5 15c4-1 8-5 14-8" stroke-dasharray="2 2"/></svg></span><span class="mi-text"><b data-i18n="psh.menu"></b><small data-i18n="psh.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="sheets"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM5 6h7v6H5zM14 6h5v6h-5zM13 15h8"/></svg></span><span class="mi-text"><b data-i18n="sht.menu"></b><small data-i18n="sht.menuDesc"></small></span></button>
           <div class="menu-head" data-i18n="exp.grpModels"></div>
           <button class="menu-item" data-action="mesh-export"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12 4 7.5"/></svg></span><span class="mi-text"><b data-i18n="mx.menu"></b><small data-i18n="mx.menuDesc"></small></span></button>
           <button class="menu-item" data-action="merge"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 4v5a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v3M18 4v5a4 4 0 0 1-4 4"/></svg></span><span class="mi-text"><b data-i18n="mi.merge"></b><small data-i18n="tb.mergeTitle"></small></span></button>
@@ -824,6 +825,40 @@
         <button class="btn" data-action="psh-export" data-fmt="dxf">DXF</button>
         <button class="btn" data-action="psh-export" data-fmt="pdf">PDF</button>
         <button class="btn primary" data-action="psh-show" id="psh-show" aria-pressed="false" data-i18n="psh.show"></button>
+      </div>
+    </dialog>
+
+    <dialog id="sheets-dialog" class="wide">
+      <h2 data-i18n="sht.title"></h2>
+      <p class="muted small" data-i18n="sht.intro"></p>
+      <div class="grid3 prof-grid">
+        <label class="field"><span data-i18n="sht.sheet"></span><select id="sht-sel"></select></label>
+        <label class="field"><span data-i18n="sht.name"></span><input id="sht-name" type="text" /></label>
+        <label class="field"><span data-i18n="drw.paper"></span>
+          <select id="sht-paper"><option value="A4">A4</option><option value="A3">A3</option><option value="A2">A2</option><option value="A1">A1</option><option value="A0">A0</option></select></label>
+        <label class="field"><span data-i18n="sht.orient"></span>
+          <select id="sht-orient"><option value="landscape" data-i18n="sht.landscape"></option><option value="portrait" data-i18n="sht.portrait"></option></select></label>
+        <label class="field"><span data-i18n="sht.block"></span><select id="sht-block"></select></label>
+      </div>
+      <div class="preset-row">
+        <button type="button" class="btn sm" id="sht-new" data-i18n="sht.new"></button>
+        <button type="button" class="btn sm" id="sht-delete" data-i18n="sht.delete"></button>
+        <button type="button" class="btn sm" id="sht-blocks-export" data-i18n="sht.blocksExport"></button>
+        <button type="button" class="btn sm" id="sht-blocks-import" data-i18n="sht.blocksImport"></button>
+        <input type="file" id="sht-blocks-file" accept=".json,application/json" hidden />
+      </div>
+      <div id="sht-fields" class="grid3 prof-grid"></div>
+      <table id="sht-items" class="psh-list"></table>
+      <div class="preset-row">
+        <label class="field"><span data-i18n="sht.addSection"></span><select id="sht-add-plane"></select></label>
+        <button type="button" class="btn sm" id="sht-add-section" data-i18n="sht.add"></button>
+        <label class="field"><span data-i18n="sht.addView"></span><select id="sht-add-view"></select></label>
+        <button type="button" class="btn sm" id="sht-add-view-btn" data-i18n="sht.add"></button>
+      </div>
+      <svg id="sht-preview" class="sht-preview" role="img" data-i18n-aria-label="sht.preview"></svg>
+      <p id="sht-fit" class="warn small" data-i18n="sht.tooBig" hidden></p>
+      <div class="dialog-btns">
+        <button class="btn primary" data-action="sht-pdf">PDF</button>
       </div>
     </dialog>
 
