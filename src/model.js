@@ -1723,10 +1723,90 @@ export class IfcModel {
   }
 
   // ------------------------------------------------------------------- editing
+  // Undo of IFC edits: every edit writes its lines through #write, which keeps each line as it was
+  // before; #touch closes the edit as one journal entry {description, lines: [{id, before, after}]}
+  // (before null: the edit created the line; after null: it deleted it). editPos is the number of
+  // entries in effect; the undo history (main.js) snapshots it and calls rewindEdits. web-ifc never
+  // reuses a deleted id, so a line created again gets a new one: #ids maps old ids to new ones.
+  #pending = null;
+  #journal = [];
+  #ids = new Map();
+  #gone = new Set(); // deleted ids
+  editPos = 0;
+
+  #write(line) {
+    const j = (this.#pending ??= new Map());
+    const isNew = !(line.expressID > 0);
+    if (!isNew && !j.has(line.expressID)) j.set(line.expressID, this.api.GetLine(this.modelID, line.expressID, false));
+    this.api.WriteLine(this.modelID, line);
+    if (isNew) j.set(line.expressID, null);
+  }
+
   #touch(description) {
-    this.version++;
+    const lines = [...(this.#pending || [])].map(([id, before]) => ({ id, before, after: this.api.GetLine(this.modelID, id, false) }));
+    this.#pending = null;
+    this.#journal.length = this.editPos; // a new edit after undo drops the redo steps
+    this.#journal.push({ description, lines });
+    this.editPos++;
+    this.#changed();
     this.changes.push({ time: new Date(), description });
+  }
+
+  #changed() {
+    this.version++;
     this._clsIndex = null;
+    this._relIndex = null;
+  }
+
+  /** The descriptions of the edits between two journal positions (for "Undid: …"). */
+  editsBetween(a, b) {
+    return this.#journal.slice(Math.min(a, b), Math.max(a, b)).map((e) => e.description);
+  }
+
+  /** Undoes or redoes IFC edits until `pos` edits are in effect. */
+  rewindEdits(pos) {
+    pos = Math.max(0, Math.min(pos, this.#journal.length));
+    while (this.editPos > pos) {
+      const e = this.#journal[--this.editPos];
+      for (const l of [...e.lines].reverse()) this.#put(l.id, l.before);
+      this.changes.pop();
+    }
+    while (this.editPos < pos) {
+      const e = this.#journal[this.editPos++];
+      // created lines first, so the lines that point at them get their new ids
+      for (const l of e.lines) if (!l.before) this.#put(l.id, l.after);
+      for (const l of e.lines) if (l.before) this.#put(l.id, l.after);
+      this.changes.push({ time: new Date(), description: e.description });
+    }
+    this.#changed();
+  }
+
+  /** Puts line `id` (an id as journalled) into the state `line` (null: deleted). */
+  #put(id, line) {
+    const api = this.api, mid = this.modelID;
+    const cur = this.#cur(id);
+    const exists = !this.#gone.has(cur);
+    if (!line) {
+      if (exists) { api.DeleteLine(mid, cur); this.#gone.add(cur); }
+      return;
+    }
+    const copy = this.#remap(line);
+    if (exists) { copy.expressID = cur; api.WriteLine(mid, copy); return; }
+    copy.expressID = -1;
+    api.WriteLine(mid, copy);
+    this.#ids.set(cur, copy.expressID);
+  }
+
+  #cur(id) { while (this.#ids.has(id)) id = this.#ids.get(id); return id; }
+
+  /** A copy of a line (prototypes kept, web-ifc needs them) with references to re-created lines updated. */
+  #remap(v) {
+    if (Array.isArray(v)) return v.map((x) => this.#remap(x));
+    if (!v || typeof v !== 'object') return v;
+    if (v instanceof WebIFC.Handle) return new WebIFC.Handle(this.#cur(v.value));
+    const o = Object.create(Object.getPrototypeOf(v));
+    for (const k of Object.keys(v)) o[k] = this.#remap(v[k]);
+    return o;
   }
 
   /** Changes a string attribute (Name, Description, ObjectType, Tag, LongName …). */
@@ -1738,7 +1818,7 @@ export class IfcModel {
     const typeName = cur?.name || STRING_ATTRS[key] || 'IFCLABEL';
     const old = fmtValue(cur);
     line[key] = text === '' ? null : api.CreateIfcType(this.modelID, api.GetTypeCodeFromName(typeName), text);
-    api.WriteLine(this.modelID, line);
+    this.#write(line);
     this.#touch(t('chg.attr', { key, id, old, value: text }));
   }
 
@@ -1749,7 +1829,7 @@ export class IfcModel {
     const typeName = kind ? KIND_TYPES[kind] : prop.NominalValue?.name || 'IFCLABEL';
     const old = fmtValue(prop.NominalValue);
     prop.NominalValue = text === '' ? null : api.CreateIfcType(this.modelID, api.GetTypeCodeFromName(typeName), parseTyped(typeName, text));
-    api.WriteLine(this.modelID, prop);
+    this.#write(prop);
     this.#touch(t('chg.prop', { name: fmtValue(prop.Name), old, value: text }));
   }
 
@@ -1759,7 +1839,7 @@ export class IfcModel {
     const value = text === '' ? null : api.CreateIfcType(this.modelID, api.GetTypeCodeFromName(typeName), parseTyped(typeName, text));
     const prop = api.CreateIfcEntity(this.modelID, WebIFC.IFCPROPERTYSINGLEVALUE,
       api.CreateIfcType(this.modelID, WebIFC.IFCIDENTIFIER, name), null, value, null);
-    api.WriteLine(this.modelID, prop);
+    this.#write(prop);
     return prop.expressID;
   }
 
@@ -1772,7 +1852,7 @@ export class IfcModel {
     if (existing.some((p) => fmtValue(p?.Name) === name)) throw new Error(t('err.propExists', { name }));
     const pid = this.#newProperty(name, text, kind);
     pset.HasProperties = [...(pset.HasProperties || []), new WebIFC.Handle(pid)];
-    api.WriteLine(this.modelID, pset);
+    this.#write(pset);
     this.#touch(t('chg.addProp', { name, pset: fmtValue(pset.Name), value: text }));
   }
 
@@ -1784,7 +1864,7 @@ export class IfcModel {
     if (!remaining.length) throw new Error(t('err.lastProperty'));
     const prop = api.GetLine(this.modelID, propId, false);
     pset.HasProperties = remaining;
-    api.WriteLine(this.modelID, pset);
+    this.#write(pset);
     this.#touch(t('chg.removeProp', { name: fmtValue(prop?.Name), pset: fmtValue(pset.Name) }));
   }
 
@@ -1793,9 +1873,39 @@ export class IfcModel {
    * properties are added, and elements without the property set get a new (shared) one.
    */
   async setPropertyOnElements(ids, psetName, propName, text, kind = 'text') {
-    if (!psetName || !propName) throw new Error(t('err.nameRequired'));
+    if (!propName) throw new Error(t('err.nameRequired'));
+    const r = this.#setProperties(ids, psetName, [{ name: propName, type: KIND_TYPES[kind] || 'IFCLABEL', value: text }]);
+    this.#touch(t('chg.batch', { pset: psetName, name: propName, value: text, count: ids.length }));
+    return r;
+  }
+
+  /**
+   * Adds a property set with several properties to many elements (a standard set from a template,
+   * #343), the same way as setPropertyOnElements. props: [{name, type, value, enum}]: type is the
+   * IFC value type (IFCLENGTHMEASURE …), value the text typed ('' leaves the value empty), enum
+   * makes an IfcPropertyEnumeratedValue.
+   */
+  addPropertySet(ids, psetName, props) {
+    if (!props.length) throw new Error(t('err.nameRequired'));
+    const r = this.#setProperties(ids, psetName, props);
+    this.#touch(t('chg.addPset', { pset: psetName, n: props.length, count: ids.length }));
+    return r;
+  }
+
+  #setProperties(ids, psetName, props) {
+    if (!psetName) throw new Error(t('err.nameRequired'));
     const api = this.api;
     const mid = this.modelID;
+    // the typed values first: a value that can't be read stops the edit before anything is written
+    const vals = props.map((p) => (p.value === '' ? null : api.CreateIfcType(mid, api.GetTypeCodeFromName(p.type), parseTyped(p.type, p.value))));
+    const make = (i) => {
+      const p = props[i];
+      const e = p.enum
+        ? api.CreateIfcEntity(mid, WebIFC.IFCPROPERTYENUMERATEDVALUE, api.CreateIfcType(mid, WebIFC.IFCIDENTIFIER, p.name), null, vals[i] ? [vals[i]] : null, null)
+        : api.CreateIfcEntity(mid, WebIFC.IFCPROPERTYSINGLEVALUE, api.CreateIfcType(mid, WebIFC.IFCIDENTIFIER, p.name), null, vals[i], null);
+      this.#write(e);
+      return new WebIFC.Handle(e.expressID);
+    };
     const index = this.#relIndex();
     const handled = new Set();
     const missing = [];
@@ -1809,35 +1919,32 @@ export class IfcModel {
       if (handled.has(psetId)) continue;
       handled.add(psetId);
       const ps = api.GetLine(mid, psetId, false);
-      const propHandle = (ps.HasProperties || []).find((h) => fmtValue(api.GetLine(mid, h.value, false)?.Name) === propName);
-      const typeName = KIND_TYPES[kind] || 'IFCLABEL';
-      const value = text === '' ? null : api.CreateIfcType(mid, api.GetTypeCodeFromName(typeName), parseTyped(typeName, text));
-      if (propHandle) {
-        const prop = api.GetLine(mid, propHandle.value, false);
-        if ('NominalValue' in prop) { prop.NominalValue = value; api.WriteLine(mid, prop); edited++; }
-      } else {
-        const pid = this.#newProperty(propName, text, kind);
-        ps.HasProperties = [...ps.HasProperties, new WebIFC.Handle(pid)];
-        api.WriteLine(mid, ps);
-        added++;
-      }
+      const handles = [...(ps.HasProperties || [])];
+      props.forEach((p, i) => {
+        const h = handles.find((hh) => fmtValue(api.GetLine(mid, hh.value, false)?.Name) === p.name);
+        if (!h) { handles.push(make(i)); added++; return; }
+        const prop = api.GetLine(mid, h.value, false);
+        if ('NominalValue' in prop) prop.NominalValue = vals[i];
+        else if ('EnumerationValues' in prop) prop.EnumerationValues = vals[i] ? [vals[i]] : null;
+        else return;
+        this.#write(prop);
+        edited++;
+      });
+      if (handles.length !== ps.HasProperties.length) { ps.HasProperties = handles; this.#write(ps); }
     }
     if (missing.length) {
-      const pid = this.#newProperty(propName, text, kind);
       const owner = api.GetLine(mid, missing[0], false)?.OwnerHistory ?? null;
       const pset = api.CreateIfcEntity(mid, WebIFC.IFCPROPERTYSET, api.CreateIFCGloballyUniqueId(mid), owner,
-        api.CreateIfcType(mid, WebIFC.IFCLABEL, psetName), null, [new WebIFC.Handle(pid)]);
-      api.WriteLine(mid, pset);
+        api.CreateIfcType(mid, WebIFC.IFCLABEL, psetName), null, props.map((p, i) => make(i)));
+      this.#write(pset);
       const rel = api.CreateIfcEntity(mid, WebIFC.IFCRELDEFINESBYPROPERTIES, api.CreateIFCGloballyUniqueId(mid), owner,
         null, null, missing.map((x) => new WebIFC.Handle(x)), new WebIFC.Handle(pset.expressID));
-      api.WriteLine(mid, rel);
-      this._relIndex = null;
+      this.#write(rel);
     }
     // Count elements that share an edited pset but were not part of the request
     const want = new Set(ids);
     let others = 0;
     for (const psid of handled) for (const e of index.psetToElements.get(psid) || []) if (!want.has(e)) others++;
-    this.#touch(t('chg.batch', { pset: psetName, name: propName, value: text, count: ids.length }));
     return { edited, added, created: missing.length, others };
   }
 
@@ -1879,7 +1986,7 @@ export class IfcModel {
     const make = (pr) => {
       const code = pr.kind === 'IFCPROPERTYSINGLEVALUE' ? WebIFC.IFCPROPERTYSINGLEVALUE : pr.kind === 'IFCPROPERTYENUMERATEDVALUE' ? WebIFC.IFCPROPERTYENUMERATEDVALUE : WebIFC.IFCPROPERTYLISTVALUE;
       const e = api.CreateIfcEntity(mid, code, ident(pr.name), text(pr.desc), pr.value, pr.ref);
-      api.WriteLine(mid, e);
+      this.#write(e);
       return new WebIFC.Handle(e.expressID);
     };
 
@@ -1900,21 +2007,21 @@ export class IfcModel {
       for (const pr of props) {
         const i = handles.findIndex((hh) => fmtValue(api.GetLine(mid, hh.value, false)?.Name) === pr.name);
         const cur = i >= 0 ? api.GetLine(mid, handles[i].value, false) : null;
-        if (cur && pr.kind === 'IFCPROPERTYSINGLEVALUE' && 'NominalValue' in cur) { cur.NominalValue = pr.value; api.WriteLine(mid, cur); } else if (i >= 0) handles[i] = make(pr);
+        if (cur && pr.kind === 'IFCPROPERTYSINGLEVALUE' && 'NominalValue' in cur) { cur.NominalValue = pr.value; this.#write(cur); } else if (i >= 0) handles[i] = make(pr);
         else handles.push(make(pr));
       }
       ps.HasProperties = handles;
-      api.WriteLine(mid, ps);
+      this.#write(ps);
     }
     // the other objects: one new property set for all of them
     if (missing.length) {
       const owner = api.GetLine(mid, missing[0], false)?.OwnerHistory ?? null;
       const ps = api.CreateIfcEntity(mid, WebIFC.IFCPROPERTYSET, api.CreateIFCGloballyUniqueId(mid), owner,
         api.CreateIfcType(mid, WebIFC.IFCLABEL, name), text(pset.Description?.value ?? null), props.map(make));
-      api.WriteLine(mid, ps);
+      this.#write(ps);
       const rel = api.CreateIfcEntity(mid, WebIFC.IFCRELDEFINESBYPROPERTIES, api.CreateIFCGloballyUniqueId(mid), owner,
         null, null, missing.map((x) => new WebIFC.Handle(x)), new WebIFC.Handle(ps.expressID));
-      api.WriteLine(mid, rel);
+      this.#write(rel);
     }
     // objects outside the request that share a merged set (they change too)
     const want = new Set(ids);
@@ -2049,7 +2156,7 @@ export const KIND_TYPES = {
   bool: 'IFCBOOLEAN',
 };
 
-const INTEGER_TYPES = new Set(['IFCINTEGER', 'IFCCOUNTMEASURE', 'IFCDAYINMONTHNUMBER', 'IFCMONTHINYEARNUMBER', 'IFCYEARNUMBER', 'IFCNUMERICMEASURE_INT']);
+const INTEGER_TYPES = new Set(['IFCINTEGER', 'IFCPOSITIVEINTEGER', 'IFCINTEGERCOUNTRATEMEASURE', 'IFCCOUNTMEASURE', 'IFCDAYINMONTHNUMBER', 'IFCMONTHINYEARNUMBER', 'IFCYEARNUMBER', 'IFCNUMERICMEASURE_INT']);
 const STRING_TYPES = new Set(['IFCLABEL', 'IFCTEXT', 'IFCIDENTIFIER', 'IFCDESCRIPTIVEMEASURE', 'IFCDATE', 'IFCDATETIME', 'IFCTIME', 'IFCDURATION', 'IFCURIREFERENCE', 'IFCGLOBALLYUNIQUEID']);
 
 /** Converts user input into the JS value web-ifc expects for the given IFC value type. */

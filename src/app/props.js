@@ -8,7 +8,8 @@ import { openCopyPset } from './copypset.js';
 import { boreholePanel } from './geotech.js';
 import { boreholeOf } from '../geotech.js';
 import { descendantIds, renderTree, revealInTree, searchIndex } from './tree.js';
-import { select, selectionCount, setEditMode } from '../main.js';
+import { history, select, selectionCount, setEditMode } from '../main.js';
+import { openStdPset } from './stdpset.js';
 
 // =================================================================== properties
 let propsToken = 0;
@@ -86,6 +87,7 @@ async function commitEdit(model, fn, { refreshTree = false } = {}) {
     renderModels();
     if (refreshTree) renderTree();
     await renderProps({ keepScroll: true });
+    history.commit(); // the edit is one undo step (#343), also when it took longer than the settle time
     return result;
   } catch (e) {
     console.error(e);
@@ -226,6 +228,7 @@ function batchForm() {
       h('label', { text: t('edit.value') }), h('div', { class: 'edit-cell' }, value, kind)),
     datalist,
     h('div', { class: 'batch-foot' }, h('span', { class: 'muted small', text: t('edit.batchHelp') }), apply),
+    h('button', { class: 'btn sm', id: 'std-pset-btn', onclick: () => openStdPset(commitEdit), text: t('sp.button') }),
   );
 }
 

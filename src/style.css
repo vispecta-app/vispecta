@@ -530,6 +530,12 @@ details.sec > summary .sec-copy { min-width: 24px; min-height: 24px; margin: -4p
 .layers .layer-table td:first-child { width: auto; }
 #copy-pset-dialog select[multiple] { width: 100%; min-height: 180px; }
 #copy-pset-dialog .warn { margin: 6px 0 10px; }
+#std-pset-dialog { width: min(640px, calc(100vw - 32px)); }
+#std-pset-dialog select[size], #std-pset-dialog input[type=search] { width: 100%; }
+#std-pset-dialog .sp-desc { margin: 6px 0; }
+#std-pset-dialog .sp-props td:first-child { width: 1.5em; }
+#std-pset-dialog .sp-props td:nth-child(3) { width: 40%; }
+#std-pset-btn { margin-top: 6px; }
 details.sec.qto > summary { color: var(--ok); }
 details.sec.calc > summary { color: var(--warn); }
 .sec-note { font-size: var(--fs-xs); color: var(--muted); padding: 5px 9px; border-top: 1px solid var(--border); }
