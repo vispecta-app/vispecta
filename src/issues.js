@@ -1,4 +1,5 @@
 // Issues tab: BCF topics with viewpoints and comments, created from the current view.
+import * as THREE from 'three';
 import { t, fmtNum } from './i18n.js';
 import { EYE, ICONS } from './icons.js';
 import { buildReport } from './report.js';
@@ -31,7 +32,9 @@ export class IssuesPanel {
     c.width = Math.round(src.width * scale);
     c.height = Math.round(src.height * scale);
     this.ctx.viewer.renderFrame({ still: true });
-    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    const g = c.getContext('2d');
+    this.ctx.viewer.paintBackground(g, c.width, c.height);
+    g.drawImage(src, 0, 0, c.width, c.height);
     return dataUrlBytes(c.toDataURL('image/png'));
   }
 
@@ -63,12 +66,35 @@ export class IssuesPanel {
     try { localStorage.setItem(AUTHOR_KEY, v); } catch { /* ignore */ }
   }
 
-  create({ title, description, type, priority, assignedTo }) {
-    const vp = this.#viewpoint();
-    const topic = {
-      guid: uuid(), title, description, type, status: 'Open', priority, assignedTo, labels: [],
-      created: this.#now(), author: this.author || 'Vispecta', comments: [], viewpoints: [vp],
+  /**
+   * Where a new issue is, as a line of text: station and offset on the nearest alignment, from `at` (an IFC point),
+   * else the middle of the selection, else the point the camera orbits. None when the selection is spread out (a list of
+   * elements along the line) or nothing is within 200 m of an alignment.
+   */
+  #where(at) {
+    const { viewer, state, locate, formatStation } = this.ctx;
+    if (!locate || !formatStation) return '';
+    const box = new THREE.Box3();
+    for (const [m, ids] of state.selection) if (ids.size) box.union(m.getBox([...ids]));
+    if (!at && !box.isEmpty() && Math.max(box.max.x - box.min.x, box.max.z - box.min.z) > 200) return '';
+    const p = at || viewer.toIfc(box.isEmpty() ? viewer.controls.target.clone() : box.getCenter(new THREE.Vector3()));
+    const loc = locate({ x: p.x, y: p.y, z: p.z });
+    if (!loc || !Number.isFinite(loc.station) || Math.abs(loc.offset) > 200) return '';
+    return t('rep.locationText', { alignment: loc.alignment?.name || '', station: formatStation(loc.station), offset: fmtNum(Math.round(loc.offset * 100) / 100) });
+  }
+
+  /** A new issue from the current view, not added to the list (the flags' report uses it, #334). */
+  draft({ title, description, type, priority, assignedTo, labels = [], at = null }) {
+    // the station goes in the text, so it travels with the BCF to other programs
+    const where = this.#where(at);
+    return {
+      guid: uuid(), title, description: [description, where].filter(Boolean).join('\n'), type, status: 'Open', priority, assignedTo, labels: [...labels],
+      created: this.#now(), author: this.author || 'Vispecta', comments: [], viewpoints: [this.#viewpoint()],
     };
+  }
+
+  create(fields) {
+    const topic = this.draft(fields);
     this.topics.unshift(topic);
     this.openGuid = topic.guid;
     this.dirty = true;
@@ -138,17 +164,19 @@ export class IssuesPanel {
     this.dirty = false;
   }
 
-  /** The issues shown (the filter) as a report: report.md and report.html with the snapshots, in a zip (#133). */
-  report() {
-    const list = this.topics.filter((tp) => this.filter === 'all' || (this.filter === 'closed') === ['Closed', 'Resolved'].includes(tp.status));
+  /**
+   * The issues shown (the filter) as a report: report.md and report.html with the snapshots, in a zip (#133).
+   * Other topics (the flags, #334) can be given with their own title and file name.
+   */
+  report(list = this.topics.filter((tp) => this.filter === 'all' || (this.filter === 'closed') === ['Closed', 'Resolved'].includes(tp.status)), { title = t('rep.title'), file = 'issues-report' } = {}) {
     if (!list.length) return this.ctx.toast(t('rep.noIssues'));
     const m = this.ctx.viewer.models[0];
     const res = buildReport(list, {
       viewer: this.ctx.viewer, t, fmtNum, formatStation: this.ctx.formatStation || ((s) => s.toFixed(3)), locate: this.ctx.locate,
-      title: `${t('rep.title')}${m ? ` – ${m.alias || m.name}` : ''}`, author: this.author,
+      title: `${title}${m ? ` – ${m.alias || m.name}` : ''}`, author: this.author,
     });
     const stamp = today();
-    this.ctx.download(`issues-report-${stamp}.zip`, res.zip, 'application/zip');
+    this.ctx.download(`${file}-${stamp}.zip`, res.zip, 'application/zip');
     this.ctx.toast(t('rep.done', { n: list.length }), true);
     return res;
   }

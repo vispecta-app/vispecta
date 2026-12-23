@@ -68,15 +68,16 @@ export function loopArea(l) {
 /**
  * The visible elements (or only the visible ones of `selection`: Map(model -> Set(id))) projected onto the plan, as flat
  * 2D triangles in map coordinates (E, N) when the models are georeferenced, else IFC X/Y.
- * Returns {tris: Float64Array, elements, map: boolean}.
+ * Returns {tris: Float64Array, elements, map: boolean}; with keyOf(model, id) -> key the triangles go into groups
+ * (Map(key -> [x0, y0, …])) instead, and elements whose key is null are left out (plan sheets #373: per class, no terrain).
  */
-export function planTriangles(viewer, selection = null) {
+export function planTriangles(viewer, selection = null, keyOf = null) {
   // viewer (Y up) -> IFC (Z up) -> map coordinates
   const toIfc = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1);
   if (viewer.referenceMatrix) toIfc.multiply(viewer.referenceMatrix.clone().invert());
   const fromIfc = viewer.mapToIfcMatrix()?.invert() || null;
   const toPlan = fromIfc ? fromIfc.multiply(toIfc) : toIfc;
-  const out = [];
+  const out = [], groups = new Map();
   let elements = 0;
   const M = new THREE.Matrix4(), v = new THREE.Vector3();
   for (const m of viewer.models) {
@@ -89,14 +90,17 @@ export function planTriangles(viewer, selection = null) {
       const P = b.positions, I = b.index;
       for (const it of b.items) {
         if ((sel && !sel.has(it.id)) || m.hidden.has(it.id) || (m.elementOpacity.get(it.id) ?? 1) < 0.1) continue;
+        const key = keyOf ? keyOf(m, it.id) : null;
+        if (keyOf && key === null) continue;
+        const dst = keyOf ? (groups.get(key) || groups.set(key, []).get(key)) : out;
         elements++;
         for (let k = it.start; k < it.start + it.count; k++) {
           const vi = I[k] * 3;
           v.set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(M);
-          out.push(v.x, v.y);
+          dst.push(v.x, v.y);
         }
       }
     }
   }
-  return { tris: Float64Array.from(out), elements, map: !!fromIfc };
+  return { tris: Float64Array.from(out), elements, map: !!fromIfc, groups };
 }

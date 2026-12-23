@@ -17,7 +17,12 @@ const CUT_BONUS_PX = 4;
 const SNAP_PROBES = [[8, 0], [-8, 0], [0, 8], [0, -8]];
 const PICK_PX = 6; // a click this near a measurement's line or point selects it
 const SEL_COLOR = 0xff9f1a; // --sel
-const COLORS = { distance: 0x2f7de1, chain: 0x8e44ad, spot: 0x1fa971, objects: 0xd35400, angle: 0x16a085, area: 0xc0392b, element: 0x6c5ce7 };
+const COLORS = { distance: 0x2f7de1, chain: 0x8e44ad, spot: 0x1fa971, objects: 0xd35400, angle: 0x16a085, area: 0xc0392b, element: 0x6c5ce7, laser: 0xd81b60 };
+const FT = 0.3048;
+const UNIT_KEY = 'vispecta.measureUnit';
+// laser: the rays inside the element run this far under the face (m); a slanted edge is off by at most this
+const LASER_EPS = 5e-4;
+const LASER_GLYPH = { vert: '↕', side: '↔', square: '⊥' };
 
 let seq = 1;
 
@@ -26,10 +31,13 @@ export class MeasureTool extends EventTarget {
     super();
     this.viewer = viewer;
     this.container = container;
-    this.mode = null; // 'distance' | 'chain' | 'spot' | 'objects' | 'angle' | 'area' | 'element' | null
+    this.mode = null; // 'distance' | 'chain' | 'spot' | 'objects' | 'angle' | 'area' | 'element' | 'laser' | null
     this.firstObject = null; // objects mode (#128): the element clicked first {model, id, point}
     this.snapOn = true;
-    this.unit = 'm'; // 'm' | 'mm'
+    this.unit = 'm'; // 'm' | 'mm' | 'ft' (decimal feet) | 'ftin' (feet and inches): display only
+    try { const u = localStorage.getItem(UNIT_KEY); if (['m', 'mm', 'ft', 'ftin'].includes(u)) this.unit = u; } catch { /* ignore */ }
+    this.laserFar = false; // laser: the in-face lines run to the farther edge (Space flips)
+    this.laserHover = null; // laser reading under the cursor (not in items until clicked)
     this.lockXY = false;
     // Which coordinates the spot label shows in the 3D view
     this.spotShow = { x: false, y: false, z: true };
@@ -66,7 +74,7 @@ export class MeasureTool extends EventTarget {
     this.mode = mode;
     this.viewer.dblclickCenters = !mode;
     this.container.classList.toggle('measuring', !!mode);
-    if (!mode) this.#clearHover();
+    this.#clearHover();
     this.#emit();
   }
 
@@ -96,6 +104,12 @@ export class MeasureTool extends EventTarget {
     window.addEventListener('keydown', (e) => {
       if (!this.mode || e.target.closest?.('input, textarea, select, .cm-editor')) return;
       if (e.key === 'Enter' && this.current) { this.#finishCurrent(); e.preventDefault(); }
+      if (e.key === ' ' && this.mode === 'laser') {
+        e.preventDefault(); // also keeps a focused button from being pressed
+        this.laserFar = !this.laserFar;
+        if (last) this.#updateHover(last.clientX, last.clientY);
+        this.#emit();
+      }
       if (e.key === 'Backspace' && this.current?.points.length) {
         const m = this.current;
         m.points.pop();
@@ -111,6 +125,12 @@ export class MeasureTool extends EventTarget {
   handleClick(clientX, clientY) {
     if (this.mode === 'objects') { this.#objectClick(clientX, clientY); return; }
     if (this.mode === 'element') { this.#elementClick(clientX, clientY); return; }
+    if (this.mode === 'laser') {
+      const hit = this.viewer.pick(clientX, clientY);
+      const m = hit?.normal && this.laser(hit);
+      if (m?.points.length > 1) this.#add(m);
+      return;
+    }
     const s = this.#snap(clientX, clientY);
     if (!s) return;
     const p = this.#locked(s.point);
@@ -162,6 +182,48 @@ export class MeasureTool extends EventTarget {
     const q = elementQuantities(this.viewer, hit.model, hit.id);
     if (!q) return;
     this.#add({ type: 'element', points: [hit.point.clone()], name: `${hit.model.typeName(hit.id)} – ${hit.model.label(hit.id)}`, ...q });
+  }
+
+  /**
+   * Laser reading at a face hit (viewer.pick): from the point, along the face up/down and sideways to
+   * its nearest edge or opening (laserFar: the farther), and square off the face to the first surface
+   * opposite. The in-face rays run just inside the element, so they stop where its face ends; a
+   * section plane ends them too. Sections and hidden elements count (viewer.raycast, BVH).
+   */
+  laser(hit) {
+    const v = this.viewer, P = hit.point.clone(), n = hit.normal.clone().normalize();
+    const camDir = v.camera.getWorldDirection(new THREE.Vector3());
+    if (n.dot(camDir) > 0) n.negate(); // the side that faces the viewer
+    const inFace = (d) => d.clone().addScaledVector(n, -d.dot(n));
+    let a = inFace(v.fromIfc(0, 0, 1).sub(v.fromIfc(0, 0, 0)).normalize());
+    if (a.lengthSq() < 0.01) a = inFace(new THREE.Vector3(0, 1, 0).applyQuaternion(v.camera.quaternion)); // a level face: up on the screen
+    a.normalize();
+    const b = n.clone().cross(a).normalize();
+    const planes = v.clipPlanes();
+    // how far a ray runs before a section cuts it away
+    const cutFar = (o, d) => {
+      let far = Infinity;
+      for (const pl of planes) { const k = pl.normal.dot(d); if (k < -1e-12) far = Math.min(far, Math.max(0, -pl.distanceToPoint(o) / k)); }
+      return far;
+    };
+    const inside = P.clone().addScaledVector(n, -LASER_EPS);
+    const own = (model, id) => model === hit.model && id === hit.id;
+    const along = (d) => {
+      const far = cutFar(inside, d);
+      const h = v.raycast(inside, d, far, own); // the element's own boundary: not a neighbour inside or touching it
+      const end = h ? h.point : Number.isFinite(far) ? inside.clone().addScaledVector(d, far) : null;
+      return end && end.addScaledVector(n, LASER_EPS);
+    };
+    const points = [P], kinds = [];
+    for (const [d, kind] of [[a, 'vert'], [b, 'side']]) {
+      const ends = [along(d), along(d.clone().negate())].filter((e) => e && e.distanceTo(P) > 1e-6).sort((p, q) => p.distanceTo(P) - q.distanceTo(P));
+      const e = ends[this.laserFar ? ends.length - 1 : 0];
+      if (e) { points.push(e); kinds.push(kind); }
+    }
+    const out = P.clone().addScaledVector(n, LASER_EPS);
+    const sq = v.raycast(out, n, cutFar(out, n));
+    if (sq) { points.push(sq.point.clone()); kinds.push('square'); }
+    return { type: 'laser', points, kinds, name: `${hit.model.typeName(hit.id)} – ${hit.model.label(hit.id)}` };
   }
 
   #clearFirstObject() {
@@ -258,7 +320,7 @@ export class MeasureTool extends EventTarget {
       const s = m.points.map((p) => this.viewer.toScreen(p));
       if (m.type === 'area' && s.length >= 3) s.push(s[0]);
       for (let i = 0; i < s.length; i++) {
-        const a = s[i], b = s[i + 1];
+        const a = m.type === 'laser' ? s[0] : s[i], b = m.type === 'laser' ? s[i] : s[i + 1]; // laser: rays from the first point
         if (!a) continue;
         const d = b ? segDist(x, y, a, b) : Math.hypot(x - a.x, y - a.y);
         if (d < bestD) { bestD = d; best = m.id; }
@@ -334,7 +396,7 @@ export class MeasureTool extends EventTarget {
 
   #cloudPoint(clientX, clientY) {
     const v = this.viewer, canvas = v.renderer.domElement, rect = canvas.getBoundingClientRect();
-    const planes = v.cuttingPlanes().map((p) => p.plane);
+    const planes = v.clipPlanes();
     let best = null;
     for (const c of v.clouds) {
       const hit = c.pick(v.camera, canvas, clientX - rect.left, clientY - rect.top, SNAP_VERTEX_PX, planes);
@@ -492,6 +554,15 @@ export class MeasureTool extends EventTarget {
   }
 
   #updateHover(clientX, clientY) {
+    if (this.mode === 'laser') {
+      const hit = this.viewer.pick(clientX, clientY);
+      this.#clearHover();
+      if (!hit?.normal) return;
+      this.hover = { point: hit.point, kind: 'face', hit };
+      this.laserHover = this.laser(hit);
+      this.#redraw(this.laserHover);
+      return;
+    }
     const raw = this.#snap(clientX, clientY);
     const s = raw ? { ...raw, point: this.#locked(raw.point) } : null;
     this.hover = s;
@@ -514,6 +585,7 @@ export class MeasureTool extends EventTarget {
     this.marker.hidden = true;
     this.rubber.visible = false;
     if (this.previewLabel) this.previewLabel.hidden = true;
+    if (this.laserHover) { this.#disposeObjects(this.laserHover); this.laserHover = null; }
   }
 
   #positionMarker() {
@@ -602,9 +674,18 @@ export class MeasureTool extends EventTarget {
       const el2 = this.#label('objects centre');
       el2.textContent = `⌖ ${this.fmtLen(m.cdist)}`;
       o.labels.push({ el: el2, at: m.centres[0].clone().add(m.centres[1]).multiplyScalar(0.5) });
+    } else if (m.type === 'laser') {
+      for (let i = 1; i < pts.length; i++) {
+        const l = this.#line([pts[0], pts[i]], color, m === this.laserHover);
+        this.group.add(l);
+        o.lines.push(l);
+        const el = this.#label('laser');
+        el.textContent = `${LASER_GLYPH[m.kinds[i - 1]]} ${this.fmtLen(pts[0].distanceTo(pts[i]))}`;
+        o.labels.push({ el, at: pts[0].clone().add(pts[i]).multiplyScalar(0.5) });
+      }
     } else if (m.type === 'element') {
       const el = this.#label('element');
-      el.textContent = `${this.fmtNum3(m.volume)} m³${m.closed ? '' : ' ≈'}`;
+      el.textContent = this.fmtVol(m.volume, !m.closed);
       o.labels.push({ el, at: pts[0], offset: -18 });
     } else if (m.type === 'angle' && pts.length >= 2) {
       const main = this.#line(pts, color);
@@ -622,7 +703,7 @@ export class MeasureTool extends EventTarget {
       o.lines.push(main);
       if (closed) {
         const el = this.#label('area');
-        el.textContent = `${this.fmtNum3(polygonArea(pts), 2)} m²`;
+        el.textContent = this.fmtArea(polygonArea(pts));
         o.labels.push({ el, at: pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length) });
       }
     } else if (pts.length >= 2) {
@@ -667,7 +748,7 @@ export class MeasureTool extends EventTarget {
       el.style.display = '';
       el.style.transform = `translate(${s.x}px, ${s.y + offset}px) translate(-50%, -50%)`;
     };
-    for (const m of this.items) {
+    for (const m of this.laserHover ? [...this.items, this.laserHover] : this.items) {
       if (!m.objects) continue;
       for (const d of m.objects.dots) place(d.el, d.at);
       for (const l of m.objects.labels) place(l.el, l.at, l.offset || 0);
@@ -741,12 +822,27 @@ export class MeasureTool extends EventTarget {
     this.refresh();
   }
 
+  /** Chooses the length unit ('m', 'mm', 'ft', 'ftin'); remembered in the browser, labels redrawn. */
+  setUnit(u) {
+    this.unit = u;
+    try { localStorage.setItem(UNIT_KEY, u); } catch { /* ignore */ }
+    this.refresh();
+  }
+
+  get imperial() { return this.unit === 'ft' || this.unit === 'ftin'; }
+
   fmtLen(v, signed = false) {
+    if (this.unit === 'ftin') return fmtFtIn(v, signed);
+    if (this.unit === 'ft') return `${signed && v >= 0 ? '+' : ''}${(v / FT).toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 })} ft`;
     const mm = this.unit === 'mm';
     const n = mm ? v * 1000 : v;
     const s = n.toLocaleString(undefined, { minimumFractionDigits: mm ? 0 : 3, maximumFractionDigits: mm ? 0 : 3 });
     return `${signed && n >= 0 ? '+' : ''}${s} ${mm ? 'mm' : 'm'}`;
   }
+
+  fmtArea(a) { return this.imperial ? `${this.fmtNum3(a / FT ** 2, 2)} ft²` : `${this.fmtNum3(a, 2)} m²`; }
+
+  fmtVol(x, approx = false) { return `${this.imperial ? `${this.fmtNum3(x / FT ** 3)} ft³` : `${this.fmtNum3(x)} m³`}${approx ? ' ≈' : ''}`; }
 
   fmtCoord(v) {
     return v.toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -799,12 +895,19 @@ export class MeasureTool extends EventTarget {
           ],
         };
       }
+      if (m.type === 'laser') {
+        const segs = m.kinds.map((k, i) => [k, this.fmtLen(m.points[0].distanceTo(m.points[i + 1]))]);
+        return {
+          m, n, title: `${t('measure.laser')} ${n}`, value: segs.map(([k, v]) => `${LASER_GLYPH[k]} ${v}`).join(' · '),
+          lines: [...segs.map(([k, v]) => [t(`measure.laser.${k}`), v]), [t('measure.element'), m.name]],
+        };
+      }
       if (m.type === 'element') {
         return {
-          m, n, title: `${t('measure.element2')} ${n}`, value: `${this.fmtNum3(m.volume)} m³${m.closed ? '' : ' ≈'}`,
+          m, n, title: `${t('measure.element2')} ${n}`, value: this.fmtVol(m.volume, !m.closed),
           lines: [
-            [t('measure.volume'), `${this.fmtNum3(m.volume)} m³${m.closed ? '' : ` (${t('measure.notClosed')})`}`],
-            [t('measure.surface'), `${this.fmtNum3(m.area, 2)} m²`],
+            [t('measure.volume'), `${this.fmtVol(m.volume)}${m.closed ? '' : ` (${t('measure.notClosed')})`}`],
+            [t('measure.surface'), this.fmtArea(m.area)],
             [t('measure.size'), m.size.map((x) => this.fmtLen(x)).join(' × ')],
             [t('measure.element'), m.name],
           ],
@@ -828,8 +931,8 @@ export class MeasureTool extends EventTarget {
         let per = 0;
         for (let i = 0; i < m.points.length; i++) per += m.points[i].distanceTo(m.points[(i + 1) % m.points.length]);
         return {
-          m, n, title: `${t('measure.area')} ${n}${inProgress ? ` (${t('measure.inProgress')})` : ''}`, value: ok ? `${this.fmtNum3(polygonArea(m.points), 2)} m²` : '–',
-          lines: ok ? [[t('measure.areaPlan'), `${this.fmtNum3(polygonArea(plan), 2)} m²`], [t('measure.perimeter'), this.fmtLen(per)], [t('measure.points'), fmtNum(m.points.length)]] : [],
+          m, n, title: `${t('measure.area')} ${n}${inProgress ? ` (${t('measure.inProgress')})` : ''}`, value: ok ? this.fmtArea(polygonArea(m.points)) : '–',
+          lines: ok ? [[t('measure.areaPlan'), this.fmtArea(polygonArea(plan))], [t('measure.perimeter'), this.fmtLen(per)], [t('measure.points'), fmtNum(m.points.length)]] : [],
         };
       }
       const len = this.length(m);
@@ -890,6 +993,18 @@ export class MeasureTool extends EventTarget {
   }
 }
 
+/** A length (m) in feet and inches to the nearest 1/16″, e.g. 12' 3 5/16". */
+export function fmtFtIn(v, signed = false) {
+  let s16 = Math.round((Math.abs(v) / 0.0254) * 16);
+  const sign = v < 0 && s16 ? '-' : signed ? '+' : '';
+  const ft = Math.floor(s16 / 192);
+  s16 -= ft * 192;
+  const inch = Math.floor(s16 / 16);
+  let f = s16 % 16, den = 16;
+  while (f && f % 2 === 0) { f /= 2; den /= 2; }
+  return `${sign}${ft.toLocaleString()}' ${inch}${f ? ` ${f}/${den}` : ''}"`;
+}
+
 /** Distance on the screen from (x, y) to the segment a–b. */
 function segDist(x, y, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
@@ -945,15 +1060,12 @@ export function elementQuantities(viewer, model, id) {
 export function elementTriangles(model, id) {
   model.group.updateMatrixWorld(true);
   const M = model.group.matrixWorld, v = new THREE.Vector3(), out = [];
-  for (const b of model.buckets) {
+  for (const [b, it] of model.itemsOf(id)) {
     const P = b.positions, I = b.index;
-    for (const it of b.items) {
-      if (it.id !== id) continue;
-      for (let k = it.start; k < it.start + it.count; k++) {
-        const vi = I[k] * 3;
-        v.set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(M);
-        out.push(v.x, v.y, v.z);
-      }
+    for (let k = it.start; k < it.start + it.count; k++) {
+      const vi = I[k] * 3;
+      v.set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(M);
+      out.push(v.x, v.y, v.z);
     }
   }
   return new Float32Array(out);

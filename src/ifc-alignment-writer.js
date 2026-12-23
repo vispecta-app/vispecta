@@ -3,20 +3,12 @@
 // vertical and cant layouts (IfcAlignmentSegment + design parameters, each closed by a zero-length
 // segment), the geometry as IfcCompositeCurve (FootPrint) and IfcGradientCurve or, with cant,
 // IfcSegmentedReferenceCurve (Axis), and IfcReferent with
-// Pset_Stationing for the start station and every station equation. The curve segments follow
+// Pset_Stationing for the start station and every station equation, and one per design speed change. The curve segments follow
 // IfcOpenShell's alignment mapping (ifcopenshell.api.alignment), as scripts/make-sample-alignment.py.
 import { walk } from './landxml-alignment.js';
+import { guid, stepStr } from './step.js';
 
-const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
-function guid() {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  let n = 0n;
-  for (const x of b) n = (n << 8n) | BigInt(x);
-  let s = '';
-  for (let i = 0; i < 22; i++) { s = B64[Number(n & 63n)] + s; n >>= 6n; }
-  return s;
-}
-const str = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/[^\x20-\x7e]/g, (c) => `\\X2\\${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}\\X0\\`)}'`;
+const str = stepStr;
 const real = (x) => {
   const v = Number.isFinite(+x) ? +x : 0;
   const s = String(Math.abs(v) < 1e-12 ? 0 : v).replace(/^(-?\d+)(?=e)/, '$1.').replace('e', 'E');
@@ -204,7 +196,18 @@ export function writeIfcAlignments({ alignments, name = 'Alignments', georef = n
       e(`IFCRELDEFINESBYPROPERTIES(${str(guid())},$,$,$,(${ref}),${ps})`);
       return ref;
     };
-    const refs = [referent(0, al.staStart, null, null), ...(al.equations || []).map((q) => referent(q.along, q.staAhead, q.staBack, q.desc))];
+    // design speeds: IFC 4.3 has no property for them, so a user-defined referent 'SPEED' per change with
+    // Vispecta_Speed.DesignSpeed (m/s); read back in alignment.js
+    const speedRef = (x) => {
+      const p = pointAlong(hs, ends, x.s);
+      const cart = e(`IFCAXIS2PLACEMENT3D(${e(`IFCCARTESIANPOINT((${real(p[0])},${real(p[1])},0.))`)},$,$)`);
+      const lin = e(`IFCLINEARPLACEMENT($,${e(`IFCAXIS2PLACEMENTLINEAR(${e(`IFCPOINTBYDISTANCEEXPRESSION(IFCLENGTHMEASURE(${real(x.s)}),$,$,$,${composite})`)},$,$)`)},${cart})`);
+      const ref = e(`IFCREFERENT(${str(guid())},$,${str(`V ${Math.round(x.v * 10) / 10} km/h`)},$,'SPEED',${lin},$,.USERDEFINED.)`);
+      const ps = e(`IFCPROPERTYSET(${str(guid())},$,'Vispecta_Speed',$,(${e(`IFCPROPERTYSINGLEVALUE('DesignSpeed',$,IFCLINEARVELOCITYMEASURE(${real(x.v / 3.6)}),$)`)}))`);
+      e(`IFCRELDEFINESBYPROPERTIES(${str(guid())},$,$,$,(${ref}),${ps})`);
+      return ref;
+    };
+    const refs = [referent(0, al.staStart, null, null), ...(al.equations || []).map((q) => referent(q.along, q.staAhead, q.staBack, q.desc)), ...(al.speeds || []).map(speedRef)];
     e(`IFCRELNESTS(${str(guid())},$,$,$,${aln},(${[...refs, ...layouts].join(',')}))`);
   }
   if (aligned.length) e(`IFCRELAGGREGATES(${str(guid())},$,$,$,${project},(${aligned.join(',')}))`);

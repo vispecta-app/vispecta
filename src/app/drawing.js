@@ -3,6 +3,7 @@
 import { t, fmtNum, decimalSign } from '../i18n.js';
 import { heightAt, formatStation, stationAt } from '../alignment.js';
 import { computeSection, planeAxes, layout, toSvg, toPdf, toDxf, renderBackground, SCALES } from '../drawing.js';
+import { paperOf, tileIds, wireTiles } from './tiles.js';
 import { $, $$, download, h, state, toast, viewer, withLoading } from './core.js';
 import { outlineLoops, loopArea, planTriangles } from '../outline.js';
 import { projects } from '../main.js';
@@ -10,6 +11,9 @@ import { AXIS_LABEL, planMarks, secViewer, sectionLetter, stationText } from './
 import { exportSeries, updateSeriesUi } from './profile.js';
 import { today } from '../format.js';
 import { stationSets } from './stationsets.js';
+import { basicAttrs } from '../compare.js';
+import { fillTemplate } from '../dims.js';
+import { needsIndex, parseLayerMap, ruleIndex } from '../dxflayers.js';
 
 // ====================================================================== plan outline
 /**
@@ -63,6 +67,7 @@ export function openDrawingDialog(plane = null, set = null) {
   const pSel = plane || planes[0];
   $('#drw-name').value = `${m ? m.name.replace(/\.ifc$/i, '') : 'Model'} – ${pSel.station ? `${t('st.section')} ${sectionLetter(pSel)}–${sectionLetter(pSel)} (${stationText(pSel)})` : t(AXIS_LABEL[pSel.axis] || 'planes.face')}`;
   restoreDrawingOptions();
+  updateDxfUi();
   updateSeriesUi();
   const series = pSel.station && (set || pSel.stepSet);
   if (series) {
@@ -101,7 +106,7 @@ function updateAnnotUi() {
 }
 $('#drw-plane').addEventListener('change', updateAnnotUi);
 // the section window follows the drawing settings (its sheet view and its points, #51)
-$('#drawing-dialog').addEventListener('change', (e) => { if (e.target.id !== 'drw-preset-file' && secViewer?.isOpen) secViewer.update(); });
+$('#drawing-dialog').addEventListener('change', (e) => { if (e.target.id !== 'drw-preset-file' && e.target.id !== 'dxl-file' && secViewer?.isOpen) secViewer.update(); });
 $('#ann-on').addEventListener('change', updateAnnotUi);
 
 // ------------------------------------------------- annotated points chosen by hand (#48)
@@ -112,7 +117,7 @@ $('#ann-on').addEventListener('change', updateAnnotUi);
  * sections by plane and position. Saved in the project.
  */
 export const annotEdits = new Map();
-function editKey(entry) {
+export function editKey(entry) {
   if (entry.station) return `st:${entry.station.al.id || entry.station.al.name}@${Math.round(stationAt(entry.station.al, entry.station.s) * 1000)}`;
   return `pl:${entry.plane.normal.toArray().map((v) => v.toFixed(4)).join(',')}@${entry.plane.constant.toFixed(3)}`;
 }
@@ -133,10 +138,41 @@ export function editAnnotPoint(entry, op, x, y) {
 }
 export function resetAnnotPoints(entry) { annotEdits.delete(editKey(entry)); projects.touch?.(); }
 
+// ------------------------------------------------- dimensions and labels added by hand (#336)
+/**
+ * Per section key (as the points above): [item] (see dims.js), saved in the project. Labels of cross
+ * sections are kept per alignment, so every section of a series that cuts the element shows them.
+ */
+export const drawDims = new Map();
+const labelKey = (entry) => (entry.station ? `al:${entry.station.al.id || entry.station.al.name}` : editKey(entry));
+const keyOfItem = (entry, it) => (it.kind === 'label' ? labelKey(entry) : editKey(entry));
+export function dimsFor(entry) {
+  const a = drawDims.get(editKey(entry)) || [], b = labelKey(entry) === editKey(entry) ? [] : drawDims.get(labelKey(entry)) || [];
+  return [...a, ...b];
+}
+export function addDim(entry, it) {
+  const k = keyOfItem(entry, it);
+  drawDims.set(k, [...(drawDims.get(k) || []), it]);
+  projects.touch?.();
+}
+export function removeDim(entry, it) {
+  const k = keyOfItem(entry, it), list = (drawDims.get(k) || []).filter((x) => x !== it);
+  if (list.length) drawDims.set(k, list); else drawDims.delete(k);
+  projects.touch?.();
+}
+/** Text of a label: {Name}, {Tag}, {Class} … are attributes, {Pset.Property} properties (once the property index is built). */
+export function labelText(m, id, tpl) {
+  const data = m._pindex?.data.get(id) || basicAttrs(m, id);
+  return fillTemplate(tpl, (key) => data[key.includes('.') ? `pset:${key}` : `attr:${key}`]);
+}
+/** The dimensions for computeSection, formatted as the annotation of the drawing dialog. */
+export const dimOptions = () => ({ items: dimsFor, fmt: annotOptions({ force: true }), text: labelText });
+
 /**
  * The drawing options chosen last time. Also at start, so the section window shows the points and
  * texts as set up before the dialog is opened.
  */
+let updateDrwTiles = () => {}; // set by wireTiles below
 function restoreDrawingOptions() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(DRW_OPTS) || 'null'); } catch { /* ignore */ }
@@ -147,6 +183,7 @@ function restoreDrawingOptions() {
     else if (el.tagName === 'SELECT') { if ([...el.options].some((o) => o.value === v)) el.value = v; } else el.value = v ?? '';
   }
   updateAnnotFormatUi();
+  updateDrwTiles();
 }
 
 /** The scale choices of the drawing dialog (also at start: the section window's sheet view uses them). */
@@ -160,10 +197,18 @@ function fillScaleOptions() {
 export function drawingOpts() {
   const scaleVal = $('#drw-scale').value || 'fit';
   return {
-    paper: $('#drw-paper').value, scale: scaleVal === 'fit' ? 'fit' : +scaleVal, fill: $('#drw-fill').checked,
+    paper: paperOf('drw'), scale: scaleVal === 'fit' ? 'fit' : +scaleVal, fill: $('#drw-fill').checked,
     mono: $('#drw-colors').value === 'mono', colors: $('#drw-colors').value,
     hatch: $('#drw-hatch').checked, lw: +$('#drw-lw').value || 0.35, // hatching and line weight (#50)
+    // line rules from the layer standard (#335); without a loaded standard the class colours
+    rules: $('#drw-colors').value === 'rules' && dxfLayerMap ? lineRules(dxfLayerMap) : null,
   };
+}
+
+/** The view behind the cut (#335) for computeSection: edges up to the view depth, hidden ones dashed; null when off. */
+export function projOptions() {
+  const depth = Math.min(200, +$('#drw-depth').value || 0);
+  return depth > 0 ? { depth, hidden: $('#drw-hidden').checked } : null;
 }
 
 // ------------------------------------------------- drawing presets (#51)
@@ -174,8 +219,8 @@ export function drawingOpts() {
  * this browser and in the project, and can be exported / imported as a small JSON file.
  */
 const PRESET_KEY = 'onlineifc.drawingPresets';
-const presetIds = () => ['drw-format', 'drw-paper', 'drw-scale', 'drw-colors', 'drw-fill', 'drw-bg', 'drw-hatch', 'drw-lw',
-  'ann-on', 'ann-mode', 'ann-slopes', 'ann-outline', 'ann-angle', 'ann-mindist', 'ann-band', 'ann-text', 'ann-dims', ...ANN_FMT_IDS];
+const presetIds = () => ['drw-format', 'drw-paper', ...tileIds('drw'), 'drw-scale', 'drw-colors', 'drw-fill', 'drw-bg', 'drw-hatch', 'drw-lw', 'drw-depth', 'drw-hidden',
+  'ann-on', 'ann-mode', 'ann-slopes', 'ann-outline', 'ann-angle', 'ann-mindist', 'ann-band', 'ann-text', 'ann-dims', ...ANN_FMT_IDS, 'drw-dxf-blocks', 'drw-dxf-simplify'];
 const BUILTIN_PRESETS = [
   { name: 'preset.rail', builtin: true, values: { 'drw-format': 'pdf', 'drw-paper': 'A3', 'drw-scale': '100', 'drw-colors': 'shown', 'drw-fill': true, 'drw-bg': false, 'drw-hatch': true, 'drw-lw': '0.35',
     'ann-on': true, 'ann-mode': 'band', 'ann-slopes': true, 'ann-outline': 'top', 'ann-angle': '10', 'ann-mindist': '0', 'ann-band': 'under', 'ann-text': '1', 'ann-dims': 'chain',
@@ -207,7 +252,7 @@ function currentPreset(name) {
   const values = {};
   for (const id of presetIds()) { const el = $(`#${id}`); if (el) values[id] = el.type === 'checkbox' ? el.checked : el.value; }
   const excluded = $$('#ann-classes input').filter((b) => !b.checked).map((b) => b.value);
-  return { name, values, excluded, sectionWidth: viewer.sectionWidth || null };
+  return { name, values, excluded, sectionWidth: viewer.sectionWidth || null, layerMap: dxfLayerSrc };
 }
 /** Puts a preset into the dialog (and its section width into the Sections panel). */
 function applyPreset(p) {
@@ -223,6 +268,7 @@ function applyPreset(p) {
     else if (el.tagName === 'SELECT') { if ([...el.options].some((o) => o.value === String(v))) el.value = String(v); } else el.value = v ?? '';
   }
   if (p.excluded) for (const b of $$('#ann-classes input')) b.checked = !p.excluded.includes(b.value);
+  if ('layerMap' in p) { try { setLayerMap(p.layerMap || null); } catch { setLayerMap(null); } }
   if ('sectionWidth' in p) {
     const num = (x) => (Number.isFinite(+x) && +x > 0 ? +x : 0);
     const w = p.sectionWidth && typeof p.sectionWidth === 'object' && (num(p.sectionWidth.left) || num(p.sectionWidth.right))
@@ -232,7 +278,9 @@ function applyPreset(p) {
     try { localStorage.setItem('onlineifc.secWidth', JSON.stringify(w || null)); } catch { /* ignore */ }
   }
   updateAnnotUi?.();
+  updateDxfUi();
   updateAnnotFormatUi();
+  updateDrwTiles();
   updateSeriesUi?.();
   saveDrawingOptions();
   if (secViewer?.isOpen) { secViewer.view = null; secViewer.update(); }
@@ -278,7 +326,9 @@ $('#drw-preset-file').addEventListener('change', async (e) => {
       let name = String(p.name), n = 2;
       while (userPresets.some((q) => q.name === name)) name = `${p.name} (${n++})`;
       const excluded = Array.isArray(p.excluded) ? p.excluded.filter((x) => typeof x === 'string') : undefined;
-      userPresets.push({ name, values: p.values, excluded, sectionWidth: p.sectionWidth ?? null });
+      let layerMap = null;
+      try { if (p.layerMap) { parseLayerMap(p.layerMap); layerMap = p.layerMap; } } catch { /* not a layer mapping: left out */ }
+      userPresets.push({ name, values: p.values, excluded, sectionWidth: p.sectionWidth ?? null, layerMap });
     }
     savePresets();
     renderPresetSelect(`u${userPresets.length - 1}`);
@@ -286,6 +336,80 @@ $('#drw-preset-file').addEventListener('change', async (e) => {
     toast(t('preset.imported', { n: list.length }));
   } catch { toast(t('preset.importFailed')); }
 });
+
+// ------------------------------------------------- DXF layer standard (#337)
+/**
+ * The office's layer mapping (a JSON file, see src/dxflayers.js) as loaded: dxfLayerSrc is the file's object
+ * (kept in presets and in this browser), dxfLayerMap the checked mapping. null: one layer per IFC class.
+ */
+const DXL_KEY = 'vispecta.dxfLayerMap';
+let dxfLayerSrc = null, dxfLayerMap = null;
+/** Sets the mapping (throws, leaving the old one, when the object is not a layer mapping). */
+function setLayerMap(src) {
+  const map = src ? parseLayerMap(src) : null;
+  dxfLayerSrc = src || null; dxfLayerMap = map;
+  try { if (src) localStorage.setItem(DXL_KEY, JSON.stringify(src)); else localStorage.removeItem(DXL_KEY); } catch { /* ignore */ }
+  $('#dxl-info').textContent = map ? t('dxl.loaded', { name: map.name || '–', n: map.rules.length }) : t('dxl.none');
+  $('#dxl-check').disabled = $('#dxl-clear').disabled = !map;
+  $('#dxl-result').hidden = true;
+}
+/** The layer options of every DXF export: mapping, a block per element, simplification (mm in the field). */
+export async function dxfOptions() {
+  const o = { blocks: $('#drw-dxf-blocks').checked, simplify: Math.max(0, numIn('#drw-dxf-simplify')) / 1000 };
+  if (!dxfLayerMap) return o;
+  await indexFor(dxfLayerMap);
+  return { ...o, layerMap: dxfLayerMap, dataOf };
+}
+const dataOf = (ref) => ref.m._pindex?.data.get(ref.id) || basicAttrs(ref.m, ref.id);
+let rulesOf = null; // the same object for the same mapping, so the drawings can keep their styles
+const lineRules = (map) => (rulesOf?.map === map ? rulesOf : (rulesOf = { map, dataOf }));
+export async function indexFor(map) {
+  if (!needsIndex(map)) return;
+  for (const m of viewer.models) if (m.visible && m.buildPropertyIndex) await m.buildPropertyIndex();
+}
+// the layer standard is shown for DXF, and for SVG/PDF when its rules style the lines (#335)
+function updateDxfUi() {
+  const dxf = $('#drw-format').value === 'dxf', rules = $('#drw-colors').value === 'rules';
+  $('#drw-dxf').hidden = !dxf && !rules;
+  for (const id of ['#drw-dxf-blocks', '#drw-dxf-simplify']) $(id).closest('label').hidden = !dxf;
+}
+$('#drw-format').addEventListener('change', updateDxfUi);
+$('#drw-colors').addEventListener('change', () => {
+  updateDxfUi();
+  // the section window styles by property rules once the property index is there
+  if ($('#drw-colors').value === 'rules' && dxfLayerMap) indexFor(dxfLayerMap).then(() => secViewer?.isOpen && secViewer.update());
+});
+$('#dxl-load').addEventListener('click', () => $('#dxl-file').click());
+$('#dxl-clear').addEventListener('click', () => setLayerMap(null));
+$('#dxl-file').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try { setLayerMap(JSON.parse(await file.text())); toast(t('dxl.loaded', { name: dxfLayerMap.name || file.name, n: dxfLayerMap.rules.length })); } catch (err) { toast(t('dxl.failed', { error: err.message || err })); }
+});
+// Check: how many elements of the visible models each rule takes (the first rule that matches wins)
+$('#dxl-check').addEventListener('click', async () => {
+  const map = dxfLayerMap;
+  if (!map) return;
+  const counts = new Array(map.rules.length).fill(0);
+  let none = 0;
+  await withLoading(async (progress) => {
+    progress(t('sset.reading'), 0.3);
+    await indexFor(map);
+    for (const m of viewer.models) {
+      if (!m.visible || !m.elementIds) continue;
+      for (const id of m.elementIds) {
+        const i = ruleIndex(map, m.typeName(id) || 'IfcElement', m._pindex?.data.get(id) || basicAttrs(m, id));
+        if (i >= 0) counts[i]++; else none++;
+      }
+    }
+  });
+  const box = $('#dxl-result');
+  box.replaceChildren(...map.rules.map((r, i) => h('li', { text: `${r.key}${r.value === null ? '' : ` = ${r.value}`} → ${r.cut.layer}: ${fmtNum(counts[i])}` })),
+    h('li', { class: 'muted', text: t('dxl.unmatched', { n: fmtNum(none) }) }));
+  box.hidden = false;
+});
+try { const s = localStorage.getItem(DXL_KEY); setLayerMap(s ? JSON.parse(s) : null); } catch { setLayerMap(null); }
 
 /** A number from a field (comma or point), 0 when empty. */
 const numIn = (sel) => { const v = +String($(sel).value).replace(',', '.'); return Number.isFinite(v) ? v : 0; };
@@ -299,6 +423,7 @@ function updateAnnotFormatUi() {
 for (const id of ['#ann-off-ref', '#ann-h-ref']) $(id).addEventListener('change', updateAnnotFormatUi);
 fillScaleOptions();
 restoreDrawingOptions();
+updateDrwTiles = wireTiles('drw');
 renderPresetSelect();
 // the section window shows the same texts: update it when a format changes
 $('#ann-format').addEventListener('change', () => { if (secViewer?.isOpen) secViewer.update(); });
@@ -343,11 +468,18 @@ export function annotOptions({ force = false } = {}) {
 function saveDrawingOptions() {
   try { localStorage.setItem(ANN_EXCLUDED, JSON.stringify($$('#ann-classes input').filter((b) => !b.checked).map((b) => b.value))); } catch { /* ignore */ }
   const out = {};
-  for (const id of ['drw-format', 'drw-paper', 'drw-scale', 'drw-colors', 'drw-fill', 'drw-bg', 'ann-on', 'ann-mode', 'ann-slopes', 'ann-outline', 'ann-angle', 'ann-mindist', 'drw-hatch', 'drw-lw', 'ann-band', 'ann-text', 'ann-dims', ...ANN_FMT_IDS]) {
+  for (const id of ['drw-format', 'drw-paper', ...tileIds('drw'), 'drw-scale', 'drw-colors', 'drw-fill', 'drw-bg', 'ann-on', 'ann-mode', 'ann-slopes', 'ann-outline', 'ann-angle', 'ann-mindist', 'drw-hatch', 'drw-lw', 'drw-depth', 'drw-hidden', 'ann-band', 'ann-text', 'ann-dims', ...ANN_FMT_IDS, 'drw-dxf-blocks', 'drw-dxf-simplify']) {
     const el = $(`#${id}`);
     if (el) out[id] = el.type === 'checkbox' ? el.checked : el.value;
   }
   try { localStorage.setItem(DRW_OPTS, JSON.stringify(out)); } catch { /* ignore */ }
+}
+
+/** The section of a plane with the annotation, dimensions and view depth of the drawing dialog (also for sheets, #338). */
+export function cutFor(entry) {
+  if (entry.station) entry.stationLabel = `${t('st.axis')} ${formatStation(stationAt(entry.station.al, entry.station.s))}`;
+  const plan = planeAxes(entry).horizontal;
+  return computeSection(viewer, entry, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions(), dims: dimOptions(), proj: projOptions() });
 }
 
 export async function exportDrawing() {
@@ -355,6 +487,7 @@ export async function exportDrawing() {
   if (!entry) return;
   const format = $('#drw-format').value;
   const opts = drawingOpts();
+  if (opts.rules) await indexFor(opts.rules.map); // rules on properties need the property index
   $('#drawing-dialog').close();
   saveDrawingOptions();
   if (entry.station && $('#ser-on').checked) {
@@ -364,9 +497,7 @@ export async function exportDrawing() {
   }
   let section;
   try {
-    if (entry.station) entry.stationLabel = `${t('st.axis')} ${formatStation(stationAt(entry.station.al, entry.station.s))}`;
-    const plan = planeAxes(entry).horizontal;
-    section = await withLoading(async (progress) => { progress(t('drw.cutting'), 0.3); await new Promise((r) => setTimeout(r, 30)); return computeSection(viewer, entry, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions() }); });
+    section = await withLoading(async (progress) => { progress(t('drw.cutting'), 0.3); await new Promise((r) => setTimeout(r, 30)); return cutFor(entry); });
   } catch (e) { console.error(e); return toast(t('drw.failed', { error: e.message || e })); }
   if (!section.layers.size) return toast(t('drw.empty'));
   const name = $('#drw-name').value.trim() || 'Section';
@@ -378,7 +509,7 @@ export async function exportDrawing() {
   const file = name.replace(/[^\w\-æøåÆØÅäöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '_') || 'section';
   if (format === 'dxf') {
     // the annotation and the hatching sized for the scale the PDF would get (#50)
-    download(`${file}.dxf`, toDxf(section, info, { scale: layout(section, opts).scale, hatch: opts.hatch }), 'application/dxf');
+    download(`${file}.dxf`, toDxf(section, info, { scale: layout(section, opts).scale, hatch: opts.hatch, ...(await dxfOptions()) }), 'application/dxf');
   } else {
     const lay = layout(section, opts);
     if (!lay.fits) toast(t('drw.tooBig', { scale: lay.scale }));

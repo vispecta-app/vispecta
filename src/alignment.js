@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { OVERLAY_ORDER } from './cutlines.js';
 import { WebIFC } from './webifc.js'; // loaded with the first model (getApi)
 import { fmtValue } from './ifc.js';
+import { verticalSegment } from './linear-placement.js';
 
 const num = (v) => {
   if (v === null || v === undefined) return null;
@@ -101,6 +102,43 @@ function placementMatrix(api, mid, id, scale) {
   return any ? m : null;
 }
 
+/**
+ * The 3D curves of a model's IfcAnnotation (e.g. breaklines) as line segment pairs [x, y, z, ...] in the
+ * model's geometry coordinates (as web-ifc gives the meshes), or null when there are none. web-ifc
+ * makes no meshes of curves, so they are read here: IfcPolyline and IfcIndexedPolyCurve.
+ * shortcut: an IfcIndexedPolyCurve is taken point by point (Segments and arcs ignored), enough for line-only curves.
+ */
+export function readAnnotationLines(model) {
+  const api = model.api, mid = model.modelID;
+  if (!WebIFC.IFCANNOTATION) return null;
+  const ids = api.GetLineIDsWithType(mid, WebIFC.IFCANNOTATION);
+  const get = (r) => (r?.value ? api.GetLine(mid, r.value, false) : null);
+  const scale = model.lengthScale || 1;
+  const out = [], v3 = new THREE.Vector3();
+  for (let i = 0; i < ids.size(); i++) {
+    const an = api.GetLine(mid, ids.get(i), false);
+    let place = null;
+    try { place = placementMatrix(api, mid, an.ObjectPlacement?.value, scale); } catch { place = null; }
+    for (const rr of get(an.Representation)?.Representations || []) {
+      const rep = get(rr);
+      if (!/^Curve(2D|3D)?$/i.test(fmtValue(rep?.RepresentationType) || '')) continue;
+      for (const ir of rep.Items || []) {
+        const it = get(ir);
+        const pts = Array.isArray(it?.Points) ? it.Points.map((p) => get(p)?.Coordinates || []) : get(it?.Points)?.CoordList || [];
+        if (pts.length < 2) continue;
+        for (let k = 0; k < pts.length; k++) {
+          v3.set((num(pts[k][0]) ?? 0) * scale, (num(pts[k][1]) ?? 0) * scale, (num(pts[k][2]) ?? 0) * scale);
+          if (place) v3.applyMatrix4(place);
+          v3.set(v3.x, v3.z, -v3.y).applyMatrix4(model.rawCoordMatrix); // IFC (Z up) -> geometry (Y up, moved to the origin)
+          if (k > 1) out.push(out[out.length - 3], out[out.length - 2], out[out.length - 1]);
+          out.push(v3.x, v3.y, v3.z);
+        }
+      }
+    }
+  }
+  return out.length ? out : null;
+}
+
 /** Reads all alignments of a model. Returns [] for models without IfcAlignment. */
 export async function readAlignments(model) {
   const api = model.api, mid = model.modelID;
@@ -188,20 +226,7 @@ export async function readAlignments(model) {
     const vertical = [];
     for (const child of nests.get(aid) || []) {
       if (typeName(child) !== 'IFCALIGNMENTVERTICAL') continue;
-      for (const sid of nests.get(child) || []) {
-        const seg = api.GetLine(mid, sid, false);
-        const dp = seg?.DesignParameters?.value ? api.GetLine(mid, seg.DesignParameters.value, false) : null;
-        if (!dp) continue;
-        const vs = {
-          s0: num(dp.StartDistAlong) * scale, L: num(dp.HorizontalLength) * scale, h0: num(dp.StartHeight) * scale,
-          g0: num(dp.StartGradient) ?? 0, g1: num(dp.EndGradient) ?? num(dp.StartGradient) ?? 0,
-          type: dp.PredefinedType?.value || 'CONSTANTGRADIENT',
-        };
-        // radius of a rounding (vertical) curve: given, or from the change of gradient over its length
-        const rv = Math.abs(num(dp.RadiusOfCurvature) || 0) * scale;
-        vs.R = vs.type === 'CONSTANTGRADIENT' ? 0 : rv || (Math.abs(vs.g1 - vs.g0) > 1e-9 ? vs.L / Math.abs(vs.g1 - vs.g0) : 0);
-        vertical.push(vs);
-      }
+      for (const sid of nests.get(child) || []) { const vs = verticalSegment(api, mid, sid, scale); if (vs) vertical.push(vs); }
     }
     vertical.sort((a, b) => a.s0 - b.s0);
     if (place) { const dz = place.elements[14]; if (dz) for (const vs of vertical) vs.h0 += dz; }
@@ -241,25 +266,29 @@ export async function readAlignments(model) {
           if (d === null) beside = true; else along = d / scale;
         }
       } catch { /* not placed along the alignment */ }
-      let station = null;
+      let station = null, speed = null;
       try {
         const psets = await api.properties.getPropertySets(mid, child, true);
         for (const ps of psets) {
+          // a design speed (m/s) on any property set, e.g. Vispecta_Speed from the LandXML import
+          for (const p of ps.HasProperties || []) if (fmtValue(p.Name) === 'DesignSpeed') speed = num(p.NominalValue);
           if (fmtValue(ps.Name) !== 'Pset_Stationing') continue;
           for (const p of ps.HasProperties || []) if (fmtValue(p.Name) === 'Station') station = num(p.NominalValue);
         }
       } catch { /* optional */ }
-      referents.push({ id: child, name: fmtValue(ref.Name), type: ref.PredefinedType?.value, along: along === null ? null : along * scale, station: station === null ? null : station * scale, beside });
+      referents.push({ id: child, name: fmtValue(ref.Name), type: ref.PredefinedType?.value, along: along === null ? null : along * scale, station: station === null ? null : station * scale, beside, speed });
     }
     const st = referents.filter((x) => x.station !== null && x.along !== null).sort((a, b) => a.along - b.along);
     // only marks beside the axis: the first one is taken as the start
     const station0 = st.length ? st[0].station - st[0].along : referents.find((x) => x.beside && x.station !== null)?.station ?? 0;
-    out.push({ id: aid, model, name: fmtValue(line?.Name) || `Alignment #${aid}`, poly, cum, length: cum[cum.length - 1], vertical, horizontal, cant, referents, station0 });
+    // design speeds [{s, v (km/h)}] along the alignment, each valid to the next one
+    const speeds = referents.filter((x) => x.speed > 0 && x.along !== null).map((x) => ({ s: x.along, v: x.speed * 3.6 })).sort((a, b) => a.s - b.s);
+    out.push({ id: aid, model, name: fmtValue(line?.Name) || `Alignment #${aid}`, poly, cum, length: cum[cum.length - 1], vertical, horizontal, cant, referents, station0, speeds });
   }
   return out;
 }
 
-export { heightAt, pointAt, stationAt, sAtStation, stationMarks, stationBreaks, stationJumps } from './alignment-math.js';
+export { heightAt, pointAt, stationAt, sAtStation, stationMarks, stationBreaks, stationJumps, verticalElements } from './alignment-math.js';
 import { heightAt, pointAt, stationAt, stationMarks } from './alignment-math.js';
 
 /**
@@ -358,6 +387,7 @@ export class AlignmentLayer {
     this.alignments = [];
     this.format = null; // null: the app's stationing format (#29)
     this.interval = 'auto'; // station marks: 'auto', a distance in metres, or 0 = line only
+    this.tangentMarks = true; // a dumbbell where a horizontal element begins (straight, curve, transition)
     viewer.renderHooks.push(() => this.#place());
   }
 
@@ -427,6 +457,7 @@ export class AlignmentLayer {
         tl.frustumCulled = false;
         this.group.add(tl);
       }
+      if (this.tangentMarks) this.#tangentMarks(al, zOf);
       // name at the start
       const el = document.createElement('div');
       el.className = 'm-label align name';
@@ -438,6 +469,30 @@ export class AlignmentLayer {
   }
 
   setVisible(v) { this.visible = v; this.rebuild(); }
+
+  /** Dumbbells across the line at the inner boundaries of the horizontal elements (tangent points). */
+  #tangentMarks(al, zOf) {
+    const hz = al.horizontal || [];
+    if (hz.length < 2) return;
+    const half = Math.min(Math.max(1.5, al.length / 400), 12), r = half * 0.3, segs = [];
+    for (const { s0: s } of hz.slice(1)) {
+      const p = pointAt(al, s), z = zOf(s), nx = -p.dy, ny = p.dx;
+      for (const k of [1, -1]) {
+        const cx = p.x + k * nx * half, cy = p.y + k * ny * half;
+        // the bar ends on the circle; the circle as 16 chords
+        segs.push(this.viewer.fromIfc(p.x, p.y, z), this.viewer.fromIfc(p.x + k * nx * (half - r), p.y + k * ny * (half - r), z));
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * 2 * Math.PI, b = ((i + 1) / 16) * 2 * Math.PI;
+          segs.push(this.viewer.fromIfc(cx + r * Math.cos(a), cy + r * Math.sin(a), z), this.viewer.fromIfc(cx + r * Math.cos(b), cy + r * Math.sin(b), z));
+        }
+      }
+    }
+    const tl = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segs), new THREE.LineBasicMaterial({ color: 0xf08a24, depthTest: false }));
+    tl.renderOrder = OVERLAY_ORDER + 25;
+    tl.frustumCulled = false;
+    tl.name = 'tangent-marks';
+    this.group.add(tl);
+  }
 
   #place() {
     if (!this.labels.length) return;

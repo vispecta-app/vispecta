@@ -37,6 +37,26 @@ export function pointBudget() {
   return 5e6;
 }
 
+/**
+ * The number of points in a cloud file before it is read (#330): from the header of LAS/LAZ and PLY,
+ * else guessed from the file size. Returns {n, exact}.
+ */
+export async function estimatePoints(file) {
+  const name = file.name.toLowerCase();
+  const head = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
+  const v = new DataView(head.buffer);
+  if (/\.la[sz]$/.test(name) && head.length >= 375) {
+    let n = v.getUint32(107, true);
+    if (v.getUint8(24) === 1 && v.getUint8(25) >= 4) n = Number(v.getBigUint64(247, true)) || n;
+    return { n, exact: true };
+  }
+  if (name.endsWith('.ply')) {
+    const m = /element vertex (\d+)/.exec(new TextDecoder('latin1').decode(head));
+    if (m) return { n: +m[1], exact: true };
+  }
+  return { n: Math.round(file.size / (name.endsWith('.e57') ? 16 : 40)), exact: false }; // bytes per point: packed binary, or a text line
+}
+
 /** Reads a point cloud file in a worker. onProgress(fraction). Resolves to a PointCloud. */
 export function loadPointCloud(file, { budget = pointBudget(), onProgress } = {}) {
   return new Promise((resolve, reject) => {

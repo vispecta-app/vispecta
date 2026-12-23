@@ -16,7 +16,7 @@ export const tracker = { al: null, s: 0, drag: false, dir: 1, playing: false, ca
 const COLOR = 0x1c6dd0;
 const group = new THREE.Group();
 viewer.scene.add(group);
-const label = h('div', { class: 'm-label tracker-label' });
+const label = h('div', { class: 'm-label tracker-label', hidden: true }); // shown by update() while the panel is open
 const layer = h('div', { class: 'measure-layer' }, label);
 $('#viewport').append(layer);
 let ends = null; // the marker in world coordinates: [A, B] across, [P, U] the post
@@ -80,6 +80,7 @@ function update() {
     $('#station-input').value = st;
     $('#station-input').removeAttribute('aria-invalid');
     readout(q);
+    tracker.onMove?.(); // the profile window's cursor (#291)
   }
   label.textContent = st;
   if (tracker.cab) return;

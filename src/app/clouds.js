@@ -2,17 +2,18 @@
 // streaming and their settings in projects and workspaces.
 import { t, fmtNum } from '../i18n.js';
 import { pointAt } from '../alignment.js';
-import { loadPointCloud, LAS_CLASSES, classColor as lasClassColor } from '../pointcloud.js';
+import { estimatePoints, loadPointCloud, pointBudget, LAS_CLASSES, classColor as lasClassColor } from '../pointcloud.js';
 import { isCopc, openCopc } from '../copc.js';
-import { ICONS, h, toast, viewer, withLoading } from './core.js';
+import { ICONS, h, markInvalid, toast, viewer, withLoading } from './core.js';
 import { secViewer } from './sections.js';
 import { breakableName, inlineEdit, renderModels } from './browser.js';
 import { crsChanged, crsRow, crsFromRules, projectCrsChosen } from './crs.js';
 import { openTerrainDialog } from './terrain.js';
-import { afterModelsChanged, projects, renderStatus } from '../main.js';
+import { projects, renderStatus } from '../main.js';
+import { afterModelsChanged } from './files.js';
 
 // ------------------------------------------------------------- point clouds (#27)
-export const CLOUD_FILE = /\.(las|laz|e57|ply|xyz|pts|csv|txt)$/i;
+export const CLOUD_FILE = /\.(las|laz|e57|ply|xyz|pts|ptx|csv|txt)$/i;
 viewer.cloudSlab = 0.1; // half thickness (m) of the slab of points shown in sections
 // file handles of dropped files (Chromium): a project can then open a large cloud again from where it is (#52)
 export const fileHandles = new Map();
@@ -20,15 +21,22 @@ export const fileId = (f) => `${f.name}|${f.size}|${f.lastModified}`;
 // cloud settings from a project or a workspace, for clouds that are opened later (by file name)
 const pendingCloudSettings = new Map();
 
-export async function openCloudFiles(list) {
+/**
+ * Opens point cloud files. ask: a dropped cloud with more points than the point budget asks how much
+ * of it to keep (#330); a project or a sample opens with the budget.
+ */
+export async function openCloudFiles(list, { ask = false } = {}) {
+  const copc = new Set();
+  for (const f of list) if (await isCopc(f).catch(() => false)) copc.add(f);
+  const budgets = ask ? await askKeep(list.filter((f) => !copc.has(f))) : new Map();
   for (const file of list) {
     let cloud;
     try {
       cloud = await withLoading(async (progress) => {
         const onProgress = (f) => progress(t('pc.loading', { name: file.name }), f);
         // COPC (cloud-optimised LAZ): opened piece by piece and streamed by the view (#52)
-        if (await isCopc(file).catch(() => false)) return openCopc(file, { onProgress });
-        return loadPointCloud(file, { onProgress });
+        if (copc.has(file)) return openCopc(file, { onProgress });
+        return loadPointCloud(file, { onProgress, budget: budgets.get(file) || pointBudget() });
       });
     } catch (err) {
       console.error(err);
@@ -54,6 +62,54 @@ export async function openCloudFiles(list) {
   crsChanged();
   afterModelsChanged();
   secViewer?.planesChanged?.();
+}
+
+/**
+ * Keep % (#330): for each cloud with more points than the budget, a small dialog with its point count,
+ * the share to keep and what that gives; *apply to all* uses the share for the rest of the drop.
+ * Resolves to Map file -> point budget. Closing the dialog keeps what the budget allows.
+ */
+async function askKeep(files) {
+  const max = pointBudget(), out = new Map();
+  const big = [];
+  for (const f of files) { const est = await estimatePoints(f).catch(() => null); if (est && est.n > max) big.push([f, est]); }
+  let all = null;
+  for (let i = 0; i < big.length; i++) {
+    const [f, est] = big[i];
+    const pct = all ?? await keepDialog(f, est, max, big.length - i - 1);
+    if (pct === null) continue;
+    if (pct.all) all = pct;
+    out.set(f, Math.min(max, Math.max(1000, Math.round((est.n * pct.v) / 100))));
+  }
+  return out;
+}
+
+function keepDialog(file, est, max, more) {
+  return new Promise((resolve) => {
+    const fit = Math.max(1, Math.floor((max / est.n) * 100));
+    const input = h('input', { type: 'number', id: 'pc-keep', min: '1', max: '100', step: '1', value: String(fit), class: 'num-sm' });
+    const note = h('p', { class: 'muted small', 'aria-live': 'polite' });
+    const allCb = h('input', { type: 'checkbox', id: 'pc-keep-all', checked: true });
+    const live = () => {
+      const v = +input.value, n = Math.round((est.n * v) / 100);
+      note.textContent = n > max ? t('pc.keepCapped', { n: fmtNum(max) }) : t('pc.keepEst', { n: fmtNum(n) });
+    };
+    input.addEventListener('input', live);
+    let result = null;
+    const ok = () => { const v = +input.value; if (!(v >= 1 && v <= 100)) { markInvalid(input); return; } result = { v, all: !!more && allCb.checked }; dlg.close(); };
+    const dlg = h('dialog', { class: 'pc-keep-dialog', 'aria-labelledby': 'pc-keep-title' },
+      h('h2', { id: 'pc-keep-title', text: t('pc.keepTitle') }),
+      h('p', { class: 'small', text: t('pc.keepFile', { name: file.name, n: `${est.exact ? '' : '≈ '}${fmtNum(est.n)}`, max: fmtNum(max) }) }),
+      h('label', { class: 'field' }, h('span', { text: t('pc.keep') }), input),
+      note,
+      more ? h('label', { class: 'check' }, allCb, h('span', { text: t('pc.keepAll', { n: more }) })) : null,
+      h('div', { class: 'dialog-btns' }, h('button', { class: 'btn primary', id: 'pc-keep-ok', onclick: ok, text: t('pc.keepOpen') })));
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
+    dlg.addEventListener('close', () => { dlg.remove(); resolve(result); });
+    document.body.append(dlg);
+    live();
+    dlg.showModal();
+  });
 }
 
 // --------------------------------------------------------- COPC streaming (#52)

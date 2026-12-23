@@ -4,13 +4,14 @@
 import * as THREE from 'three';
 import { t, fmtNum, decimalSign } from '../i18n.js';
 import { formatStation, project } from '../alignment.js';
-import { CLASH_EXCLUDE, CLASH_STATUSES, mergeRuns, runClash } from '../clash.js';
+import { CLASH_EXCLUDE, CLASH_STATUSES, GROUP_RULES as GROUP_BY, groupClashes, mergeRuns, rootOf, runClash } from '../clash.js';
 import { computeSection, layout, toPdfPages } from '../drawing.js';
 import { shapeOutline } from '../annotations.js';
 import { guidOf, guidIndex } from '../bcf.js';
 import { writeXlsx } from '../xlsx.js';
 import { $, ICONS, download, h, state, toast, viewer, withLoading } from './core.js';
-import { allAlignments, autoSecView, renderPlanes, setStationPlane } from './sections.js';
+import { allAlignments, alnLabel, autoSecView, renderPlanes, setStationPlane } from './sections.js';
+import { labelOf } from './stationsets.js';
 import { notes } from './notes.js';
 import { applySelection, fitSelection, issues, projects } from '../main.js';
 import { csvRow } from '../csv.js';
@@ -20,9 +21,16 @@ const KEY = 'vispecta.clash';
 const COL_A = 0xd62728, COL_B = 0x1f77b4; // A red, B blue (Navisworks' colours)
 const MAX_PDF = 150;
 let results = []; // [{key, a, b, dist, overlap, point, box, status, note, found, gone, names}]
+/** The clash results, for the dashboard (#372). */
+export const clashResults = () => results;
 let lastRun = null; // {candidates, elements, capped, at}
 let filter = 'open';
-let grouped = true; // one row per element A, its clashes folded in (as Navisworks' and BIMcollab's groups)
+let grouped = true; // one row per group, its clashes folded in (as Navisworks' and BIMcollab's groups)
+// the rule of the groups (#328), saved with the test: by element A, B, class pair, model pair, station range
+// along an alignment (al: its label, '' the nearest), distance (radius m) or a property of element A
+let groupRule = { by: 'a', step: 100, radius: 5, prop: '', al: '' };
+let groupNames = {}; // group key -> a name given by hand
+let exceptions = []; // pairs never reported (#328): [{a, b}], a class or a model name each, '*' a wildcard
 const openGroups = new Set();
 let selA = null, selB = null; // a set from the selection: Map<model, Set<id>>
 const excluded = { a: null, b: null };
@@ -44,6 +52,9 @@ export function openClashDialog() {
   if (s.tolerance !== undefined) $('#clash-tol').value = s.tolerance;
   if (s.buffer !== undefined) $('#clash-buffer').value = s.buffer;
   $('#clash-same').checked = !!s.sameModel;
+  $('#clash-asm-a').checked = !!s.assemblyA;
+  $('#clash-asm-b').checked = !!s.assemblyB;
+  renderExceptions();
   renderSets();
   showMode();
   $('#clash-dialog').showModal();
@@ -106,6 +117,22 @@ function renderSets() {
   }
 }
 
+function renderExceptions() {
+  $('#clash-exc').open ||= exceptions.length > 0;
+  $('#clash-exc-list').replaceChildren(...exceptions.map((r, i) => h('div', { class: 'clash-exc-row' },
+    h('span', { class: 'clash-a', text: r.a }), h('span', { class: 'muted', text: ' × ' }), h('span', { class: 'clash-b', text: r.b }),
+    h('button', { class: 'icon-btn', type: 'button', title: t('clash.excRemove'), 'aria-label': t('clash.excRemove'), html: ICONS.close,
+      onclick: () => { exceptions.splice(i, 1); renderExceptions(); projects.touch?.(); } }))));
+}
+
+function addException(a, b) {
+  a = String(a).trim(); b = String(b).trim();
+  if (!a || !b) return false;
+  if (!exceptions.some((r) => r.a.toLowerCase() === a.toLowerCase() && r.b.toLowerCase() === b.toLowerCase())) exceptions.push({ a, b });
+  projects.touch?.();
+  return true;
+}
+
 function useSelection(k) {
   if (!state.selection.size) return toast(t('msg.selectFirst'));
   const copy = new Map([...state.selection].map(([m, s]) => [m, new Set(s)]));
@@ -116,7 +143,7 @@ function useSelection(k) {
 function setOf(k) {
   const sel = k === 'a' ? selA : selB;
   const models = new Set([...$(`#clash-set-${k}`).querySelectorAll('input[data-uid]')].filter((i) => i.checked).map((i) => viewer.models.find((m) => String(m.uid) === i.dataset.uid)).filter(Boolean));
-  return { models, classes: null, exclude: excluded[k], ids: sel };
+  return { models, classes: null, exclude: excluded[k], ids: sel, assembly: $(`#clash-asm-${k}`).checked };
 }
 
 export async function runClashTest() {
@@ -125,10 +152,10 @@ export async function runClashTest() {
   const a = setOf('a'), b = setOf('b');
   if (!a.ids && !a.models.size) return toast(t('clash.noSetA'));
   if (!b.ids && !b.models.size) return toast(t('clash.noSetB'));
-  const opts = { a, b, mode, tolerance: num('#clash-tol'), buffer: num('#clash-buffer'), sameModel: $('#clash-same').checked };
+  const opts = { a, b, mode, tolerance: num('#clash-tol'), buffer: num('#clash-buffer'), sameModel: $('#clash-same').checked, exceptions };
   if (mode === 'clearance' && !(opts.buffer > 0)) return toast(t('clash.needBuffer'));
   try {
-    localStorage.setItem(KEY, JSON.stringify({ mode, tolerance: $('#clash-tol').value, buffer: $('#clash-buffer').value, sameModel: opts.sameModel, exclude: [...excluded.a].join(', '), modelsa: [...a.models].map((m) => m.name), modelsb: [...b.models].map((m) => m.name) }));
+    localStorage.setItem(KEY, JSON.stringify({ mode, tolerance: $('#clash-tol').value, buffer: $('#clash-buffer').value, sameModel: opts.sameModel, assemblyA: a.assembly, assemblyB: b.assembly, exclude: [...excluded.a].join(', '), modelsa: [...a.models].map((m) => m.name), modelsb: [...b.models].map((m) => m.name) }));
   } catch { /* ignore */ }
   let res;
   try {
@@ -137,12 +164,13 @@ export async function runClashTest() {
     console.error(e);
     return toast(t('clash.failed', { error: e.message || e }));
   }
-  for (const c of res.clashes) c.names = [nameOf(c.a), nameOf(c.b)];
-  // the other mode's results stay as they are (#187)
-  results = [...mergeRuns(results.filter((c) => c.mode === mode), res.clashes.map((c) => ({ ...c, mode })), res.tested), ...results.filter((c) => c.mode !== mode)];
-  lastRun = { ...res, mode, buffer: opts.buffer, tolerance: opts.tolerance, at: new Date().toISOString() };
+  for (const c of res.clashes) c.names = [nameOf(c.aRoot || c.a), nameOf(c.bRoot || c.b)];
+  // the other mode's results stay as they are (#187); a pair now excepted goes, it is not resolved
+  results = [...mergeRuns(results.filter((c) => c.mode === mode && !res.excluded.has(c.key)), res.clashes.map((c) => ({ ...c, mode })), res.tested), ...results.filter((c) => c.mode !== mode)];
+  lastRun = { ...res, mode, buffer: opts.buffer, tolerance: opts.tolerance, at: new Date().toISOString(), excluded: res.excluded.size };
   $('#clash-dialog').close();
   filter = 'open';
+  await loadGroupValues();
   openPanel();
   if (res.capped) toast(t('clash.capped'));
   projects.touch?.();
@@ -167,10 +195,67 @@ function stationOf(c) {
   return best && Math.abs(best.offset) < 200 ? best : null;
 }
 
+/** The station of a clash for its group: on the alignment of the rule, else on the nearest. */
+function stationFor(c) {
+  const al = groupRule.al && allAlignments().find((a) => alnLabel(a) === groupRule.al);
+  if (!al) return stationOf(c)?.station ?? null;
+  return project(al, viewer.toIfc(c.point.clone())).station;
+}
+
+/** What groupClashes needs of a clash. */
+function infoOf(c) {
+  const side = (k) => { const x = k ? c.bRoot || c.b : c.aRoot || c.a; return x?.model ? `${x.model.uid}:${x.id}` : `n:${c.names?.[k]}`; };
+  const model = (k) => { const x = k ? c.b : c.a; return x?.model ? x.model.alias || x.model.name : (k ? c.bModel : c.aModel) || ''; };
+  return {
+    ids: [side(0), side(1)], cls: [0, 1].map((k) => (c.names?.[k] || '').split(' – ')[0]), models: [model(0), model(1)],
+    station: groupRule.by === 'station' && c.point ? stationFor(c) : null, value: c.gval,
+  };
+}
+
+const groupsOf = (list) => groupClashes(list, groupRule, infoOf);
+const groupLabel = (g) => groupNames[g.key] || (g.from !== undefined ? `${formatStation(g.from)} – ${formatStation(g.to)}` : g.label) || '–';
+/** Each shown clash's group name, for the reports and BCF (only while grouped). */
+const groupMap = (list) => new Map(grouped ? groupsOf(list).flatMap((g) => g.clashes.map((c) => [c, groupLabel(g)])) : []);
+
+/** The values of the property the clashes are grouped by (element A, or its part with geometry). */
+async function loadGroupValues() {
+  const key = groupRule.prop.trim();
+  if (groupRule.by !== 'property' || !key) return;
+  await withLoading(async (progress) => {
+    const idx = new Map();
+    for (const c of results) {
+      const x = c.aRoot || c.a;
+      if (!x?.model) continue;
+      if (!idx.has(x.model)) idx.set(x.model, /^name$/i.test(key) ? null : await x.model.buildPropertyIndex((f) => progress(t('sset.reading'), f)));
+      const pi = idx.get(x.model);
+      c.gval = /^name$/i.test(key) ? x.model.label(x.id) : labelOf(pi, x.id, key) || labelOf(pi, c.a.id, key);
+    }
+  });
+}
+
+function showGroupRule() {
+  const by = groupRule.by, p = $('#clash-group-param');
+  $('#clash-group-by').value = by;
+  $('#clash-group-by').hidden = !grouped;
+  p.hidden = !grouped || !['station', 'distance', 'property'].includes(by);
+  p.value = by === 'station' ? groupRule.step : by === 'distance' ? groupRule.radius : groupRule.prop;
+  p.title = t(`clash.param.${by === 'station' || by === 'distance' ? by : 'property'}`);
+  p.setAttribute('aria-label', p.title);
+  p.placeholder = by === 'property' ? 'Pset_X.Y' : '';
+  const al = $('#clash-group-al');
+  al.hidden = !grouped || by !== 'station';
+  if (!al.hidden) {
+    al.replaceChildren(h('option', { value: '', text: t('clash.nearestAl') }), ...allAlignments().filter((a) => !a.drawn).map((a) => h('option', { value: alnLabel(a), text: alnLabel(a) })));
+    al.value = groupRule.al;
+  }
+}
+
 function renderPanel() {
   const list = shown();
   const counts = Object.fromEntries(CLASH_STATUSES.map((s) => [s, results.filter((c) => c.status === s).length]));
-  $('#clash-summary').textContent = lastRun ? t('clash.summary', { n: fmtNum(results.filter(isOpen).length), total: fmtNum(results.length), test: t(`clash.mode.${lastRun.mode}`) }) : '';
+  $('#clash-summary').textContent = lastRun ? t('clash.summary', { n: fmtNum(results.filter(isOpen).length), total: fmtNum(results.length), test: t(`clash.mode.${lastRun.mode}`) })
+    + (lastRun.excluded ? ` · ${t('clash.excludedN', { n: fmtNum(lastRun.excluded) })}` : '') : '';
+  showGroupRule();
   $('#clash-filter').replaceChildren(...['open', 'all', ...CLASH_STATUSES].map((f) => h('option', { value: f, selected: f === filter, text: f === 'open' || f === 'all' ? t(`clash.f.${f}`) : `${t(`clash.s.${f}`)} (${counts[f]})` })));
   const row = (c) => {
     const i = results.indexOf(c) + 1;
@@ -186,18 +271,23 @@ function renderPanel() {
         h('span', { class: 'spacer' }),
         c.a?.model ? h('button', { class: 'icon-btn', title: t('clash.show'), html: ICONS.zoom, onclick: () => show(c) }) : null,
         c.a?.model ? h('button', { class: 'icon-btn', title: t('clash.section'), html: ICONS.section, onclick: () => section(c) }) : null,
-        c.a?.model ? h('button', { class: 'icon-btn', title: t('clash.cloud'), html: ICONS.cloud, onclick: async () => { await show(c); cloud(c, i); } }) : null),
+        c.a?.model ? h('button', { class: 'icon-btn', title: t('clash.cloud'), html: ICONS.cloud, onclick: async () => { await show(c); cloud(c, i); } }) : null,
+        grouped ? h('button', { class: 'icon-btn', title: t('clash.moveGroup'), 'aria-label': t('clash.moveGroup'), html: ICONS.edit, onclick: () => moveToGroup(c) }) : null),
       h('div', { class: 'clash-row2' }, st,
-        h('div', { class: 'clash-names small' }, h('span', { class: 'clash-a', text: c.names?.[0] || '' }), h('span', { class: 'muted', text: ' × ' }), h('span', { class: 'clash-b', text: c.names?.[1] || '' }))));
+        h('div', { class: 'clash-names small' }, h('span', { class: 'clash-a', text: c.names?.[0] || '' }), h('span', { class: 'muted', text: ' × ' }), h('span', { class: 'clash-b', text: c.names?.[1] || '' }),
+          c.assignee ? h('span', { class: 'muted', text: ` · ${c.assignee}` }) : null),
+        h('button', { class: 'btn xs', type: 'button', text: t('clash.except'), title: t('clash.exceptTitle'), onclick: () => exceptPair(c) })));
   };
   let rows;
   if (!grouped) rows = list.slice(0, 500).map(row);
   else {
-    // groups: element A with all its clashes; the status chosen for a group goes to all of them
-    const groups = new Map();
-    for (const c of list) { const k = c.a ? `${c.a.model.uid}:${c.a.id}` : `n:${c.names?.[0]}`; (groups.get(k) || groups.set(k, []).get(k)).push(c); }
-    rows = [...groups].slice(0, 300).map(([k, cs]) => {
+    // groups by the rule; the status and assignee chosen for a group go to all its clashes
+    rows = groupsOf(list).slice(0, 300).map((g) => {
+      const k = g.key, cs = g.clashes;
       const min = Math.min(...cs.map((c) => c.dist)), first = cs[0];
+      const names = new Set(cs.map((c) => c.assignee || ''));
+      const who = h('input', { class: 'clash-assignee', type: 'text', value: names.size === 1 ? [...names][0] : '', placeholder: t('clash.assignee'), 'aria-label': t('clash.assignee') });
+      who.addEventListener('change', () => { for (const c of cs) c.assignee = who.value.trim(); renderPanel(); projects.touch?.(); });
       const st = h('select', { class: 'clash-status', 'aria-label': t('clash.status') },
         h('option', { value: '', text: '–' }), CLASH_STATUSES.map((v) => h('option', { value: v, selected: cs.every((c) => c.status === v), text: t(`clash.s.${v}`) })));
       st.addEventListener('change', () => { if (!st.value) return; for (const c of cs) c.status = st.value; renderPanel(); projects.touch?.(); });
@@ -205,16 +295,38 @@ function renderPanel() {
       return h('div', { class: 'clash-group' },
         h('div', { class: 'clash-row clash-ghead' },
           h('button', { class: `mg-caret${isOpenG ? ' open' : ''}`, 'aria-expanded': String(isOpenG), 'aria-label': t('clash.group'), onclick: () => { if (isOpenG) openGroups.delete(k); else openGroups.add(k); renderPanel(); } }),
-          h('span', { class: 'clash-a clash-gname', text: first.names?.[0] || '' }),
+          h('span', { class: 'clash-a clash-gname', text: groupLabel(g) }),
           h('span', { class: 'mg-count', title: t('clash.groupCount'), text: String(cs.length) }),
-          h('span', { class: 'clash-val', text: min > 0 ? mm(min) : '0 mm' }), st,
-          first.a?.model ? h('button', { class: 'icon-btn', title: t('clash.show'), html: ICONS.zoom, onclick: () => showGroup(cs) }) : null),
+          h('span', { class: 'clash-val', text: min > 0 ? mm(min) : '0 mm' }), st, who,
+          h('button', { class: 'icon-btn', title: t('clash.renameGroup'), 'aria-label': t('clash.renameGroup'), html: ICONS.edit, onclick: () => renameGroup(g) }),
+          first.a?.model ? h('button', { class: 'icon-btn', title: t('clash.show'), html: ICONS.zoom, onclick: () => showGroup(cs.filter((c) => c.a?.model)) }) : null),
         isOpenG ? h('div', { class: 'clash-gbody' }, cs.slice(0, 200).map(row)) : null);
     });
   }
   $('#clash-group').checked = grouped;
   $('#clash-list').replaceChildren(...(rows.length ? rows : [h('p', { class: 'muted small', text: results.length ? t('clash.noneShown') : t('clash.none') })]),
     !grouped && list.length > 500 ? h('p', { class: 'muted small', text: t('rep.more', { n: fmtNum(list.length - 500) }) }) : null);
+}
+
+function renameGroup(g) {
+  const n = prompt(t('clash.renamePrompt'), groupLabel(g));
+  if (n === null) return;
+  if (n.trim()) groupNames[g.key] = n.trim().slice(0, 200); else delete groupNames[g.key];
+  renderPanel(); projects.touch?.();
+}
+
+/** A clash into a group of its own name (one typed before joins it); empty: back to the rule. */
+function moveToGroup(c) {
+  const n = prompt(t('clash.moveGroupPrompt'), c.group || '');
+  if (n === null) return;
+  c.group = n.trim().slice(0, 200);
+  renderPanel(); projects.touch?.();
+}
+
+/** An exception for the class pair of a clash; it applies from the next run. */
+function exceptPair(c) {
+  const [a, b] = infoOf(c).cls;
+  if (addException(a, b)) toast(t('clash.excepted', { a, b }), true);
 }
 
 /** A group: element A red, all its clashing elements blue, zoomed to them. */
@@ -315,17 +427,21 @@ export async function cloudsForShown() {
 }
 
 // ------------------------------------------------------------------ reports
-const rowsOf = (list) => list.map((c) => {
+const rowsOf = (list, groups = groupMap(list)) => list.map((c) => {
   const loc = c.a?.model ? stationOf(c) : null, p = c.point ? viewer.toIfc(c.point.clone()) : null;
   const g = (x, gx) => (x?.model ? guidOf(x.model, x.id) : gx || '');
   return [results.indexOf(c) + 1, t(`clash.s.${c.status}`), c.names?.[0] || '', c.a?.model?.name || c.aModel || '', g(c.a, c.aGuid), c.names?.[1] || '', c.b?.model?.name || c.bModel || '', g(c.b, c.bGuid),
-    Math.round(c.dist * 1000), c.overlap === null ? null : Math.round(c.overlap * 1000), loc ? formatStation(loc.station) : '', p ? Math.round(p.x * 1000) / 1000 : null, p ? Math.round(p.y * 1000) / 1000 : null, p ? Math.round(p.z * 1000) / 1000 : null];
+    Math.round(c.dist * 1000), c.overlap === null ? null : Math.round(c.overlap * 1000), loc ? formatStation(loc.station) : '', p ? Math.round(p.x * 1000) / 1000 : null, p ? Math.round(p.y * 1000) / 1000 : null, p ? Math.round(p.z * 1000) / 1000 : null,
+    groups.get(c) || '', c.assignee || ''];
 });
-const header = () => ['#', t('clash.status'), 'A', `A ${t('clash.model')}`, 'A GlobalId', 'B', `B ${t('clash.model')}`, 'B GlobalId', `${t('clash.dist')} (mm)`, `${t('clash.overlap')} (mm)`, t('aln.station'), 'X', 'Y', 'Z'];
+const header = () => ['#', t('clash.status'), 'A', `A ${t('clash.model')}`, 'A GlobalId', 'B', `B ${t('clash.model')}`, 'B GlobalId', `${t('clash.dist')} (mm)`, `${t('clash.overlap')} (mm)`, t('aln.station'), 'X', 'Y', 'Z', t('clash.groupCol'), t('clash.assignee')];
 
 export function clashExcel() {
   const list = shown();
-  download(`clashes-${today()}.xlsx`, writeXlsx([{ name: t('clash.title'), rows: [header(), ...rowsOf(list)] }], { title: t('clash.title') }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  const sheets = [{ name: t('clash.title'), rows: [header(), ...rowsOf(list)] }];
+  // the exceptions applied, so the report says what was never looked at
+  if (exceptions.length) sheets.push({ name: t('clash.exceptions'), rows: [['A', 'B'], ...exceptions.map((r) => [r.a, r.b])] });
+  download(`clashes-${today()}.xlsx`, writeXlsx(sheets, { title: t('clash.title') }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 export function clashCsv() {
   const dec = decimalSign();
@@ -378,15 +494,15 @@ export async function clashIssues() {
   const list = shown().filter((c) => c.a?.model);
   if (!list.length) return toast(t('clash.noneShown'));
   if (list.length > 25 && !confirm(t('clr.issuesMany', { n: list.length }))) return;
+  const groups = groupMap(shown());
   await withLoading(async (progress) => {
     for (const [k, c] of list.entries()) {
       progress(t('clr.issuesMaking', { i: k + 1, n: list.length }), k / list.length);
       await show(c);
-      const loc = stationOf(c);
       issues.create({
         title: `${t('clash.clashNo', { n: results.indexOf(c) + 1 })}: ${c.names[0]} × ${c.names[1]}`,
-        description: `${valueLong(c)}${loc ? ` · ${formatStation(loc.station)}` : ''}\nA: ${c.a.model.name}\nB: ${c.b.model.name}`,
-        type: 'Clash', priority: 'Normal', assignedTo: '',
+        description: `${valueLong(c)}\nA: ${c.a.model.name}\nB: ${c.b.model.name}`,
+        type: 'Clash', priority: 'Normal', assignedTo: c.assignee || '', at: c.point ? viewer.toIfc(c.point.clone()) : null, labels: groups.get(c) ? [groups.get(c)] : [],
       });
     }
   });
@@ -404,14 +520,16 @@ export function clearClashes() {
 
 // ------------------------------------------------------------------ saved in the project
 export function clashState() {
-  if (!results.length) return undefined;
+  if (!results.length && !exceptions.length) return undefined;
   return {
-    run: lastRun ? { mode: lastRun.mode, at: lastRun.at } : null,
+    run: lastRun ? { mode: lastRun.mode, at: lastRun.at, excluded: lastRun.excluded || 0 } : null,
+    group: { ...groupRule }, groupNames: { ...groupNames }, exceptions: exceptions.map((r) => ({ ...r })),
     results: results.slice(0, 5000).map((c) => ({
       key: c.key, mode: c.mode, status: c.status, note: c.note || '', found: c.found, dist: c.dist, overlap: c.overlap,
       p: c.point ? viewer.toIfc(c.point.clone()).toArray() : null, names: c.names,
       aGuid: c.a?.model ? guidOf(c.a.model, c.a.id) : c.aGuid, bGuid: c.b?.model ? guidOf(c.b.model, c.b.id) : c.bGuid,
       aModel: c.a?.model?.name || c.aModel, bModel: c.b?.model?.name || c.bModel,
+      group: c.group || '', assignee: c.assignee || '', one: c.aRoot || c.bRoot ? [!!c.aRoot, !!c.bRoot] : undefined,
     })),
   };
 }
@@ -419,6 +537,11 @@ export function clashState() {
 export function restoreClashes(st) {
   results = [];
   lastRun = st?.run ? { ...st.run } : null;
+  const str = (v, n = 200) => String(v ?? '').slice(0, n);
+  const g = st?.group || {};
+  groupRule = { by: GROUP_BY.includes(g.by) ? g.by : 'a', step: +g.step > 0 ? +g.step : 100, radius: +g.radius >= 0 ? +g.radius : 5, prop: str(g.prop), al: str(g.al, 300) };
+  groupNames = Object.fromEntries(Object.entries(st?.groupNames && typeof st.groupNames === 'object' ? st.groupNames : {}).map(([k, v]) => [str(k, 600), str(v)]));
+  exceptions = (Array.isArray(st?.exceptions) ? st.exceptions : []).filter((r) => r?.a && r?.b).map((r) => ({ a: str(r.a), b: str(r.b) }));
   if (!Array.isArray(st?.results)) { renderPanel(); return; }
   const idx = guidIndex(viewer.models);
   const at = (g) => (typeof g === 'string' ? idx.get(g)?.[0] || null : null);
@@ -432,15 +555,28 @@ export function restoreClashes(st) {
       dist: ok(r.dist), overlap: r.overlap === null ? null : ok(r.overlap), point: p, box: p ? new THREE.Box3().setFromCenterAndSize(p, new THREE.Vector3(1, 1, 1)) : null,
       names: Array.isArray(r.names) ? r.names.slice(0, 2).map((x) => String(x).slice(0, 300)) : ['', ''],
       a: a && b ? a : null, b: a && b ? b : null, aGuid: r.aGuid, bGuid: r.bGuid, aModel: r.aModel, bModel: r.bModel,
+      group: str(r.group), assignee: str(r.assignee),
+      aRoot: a && b && r.one?.[0] ? rootOf(a) : undefined, bRoot: a && b && r.one?.[1] ? rootOf(b) : undefined,
     });
   }
   renderPanel();
+  if (groupRule.by === 'property') loadGroupValues().then(renderPanel);
 }
 
 // ------------------------------------------------------------------ wiring
 $('#clash-mode').addEventListener('change', showMode);
 $('#clash-filter').addEventListener('change', (e) => { filter = e.target.value; renderPanel(); });
 $('#clash-group').addEventListener('change', (e) => { grouped = e.target.checked; renderPanel(); });
+const ruleChanged = async () => { await loadGroupValues(); renderPanel(); projects.touch?.(); };
+$('#clash-group-by').addEventListener('change', (e) => { groupRule.by = e.target.value; ruleChanged(); });
+$('#clash-group-al').addEventListener('change', (e) => { groupRule.al = e.target.value; ruleChanged(); });
+$('#clash-group-param').addEventListener('change', (e) => {
+  const v = String(e.target.value).trim(), n = +v.replace(',', '.');
+  if (groupRule.by === 'station' && n > 0) groupRule.step = n;
+  else if (groupRule.by === 'distance' && n >= 0) groupRule.radius = n;
+  else if (groupRule.by === 'property') groupRule.prop = v;
+  ruleChanged();
+});
 export const clashActions = {
   clash: () => openClashDialog(),
   'clash-run': () => runClashTest(),
@@ -453,4 +589,5 @@ export const clashActions = {
   'clash-csv': () => clashCsv(),
   'clash-bcf': () => clashIssues(),
   'clash-clear': () => clearClashes(),
+  'clash-exc-add': () => { if (addException($('#clash-exc-a').value, $('#clash-exc-b').value)) { $('#clash-exc-a').value = ''; $('#clash-exc-b').value = ''; renderExceptions(); } },
 };

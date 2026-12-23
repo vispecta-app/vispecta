@@ -1,10 +1,13 @@
-// Comparing two versions of a model: elements are matched by GlobalId and classified as
-// added, removed, changed (properties and/or geometry) or unchanged.
+// Comparing two versions of a model: elements are matched by GlobalId (or, #327, by Tag, a chosen
+// attribute/property or the same geometry, tried in that order) and classified as added, removed,
+// changed (properties and/or geometry) or unchanged.
 import * as THREE from 'three';
 import { t, fmtNum } from './i18n.js';
 import { keyLabel } from './filters.js';
 import { fmtValue } from './ifc.js';
 import { csvRow } from './csv.js';
+import { escXml as esc } from './format.js';
+import { writeXlsx } from './xlsx.js';
 
 export const CMP_COLORS = { added: 0x2fb344, removed: 0xe03131, changed: 0xf59f00, unchanged: 0xc8ccd2 };
 const CMP_DEFAULT = { ...CMP_COLORS };
@@ -15,15 +18,58 @@ export function setCompareColors(cvd) { Object.assign(CMP_COLORS, cvd ? CMP_CVD 
 const MOVE_TOL = 0.002; // metres
 const REL_TOL = 0.002; // relative change of volume/area that counts as changed geometry
 
-/** GlobalId -> expressID for all elements with geometry and all objects in the spatial tree. */
-function guidMap(model) {
-  const map = new Map();
-  const ids = new Set([...model.elementIds, ...model.parent.keys()]);
-  for (const id of ids) {
-    const g = fmtValue(model.api.GetLine(model.modelID, id, false)?.GlobalId);
-    if (g) map.set(g, id);
+/** The ways to match elements, in the order they are tried. */
+export const MATCH_KEYS = ['guid', 'tag', 'prop', 'geom'];
+
+/** All elements with geometry and all objects in the spatial tree. */
+const objectIds = (model) => new Set([...model.elementIds, ...model.parent.keys()]);
+
+// shortcut: values are rounded to a grid, so a change just across a grid line breaks a geometry match;
+// switch to a tolerance search if that shows up in practice.
+const grid = (v, step) => Math.round(v / step) || 0;
+
+/** id -> matching key ('' = cannot be matched this way). */
+function keyFn(model, by, prop) {
+  const line = (id) => model.api.GetLine(model.modelID, id, false);
+  if (by === 'guid') return (id) => fmtValue(line(id)?.GlobalId);
+  if (by === 'tag') return (id) => fmtValue(line(id)?.Tag);
+  if (by === 'prop') return (id) => { const v = (model._pindex.data.get(id) || basicAttrs(model, id))[prop]; return v === undefined ? '' : String(v); };
+  return (id) => {
+    const q = model.computeQuantities(id);
+    // spatial objects (site, facility …) have no geometry: the same class and name instead
+    if (!q) { const n = model.nameOf(id); return n ? `${model.typeName(id)}|${n}` : ''; }
+    const c = centroidWorld(model, q);
+    return [model.typeName(id), grid(c.x, 0.01), grid(c.y, 0.01), grid(c.z, 0.01), grid(q.length, 0.01), grid(q.width, 0.01), grid(q.height, 0.01), grid(q.volume, 0.001)].join('|');
+  };
+}
+
+/**
+ * Pairs the objects of two models, key by key; each key only sees what earlier keys left. A key
+ * other than GlobalId only matches when it is unique in both models.
+ */
+export function matchObjects(oldM, newM, by = ['guid'], prop = '') {
+  const left = objectIds(oldM), right = objectIds(newM);
+  const pairs = [], count = {};
+  for (const k of MATCH_KEYS.filter((x) => by.includes(x))) {
+    const index = (m, ids) => {
+      const f = keyFn(m, k, prop), map = new Map();
+      for (const id of ids) {
+        const v = f(id);
+        if (v) map.set(v, k !== 'guid' && map.has(v) ? null : id); // GlobalId: the last one wins, as before
+      }
+      return map;
+    };
+    const ia = index(oldM, left), ib = index(newM, right);
+    count[k] = 0;
+    for (const [v, b] of ib) {
+      const a = ia.get(v);
+      if (a == null || b == null) continue;
+      pairs.push({ a, b, by: k });
+      left.delete(a); right.delete(b);
+      count[k]++;
+    }
   }
-  return map;
+  return { pairs, added: [...right], removed: [...left], count };
 }
 
 function centroidWorld(model, q) {
@@ -32,7 +78,7 @@ function centroidWorld(model, q) {
 }
 
 /** Attributes for objects that are not in the property index (no geometry). */
-function basicAttrs(model, id) {
+export function basicAttrs(model, id) {
   const line = model.api.GetLine(model.modelID, id, false);
   const o = { 'attr:Class': model.typeName(id) };
   for (const k of ['Name', 'ObjectType', 'Tag', 'Description', 'LongName']) {
@@ -49,16 +95,16 @@ const same = (a, b) => {
 
 /**
  * Compares two models (old -> new). Both property indexes must be built.
- * Returns {added: [idNew], removed: [idOld], changed: [{a, b, diffs, geom}], unchanged: [{a, b}]}.
+ * by: the matching keys (MATCH_KEYS), prop: the index key for 'prop' ('pset:Pset_X.Y', 'attr:Name').
+ * Returns {added: [idNew], removed: [idOld], changed: [{a, b, by, diffs, geom}], unchanged: [{a, b, by}],
+ * by, prop, matched: {key: count}}.
  */
-export async function compareModels(oldM, newM, onProgress = () => {}) {
-  const ga = guidMap(oldM), gb = guidMap(newM);
-  const res = { oldM, newM, added: [], removed: [], changed: [], unchanged: [] };
+export async function compareModels(oldM, newM, onProgress = () => {}, { by = ['guid'], prop = '' } = {}) {
+  const m = matchObjects(oldM, newM, by, prop);
+  const res = { oldM, newM, added: m.added, removed: m.removed, changed: [], unchanged: [], by: Object.keys(m.count), prop, matched: m.count };
   let i = 0;
-  const total = gb.size;
-  for (const [guid, idB] of gb) {
-    const idA = ga.get(guid);
-    if (idA === undefined) { res.added.push(idB); continue; }
+  const total = m.pairs.length;
+  for (const { a: idA, b: idB, by: key } of m.pairs) {
     const oa = oldM._pindex.data.get(idA) || basicAttrs(oldM, idA), ob = newM._pindex.data.get(idB) || basicAttrs(newM, idB);
     const diffs = [];
     for (const k of new Set([...Object.keys(oa), ...Object.keys(ob)])) {
@@ -74,11 +120,10 @@ export async function compareModels(oldM, newM, onProgress = () => {}) {
       const d = centroidWorld(oldM, qa).distanceTo(centroidWorld(newM, qb));
       if (d > MOVE_TOL) geom.moved = d;
     } else if (!!qa !== !!qb) geom.shape = true;
-    if (diffs.length || Object.keys(geom).length) res.changed.push({ a: idA, b: idB, diffs, geom });
-    else res.unchanged.push({ a: idA, b: idB });
+    if (diffs.length || Object.keys(geom).length) res.changed.push({ a: idA, b: idB, by: key, diffs, geom });
+    else res.unchanged.push({ a: idA, b: idB, by: key });
     if (++i % 300 === 0) { onProgress(i / total); await new Promise((r) => setTimeout(r, 0)); }
   }
-  for (const [guid, idA] of ga) if (!gb.has(guid)) res.removed.push(idA);
   return res;
 }
 
@@ -120,22 +165,72 @@ export function geomText(geom) {
 
 const fv = (v) => (v === undefined ? '—' : typeof v === 'number' ? v.toLocaleString(undefined, { maximumFractionDigits: 6 }) : String(v));
 
+/** Name of a matching key. */
+export const matchLabel = (res, k) => (k === 'prop' ? keyLabel(res.prop) : t(`cmp.by.${k}`));
+
+const matchKeys = (res) => res.by.map((k) => `${matchLabel(res, k)} (${fmtNum(res.matched[k])})`).join(' · ');
+/** "Matched by: GlobalId (120) · Tag (30)" */
+export const matchText = (res) => t('cmp.matchedBy', { keys: matchKeys(res) });
+
+/**
+ * All differences, one row per property or geometry change:
+ * [status, matched by, GlobalId old, GlobalId new, class, name, what, old, new]. fmt formats old/new values.
+ */
+export function reportRows(res, fmt = fv) {
+  const { oldM, newM } = res;
+  const line = (m, id) => m.api.GetLine(m.modelID, id, false);
+  const gid = (m, id) => fmtValue(line(m, id)?.GlobalId);
+  const info = (m, id) => [m.typeName(id), fmtValue(line(m, id)?.Name)];
+  const rows = [[t('cmp.status'), t('cmp.matchCol'), `GlobalId (${t('cmp.old')})`, `GlobalId (${t('cmp.new')})`, t('csv.class'), t('csv.name'), t('cmp.what'), t('cmp.old'), t('cmp.new')]];
+  for (const id of res.added) rows.push([t('cmp.added'), '', '', gid(newM, id), ...info(newM, id), '', '', '']);
+  for (const id of res.removed) rows.push([t('cmp.removed'), '', gid(oldM, id), '', ...info(oldM, id), '', '', '']);
+  for (const c of res.changed) {
+    const base = [t('cmp.changed'), matchLabel(res, c.by), gid(oldM, c.a), gid(newM, c.b), ...info(newM, c.b)];
+    for (const d of c.diffs) rows.push([...base, keyLabel(d.key), fmt(d.a), fmt(d.b)]);
+    for (const [k, v] of geomText(c.geom)) rows.push([...base, k, ...(v.includes('→') ? v.split(' → ') : ['', v])]);
+  }
+  return rows;
+}
+
 /** CSV report (semicolon separated) of all differences. */
 export function comparisonCsv(res) {
-  const { oldM, newM } = res;
-  const rows = [[t('cmp.status'), 'GlobalId', t('csv.class'), t('csv.name'), t('cmp.what'), t('cmp.old'), t('cmp.new')]];
-  const info = (m, id) => {
-    const line = m.api.GetLine(m.modelID, id, false);
-    return [fmtValue(line?.GlobalId), m.typeName(id), fmtValue(line?.Name)];
-  };
-  for (const id of res.added) rows.push([t('cmp.added'), ...info(newM, id), '', '', '']);
-  for (const id of res.removed) rows.push([t('cmp.removed'), ...info(oldM, id), '', '', '']);
-  for (const c of res.changed) {
-    const base = info(newM, c.b);
-    for (const d of c.diffs) rows.push([t('cmp.changed'), ...base, keyLabel(d.key), fv(d.a), fv(d.b)]);
-    for (const [k, v] of geomText(c.geom)) rows.push([t('cmp.changed'), ...base, k, ...(v.includes('→') ? v.split(' → ') : ['', v])]);
-  }
-  return '﻿' + rows.map((r) => csvRow(r)).join('\r\n');
+  const rows = reportRows(res).slice(1).map((r) => [r[0], r[3] || r[2], r[4], r[5], r[6], r[7], r[8]]);
+  rows.unshift([t('cmp.status'), 'GlobalId', t('csv.class'), t('csv.name'), t('cmp.what'), t('cmp.old'), t('cmp.new')]);
+  return '\uFEFF' + rows.map((r) => csvRow(r)).join('\r\n');
+}
+
+/** Summary lines: [label, value]. */
+function summaryRows(res) {
+  return [
+    [t('cmp.oldModel'), res.oldM.name], [t('cmp.newModel'), res.newM.name], [t('cmp.matchCol'), matchKeys(res)],
+    ...['added', 'removed', 'changed', 'unchanged'].map((k) => [t(`cmp.${k}`), res[k].length]),
+    [t('cmp.date'), new Date().toISOString().slice(0, 16).replace('T', ' ')],
+  ];
+}
+
+/** Excel workbook: a summary sheet and the changes down to single properties. */
+export function comparisonXlsx(res) {
+  return writeXlsx([
+    { name: t('cmp.sheetSummary'), rows: [[t('cmp.title'), ''], ...summaryRows(res)] },
+    { name: t('cmp.sheetChanges'), rows: reportRows(res, (v) => (v === undefined ? '—' : v)) },
+  ], { title: t('cmp.title') });
+}
+
+/** Self-contained HTML report; snapshot is a data URL of the 3D view (optional). */
+export function comparisonHtml(res, { snapshot = '', lang = 'en' } = {}) {
+  const hex = (k) => `#${CMP_COLORS[k].toString(16).padStart(6, '0')}`;
+  const [head, ...rows] = reportRows(res);
+  const status = { [t('cmp.added')]: 'added', [t('cmp.removed')]: 'removed', [t('cmp.changed')]: 'changed' };
+  const tr = (cells, tag = 'td') => `<tr>${cells.map((c) => `<${tag}>${esc(c)}</${tag}>`).join('')}</tr>`;
+  return `<!DOCTYPE html>
+<html lang="${esc(lang)}"><head><meta charset="utf-8"><title>${esc(t('cmp.title'))} – ${esc(res.newM.name)}</title>
+<style>body{font:14px/1.4 system-ui,sans-serif;margin:2em;color:#222}table{border-collapse:collapse;margin:1em 0}th,td{border:1px solid #ccc;padding:3px 8px;text-align:left;vertical-align:top}th{background:#f3f4f6}img{max-width:100%;border:1px solid #ccc}${Object.keys(CMP_COLORS).map((k) => `.${k} td:first-child{border-left:6px solid ${hex(k)}}`).join('')}</style></head><body>
+<h1>${esc(t('cmp.title'))}</h1>
+<table>${summaryRows(res).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(typeof v === 'number' ? fmtNum(v) : v)}</td></tr>`).join('')}</table>
+${snapshot ? `<img src="${esc(snapshot)}" alt="">` : ''}
+<h2>${esc(t('cmp.sheetChanges'))}</h2>
+<table>${tr(head, 'th')}${rows.map((r) => tr(r).replace('<tr>', `<tr class="${status[r[0]]}">`)).join('')}</table>
+</body></html>`;
 }
 
 export function summaryText(res) {

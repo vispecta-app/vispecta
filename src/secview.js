@@ -2,17 +2,43 @@
 // Step through the sections (‹ › or the arrow keys) while the model shows where the cut is.
 // The window floats over the viewport and can be popped out into a browser window of its own
 // (e.g. on a second screen); its controls keep working there.
-import { sectionPaths, annotFormat } from './drawing.js';
+import { sectionPaths, annotFormat, hatchOf } from './drawing.js';
+import { STRATUM } from './geotech.js';
 import { ICONS } from './icons.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const niceSteps = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+// what render() draws of a section, kept with it: pan, zoom and the cursor redraw the window (#297)
+const drawn = new WeakMap(); // section -> {key, paths, sil}
+
+/** The cut as paths for these colours, and the silhouettes as one path per colour, all wound the same way. */
+function drawnOf(sec, colors) {
+  const key = JSON.stringify(colors);
+  let c = drawn.get(sec);
+  if (c?.key === key) return c;
+  const sil = new Map();
+  for (const m of sec.marks || []) {
+    if (!m.under) continue;
+    let area = 0;
+    for (let i = 0, n = m.line.length; i < n; i++) { const p = m.line[i], q = m.line[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+    const pts = area < 0 ? [...m.line].reverse() : m.line; // one winding, so overlaps stay filled (nonzero)
+    const k = `${m.fill}|${m.color}`;
+    if (!sil.has(k)) sil.set(k, { fill: m.fill, color: m.color, d: [] });
+    sil.get(k).d.push(`M${pts.map((q) => `${q[0]} ${-q[1]}`).join('L')}Z`);
+  }
+  c = { key, paths: sectionPaths(sec, colors), sil: [...sil.values()].map((g) => ({ ...g, d: g.d.join('') })) };
+  drawn.set(sec, c);
+  return c;
+}
 
 export class SectionViewer {
   /**
    * ctx: {t, h, compute(plane) -> section, title(plane) -> string, station(plane) -> string|null,
    *       step(plane, dir), setStation(plane, text, input) -> bool (marks input when the text is not a station), getStep() -> m, setStep(m), colors() -> opts,
    *       planes() -> current plane list, container (element to dock into)}
+   * Optional for other drawings than a plane's cut (the longitudinal profile, #291): xTicks(plane, x0, x1, step) ->
+   * [{x, text, sub}] labels along, yText(plane, y) -> label up, coordText(plane, x, y) -> footer text, click(plane, x, y, event),
+   * marks(plane) -> extra marks (as section.marks), winName (of the popped-out window).
    */
   constructor(ctx) {
     this.ctx = ctx;
@@ -32,13 +58,13 @@ export class SectionViewer {
   #build() {
     const { h, t } = this.ctx;
     this.titleEl = h('b', { class: 'sv-title' });
-    this.stationIn = h('input', { type: 'text', inputmode: 'decimal', class: 'sv-station', title: t('st.title') });
-    this.stepIn = h('input', { type: 'number', min: '0.01', step: 'any', class: 'sv-step', title: t('planes.stepTitle') });
+    this.stationIn = h('input', { type: 'text', inputmode: 'decimal', class: 'sv-station', title: t('st.title'), 'aria-label': t('st.title') });
+    this.stepIn = h('input', { type: 'number', min: '0.01', step: 'any', class: 'sv-step', title: t('planes.stepTitle'), 'aria-label': t('planes.stepTitle') });
     const btn = (text, title, fn, cls = '') => h('button', { class: `btn xs ${cls}`, [text.startsWith('<') ? 'html' : 'text']: text, title, 'aria-label': title, onclick: fn });
     // the cross-section set the station section steps through (#267); hidden when the alignment has none
-    this.setSel = h('select', { class: 'sv-set', title: t('sset.stepBy'), 'aria-label': t('sset.stepBy'), onchange: () => { if (this.plane) { this.ctx.setStepSet?.(this.plane, this.setSel.value); this.update(); } } });
+    this.setSel = h('select', { class: 'sv-set', title: t('sset.stepByTitle'), 'aria-label': t('sset.stepBy'), onchange: () => { if (this.plane) { this.ctx.setStepSet?.(this.plane, this.setSel.value); this.update(); } } });
     // a button in the ⋯ menu: its icon and a short label (the long text stays the tooltip)
-    const item = (b, key) => { b.classList.add('sv-mi'); b.setAttribute('role', 'menuitem'); b.append(h('span', { text: t(key) })); return b; };
+    const item = (b, key, text = t(key)) => { b.classList.add('sv-mi'); b.setAttribute('role', 'menuitem'); b.append(h('span', { text })); return b; };
     this.popBtn = btn(ICONS.popOut, t('sv.popOut'), () => (this.win ? this.dock() : this.popOut()));
     this.head = h('div', { class: 'sv-head' },
       this.titleEl,
@@ -59,7 +85,13 @@ export class SectionViewer {
           this.sheetView = { s: 1, x: 0, y: 0 };
           this.update();
         }),
-        btn(t('sv.export'), t('sv.exportTitle'), () => this.plane && this.ctx.exportDrawing?.(this.plane), 'sv-export'),
+        // with exportItems(plane) -> [{text, title, fn}] a menu of them (the profile, #294), else the drawing dialog
+        h('span', { class: 'sv-exp-wrap' }, this.expBtn = btn(t('sv.export'), t('sv.exportTitle'), () => {
+          if (!this.plane) return;
+          if (!this.ctx.exportItems) return this.ctx.exportDrawing?.(this.plane);
+          this.expMenu.replaceChildren(...this.ctx.exportItems(this.plane).map((it) => item(btn('', it.title, () => { this.toggleMore(false, this.expMenu, this.expBtn); it.fn(); }), null, it.text)));
+          this.toggleMore(this.expMenu.hidden, this.expMenu, this.expBtn);
+        }, 'sv-export'), this.expMenu = h('div', { class: 'sv-exp', role: 'menu', hidden: true })),
         // the rarely used ones in a ⋯ menu
         h('span', { class: 'sv-more-wrap' }, this.moreBtn = btn('⋯', t('sv.more'), () => this.toggleMore()), this.more = h('div', { class: 'sv-more', role: 'menu', hidden: true },
           item(btn(ICONS.refresh, t('sv.refresh'), () => this.update()), 'sv.miRefresh'),
@@ -91,12 +123,14 @@ export class SectionViewer {
       if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); this.step(1); }
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); this.step(-1); }
       else if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey) { this.fit(); this.render(); } // Ctrl+F is the browser's (#155)
+      else if ((e.key === 'Enter' || e.key === 'Escape') && this.ctx.tool?.()) { e.preventDefault(); e.stopPropagation(); this.ctx.toolKey?.(e.key); }
       else if (e.key === '+' || e.key === '=') { e.preventDefault(); this.zoom(1 / 1.4); }
       else if (e.key === '-' || e.key === '_') { e.preventDefault(); this.zoom(1.4); }
     };
     // popped out, the window itself listens (see popOut), otherwise the floating window
     this.el.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !this.more.hidden) { e.stopPropagation(); this.toggleMore(false); this.moreBtn.focus(); return; }
+      if (e.key === 'Escape' && !this.expMenu.hidden) { e.stopPropagation(); this.toggleMore(false, this.expMenu, this.expBtn); this.expBtn.focus(); return; }
       if (!this.win) this.onKey(e);
     });
     // zoom (#65): wheel / trackpad pinch at the cursor, two-finger pinch on touch screens, the
@@ -127,7 +161,7 @@ export class SectionViewer {
     });
     this.body.addEventListener('pointermove', (e) => {
       const p = this.#toModel(e);
-      if (p) this.coord.textContent = this.ctx.t('sv.coord', { x: p.x.toFixed(3), z: (-p.y).toFixed(3) });
+      if (p) this.coord.textContent = this.ctx.coordText?.(this.plane, p.x, -p.y) ?? this.ctx.t('sv.coord', { x: p.x.toFixed(3), z: (-p.y).toFixed(3) });
       if (!ptrs.has(e.pointerId)) return;
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const r = this.body.getBoundingClientRect();
@@ -154,7 +188,10 @@ export class SectionViewer {
       // a click (not a drag) with the points shown: remove or add an annotated point (#48)
       const pr = this.press;
       this.press = null;
-      if (e.type === 'pointerup' && pr && !ptrs.size && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 4 && this.showPoints && !this.sheetShown) this.#pointClick(e);
+      const click = e.type === 'pointerup' && pr && !ptrs.size && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 4 && !this.sheetShown;
+      // a drawing tool (dimensions, #336) takes the click before the points
+      if (click && this.showPoints && this.ctx.editPoint && !this.ctx.tool?.()) this.#pointClick(e);
+      else if (click && this.ctx.click) { const q = this.#toModel(e); if (q && this.plane) this.ctx.click(this.plane, q.x, -q.y, e); }
       startDrag();
     };
     this.body.addEventListener('pointerup', lift);
@@ -199,16 +236,17 @@ export class SectionViewer {
 
   step(dir) { if (this.plane) this.ctx.step(this.plane, dir); }
 
-  /** Opens or closes the ⋯ menu; a press anywhere outside it closes it (also when popped out). */
-  toggleMore(open = this.more.hidden) {
-    this.more.hidden = !open;
-    this.moreBtn.setAttribute('aria-expanded', String(open));
+  /** Opens or closes the ⋯ menu (or another one); a press anywhere outside it closes it (also when popped out). */
+  toggleMore(open = this.more.hidden, menu = this.more, button = this.moreBtn) {
+    menu.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
     const doc = this.el.ownerDocument;
     doc.removeEventListener('pointerdown', this.moreOff, true);
     if (!open) return;
-    this.moreOff = (e) => { if (!this.more.contains(e.target) && !this.moreBtn.contains(e.target)) this.toggleMore(false); };
+    for (const [m, b] of [[this.more, this.moreBtn], [this.expMenu, this.expBtn]]) if (m !== menu) { m.hidden = true; b.setAttribute('aria-expanded', 'false'); }
+    this.moreOff = (e) => { if (!menu.contains(e.target) && !button.contains(e.target)) this.toggleMore(false, menu, button); };
     doc.addEventListener('pointerdown', this.moreOff, true);
-    this.more.querySelector('button:not([hidden])')?.focus();
+    menu.querySelector('button:not([hidden])')?.focus();
   }
 
   /** Called when planes change: recompute the cut (at most one at a time, the latest wins). */
@@ -322,6 +360,7 @@ export class SectionViewer {
   /** Shows the sheet (the SVG of the export) instead of the live cut, when on (#51). */
   #renderSheet() {
     this.sheetBtn.classList.toggle('on', !!this.sheet);
+    this.sheetBtn.setAttribute('aria-pressed', String(!!this.sheet));
     this.sheetShown = !!(this.sheet && this.sheetSvg);
     this.svg.style.display = this.sheetShown ? 'none' : '';
     if (this.sheetShown) this.keySvg.style.display = 'none'; else this.renderKey(); // the sheet has its own title block
@@ -352,6 +391,32 @@ export class SectionViewer {
     this.#sheetTransform();
   }
 
+  /**
+   * The geometry bands of a profile (#293) as rows at the bottom, above the station texts: label at the left,
+   * values at the station ticks, spans with their texts (where they fit) and the line of curvature or cant.
+   */
+  #bands(rows, ticks, v, px, mk) {
+    const g = mk('g', { class: 'sv-bands' }), H = 16 * px, fs = 10.5 * px, x0 = v.x, x1 = v.x + v.w;
+    const text = (str, x, y, cls, anchor = 'middle') => { const e = mk('text', { x, y, 'font-size': fs, 'text-anchor': anchor, ...(cls ? { class: cls } : {}) }); e.textContent = str; g.append(e); };
+    const line = (pts, cls) => g.append(mk('path', { d: `M${pts.map((q) => `${q[0]} ${q[1]}`).join('L')}`, class: cls, 'vector-effect': 'non-scaling-stroke' }));
+    rows.forEach((row, i) => {
+      const bot = v.y + v.h - 30 * px - i * H, top = bot - H, mid = (top + bot) / 2, base = mid + 3.6 * px;
+      g.append(mk('rect', { x: x0, y: top, width: v.w, height: H, class: 'sv-band' }));
+      if (row.value) for (const tk of ticks) { const val = row.value(tk.x); if (val !== null) text(val, tk.x, base); }
+      if (row.line) line(row.line.map(([s, val]) => [s, mid - val * 0.3 * H]), 'sv-band-line');
+      for (const sp of row.spans || []) {
+        if (sp.b < x0 || sp.a > x1) continue;
+        for (const s of [sp.a, sp.b]) line([[s, top], [s, bot]], 'sv-band-edge');
+        const w = sp.text.length * 6 * px;
+        if (sp.text && (sp.b - sp.a) > w + 6 * px) text(sp.text, (Math.max(sp.a, x0) + Math.min(sp.b, x1)) / 2, sp.side > 0 ? bot - 2 * px : sp.side < 0 ? top + fs : base);
+      }
+      const lw = row.label.length * 6.2 * px + 8 * px;
+      g.append(mk('rect', { x: x0, y: top, width: lw, height: H, class: 'sv-band-head' }));
+      text(row.label, x0 + 4 * px, base, 'sv-band-label', 'start');
+    });
+    return g;
+  }
+
   render() {
     if (this.isOpen && this.#renderSheet()) {
       const sec = this.section;
@@ -373,16 +438,20 @@ export class SectionViewer {
     const step = niceSteps.find((s) => s / px >= 70) || 1000;
     const g = mk('g', { class: 'sv-grid' });
     const fs = 11 * px;
-    for (let x = Math.ceil(v.x / step) * step; x <= v.x + v.w; x += step) {
+    let ticks = this.ctx.xTicks?.(this.plane, v.x, v.x + v.w, step);
+    if (!ticks) { ticks = []; for (let x = Math.ceil(v.x / step) * step; x <= v.x + v.w; x += step) ticks.push({ x }); }
+    for (const tk of ticks) {
+      const x = tk.x;
       g.append(mk('line', { x1: x, y1: v.y, x2: x, y2: v.y + v.h, 'vector-effect': 'non-scaling-stroke' }));
       const tx = mk('text', { x: x + 3 * px, y: v.y + v.h - 4 * px, 'font-size': fs });
-      tx.textContent = `${+x.toFixed(3)}`;
+      tx.textContent = tk.text ?? `${+x.toFixed(3)}`;
       g.append(tx);
+      if (tk.sub) { const sx = mk('text', { x: x + 3 * px, y: v.y + v.h - 17 * px, 'font-size': fs, class: 'sv-sub' }); sx.textContent = tk.sub; g.append(sx); }
     }
     for (let y = Math.ceil(v.y / step) * step; y <= v.y + v.h; y += step) {
       g.append(mk('line', { x1: v.x, y1: y, x2: v.x + v.w, y2: y, 'vector-effect': 'non-scaling-stroke' }));
       const tx = mk('text', { x: v.x + 4 * px, y: y - 3 * px, 'font-size': fs });
-      tx.textContent = `${+(-y).toFixed(3)}`;
+      tx.textContent = this.ctx.yText ? this.ctx.yText(this.plane, -y) : `${+(-y).toFixed(3)}`;
       g.append(tx);
     }
     svg.append(g);
@@ -398,9 +467,19 @@ export class SectionViewer {
         defs.append(pat);
         svg.append(defs);
       }
-      for (const p of sectionPaths(sec, this.ctx.colors())) {
-        svg.append(mk('path', { d: p.d, fill: p.fill, stroke: p.stroke, 'stroke-width': 1.2, 'fill-rule': 'evenodd', 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
-        if (hatch && p.fill && p.fill !== 'none') svg.append(mk('path', { d: p.d, fill: 'url(#sv-hatch)', stroke: 'none', 'fill-rule': 'evenodd' }));
+      // silhouettes (#296): grey under the cut
+      const { paths, sil } = drawnOf(sec, this.ctx.colors());
+      for (const g of sil) svg.append(mk('path', { d: g.d, fill: g.fill, stroke: g.color, 'stroke-width': 0.8, 'vector-effect': 'non-scaling-stroke', class: 'sv-sil' }));
+      for (const p of paths) {
+        // the edges behind the cut (#335): thinner, the hidden ones dashed
+        svg.append(mk('path', { d: p.d, fill: p.fill, stroke: p.stroke, 'stroke-width': p.proj ? 0.7 : 1.2, ...(p.proj === 'hid' ? { 'stroke-dasharray': '4 3' } : {}), 'fill-rule': 'evenodd', 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
+        if (hatch && p.fill && p.fill !== 'none' && p.cls !== STRATUM) svg.append(mk('path', { d: p.d, fill: 'url(#sv-hatch)', stroke: 'none', 'fill-rule': 'evenodd' }));
+      }
+      // geotechnical strata (#374): hatched by soil type, lines about 9 px apart
+      const strata = hatch && sec.layers?.get(STRATUM);
+      if (strata) {
+        const segs = hatchOf(STRATUM, strata.loops, strata.loopRefs, 9 * px);
+        svg.append(mk('path', { class: 'sv-soil', d: segs.map(([a, b]) => `M${a[0]} ${-a[1]}L${b[0]} ${-b[1]}`).join(''), stroke: '#000', 'stroke-opacity': 0.5, 'stroke-width': 1.1, 'stroke-linecap': 'round', fill: 'none', 'vector-effect': 'non-scaling-stroke' }));
       }
       // point cloud dots (#27): small squares, about 3 px
       if (sec.cloud) {
@@ -413,16 +492,34 @@ export class SectionViewer {
       }
       // marks: the alignment axis
       let axisNo = 0;
-      for (const m of sec.marks || []) {
+      for (const m of [...(sec.marks || []), ...(this.ctx.marks?.(this.plane) || [])]) {
         // names of the axes at the top (which alignment each dash-dot line is), one line lower for each
         if (m.text && m.layer === 'ALIGNMENT_AXIS' && m.at) { const tx = mk('text', { x: m.at[0] + 3 * px, y: -m.at[1] + (12 + 13 * axisNo++) * px, 'font-size': 11 * px, fill: m.color || '#c0392b' }); tx.textContent = m.text; svg.append(tx); continue; }
-        if (!m.line) continue;
-        svg.append(mk('path', { d: `M${m.line.map((q) => `${q[0]} ${-q[1]}`).join('L')}`, fill: 'none', stroke: m.color || '#c0392b', 'stroke-width': 1.2, 'stroke-dasharray': m.dash === 'dash' ? '6 4' : '10 3 2 3', 'vector-effect': 'non-scaling-stroke' }));
+        // texts of the drawing shown here too (#292): sizes in paper mm, about 4.5 px each
+        if (m.text !== undefined && m.live && m.at) {
+          const k = 4.5 * px, x = m.at[0] + (m.dx || 0) * k, y = -m.at[1] + (m.dy || 0) * k;
+          const tx = mk('text', { x, y, 'font-size': (m.size ?? 3) * k, fill: m.color || '#333', 'text-anchor': m.anchor || 'start', ...(m.rot ? { transform: `rotate(${-m.rot} ${x} ${y})` } : {}) });
+          tx.textContent = m.text;
+          svg.append(tx);
+          continue;
+        }
+        // arrowheads of the profile notes (#295): about 12 px, the point is the tip
+        if (m.arrow && m.live) {
+          const L = Math.hypot(m.dir[0], m.dir[1]) || 1, ux = m.dir[0] / L, uy = -m.dir[1] / L, sz = 12 * px, tx = m.arrow[0], ty = -m.arrow[1];
+          const bx = tx - ux * sz, by = ty - uy * sz, w = sz * 0.3;
+          svg.append(mk('path', { d: `M${tx} ${ty}L${bx - uy * w} ${by + ux * w}L${bx + uy * w} ${by - ux * w}Z`, fill: m.color || '#c0392b', stroke: 'none' }));
+          continue;
+        }
+        if (!m.line || m.under) continue;
+        svg.append(mk('path', { d: `M${m.line.map((q) => `${q[0]} ${-q[1]}`).join('L')}${m.closed ? 'Z' : ''}`, fill: 'none', stroke: m.color || '#c0392b', 'stroke-width': 1.2, 'stroke-dasharray': m.dash === 'solid' ? 'none' : m.dash === 'dash' ? '6 4' : '10 3 2 3', 'vector-effect': 'non-scaling-stroke' }));
         if (m.layer === 'OFFSET_LINES') { const tx = mk('text', { x: m.line[0][0] + 3 * px, y: -m.line[1][1] + 12 * px, 'font-size': 11 * px, fill: m.color }); tx.textContent = `${m.line[0][0] > 0 ? '+' : ''}${m.line[0][0].toFixed(2)}`; svg.append(tx); }
       }
+      if (sec.bands?.length) svg.append(this.#bands(sec.bands, ticks, v, px, mk));
     }
     this.ptsBtn.classList.toggle('on', !!this.showPoints);
-    this.resetPtsBtn.hidden = !this.showPoints;
+    this.ptsBtn.hidden = !this.ctx.editPoint;
+    this.resetPtsBtn.hidden = !this.showPoints || !this.ctx.editPoint;
+    this.keyBtn.hidden = !this.ctx.keyPlan;
     this.el.classList.toggle('points', !!this.showPoints);
     // break points of the top outline with offset / height (not closer than the labels need)
     const A = sec?.annot;
@@ -466,24 +563,39 @@ export class SectionViewer {
     const px = p.x, py = -p.y; // drawing coordinates (y up)
     const hit = (this.shownPoints || []).find((q) => Math.hypot(q.x - px, q.y - py) < tol);
     if (hit) { this.ctx.editPoint?.(this.plane, 'remove', hit.x, hit.y); this.update(); return; }
+    const best = this.snap(px, py, tol);
+    if (best) { this.ctx.editPoint?.(this.plane, 'add', best.x, best.y); this.update(); }
+  }
+
+  /** Metres per screen pixel in the window. */
+  pxSize() {
+    const ctm = this.svg.getScreenCTM?.();
+    return 1 / (ctm?.a || this.#scale(this.body.getBoundingClientRect()));
+  }
+
+  /**
+   * The point of the cut lines nearest (x, y) (drawing coordinates) within tol (default 9 px): a corner
+   * when one is near, else on an edge. {x, y, corner, ref (the element of the line)} or null.
+   */
+  snap(px, py, tol = 9 * this.pxSize()) {
     let best = null;
-    const consider = (x, y, d, corner) => { if (d < tol && (!best || (corner && !best.corner) || (corner === best.corner && d < best.d))) best = { x, y, d, corner }; };
-    for (const L of sec.layers.values()) {
-      const lines = [...(L.loops || []).map((l) => [...l, l[0]]), ...(L.open || [])];
-      for (const l of lines) {
+    const consider = (x, y, d, corner, ref) => { if (d < tol && (!best || (corner && !best.corner) || (corner === best.corner && d < best.d))) best = { x, y, d, corner, ref }; };
+    for (const L of this.section?.layers.values() || []) {
+      const lines = [...(L.loops || []).map((l, i) => [[...l, l[0]], L.loopRefs?.[i]]), ...(L.open || []).map((l, i) => [l, L.openRefs?.[i]])];
+      for (const [l, ref] of lines) {
         for (let i = 0; i < l.length; i++) {
           const a = l[i];
-          consider(a[0], a[1], Math.hypot(a[0] - px, a[1] - py), true);
+          consider(a[0], a[1], Math.hypot(a[0] - px, a[1] - py), true, ref);
           if (i + 1 >= l.length) continue;
           const b = l[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
           if (!len2) continue;
           const tt = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / len2));
           const qx = a[0] + tt * dx, qy = a[1] + tt * dy;
-          consider(qx, qy, Math.hypot(qx - px, qy - py), false);
+          consider(qx, qy, Math.hypot(qx - px, qy - py), false, ref);
         }
       }
     }
-    if (best) { this.ctx.editPoint?.(this.plane, 'add', best.x, best.y); this.update(); }
+    return best;
   }
 
   /**
@@ -547,7 +659,7 @@ export class SectionViewer {
 
   /** Into a browser window of its own (e.g. a second screen). */
   popOut() {
-    const w = window.open('', 'vispecta-section', 'width=960,height=640');
+    const w = window.open('', this.ctx.winName || 'vispecta-section', 'width=960,height=640');
     if (!w) { this.ctx.toast?.(this.ctx.t('sv.blocked')); return; }
     let css = '';
     // relative url()s (the fonts) are relative to the style sheet, not to the new window: made absolute
@@ -563,6 +675,7 @@ export class SectionViewer {
     this.el.classList.add('popped');
     this.popBtn.innerHTML = ICONS.dock;
     this.popBtn.title = this.ctx.t('sv.dock');
+    this.popBtn.setAttribute('aria-label', this.popBtn.title);
     this.win = w;
     w.addEventListener('keydown', this.onKey);
     // the user closed the popup window itself: bring the section back without closing it again (#38)
@@ -586,6 +699,7 @@ export class SectionViewer {
     if (this.saved) this.el.setAttribute('style', this.saved);
     this.popBtn.innerHTML = ICONS.popOut;
     this.popBtn.title = this.ctx.t('sv.popOut');
+    this.popBtn.setAttribute('aria-label', this.popBtn.title);
     if (!closing && !w.closed) w.close();
     setTimeout(() => { this.fit(); this.render(); }, 30);
   }

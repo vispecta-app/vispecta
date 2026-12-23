@@ -1,8 +1,17 @@
 // 2D drawings from section planes: the cut through all visible elements is computed from the
 // triangles, stitched into outlines and written as SVG, PDF or DXF.
 import * as THREE from 'three';
-import { stationMarks } from './alignment-math.js';
+import { stationAt, stationMarks } from './alignment-math.js';
+import { dimMarks } from './dims.js';
 import { escXml } from './format.js';
+import { bucketBox } from './ifc-geometry.js';
+import { logoSize, reportLogo } from './logo.js';
+import { topAlong } from './profilebands.js';
+import { envelope } from './silhouette.js';
+import { projectEdges } from './hiddenline.js';
+import { LINETYPES, ruleIndex, simplifyLine } from './dxflayers.js';
+import { aciColor } from './cadflatten.js';
+import { STRATUM, boreholeOf, soilKind } from './geotech.js';
 
 /** Drawing axes for a section plane: we look from the cut-away side towards the kept side. */
 export function planeAxes(entry) {
@@ -42,13 +51,18 @@ function itemBoxes(b) {
   return boxes;
 }
 
-export function computeSection(viewer, entry, { marks = [], annot = null } = {}) {
+/**
+ * The 2D cut of a section plane. annot: the break point annotation (#48); dims: the dimensions and labels
+ * added by hand (#336), {items(entry) -> [item], fmt: annotation options for the number formats,
+ * text(model, id, tpl) -> label text}. proj: the edges seen behind the cut (#335), {depth (m), hidden (dashed too)}.
+ */
+export function computeSection(viewer, entry, { marks = [], annot = null, dims = null, proj = null } = {}) {
   const ax = planeAxes(entry);
   const plane = entry.plane.clone();
   plane.constant += 1e-7; // avoid vertices exactly on the plane
   // in plans, cross sections at stations are shown as section marks, they do not clip the plan
   // (a plane with its 3D cut turned off, #39, doesn't cut the others either)
-  const others = viewer.cuttingPlanes().filter((p) => p !== entry && !(ax.horizontal && p.station)).map((p) => p.plane);
+  const others = [...viewer.cuttingPlanes().filter((p) => p !== entry && !(ax.horizontal && p.station)).map((p) => p.plane), ...(viewer.areaPlanes || [])]; // and the work area (#324)
   const to2d = (p) => {
     if (ax.horizontal) { const q = viewer.toIfc(p); return [q.x, q.y]; }
     const q = viewer.toIfc(p);
@@ -65,6 +79,16 @@ export function computeSection(viewer, entry, { marks = [], annot = null } = {})
   const lim = sectionLimit(viewer, entry);
   const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
   const pts = [va, vb, vc];
+  // the view behind the cut (#335): elements up to `depth` behind the plane give their edges
+  const depth = proj?.depth > 0 ? proj.depth : 0;
+  const n0 = plane.normal, ctr = new THREE.Vector3(), ext = new THREE.Vector3();
+  const reaches = (bx) => {
+    if (plane.intersectsBox(bx)) return true;
+    if (!depth) return false;
+    const c = plane.distanceToPoint(bx.getCenter(ctr)), r = bx.getSize(ext).multiplyScalar(0.5).dot({ x: Math.abs(n0.x), y: Math.abs(n0.y), z: Math.abs(n0.z) });
+    return c + r >= 0 && c - r <= depth;
+  };
+  const projTri = [], projOwn = [], projEls = [], caps = new Map();
   for (const m of viewer.models) {
     if (!m.visible) continue;
     m.group.updateMatrixWorld(true);
@@ -73,16 +97,35 @@ export function computeSection(viewer, entry, { marks = [], annot = null } = {})
     for (const b of m.buckets) {
       const P = b.positions, I = b.index;
       // only buckets and elements whose box the plane crosses (#226: a series has up to 500 sections)
-      if (!b.geometry.boundingBox) b.geometry.computeBoundingBox();
-      if (!plane.intersectsBox(box.copy(b.geometry.boundingBox).applyMatrix4(mw))) continue;
+      if (!reaches(box.copy(bucketBox(b)).applyMatrix4(mw))) continue;
       const boxes = itemBoxes(b);
       const origCol = `#${b.color.getHexString()}`;
       for (let n = 0; n < b.items.length; n++) {
         const it = b.items[n];
         if (m.hidden.has(it.id) || (m.elementOpacity.get(it.id) ?? 1) < 0.1) continue;
         box.min.fromArray(boxes, n * 6); box.max.fromArray(boxes, n * 6 + 3);
-        if (!plane.intersectsBox(box.applyMatrix4(mw))) continue;
+        box.applyMatrix4(mw);
+        if (!reaches(box)) continue;
         const cls = m.typeName(it.id) || 'IfcElement';
+        // colours of the element: as in the IFC file, and as currently shown in the viewer
+        const own = m.elementColor.get(it.id);
+        const col = { original: origCol, shown: own !== undefined ? `#${own.toString(16).padStart(6, '0')}` : modelCol || origCol };
+        const ref = { m, id: it.id }; // the element of each line, for labels pinned to it (#336)
+        // its triangles behind the plane, projected (terrain left out: thousands of edges, little to see)
+        const pi = depth && !m.terrain ? projEls.length : -1;
+        if (pi >= 0) {
+          for (let k = it.start; k + 2 < it.start + it.count; k += 3) {
+            for (let j = 0; j < 3; j++) { const vi = I[k + j] * 3; pts[j].set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(mw); }
+            const d0 = plane.distanceToPoint(va), d1 = plane.distanceToPoint(vb), d2 = plane.distanceToPoint(vc);
+            if ((d0 < 0 && d1 < 0 && d2 < 0) || (d0 > depth && d1 > depth && d2 > depth)) continue;
+            // shortcut: a triangle only partly beyond another active plane is kept whole; clip it if that shows
+            if (others.some((o) => o.distanceToPoint(va) < 0 && o.distanceToPoint(vb) < 0 && o.distanceToPoint(vc) < 0)) continue;
+            for (const [p, d] of [[va, d0], [vb, d1], [vc, d2]]) projTri.push(...to2d(p), d);
+            projOwn.push(pi);
+          }
+          projEls.push({ cls, col, ref, cut: false });
+        }
+        if (!plane.intersectsBox(box)) continue;
         let segs = null;
         for (let k = it.start; k + 2 < it.start + it.count; k += 3) {
           for (let j = 0; j < 3; j++) { const vi = I[k + j] * 3; pts[j].set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(mw); }
@@ -119,24 +162,25 @@ export function computeSection(viewer, entry, { marks = [], annot = null } = {})
           if (!layers.has(cls)) layers.set(cls, { segments: [], elements: 0 });
           const L = layers.get(cls);
           L.elements++;
-          // colours of the element: as in the IFC file, and as currently shown in the viewer
-          const own = m.elementColor.get(it.id);
-          const col = { original: origCol, shown: own !== undefined ? `#${own.toString(16).padStart(6, '0')}` : modelCol || origCol };
+          if (pi >= 0) { projEls[pi].cut = true; if (loops.length) caps.set(pi, loops); }
           (L.loops ||= []).push(...loops);
           (L.loopCols ||= []).push(...loops.map(() => col));
           (L.open ||= []).push(...open);
           (L.openCols ||= []).push(...open.map(() => col));
+          (L.loopRefs ||= []).push(...loops.map(() => ref));
+          (L.openRefs ||= []).push(...open.map(() => ref));
           L.segments.push(...segs);
         }
       }
     }
   }
+  if (projOwn.length) addProjected(layers, projectEdges(new Float64Array(projTri), Int32Array.from(projOwn), { depth, caps }), projEls, !!proj.hidden, lim, grow);
   // point clouds (#27): the points within ±slab of the plane, as dots (colour as shown, grouped)
   const cloud = cloudSlab(viewer, entry, others, to2d, bounds, lim);
   // cross section at a station: the alignment axis (offset 0) is part of the drawing
   // marks may depend on the extent of the cut (e.g. the part of an alignment inside the plan)
   if (typeof marks === 'function') marks = Number.isFinite(bounds.minX) ? marks({ ...bounds }) : [];
-  const out = [...marks];
+  const out = [...marks, ...stratumLabels(layers.get(STRATUM))];
   if (entry.station && Number.isFinite(bounds.minX)) {
     bounds.minX = Math.min(bounds.minX, 0); bounds.maxX = Math.max(bounds.maxX, 0);
     const pad = 0.06 * (bounds.maxY - bounds.minY || 1);
@@ -176,15 +220,23 @@ export function computeSection(viewer, entry, { marks = [], annot = null } = {})
     }
   }
   const section = { layers, bounds, axes: ax, marks: out, cloud, limit: lim };
+  // zero of the offsets (#49): the alignment axis (other sections: the left edge), the left edge,
+  // or the axis shifted by a chosen offset (e.g. the track centre); zero of the heights: absolute,
+  // the alignment's height at the station, or a chosen level. Plans: map coordinates.
+  const A0 = annot || dims?.fmt || {};
+  const ref = A0.offsetRef || 'axis';
+  const axis0 = entry.station ? 0 : bounds.minX;
+  const originX = ax.horizontal ? 0 : ref === 'left' ? bounds.minX : ref === 'custom' ? axis0 + (+A0.offsetZero || 0) : axis0;
+  const zeroHeight = ax.horizontal ? 0 : A0.heightZeroFor?.(entry) || 0;
+  const items = dims && Number.isFinite(bounds.minX) ? resolveDims(section, dims.items(entry), dims.text) : [];
+  if (items.length) {
+    for (const it of items) for (const p of it.pts) grow(p);
+    const F = annotFormat({ ...A0, originX, zeroHeight });
+    section.dims = { items, F, dec: A0.dec || '.', zero: [originX, zeroHeight], ts: A0.textScale || 1 };
+    section.marksFor = (lay) => dimMarks(items, { ...section.dims, k: lay ? lay.scale / 1000 : 0.1 });
+  }
   if (annot && !ax.horizontal && Number.isFinite(bounds.minX)) {
     const runs = outlinePoints(layers, { outline: annot.outline, classes: annot.classes, angle: annot.angle ?? 10 });
-    // zero of the offsets (#49): the alignment axis (other sections: the left edge), the left edge,
-    // or the axis shifted by a chosen offset (e.g. the track centre); zero of the heights: absolute,
-    // the alignment's height at the station, or a chosen level
-    const ref = annot.offsetRef || 'axis';
-    const axis0 = entry.station ? 0 : bounds.minX;
-    const originX = ref === 'left' ? bounds.minX : ref === 'custom' ? axis0 + (+annot.offsetZero || 0) : axis0;
-    const zeroHeight = annot.heightZeroFor?.(entry) || 0;
     section.annot = { ...annot, runs: applyPointEdits(runs, annot.editsFor?.(entry)), originX, zeroHeight, station: !!entry.station };
     const f = annotFormat(section.annot);
     const nRows = (f.rows.offset ? 1 : 0) + (f.rows.height ? 1 : 0) + (f.rows.dist ? 1 : 0);
@@ -194,9 +246,88 @@ export function computeSection(viewer, entry, { marks = [], annot = null } = {})
     const pts = annot.mode !== 'band' ? 30 * ts : 0;
     section.padTopMm = (annot.band === 'over' ? band + dims : dims) + pts;
     section.padBottomMm = annot.band === 'over' ? 0 : band;
-    section.marksFor = (lay) => annotationMarks(section, lay);
+    section.marksFor = (lay) => [...annotationMarks(section, lay), ...(section.dims ? dimMarks(section.dims.items, { ...section.dims, k: lay ? lay.scale / 1000 : 0.1 }) : [])];
   }
   return section;
+}
+
+/**
+ * The projected edges (#335) into the layers, joined into lines per element: L.vis / L.hid with their
+ * colours and elements (visCols, visRefs …), like the cut's loops and open lines.
+ */
+function addProjected(layers, res, els, hidden, lim, grow) {
+  for (const [pi, r] of res) {
+    const el = els[pi];
+    for (const kind of hidden ? ['vis', 'hid'] : ['vis']) {
+      let segs = r[kind];
+      if (lim) segs = segs.flatMap((sg) => clipPolylineX(sg, lim.lo, lim.hi)).filter((sg) => sg.length === 2);
+      if (!segs.length) continue;
+      const { loops, open } = stitch(segs);
+      const lines = [...loops.map((l) => [...l, l[0]]), ...open];
+      if (!layers.has(el.cls)) layers.set(el.cls, { segments: [], elements: 0, loops: [], open: [] });
+      const L = layers.get(el.cls);
+      if (!el.cut && !el.counted) { L.elements++; el.counted = true; }
+      for (const l of lines) for (const p of l) grow(p);
+      (L[kind] ||= []).push(...lines);
+      (L[`${kind}Cols`] ||= []).push(...lines.map(() => el.col));
+      (L[`${kind}Refs`] ||= []).push(...lines.map(() => el.ref));
+    }
+  }
+}
+
+const guids = new WeakMap(); // model -> Map(id -> GlobalId)
+function guidOf(m, id) {
+  let g = guids.get(m);
+  if (!g) guids.set(m, (g = new Map()));
+  if (!g.has(id)) g.set(id, m.api.GetLine(m.modelID, id, false)?.GlobalId?.value || '');
+  return g.get(id);
+}
+
+/**
+ * The items as drawn in this section (#336): a label goes to its element by GlobalId (so it follows a
+ * newer version of the model, and shows in every section of a series that cuts the element), pinned to the
+ * element's cut line nearest its point, the text kept at the same distance. Labels of elements not cut are left out.
+ */
+function resolveDims(section, items, textOf) {
+  const lines = new Map(); // guid -> [{pts, ref}]
+  if (items.some((it) => it.kind === 'label')) {
+    for (const L of section.layers.values()) {
+      const add = (list, refs, closed) => (list || []).forEach((l, i) => {
+        const ref = refs?.[i];
+        const g = ref && guidOf(ref.m, ref.id);
+        if (!g) return;
+        if (!lines.has(g)) lines.set(g, []);
+        lines.get(g).push({ pts: closed ? [...l, l[0]] : l, ref });
+      });
+      add(L.loops, L.loopRefs, true);
+      add(L.open, L.openRefs, false);
+    }
+  }
+  const out = [];
+  for (const it of items) {
+    if (it.kind !== 'label') { out.push(it); continue; }
+    const own = lines.get(it.guid);
+    if (!own) continue;
+    const [P, T] = it.pts;
+    let best = null;
+    for (const { pts, ref } of own) {
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const q = nearestOnSegment(P, pts[i], pts[i + 1]), d = Math.hypot(q[0] - P[0], q[1] - P[1]);
+        if (!best || d < best.d) best = { q, d, ref };
+      }
+    }
+    if (!best) continue;
+    const pin = best.q;
+    out.push({ ...it, src: it, pts: [pin, [pin[0] + T[0] - P[0], pin[1] + T[1] - P[1]]], text: textOf?.(best.ref.m, best.ref.id, it.tpl) || it.text || '' });
+  }
+  return out;
+}
+
+/** The point of segment a–b nearest to p. */
+export function nearestOnSegment(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+  const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
+  return [a[0] + t * dx, a[1] + t * dy];
 }
 
 /**
@@ -592,6 +723,7 @@ function annotationMarks(section, lay) {
 }
 
 export const AXIS_COLOR = '#C8372D';
+const SIL_FILL = '#e4e7ea', SIL_LINE = '#9aa0a6'; // silhouettes in the profile (#296)
 export const OFFSET_LINE_COLOR = '#8E44AD'; // offset lines (#26)
 
 // ----------------------------------------------------------- longitudinal profile
@@ -602,9 +734,11 @@ const niceStep = (range, maxCount, steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 25, 
  * Longitudinal profile along a path (an alignment or a drawn line): the visible elements are cut with
  * the vertical surface that follows the path, and unrolled. Drawing coordinates: x = station,
  * y = height × exag. path: {poly: [[x, y]] (IFC), cum, length, station0, name}; heightOf(s) gives
- * the profile line of the path (or null). opts: {from, to (distance along), exag, fmt(station)}.
+ * the profile line of the path (or null). opts: {from, to (distance along), exag, fmt(station)}, and
+ * vertical: verticalElements(path) with labels {vpi, tp} to label the vertical geometry (#292).
+ * zClip: [lo, hi] heights to draw (a sheet at a fixed scale, #294); the cut is clipped to them on paper.
  */
-export function computeProfile(viewer, path, heightOf, { from = 0, to = path.length, exag = 1, fmt = (st) => st.toFixed(1) } = {}) {
+export function computeProfile(viewer, path, heightOf, { from = 0, to = path.length, exag = 1, fmt = (st) => st.toFixed(1), vertical = null, labels = { vpi: 'VPI', tp: 'TP' }, designHeight = true, zClip = null, silhouette = 0 } = {}) {
   const s0 = Math.max(0, Math.min(from, to)), s1 = Math.min(path.length, Math.max(from, to));
   const { poly, cum } = path;
   // segments of the path inside the range
@@ -632,6 +766,22 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
       }
     }
   });
+  // whether a plan box (IFC x, y) grown by pad touches a cell with a segment: whole elements away from the
+  // path, or outside the range of a sheet, are skipped without looking at their triangles (#297)
+  const touches = (x0, y0, x1, y1, pad = 0) => {
+    if (x1 < gx0 - pad || x0 > gx1 + pad || y1 < gy0 - pad || y0 > gy1 + pad) return false;
+    const i0 = Math.floor((x0 - pad - gx0) / cell), i1 = Math.floor((x1 + pad - gx0) / cell);
+    const j0 = Math.floor((y0 - pad - gy0) / cell), j1 = Math.floor((y1 + pad - gy0) / cell);
+    if ((i1 - i0 + 1) * (j1 - j0 + 1) > 4096) return true; // a big element (terrain): its triangles decide
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) if (grid.has(ckey(i, j))) return true;
+    return false;
+  };
+  // the box of a bucket's element n in plan (IFC x, y) under the matrix M (model -> IFC)
+  const planBox = (boxes, n, M) => {
+    box.min.fromArray(boxes, n * 6); box.max.fromArray(boxes, n * 6 + 3);
+    box.applyMatrix4(M);
+    return [box.min.x, -box.max.z, box.max.x, -box.min.z]; // three -> IFC
+  };
 
   const layers = new Map();
   const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
@@ -640,6 +790,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
   const X = new Float64Array(9);
   const stamp = new Int32Array(segs.length);
   let tri = 0;
+  const terrainPieces = []; // the cut of terrain models, for the terrain band (#293)
   for (const m of viewer.models) {
     if (!m.visible || !segs.length) continue;
     m.group.updateMatrixWorld(true);
@@ -648,8 +799,12 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
     for (const b of m.buckets) {
       const P = b.positions, I = b.index;
       const origCol = `#${b.color.getHexString()}`;
-      for (const it of b.items) {
+      if (!touches(...planBox([...bucketBox(b).min.toArray(), ...bucketBox(b).max.toArray()], 0, M))) continue;
+      const boxes = itemBoxes(b);
+      for (let n = 0; n < b.items.length; n++) {
+        const it = b.items[n];
         if (m.hidden.has(it.id) || (m.elementOpacity.get(it.id) ?? 1) < 0.1) continue;
+        if (!touches(...planBox(boxes, n, M))) continue;
         let pieces = null;
         for (let k = it.start; k + 2 < it.start + it.count; k += 3) {
           for (let j = 0; j < 3; j++) {
@@ -669,8 +824,10 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
                 if (stamp[si] === tri) continue;
                 stamp[si] = tri;
                 const g = segs[si];
-                const d = [0, 1, 2].map((q) => (X[q * 3] - g.a[0]) * g.nx + (X[q * 3 + 1] - g.a[1]) * g.ny + 1e-7);
-                if ((d[0] > 0 && d[1] > 0 && d[2] > 0) || (d[0] < 0 && d[1] < 0 && d[2] < 0)) continue;
+                const d0 = (X[0] - g.a[0]) * g.nx + (X[1] - g.a[1]) * g.ny + 1e-7, d1 = (X[3] - g.a[0]) * g.nx + (X[4] - g.a[1]) * g.ny + 1e-7;
+                const d2 = (X[6] - g.a[0]) * g.nx + (X[7] - g.a[1]) * g.ny + 1e-7;
+                if ((d0 > 0 && d1 > 0 && d2 > 0) || (d0 < 0 && d1 < 0 && d2 < 0)) continue;
+                const d = [d0, d1, d2];
                 const cut = [];
                 for (let q = 0; q < 3; q++) {
                   const q2 = (q + 1) % 3;
@@ -711,7 +868,62 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
         (L.loopCols ||= []).push(...loops.map(() => col));
         (L.open ||= []).push(...open);
         (L.openCols ||= []).push(...open.map(() => col));
+        (L.loopRefs ||= []).push(...loops.map(() => ({ m, id: it.id })));
         L.segments.push(...pieces);
+        if (m.terrain) terrainPieces.push(...pieces);
+      }
+    }
+  }
+
+  // silhouettes (#296): elements (not terrain) with a corner within ±silhouette m of the path, every corner
+  // moved to its nearest point on the path, outlined in grey under the cut
+  const marks = stratumLabels(layers.get(STRATUM));
+  if (silhouette > 0 && segs.length) {
+    const W = silhouette, res = Math.max(0.05, (s1 - s0) / 1500);
+    const near = (x, y, lim = W) => { // distance along at the nearest point of the path, or null beyond lim
+      let best = null, bd = lim;
+      const r = Math.ceil(lim / cell);
+      const ci = Math.floor((x - gx0) / cell), cj = Math.floor((y - gy0) / cell);
+      for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) {
+        for (const si of grid.get(ckey(i, j)) || []) {
+          const g = segs[si], t = Math.max(0, Math.min(g.L, (x - g.a[0]) * g.ux + (y - g.a[1]) * g.uy));
+          const d = Math.hypot(x - g.a[0] - g.ux * t, y - g.a[1] - g.uy * t);
+          if (d <= bd) { bd = d; best = g.c0 + t; }
+        }
+      }
+      return best;
+    };
+    for (const m of viewer.models) {
+      if (!m.visible || m.terrain) continue;
+      const M = inv.clone().multiply(m.group.matrixWorld);
+      for (const b of m.buckets) {
+        const P = b.positions, I = b.index;
+        if (!touches(...planBox([...bucketBox(b).min.toArray(), ...bucketBox(b).max.toArray()], 0, M), W)) continue;
+        const boxes = itemBoxes(b);
+        for (let n = 0; n < b.items.length; n++) {
+          const it = b.items[n];
+          if (m.hidden.has(it.id) || (m.elementOpacity.get(it.id) ?? 1) < 0.1) continue;
+          if (!touches(...planBox(boxes, n, M), W)) continue;
+          const tri = [], memo = new Map(), memo4 = new Map(); // nearest points per vertex: shared by its triangles
+          const nearAt = (vi, x, y, lim, cache) => { if (!cache.has(vi)) cache.set(vi, near(x, y, lim)); return cache.get(vi); };
+          for (let k = it.start; k + 2 < it.start + it.count; k += 3) {
+            for (let j = 0; j < 3; j++) {
+              const vi = I[k + j] * 3;
+              v.set(P[vi], P[vi + 1], P[vi + 2]).applyMatrix4(M);
+              X[j * 3] = v.x; X[j * 3 + 1] = -v.z; X[j * 3 + 2] = v.y; // three -> IFC
+            }
+            if (Math.max(X[0], X[3], X[6]) < gx0 - W || Math.min(X[0], X[3], X[6]) > gx1 + W || Math.max(X[1], X[4], X[7]) < gy0 - W || Math.min(X[1], X[4], X[7]) > gy1 + W) continue;
+            const ss = [0, 1, 2].map((q) => nearAt(I[k + q], X[q * 3], X[q * 3 + 1], W, memo));
+            if (ss.every((q) => q === null)) continue;
+            // a corner beyond W (a wide platform): its own nearest point, so the element is not cut off at the edge
+            const any = ss.find((q) => q !== null);
+            for (let q = 0; q < 3; q++) tri.push(ss[q] ?? nearAt(I[k + q], X[q * 3], X[q * 3 + 1], 4 * W, memo4) ?? any, X[q * 3 + 2]);
+          }
+          for (const pts of tri.length ? envelope(tri, s0, s1, res) : []) {
+            marks.push({ line: pts.map(([s, z]) => [s, z * exag]), closed: true, fill: SIL_FILL, color: SIL_LINE, w: 0.13, under: true, layer: 'PROFILE_SILHOUETTE' });
+            for (const p of pts) { bounds.minY = Math.min(bounds.minY, p[1] * exag); bounds.maxY = Math.max(bounds.maxY, p[1] * exag); }
+          }
+        }
       }
     }
   }
@@ -762,7 +974,6 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
   }
 
   // profile line of the path
-  const marks = [];
   const line = [];
   const n = Math.min(2000, Math.max(50, Math.ceil((s1 - s0) / 2)));
   for (let i = 0; i <= n; i++) {
@@ -772,10 +983,36 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
     line.push([s, z * exag]);
   }
   for (const p of line) { bounds.minY = Math.min(bounds.minY, p[1]); bounds.maxY = Math.max(bounds.maxY, p[1]); }
+  // vertical geometry (#292): gradient and length of the straight parts, the tangents of each vertical curve
+  // to their intersection (VPI) with its station, height, R and T, and the tangent points; 'live' = also as
+  // text in the profile window
+  let vText = false;
+  if (vertical && line.length > 1) {
+    const VC = '#0B6F69', inR = (s) => s >= s0 - 1e-6 && s <= s1 + 1e-6;
+    const txt = (text, s, z, o = {}) => marks.push({ text, at: [s, z * exag], size: 2.2, color: VC, layer: 'PROFILE_VERTICAL', live: true, ...o });
+    for (const g of vertical.grades) {
+      const a = Math.max(g.s0, s0), b = Math.min(g.s1, s1);
+      if (b - a < 1e-6) continue;
+      const m = (a + b) / 2;
+      txt(`${(g.g * 1000).toFixed(2)} ‰ · ${(g.s1 - g.s0).toFixed(2)} m`, m, heightOf(m), { anchor: 'middle', dy: -1.5 });
+    }
+    for (const p of vertical.vpis) {
+      if (!inR(p.s)) continue;
+      vText = true;
+      if (p.a !== null) {
+        marks.push({ line: [[p.a, heightOf(p.a) * exag], [p.s, p.z * exag], [p.b, heightOf(p.b) * exag]], color: VC, w: 0.18, dash: 'dash', layer: 'PROFILE_VERTICAL' });
+        bounds.minY = Math.min(bounds.minY, p.z * exag); bounds.maxY = Math.max(bounds.maxY, p.z * exag);
+      }
+      const parts = [`${labels.vpi} ${fmt(stationAt(path, p.s))}`, p.z.toFixed(3)];
+      if (p.R) parts.push(`R ${Math.round(p.R)}`, `T ${p.T.toFixed(2)}`);
+      txt(parts.join('  '), p.s, Math.max(p.z, heightOf(p.s)), { rot: 90, dx: 0.8, dy: -2 });
+      for (const s of [p.a, p.b]) if (s !== null && inR(s)) txt(`${labels.tp} ${fmt(stationAt(path, s))}`, s, heightOf(s), { rot: 90, dx: 0.7, dy: 2, anchor: 'end', size: 1.8 });
+    }
+  }
   bounds.minX = Math.min(bounds.minX, s0); bounds.maxX = Math.max(bounds.maxX, s1);
   if (!Number.isFinite(bounds.minY)) { bounds.minY = 0; bounds.maxY = 1; }
   // grid of stations and heights; chosen when the scale on paper is known (marksFor)
-  const zLo = bounds.minY / exag, zHi = Math.max(bounds.maxY / exag, zLo + 0.5);
+  const zLo = zClip ? zClip[0] : bounds.minY / exag, zHi = zClip ? zClip[1] : Math.max(bounds.maxY / exag, zLo + 0.5);
   const yPad = (zHi - zLo) * exag * 0.06;
   const y0 = zLo * exag - yPad, y1 = zHi * exag + yPad;
   const band = (y1 - y0) * 0.06;
@@ -795,13 +1032,59 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
     for (const { s, station: st } of stationMarks(path, s0, s1, sStep)) { // both sides of a jump in the chainage (#160)
       out.push({ line: [[s, y0 - band], [s, y1]], color: GRID, w: 0.12, dash: 'dot', layer });
       out.push({ text: fmt(st), at: [s, y0 - band], dy: 3.2, size: 2.4, anchor: 'middle', color: '#333333', layer });
-      const z = heightOf(s);
+      const z = designHeight ? heightOf(s) : null;
       if (z !== null && Number.isFinite(z)) out.push({ text: z.toFixed(2), at: [s, y0 - band], dy: 6.4, size: 2.2, anchor: 'middle', color: AXIS_COLOR, layer });
     }
     out.push({ line: [[s0, y0 - band], [s1, y0 - band]], color: '#333333', w: 0.25, layer });
+    if (sec.bands?.length) out.push(...bandMarks(sec, path, lay, s0, s1, y0 - band, sStep));
     return out;
   };
-  return { layers, bounds, axes: null, marks, marksFor, profile: true, cloud };
+  const sec = { layers, bounds, axes: null, marks, marksFor, profile: true, cloud, clip: !!zClip, padTopMm: vText ? 32 : 0, terrainAt: topAlong(terrainPieces, exag, s0, s1) };
+  return sec;
+}
+
+const BAND_TOP = 9, BAND_ROW = 7; // mm: the rows start under the station texts
+
+/** Sets the geometry bands of a profile (rows of profileBands) and makes room for them on the sheet (#293). */
+export function setProfileBands(section, rows) {
+  section.bands = rows;
+  section.padBottomMm = rows.length ? BAND_TOP + rows.length * BAND_ROW + 2 : 0;
+  return section;
+}
+
+/** The band rows as marks under the stationing line yB: a frame, the label left of the start, values / spans / line. */
+function bandMarks(section, path, lay, s0, s1, yB, sStep) {
+  const b = section.bounds, layer = 'PROFILE_BANDS', out = [];
+  const k = lay ? lay.scale / 1000 : Math.max(b.maxX - b.minX, b.maxY - b.minY) / 300; // metres per paper mm
+  const size = 2.2, ink = '#333333', thin = '#9aa0a6';
+  const txt = (text, s, y, o = {}) => out.push({ text, at: [s, y], size, anchor: 'middle', color: ink, layer, dxfH: size * k, ...o });
+  section.bands.forEach((row, i) => {
+    const top = yB - (BAND_TOP + i * BAND_ROW) * k, bot = top - BAND_ROW * k, mid = (top + bot) / 2, base = mid - 0.8 * k;
+    out.push({ line: [[s0, top], [s1, top]], color: thin, w: 0.15, layer }, { line: [[s0, bot], [s1, bot]], color: thin, w: 0.15, layer });
+    // the label inside the row at its start; texts keep clear of it
+    txt(row.label, s0 + 1 * k, base, { anchor: 'start', color: '#5f6368', bold: true });
+    const free = s0 + (textW(row.label, size, true) + 2.5) * k;
+    const clear = (x, str) => Math.max(x, free + (textW(str, size) / 2) * k);
+    if (row.value) {
+      for (const { s } of stationMarks(path, s0, s1, sStep)) {
+        const v = row.value(s);
+        if (v !== null && s - (textW(v, size) / 2) * k >= free) txt(v, s, base);
+      }
+    }
+    if (row.line) for (const ln of clipPolylineX(row.line.map(([s, v]) => [s, mid + v * 0.32 * BAND_ROW * k]), free, s1)) out.push({ line: ln, color: AXIS_COLOR, w: 0.3, layer });
+    if (row.spans) {
+      const edges = new Set();
+      for (const x of row.spans) { edges.add(x.a); edges.add(x.b); }
+      for (const s of edges) if (s > s0 + 1e-6 && s < s1 - 1e-6) out.push({ line: [[s, top], [s, bot]], color: thin, w: 0.15, layer });
+      // texts: in the middle of their span, spread apart where spans are shorter than the texts
+      const named = row.spans.filter((x) => x.text);
+      const gap = (Math.max(0, ...named.map((x) => textW(x.text, size))) + 1.5) * k;
+      const xs = spreadLabels(named.map((x) => (x.a + x.b) / 2), gap);
+      // with a line: on the side away from it (side + : the line is up)
+      named.forEach((x, j) => txt(x.text, clear(xs[j], x.text), x.side > 0 ? bot + 1 * k : x.side < 0 ? top - 2.6 * k : base));
+    }
+  });
+  return out;
 }
 const DASH = { dashdot: [6, 1.5, 1, 1.5], dash: [3, 2], dot: [0.6, 1.2] };
 const dashOf = (d) => (Array.isArray(d) ? d : DASH[d]) || null;
@@ -809,14 +1092,15 @@ const dashOf = (d) => (Array.isArray(d) ? d : DASH[d]) || null;
 /**
  * Annotation marks of a drawing, coordinates in drawing metres, sizes in paper mm:
  *   {line: [[x, y], ...], color, w, dash: 'dashdot'|'dash'|'dot'|[mm...], closed, fill, layer}
- *   {arrow: [x, y], dir: [dx, dy], size, color, layer}    stub with an arrowhead, pointing along dir
+ *   {arrow: [x, y], dir: [dx, dy], size, color, layer}    stub with an arrowhead, pointing along dir (tip: true = [x, y] is the tip)
  *   {text, at: [x, y], dx, dy, size, color, anchor: 'start'|'middle'|'end', bold, layer}
  */
 function arrowShape(lay, mk) {
-  const [bx, by] = lay.map(mk.arrow);
+  let [bx, by] = lay.map(mk.arrow);
   let vx = mk.dir[0], vy = -mk.dir[1];
   const L = Math.hypot(vx, vy) || 1; vx /= L; vy /= L;
   const sz = mk.size ?? 5;
+  if (mk.tip) { bx -= vx * sz; by -= vy * sz; } // the point is the tip, not the base (#295)
   const stubEnd = [bx + vx * sz * 0.55, by + vy * sz * 0.55];
   const tip = [bx + vx * sz, by + vy * sz];
   const px = -vy, py = vx, hw = sz * 0.28;
@@ -826,9 +1110,11 @@ const textX = (x, mk) => { const w = textW(String(mk.text), mk.size ?? 3, mk.bol
 
 const allMarks = (section, lay) => [...(section.marksFor?.(lay) || []), ...(section.marks || [])];
 
-function marksSvg(section, lay) {
+/** under: only the marks drawn under the cut (mk.under, the silhouettes #296), else only the others. */
+function marksSvg(section, lay, under = false) {
   const out = [];
   for (const mk of allMarks(section, lay)) {
+    if (!!mk.under !== under) continue;
     const col = mk.color || '#000';
     if (mk.line) {
       const pts = mk.line.map((p) => lay.map(p));
@@ -846,9 +1132,10 @@ function marksSvg(section, lay) {
   return out.join('\n');
 }
 
-function marksPdf(section, lay, P, k, rgb) {
+function marksPdf(section, lay, P, k, rgb, under = false) {
   const c = [];
   for (const mk of allMarks(section, lay)) {
+    if (!!mk.under !== under) continue;
     const col = rgb(mk.color || '#000000');
     if (mk.line) {
       const pts = mk.line.map((p) => lay.map(p));
@@ -903,6 +1190,50 @@ export function hatchSegments(loops, spacing, angle = 45) {
     us.sort((x, y) => x - y);
     for (let i = 0; i + 1 < us.length; i += 2) if (us[i + 1] - us[i] > 1e-9) out.push([back(us[i], v), back(us[i + 1], v)]);
   }
+  return out;
+}
+
+/** Dots every sp along the hatch line a-b (sand), staggered by half a step from row to row. */
+function dotsAlong(a, b, sp) {
+  const off = Math.abs(Math.round(a[1] / sp)) % 2 ? sp / 2 : 0, out = [];
+  for (let x = Math.ceil((a[0] - off) / sp) * sp + off; x <= b[0]; x += sp) out.push([[x, a[1]], [x + sp * 0.12, a[1]]]);
+  return out;
+}
+
+/** The hatch of the cut faces of a class: 45° lines; geotechnical strata (#374) by their soil type (refs: each loop's element). */
+export function hatchOf(cls, loops, refs, sp) {
+  if (cls !== STRATUM) return hatchSegments(loops, sp);
+  const by = new Map();
+  (loops || []).forEach((l, k) => {
+    const r = refs?.[k], kind = r ? soilKind(r.m.nameOf(r.id)) : null;
+    if (!by.has(kind)) by.set(kind, []);
+    by.get(kind).push(l);
+  });
+  return [...by].flatMap(([kind, ls]) => kind === 'clay' ? hatchSegments(ls, sp, 0)
+    : kind === 'organic' ? hatchSegments(ls, sp, 90)
+    : kind === 'rock' ? [...hatchSegments(ls, sp, 0), ...hatchSegments(ls, sp * 2, 90)] // shortcut: crossed lines, not a staggered brick bond
+    : kind === 'sand' ? hatchSegments(ls, sp, 0).flatMap(([a, b]) => dotsAlong(a, b, sp))
+    : hatchSegments(ls, sp));
+}
+
+/** The name of each stratum (#374) amid its cut face, on the longest vertical chord through the middle; not for borehole layers. */
+export function stratumLabels(L) {
+  const out = [];
+  (L?.loops || []).forEach((l, k) => {
+    const r = L.loopRefs?.[k];
+    if (!r || boreholeOf(r.m, r.id) !== null) return;
+    let x0 = Infinity, x1 = -Infinity;
+    for (const p of l) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); }
+    const x = (x0 + x1) / 2, ys = [];
+    for (let i = 0; i < l.length; i++) {
+      const p = l[i], q = l[(i + 1) % l.length];
+      if ((p[0] > x) !== (q[0] > x)) ys.push(p[1] + ((x - p[0]) / (q[0] - p[0])) * (q[1] - p[1]));
+    }
+    ys.sort((a, b) => a - b);
+    let best = null;
+    for (let i = 0; i + 1 < ys.length; i += 2) if (!best || ys[i + 1] - ys[i] > best[1] - best[0]) best = [ys[i], ys[i + 1]];
+    if (best) out.push({ text: r.m.nameOf(r.id), at: [x, (best[0] + best[1]) / 2], dy: 0.9, size: 2.5, anchor: 'middle', color: '#222222', layer: 'SOIL_LABELS', live: true });
+  });
   return out;
 }
 const HATCH_MM = 2.0; // hatch spacing on paper
@@ -1008,6 +1339,56 @@ export const PAPERS = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841
 export const SCALES = [10, 20, 50, 100, 200, 500, 1000, 2000];
 
 /**
+ * A virtual paper made of a grid of A4 sheets (#311): spec {cols, rows, orient: 'landscape'|'portrait', overlap, margin} in mm,
+ * up to 3 x 8 either way round. Neighbouring sheets share `overlap` mm (glue strip); each prints only inside `margin` mm
+ * from its edges (the printer's margin), which overlap / 2 at most, so every point is printed on some sheet.
+ * -> {W, H, tw, th, margin, tiles: [{col, row, x, y}]} with x, y the top-left of each A4 sheet on the virtual paper (y down).
+ */
+export function tileGrid({ cols = 1, rows = 1, orient = 'landscape', overlap = 10, margin = 5 } = {}) {
+  cols = Math.round(cols); rows = Math.round(rows);
+  if (!(cols >= 1 && rows >= 1 && Math.max(cols, rows) <= 8 && Math.min(cols, rows) <= 3)) throw new RangeError(`tiles ${cols}x${rows}: at most 3 x 8`);
+  const [tw, th] = orient === 'portrait' ? [PAPERS.A4[1], PAPERS.A4[0]] : PAPERS.A4;
+  overlap = Math.max(0, Math.min(overlap, tw / 2, th / 2));
+  margin = Math.max(0, Math.min(margin, overlap / 2));
+  const tiles = [];
+  for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) tiles.push({ col, row, x: col * (tw - overlap), y: row * (th - overlap) });
+  return { W: cols * (tw - overlap) + overlap, H: rows * (th - overlap) + overlap, tw, th, overlap, margin, tiles };
+}
+const FIELDS_H = 8; // mm: the row of title block fields
+
+/**
+ * A long profile at a fixed scale split into sheets (#294): [{a, b}] distances along from s0 to s1, each
+ * as long as fits on the paper beside the height labels (labelMm), each starting overlap metres before
+ * the end of the one before it.
+ */
+export function profileSheets(s0, s1, { paper = 'A3', scale = 1000, overlap = 0, labelMm = 14 } = {}) {
+  // paper: a size name, or a tile spec (#314) whose assembled width makes one sheet
+  const W = paper && typeof paper === 'object' ? tileGrid(paper).W : (PAPERS[paper] || PAPERS.A3)[0];
+  const len = ((W - 2 * 15 - labelMm) * scale) / 1000;
+  const ov = Math.min(Math.max(overlap || 0, 0), len / 2);
+  const out = [];
+  for (let a = s0; ; a += len - ov) {
+    const b = Math.min(a + len, s1);
+    out.push({ a, b, len });
+    if (b >= s1 - 1e-6 || out.length >= 500) break;
+  }
+  return out;
+}
+
+/** [x, y, w, h] paper mm of the drawing area of a section to clip its cut to, or null when it is not clipped. */
+function clipBox(section, lay) {
+  if (!section.clip) return null;
+  const b = section.bounds, [x0, y0] = lay.map([b.minX, b.maxY]), [x1, y1] = lay.map([b.maxX, b.minY]);
+  return [x0, y0, x1 - x0, y1 - y0];
+}
+
+/** The title block fields [{label, value}] as cells side by side over the width of the sheet (paper mm). */
+function fieldCells(lay, fields) {
+  const m = lay.margin, x0 = m / 2, w = (lay.W - m) / fields.length, y = lay.H - m / 2 - lay.fieldsH;
+  return fields.map((f, i) => ({ x: x0 + i * w, y, w, label: fit(String(f.label), 1.9, w - 3), value: fit(String(f.value ?? ''), 3, w - 3, true) }));
+}
+
+/**
  * Bounds of the pages of a cross-section series: the same width (axis at the same place) and height on
  * every page, the height centred on each page's own cut, so a rising or falling alignment does not
  * push sections to the bottom edge or off the sheet. Pages without a cut get the middle of the rest.
@@ -1023,14 +1404,16 @@ export function seriesBounds(list) {
   });
 }
 
-/** Chooses scale/paper: opts {paper: 'A3'|'auto', scale: number|'fit'} -> {W, H, scale, ...} in mm. */
+/** Chooses scale/paper: opts {paper: 'A3'|'auto'|tile spec (see tileGrid), scale: number|'fit'} -> {W, H, scale, ...} in mm. */
 export function layout(section, opts) {
   const b = section.bounds;
   const wM = Math.max(b.maxX - b.minX, 0.01), hM = Math.max(b.maxY - b.minY, 0.01);
-  const margin = 15, title = 22;
+  // the title block, with a row of fields (project, drawing no., sheet …) under it when there are any
+  const margin = 15, fieldsH = opts.fields?.length ? FIELDS_H : 0, title = 22 + fieldsH;
   // room for annotations above / below the drawing (e.g. the band of offsets and heights)
   const padT = section.padTopMm || 0, padB = section.padBottomMm || 0;
-  let [W, H] = opts.paper === 'auto' ? [0, 0] : PAPERS[opts.paper] || PAPERS.A3;
+  const grid = opts.paper && typeof opts.paper === 'object' ? tileGrid(opts.paper) : null;
+  let [W, H] = grid ? [grid.W, grid.H] : opts.paper === 'auto' ? [0, 0] : PAPERS[opts.paper] || PAPERS.A3;
   let scale = opts.scale;
   if (scale === 'fit') {
     if (!W) [W, H] = PAPERS.A3;
@@ -1040,8 +1423,17 @@ export function layout(section, opts) {
   const dw = (wM * 1000) / scale, dh = (hM * 1000) / scale;
   if (!W) { W = Math.ceil(dw + 2 * margin); H = Math.ceil(dh + 2 * margin + title + padT + padB); }
   const ox = (W - dw) / 2, oy = margin + padT + (H - 2 * margin - title - padT - padB - dh) / 2;
+  // on tiles the title block sits on the bottom-right sheet only, right of its left trim line, so no joint cuts it (#312)
+  const titleX = grid && grid.tiles.some((t) => t.col) ? Math.max(...grid.tiles.map((t) => t.x)) + grid.overlap / 2 + 2 - margin / 2 : 0;
+  // the key plan (#313) shows every sheet, those left out greyed, so it keeps the full list
+  if (grid) Object.assign(grid, { all: grid.tiles, key: opts.paper.keyPlan || null });
+  if (grid && opts.paper.skipEmpty) {
+    // shortcut: a sheet counts as empty when it misses the drawing's box and the title block; frame lines alone do not keep it
+    const boxes = [[ox, oy - padT, dw, dh + padT + padB], [titleX + margin / 2, H - margin / 2 - title, W - titleX - margin, title]];
+    grid.tiles = grid.tiles.filter((t) => boxes.some(([x, y, w, h]) => x < t.x + grid.tw && x + w > t.x && y < t.y + grid.th && y + h > t.y));
+  }
   return {
-    W, H, scale, margin, title,
+    W, H, scale, margin, title, fieldsH, ...(grid && { grid, titleX }),
     // metres -> paper mm (y down)
     map: (p) => [ox + ((p[0] - b.minX) * 1000) / scale, oy + ((b.maxY - p[1]) * 1000) / scale],
     fits: dw <= W - 2 * margin + 0.01 && dh <= H - 2 * margin - title - padT - padB + 0.01,
@@ -1065,7 +1457,7 @@ const tint = (hex, f) => {
 };
 
 /** opts.colors: 'class' (a colour per IFC class), 'original' (IFC file), 'shown' (as in the viewer), 'mono' */
-const isModelColors = (opts) => !opts.mono && (opts.colors === 'original' || opts.colors === 'shown');
+const isModelColors = (opts) => !opts.mono && (opts.colors === 'original' || opts.colors === 'shown' || !!opts.rules); // no class legend
 
 /** Loops and open lines of a layer grouped by element colour. */
 function groupByColor(L, which) {
@@ -1084,6 +1476,69 @@ function outline(hex) {
   return `#${[r, g, b].map((x) => Math.round(x * f).toString(16).padStart(2, '0')).join('')}`;
 }
 
+const HIDDEN_DASH = [1.5, 1]; // mm on paper
+
+/**
+ * The projected edges (#335) as line groups for the writers, drawn under the cut: [{color, w, dash, lines}].
+ * Colours as the cut's (class, model or black), thinner: seen lines half the cut's weight, hidden ones dashed.
+ */
+export function projGroups(section, opts) {
+  if (opts.rules) return [...ruleStyles(section, opts).values()].flat().filter((g) => g.kind !== 'cut').map((g) => ({ color: g.stroke, w: g.w, dash: g.dash, lines: g.open }));
+  const groups = new Map(), lw = opts.lw ?? 0.35;
+  let i = 0;
+  for (const [cls, L] of section.layers) {
+    const col = isModelColors(opts) ? null : opts.mono ? '#000000' : classColor(cls, i++);
+    for (const kind of ['vis', 'hid']) (L[kind] || []).forEach((l, j) => {
+      const c = col || outline(L[`${kind}Cols`]?.[j]?.[opts.colors] || '#c8c8c8');
+      const k = `${kind}|${c}`;
+      if (!groups.has(k)) groups.set(k, { color: c, w: kind === 'vis' ? lw * 0.5 : lw * 0.35, dash: kind === 'hid' ? HIDDEN_DASH : null, lines: [] });
+      groups.get(k).lines.push(l);
+    });
+  }
+  return [...groups.values()];
+}
+
+const ruleCache = new WeakMap(); // section -> {opts, res}
+
+/**
+ * Line rules (#335): opts.rules = {map, dataOf}, the layer standard of the DXF export (src/dxflayers.js), styles
+ * each element's lines in SVG, PDF and the section window by the first rule that takes it: colour (nearest ACI),
+ * weight (mm, else the dialog's), linetype and fill ("fill": false = none). Elements no rule takes keep their
+ * class colour. Returns Map(cls -> [{kind: 'cut' | 'vis' | 'hid', stroke, fill, w, dash, loops, open}]).
+ */
+function ruleStyles(section, opts) {
+  const c = ruleCache.get(section);
+  if (c && c.rules === opts.rules && c.lw === opts.lw && c.fill === opts.fill) return c.res;
+  const { map, dataOf } = opts.rules, lw = opts.lw ?? 0.35, res = new Map();
+  const hexOf = (aci) => `#${aciColor(aci).toString(16).padStart(6, '0')}`;
+  const dashOfLt = (lt) => (map.linetypes[lt]?.length ? map.linetypes[lt].map((x) => Math.abs(x) || 0.2) : null); // a dot (0) as 0.2 mm
+  const FACTOR = { cut: 1, vis: 0.5, hid: 0.35 };
+  let i = 0;
+  for (const [cls, L] of section.layers) {
+    const own = classColor(cls, i++), groups = new Map(), picked = new Map();
+    const ruleOf = (ref) => {
+      const k = ref ? `${ref.m.modelID}|${ref.id}` : '';
+      if (!picked.has(k)) picked.set(k, map.rules[ruleIndex(map, cls, ref ? dataOf(ref) : null)] || null);
+      return picked.get(k);
+    };
+    for (const [list, refs, kind, closed] of [[L.loops, L.loopRefs, 'cut', true], [L.open, L.openRefs, 'cut'], [L.vis, L.visRefs, 'vis'], [L.hid, L.hidRefs, 'hid']]) {
+      (list || []).forEach((l, j) => {
+        const r = ruleOf(refs?.[j]), st = r && { cut: r.cut, vis: r.visible, hid: r.hidden }[kind];
+        const stroke = r ? hexOf((st || r.cut).aci) : own;
+        const w = st?.weight ?? (r?.cut.weight ?? lw) * FACTOR[kind];
+        const dash = st ? dashOfLt(st.ltype) : kind === 'hid' ? HIDDEN_DASH : null;
+        const fill = kind === 'cut' && opts.fill && !r?.noFill ? tint(stroke, 0.75) : 'none';
+        const key = `${kind}|${stroke}|${w}|${dash}|${fill}`;
+        if (!groups.has(key)) groups.set(key, { kind, stroke, fill, w, dash, loops: [], open: [] });
+        groups.get(key)[closed ? 'loops' : 'open'].push(l);
+      });
+    }
+    res.set(cls, [...groups.values()]);
+  }
+  ruleCache.set(section, { rules: opts.rules, lw: opts.lw, fill: opts.fill, res });
+  return res;
+}
+
 // --------------------------------------------------------------- writers
 const f2 = (x) => (Math.round(x * 100) / 100).toString();
 
@@ -1095,10 +1550,10 @@ const charW = (ch, bold) => {
   if (/[A-Z]/.test(ch)) return bold ? 0.74 : 0.70;
   return bold ? 0.6 : 0.56;
 };
-const textW = (str, size, bold = false) => { let w = 0; for (const ch of str) w += charW(ch, bold); return w * size; };
+export const textW = (str, size, bold = false) => { let w = 0; for (const ch of str) w += charW(ch, bold); return w * size; };
 
 /** Cuts text to a width, ending with '...'. */
-function fit(str, size, maxW, bold = false) {
+export function fit(str, size, maxW, bold = false) {
   if (textW(str, size, bold) <= maxW) return str;
   let out = '';
   for (const ch of str) {
@@ -1127,6 +1582,8 @@ function wrap(str, size, maxW, maxLines) {
   return lines.map((l) => fit(l, size, maxW));
 }
 
+const scaleText = (info, lay) => (info.exag && info.exag !== 1 ? `1:${lay.scale} / 1:${+(lay.scale / info.exag).toFixed(2)} (${info.exag}×)` : `1:${lay.scale}`);
+
 /**
  * Text lines of the title block, fitted into the space left of the legend / scale bar:
  * [{text, size, bold, y}] with y relative to the top of the title block.
@@ -1134,15 +1591,14 @@ function wrap(str, size, maxW, maxLines) {
 function titleLines(info, lay, opts = {}) {
   const m = lay.margin;
   const step = niceBar(lay);
-  const barLeft = lay.W - m - 4 * ((step * 1000) / lay.scale) - 10;
+  const barLeft = lay.W - m - 4 * ((step * 1000) / lay.scale) - 10 - logoShift(lay);
   const legend = !opts.mono && !isModelColors(opts) && opts.legend !== false;
   const right = Math.min(barLeft, legend ? lay.W / 2 - 22 : barLeft) - 4;
   const maxW = Math.max(40, right - m);
   const sub = wrap(String(info.subtitle ?? ''), 3.2, maxW, 2);
   const lines = [{ text: fit(String(info.title ?? ''), 5, maxW, true), size: 5, bold: true, y: 7 }];
   sub.forEach((t, i) => lines.push({ text: t, size: 3.2, y: 11.8 + i * 3.8 }));
-  const scaleText = info.exag && info.exag !== 1 ? `1:${lay.scale} / 1:${+(lay.scale / info.exag).toFixed(2)} (${info.exag}×)` : `1:${lay.scale}`;
-  lines.push({ text: fit(`${scaleText}  ·  ${info.date}  ·  Vispecta`, 3, maxW), size: 3, y: sub.length > 1 ? 20.2 : 18.5 });
+  lines.push({ text: fit(`${scaleText(info, lay)}  ·  ${info.date}  ·  Vispecta`, 3, maxW), size: 3, y: sub.length > 1 ? 20.2 : 18.5 });
   return lines;
 }
 
@@ -1157,7 +1613,24 @@ export function toSvg(section, lay, info, opts) {
   }
   let i = 0;
   const path = (poly, close) => `M${poly.map((p) => lay.map(p).map(f2).join(' ')).join('L')}${close ? 'Z' : ''}`;
+  // a profile sheet at a fixed scale: the cut only inside the drawing area (#294)
+  const clip = clipBox(section, lay);
+  if (clip) out.push(`<clipPath id="drawing-area"><rect x="${f2(clip[0])}" y="${f2(clip[1])}" width="${f2(clip[2])}" height="${f2(clip[3])}"/></clipPath><g clip-path="url(#drawing-area)">`);
+  out.push(marksSvg(section, lay, true));
+  for (const g of projGroups(section, opts)) out.push(`<path class="projected" d="${g.lines.map((l) => path(l, false)).join('')}" fill="none" stroke="${g.color}" stroke-width="${f2(g.w)}" stroke-linecap="round"${g.dash ? ` stroke-dasharray="${g.dash.join(' ')}"` : ''}/>`);
   for (const [cls, L] of section.layers) {
+    if (opts.rules) {
+      // line rules (#335): one path per style
+      out.push(`<g id="${escXml(cls)}" stroke-linejoin="round" stroke-linecap="round">`);
+      for (const g of ruleStyles(section, opts).get(cls)) {
+        if (g.kind !== 'cut') continue;
+        const st = `stroke="${g.stroke}" stroke-width="${f2(g.w)}"${g.dash ? ` stroke-dasharray="${g.dash.join(' ')}"` : ''}`;
+        if (g.loops.length) out.push(`<path d="${g.loops.map((l) => path(l, true)).join('')}" ${st} fill="${g.fill}" fill-rule="evenodd"/>`);
+        if (g.open.length) out.push(`<path d="${g.open.map((l) => path(l, false)).join('')}" ${st} fill="none"/>`);
+      }
+      out.push('</g>');
+      continue;
+    }
     if (isModelColors(opts)) {
       // model colours: one path per colour, filled with the element colour and a darker outline
       out.push(`<g id="${escXml(cls)}" stroke-width="${opts.lw ?? 0.35}" stroke-linejoin="round" stroke-linecap="round">`);
@@ -1178,7 +1651,7 @@ export function toSvg(section, lay, info, opts) {
   if (opts.hatch) {
     const sp = (HATCH_MM * lay.scale) / 1000;
     for (const [cls, L] of section.layers) {
-      const segs = hatchSegments(L.loops, sp);
+      const segs = hatchOf(cls, L.loops, L.loopRefs, sp);
       if (segs.length) out.push(`<path id="${escXml(cls)}_HATCH" d="${segs.map(([a, b]) => `M${lay.map(a).map(f2).join(' ')}L${lay.map(b).map(f2).join(' ')}`).join('')}" stroke="#333" stroke-width="${HATCH_W}" fill="none"/>`);
     }
   }
@@ -1193,10 +1666,21 @@ export function toSvg(section, lay, info, opts) {
     }
     out.push('</g>');
   }
+  if (clip) out.push('</g>');
   out.push(marksSvg(section, lay));
   // frame, title and scale bar
   const m = lay.margin;
   out.push(`<rect x="${m / 2}" y="${m / 2}" width="${lay.W - m}" height="${lay.H - m}" fill="none" stroke="#000" stroke-width="0.5"/>`);
+  if (lay.titleX) out.push(`<g transform="translate(${f2(lay.titleX)} 0)">`);
+  out.push(...titleSvg(section, lay.titleX ? { ...lay, W: lay.W - lay.titleX } : lay, info, opts));
+  if (lay.titleX) out.push('</g>');
+  out.push('</svg>');
+  return out.join('\n');
+}
+
+// the title block of an SVG sheet; lay.W is the width it spans (less than the sheet's on tiles)
+function titleSvg(section, lay, info, opts) {
+  const m = lay.margin, out = [];
   const ty = lay.H - m / 2 - lay.title;
   out.push(`<line x1="${m / 2}" y1="${ty}" x2="${lay.W - m / 2}" y2="${ty}" stroke="#000" stroke-width="0.35"/>`);
   out.push(`<g font-family="Helvetica, Arial, sans-serif" fill="#000">${titleLines(info, lay, opts).map((l) => `<text x="${m}" y="${f2(ty + l.y)}" font-size="${l.size}"${l.bold ? ' font-weight="bold"' : ''}>${escXml(l.text)}</text>`).join('')}</g>`);
@@ -1204,9 +1688,24 @@ export function toSvg(section, lay, info, opts) {
   out.push(`<g><path d="M${tm.line.map((p) => p.map(f2).join(' ')).join('L')}" fill="none" stroke="#0C2A30" stroke-width="${f2(tm.w)}" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${f2(tm.dot[0])}" cy="${f2(tm.dot[1])}" r="${f2(tm.dot[2])}" fill="#0A7A73"/></g>`);
   out.push(scaleBarSvg(lay, ty));
   out.push(legendSvg(section, lay, ty, opts));
-  out.push('</svg>');
-  return out.join('\n');
+  const lg = logoBox(lay);
+  if (lg) out.push(`<image x="${f2(lg.box[0])}" y="${f2(lg.box[1])}" width="${f2(lg.box[2])}" height="${f2(lg.box[3])}" xlink:href="${lg.logo.dataUrl}"/>`);
+  if (lay.fieldsH && opts.fields?.length) {
+    const cells = fieldCells(lay, opts.fields);
+    out.push(`<g font-family="Helvetica, Arial, sans-serif"><line x1="${m / 2}" y1="${f2(cells[0].y)}" x2="${lay.W - m / 2}" y2="${f2(cells[0].y)}" stroke="#000" stroke-width="0.25"/>${cells.map((c, i) => `${i ? `<line x1="${f2(c.x)}" y1="${f2(c.y)}" x2="${f2(c.x)}" y2="${f2(c.y + lay.fieldsH)}" stroke="#000" stroke-width="0.25"/>` : ''}<text x="${f2(c.x + 1.5)}" y="${f2(c.y + 2.6)}" font-size="1.9" fill="#555">${escXml(c.label)}</text><text x="${f2(c.x + 1.5)}" y="${f2(c.y + 6.6)}" font-size="3" font-weight="bold">${escXml(c.value)}</text>`).join('')}</g>`);
+  }
+  return out;
 }
+
+// the report logo (#339) at the right end of the title block; the scale bar and legend move left of it
+function logoBox(lay) {
+  const logo = reportLogo();
+  if (!logo) return null;
+  const free = lay.title - (lay.fieldsH || 0);
+  const [w, hh] = logoSize(logo, 50, Math.min(14, free - 6));
+  return { logo, box: [lay.W - lay.margin / 2 - 3 - w, lay.H - lay.margin / 2 - lay.title + (free - hh) / 2, w, hh] };
+}
+const logoShift = (lay) => { const l = logoBox(lay); return l ? l.box[2] + 2 : 0; };
 
 function niceBar(lay) {
   const target = (60 * lay.scale) / 1000; // metres for ~60 mm on paper
@@ -1217,7 +1716,7 @@ function niceBar(lay) {
 function scaleBarSvg(lay, ty) {
   const step = niceBar(lay);
   const segMm = (step * 1000) / lay.scale;
-  const x0 = lay.W - lay.margin - 4 * segMm - 10, y = ty + 9;
+  const x0 = lay.W - lay.margin - 4 * segMm - 10 - logoShift(lay), y = ty + 9;
   let s = '<g font-family="Helvetica, Arial, sans-serif" font-size="2.5">';
   for (let k = 0; k < 4; k++) s += `<rect x="${f2(x0 + k * segMm)}" y="${y}" width="${f2(segMm)}" height="2" fill="${k % 2 ? '#fff' : '#000'}" stroke="#000" stroke-width="0.2"/>`;
   for (let k = 0; k <= 4; k++) s += `<text x="${f2(x0 + k * segMm)}" y="${y + 6}" text-anchor="middle">${+(k * step).toFixed(2)}</text>`;
@@ -1234,13 +1733,20 @@ function legendSvg(section, lay, ty, opts) {
     const col = classColor(cls, i++);
     s += `<rect x="${f2(x)}" y="${f2(y - 2)}" width="3" height="2.2" fill="${tint(col, 0.6)}" stroke="${col}" stroke-width="0.3"/><text x="${f2(x + 4.5)}" y="${f2(y)}">${escXml(cls)}</text>`;
     y += 3.6;
-    if (y > ty + lay.title - 2) { y = ty + 5; x += 42; }
-    if (x > lay.W - 110) break;
+    if (y > ty + lay.title - (lay.fieldsH || 0) - 2) { y = ty + 5; x += 42; }
+    if (x > lay.W - 110 - logoShift(lay)) break;
   }
   return `${s}</g>`;
 }
 
 /** Minimal PDF 1.4 with vector paths, Helvetica text and an optional JPEG background. */
+/** An SVG sheet with the A4 tiles of its layout (#314) drawn over it as thin dashed lines, for the sheet view only. */
+export function withTileLines(svg, lay) {
+  if (!svg || !lay?.grid) return svg;
+  const g = lay.grid, r = g.tiles.map((t) => `<rect x="${t.x}" y="${t.y}" width="${g.tw}" height="${g.th}"/>`).join('');
+  return svg.replace(/<\/svg>\s*$/, `<g class="sv-tiles" fill="none" stroke="#1f6feb" stroke-width="0.3" stroke-dasharray="4 2">${r}</g></svg>`);
+}
+
 export function toPdf(section, lay, info, opts) {
   return toPdfPages([{ section, lay, info, opts }]);
 }
@@ -1254,16 +1760,117 @@ export function toPdfPages(pages) {
   objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
   const kids = [];
   for (const pg of pages) {
-    const { content, W, Hpt, img } = pdfPage(pg.section, pg.lay, pg.info, pg.opts);
+    const { content, W, Hpt, img, logo } = pdfPage(pg.section, pg.lay, pg.info, pg.opts);
+    if (pg.lay.grid) { tilePages(objs, kids, pg.lay.grid, content, Hpt, img, logo, `${pg.info?.title ?? ''}  ·  ${scaleText(pg.info || {}, pg.lay)}`); continue; }
     const pageNo = objs.length + 1;
     kids.push(`${pageNo} 0 R`);
-    const imgNo = pageNo + 2;
-    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${Hpt.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${img ? ` /XObject << /Im1 ${imgNo} 0 R >> /ExtGState << /GS1 << /ca 0.55 >> >>` : ''} >> /Contents ${pageNo + 1} 0 R >>`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${Hpt.toFixed(2)}] /Resources << ${pdfRes(img, logo, pageNo + 2)} >> /Contents ${pageNo + 1} 0 R >>`);
     objs.push({ dict: `<< /Length ${latin1Length(content)} >>`, stream: content });
-    if (img) objs.push({ dict: `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>`, bin: img.bytes });
+    pushImages(objs, img, logo);
   }
   objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
   return pdfBytes(objs, pages[0]?.info?.title);
+}
+
+// A tiled page (#311): the big page drawn once as a Form XObject, placed on every A4 sheet shifted and clipped to its print area,
+// so the file does not grow with the number of sheets.
+function tilePages(objs, kids, grid, content, Hpt, img, logo, label) {
+  const k = 72 / 25.4;
+  const formNo = objs.length + 1;
+  const W = grid.W * k;
+  objs.push({ dict: `<< /Type /XObject /Subtype /Form /BBox [0 0 ${W.toFixed(2)} ${Hpt.toFixed(2)}] /Resources << ${pdfRes(img, logo, formNo + 1)} >> /Length ${latin1Length(content)} >>`, stream: content });
+  pushImages(objs, img, logo);
+  const m = grid.margin * k, tw = grid.tw * k, th = grid.th * k;
+  if (grid.key) {
+    const pageNo = objs.length + 1, [pw, ph] = grid.W >= grid.H ? PAPERS.A4 : [PAPERS.A4[1], PAPERS.A4[0]];
+    kids.push(`${pageNo} 0 R`);
+    const kp = keyPlan(grid, Hpt / k, label);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${(pw * k).toFixed(2)} ${(ph * k).toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Fm1 ${formNo} 0 R >> >> /Contents ${pageNo + 1} 0 R >>`);
+    objs.push({ dict: `<< /Length ${latin1Length(kp)} >>`, stream: kp });
+  }
+  for (const [i, t] of grid.tiles.entries()) {
+    const pageNo = objs.length + 1;
+    kids.push(`${pageNo} 0 R`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${tw.toFixed(2)} ${th.toFixed(2)}] /Resources << /Font << /F2 4 0 R >> /XObject << /Fm1 ${formNo} 0 R >> >> /Contents ${pageNo + 1} 0 R >>`);
+    const tile = `q ${m.toFixed(2)} ${m.toFixed(2)} ${(tw - 2 * m).toFixed(2)} ${(th - 2 * m).toFixed(2)} re W n 1 0 0 1 ${(-t.x * k).toFixed(2)} ${(-(Hpt - (t.y + grid.th) * k)).toFixed(2)} cm /Fm1 Do Q\n${tileMarks(grid, t, i, label)}`;
+    objs.push({ dict: `<< /Length ${latin1Length(tile)} >>`, stream: tile });
+  }
+}
+
+/**
+ * The key plan (#313): an A4 page (landscape for a wide grid) with the whole drawing (Fm1, H mm high) scaled to fit and
+ * the grid on top, each cell between the trim lines named like its sheet with its number; sheets left out are grey.
+ * grid.key {grid, note, empty}: texts, `{n}` in grid is the number of sheets printed.
+ */
+function keyPlan(grid, H, label) {
+  const k = 72 / 25.4, [pw, ph] = grid.W >= grid.H ? PAPERS.A4 : [PAPERS.A4[1], PAPERS.A4[0]], m = 12, top = 36;
+  const s = Math.min((pw - 2 * m) / grid.W, (ph - m - top) / H), ox = (pw - grid.W * s) / 2, oy = top;
+  const P = (x, y) => `${(x * k).toFixed(2)} ${((ph - y) * k).toFixed(2)}`;
+  const text = (x, y, size, str, bold = false) => `BT /${bold ? 'F2' : 'F1'} ${(size * k).toFixed(2)} Tf ${P(x, y)} Td (${pdfStr(str)}) Tj ET`;
+  const { tw, th, overlap: ov, key } = grid, cols = Math.max(...grid.all.map((t) => t.col)), rows = Math.max(...grid.all.map((t) => t.row));
+  const no = new Map(grid.tiles.map((t, i) => [t, i + 1])), w = pw - 2 * m;
+  const c = [`q ${s.toFixed(4)} 0 0 ${s.toFixed(4)} ${(ox * k).toFixed(2)} ${((ph - oy - H * s) * k).toFixed(2)} cm /Fm1 Do Q`, `q ${(0.35 * k).toFixed(3)} w 0.122 0.435 0.922 RG`];
+  for (const t of grid.all) {
+    // the cell between the trim lines in the middle of the overlaps, so the cells meet without overlapping
+    const x0 = t.x + (t.col ? ov / 2 : 0), x1 = t.x + tw - (t.col < cols ? ov / 2 : 0), y0 = t.y + (t.row ? ov / 2 : 0), y1 = t.y + th - (t.row < rows ? ov / 2 : 0);
+    const [a, b, cw, ch] = [ox + x0 * s, oy + y0 * s, (x1 - x0) * s, (y1 - y0) * s], n = no.get(t);
+    c.push(`${n ? '' : '0.85 g '}${P(a, b + ch)} ${(cw * k).toFixed(2)} ${(ch * k).toFixed(2)} re ${n ? 'S' : 'B'}`);
+    const fs = Math.min(6, ch / 4, cw / 5), name = tileRef(t), sub = n ? `${n} / ${grid.tiles.length}` : '–';
+    c.push(n ? '0.122 0.435 0.922 rg' : '0.5 g', text(a + (cw - textW(name, fs, true)) / 2, b + ch / 2, fs, name, true),
+      text(a + (cw - textW(sub, fs * 0.6)) / 2, b + ch / 2 + fs * 0.9, fs * 0.6, sub));
+  }
+  const lines = [[label, 5, true], [key.grid.replace('{n}', grid.tiles.length), 3.2], [key.note, 3.2]];
+  if (grid.tiles.length < grid.all.length) lines.push([key.empty, 3.2]);
+  c.push('Q 0 0 0 rg', ...lines.map(([str, size, bold], i) => text(m, m + 2 + i * 5.5, size, fit(String(str ?? ''), size, w, bold), bold)));
+  return c.join('\n');
+}
+
+/** A4 sheet name: column letter and row number, e.g. B3. */
+export const tileRef = (t) => `${String.fromCharCode(65 + t.col)}${t.row + 1}`;
+
+/**
+ * The marks of one A4 sheet (#312), PDF operators in pt, all in its printer margin outside the drawing: on every edge that
+ * joins a printed neighbour a trim line (in the middle of the overlap) with registration circles that land on the same
+ * spot of both sheets, and the neighbour's name with an arrow; along the bottom the sheet's name, "n / total" and the label.
+ */
+function tileMarks(grid, t, i, label) {
+  const k = 72 / 25.4, { tw, th, margin: m, overlap: ov } = grid;
+  if (m < 2) return ''; // no printer margin to put them in
+  const P = (x, y) => `${(x * k).toFixed(2)} ${((th - y) * k).toFixed(2)}`;
+  const by = new Map(grid.tiles.map((q) => [`${q.col},${q.row}`, q]));
+  const r = Math.min(1.5, m / 2 - 0.5), q = 0.5523 * r, fs = Math.min(2.2, m * 0.45);
+  const circle = (cx, cy) => `${P(cx + r, cy)} m ${P(cx + r, cy - q)} ${P(cx + q, cy - r)} ${P(cx, cy - r)} c ${P(cx - q, cy - r)} ${P(cx - r, cy - q)} ${P(cx - r, cy)} c ${P(cx - r, cy + q)} ${P(cx - q, cy + r)} ${P(cx, cy + r)} c ${P(cx + q, cy + r)} ${P(cx + r, cy + q)} ${P(cx + r, cy)} c S`;
+  const text = (x, y, s, rot = false) => `BT /F2 ${(fs * k).toFixed(2)} Tf ${rot ? '0 1 -1 0' : '1 0 0 1'} ${P(x, y)} Tm (${pdfStr(s)}) Tj ET`;
+  const c = [`q 0 0 0 RG 0 0 0 rg ${(0.18 * k).toFixed(3)} w 0 J`];
+  // [dx, dy] towards the neighbour; the trim line, its two registration points and where the neighbour's name goes
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    const n = by.get(`${t.col + dx},${t.row + dy}`);
+    if (!n) continue;
+    const name = tileRef(n), w = textW(name, fs, true), a = 0.9; // arrow half size
+    if (dx) {
+      const x = dx < 0 ? ov / 2 : tw - ov / 2, ex = dx < 0 ? m / 2 : tw - m / 2, cy = th / 2;
+      c.push(`${P(x, 0)} m ${P(x, m)} l ${P(x, th - m)} m ${P(x, th)} l S`, circle(x, m / 2), circle(x, th - m / 2));
+      c.push(`${P(ex + dx * a, cy - w / 2 - 2)} m ${P(ex - dx * a, cy - w / 2 - 2 - a)} l ${P(ex - dx * a, cy - w / 2 - 2 + a)} l f`, text(ex + fs * 0.35, cy + w / 2, name, true));
+    } else {
+      const y = dy < 0 ? ov / 2 : th - ov / 2, ey = dy < 0 ? m / 2 : th - m / 2, cx = tw / 2;
+      c.push(`${P(0, y)} m ${P(m, y)} l ${P(tw - m, y)} m ${P(tw, y)} l S`, circle(m / 2, y), circle(tw - m / 2, y));
+      c.push(`${P(cx - w / 2 - 2, ey + dy * a)} m ${P(cx - w / 2 - 2 - a, ey - dy * a)} l ${P(cx - w / 2 - 2 + a, ey - dy * a)} l f`, text(cx - w / 2, ey + fs * 0.35, name));
+    }
+  }
+  const x0 = Math.max(m, ov / 2) + 3;
+  c.push(text(x0, th - m / 2 + fs * 0.35, fit(`${tileRef(t)}  ·  ${i + 1} / ${grid.tiles.length}  ·  ${label}`, fs, tw / 2 - 8 - x0, true)), 'Q');
+  return c.join('\n');
+}
+
+// the resources of a page or form: the fonts, the background (Im1) and the logo (Im2), whose objects follow from number `at` on
+function pdfRes(img, logo, at) {
+  const xo = [img && `/Im1 ${at} 0 R`, logo && `/Im2 ${at + (img ? 1 : 0)} 0 R`].filter(Boolean);
+  return `/Font << /F1 3 0 R /F2 4 0 R >>${xo.length ? ` /XObject << ${xo.join(' ')} >>` : ''}${img ? ' /ExtGState << /GS1 << /ca 0.55 >> >>' : ''}`;
+}
+export const jpegObj = (img) => ({ dict: `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>`, bin: img.bytes });
+function pushImages(objs, img, logo) {
+  if (img) objs.push(jpegObj(img));
+  if (logo) objs.push(jpegObj(logo));
 }
 
 function pdfPage(section, lay, info, opts) {
@@ -1278,7 +1885,26 @@ function pdfPage(section, lay, info, opts) {
     c.push(`q /GS1 gs ${(bw * k).toFixed(2)} 0 0 ${(bh * k).toFixed(2)} ${(bx * k).toFixed(2)} ${(Hpt - (by + bh) * k).toFixed(2)} cm /Im1 Do Q`);
   }
   let i = 0;
+  const clip = clipBox(section, lay);
+  if (clip) c.push(`q ${P(clip[0], clip[1] + clip[3])} ${(clip[2] * k).toFixed(2)} ${(clip[3] * k).toFixed(2)} re W n`);
+  c.push(...marksPdf(section, lay, P, k, rgb, true));
+  for (const g of projGroups(section, opts)) {
+    c.push(`q ${rgb(g.color)} RG ${(g.w * k).toFixed(3)} w ${g.dash ? `[${g.dash.map((v) => (v * k).toFixed(2)).join(' ')}] 0 d` : ''}`);
+    for (const l of g.lines) { const pts = l.map((p) => lay.map(p)); c.push(`${P(...pts[0])} m ${pts.slice(1).map((p) => `${P(...p)} l`).join(' ')} S`); }
+    c.push('Q');
+  }
   for (const [cls, L] of section.layers) {
+    if (opts.rules) {
+      // line rules (#335): fill and stroke per style
+      for (const g of ruleStyles(section, opts).get(cls)) {
+        if (g.kind !== 'cut') continue;
+        c.push(`q ${rgb(g.stroke)} RG ${g.fill !== 'none' ? `${rgb(g.fill)} rg ` : ''}${(g.w * k).toFixed(3)} w ${g.dash ? `[${g.dash.map((v) => (v * k).toFixed(2)).join(' ')}] 0 d` : ''}`);
+        for (const l of g.loops) { const pts = l.map((p) => lay.map(p)); c.push(`${P(...pts[0])} m ${pts.slice(1).map((p) => `${P(...p)} l`).join(' ')} h ${g.fill !== 'none' ? 'B*' : 'S'}`); }
+        for (const l of g.open) { const pts = l.map((p) => lay.map(p)); c.push(`${P(...pts[0])} m ${pts.slice(1).map((p) => `${P(...p)} l`).join(' ')} S`); }
+        c.push('Q');
+      }
+      continue;
+    }
     if (isModelColors(opts)) {
       c.push(`${((opts.lw ?? 0.35) * k).toFixed(3)} w`);
       for (const [hex, g] of groupByColor(L, opts.colors)) {
@@ -1310,8 +1936,8 @@ function pdfPage(section, lay, info, opts) {
   if (opts.hatch) {
     const sp = (HATCH_MM * lay.scale) / 1000;
     c.push(`q 0.2 0.2 0.2 RG ${(HATCH_W * k).toFixed(3)} w`);
-    for (const [, L] of section.layers) {
-      for (const [a, b] of hatchSegments(L.loops, sp)) c.push(`${P(...lay.map(a))} m ${P(...lay.map(b))} l S`);
+    for (const [cls, L] of section.layers) {
+      for (const [a, b] of hatchOf(cls, L.loops, L.loopRefs, sp)) c.push(`${P(...lay.map(a))} m ${P(...lay.map(b))} l S`);
     }
     c.push('Q');
   }
@@ -1325,38 +1951,67 @@ function pdfPage(section, lay, info, opts) {
       c.push(parts.join(' '));
     }
   }
+  if (clip) c.push('Q');
   c.push(...marksPdf(section, lay, P, k, rgb));
+  // a drawing placed on a sheet (#338): no frame and no title block of its own
+  if (opts.bare) return { content: c.join('\n'), W: (lay.W * k).toFixed(2), Hpt, img: null, logo: null };
   const m = lay.margin;
-  const ty = lay.H - m / 2 - lay.title;
   c.push(`0 0 0 RG ${(0.5 * k).toFixed(3)} w ${P(m / 2, lay.H - m / 2)} ${((lay.W - m) * k).toFixed(2)} ${((lay.H - m) * k).toFixed(2)} re S`);
-  c.push(`${(0.35 * k).toFixed(3)} w ${P(m / 2, ty)} m ${P(lay.W - m / 2, ty)} l S`);
+  // the title block, on tiles moved right onto the bottom-right sheet (#312) and as wide as the rest of the sheet
+  const tl = lay.titleX ? { ...lay, W: lay.W - lay.titleX } : lay;
+  const ty = lay.H - m / 2 - lay.title;
+  if (lay.titleX) c.push(`q 1 0 0 1 ${(lay.titleX * k).toFixed(2)} 0 cm`);
+  c.push(`${(0.35 * k).toFixed(3)} w ${P(m / 2, ty)} m ${P(tl.W - m / 2, ty)} l S`);
   const text = (x, y, size, s, bold = false) => `BT /${bold ? 'F2' : 'F1'} ${(size * k).toFixed(2)} Tf ${P(x, y)} Td (${pdfStr(s)}) Tj ET`;
   // the PDF has no class legend, so the title may use the space up to the scale bar
-  c.push('0 0 0 rg', ...titleLines(info, lay, { ...opts, legend: false }).map((l) => text(m, ty + l.y, l.size, l.text, l.bold)));
+  c.push('0 0 0 rg', ...titleLines(info, tl, { ...opts, legend: false }).map((l) => text(m, ty + l.y, l.size, l.text, l.bold)));
   // the mark after the last title line: the profile and its point (circle from four Béziers)
-  const tm = titleMark(info, lay, { ...opts, legend: false });
+  const tm = titleMark(info, tl, { ...opts, legend: false });
   c.push(`q 0.047 0.165 0.188 RG ${(tm.w * k).toFixed(3)} w 1 J 1 j ${P(...tm.line[0])} m ${tm.line.slice(1).map((q) => `${P(...q)} l`).join(' ')} S Q`);
   {
     const [cx, cy, r] = tm.dot, q = 0.5523 * r;
     c.push(`q 0.055 0.549 0.518 rg ${P(cx + r, cy)} m ${P(cx + r, cy - q)} ${P(cx + q, cy - r)} ${P(cx, cy - r)} c ${P(cx - q, cy - r)} ${P(cx - r, cy - q)} ${P(cx - r, cy)} c ${P(cx - r, cy + q)} ${P(cx - q, cy + r)} ${P(cx, cy + r)} c ${P(cx + q, cy + r)} ${P(cx + r, cy + q)} ${P(cx + r, cy)} c f Q`);
   }
   // scale bar
-  const step = niceBar(lay);
-  const segMm = (step * 1000) / lay.scale;
-  const x0 = lay.W - lay.margin - 4 * segMm - 10, y = ty + 9;
+  const step = niceBar(tl);
+  const segMm = (step * 1000) / tl.scale;
+  const x0 = tl.W - tl.margin - 4 * segMm - 10 - logoShift(tl), y = ty + 9;
   for (let q = 0; q < 4; q++) c.push(`${q % 2 ? '1 1 1' : '0 0 0'} rg ${(0.2 * k).toFixed(3)} w ${P(x0 + q * segMm, y + 2)} ${(segMm * k).toFixed(2)} ${(2 * k).toFixed(2)} re B`);
   c.push('0 0 0 rg');
   for (let q = 0; q <= 4; q++) c.push(text(x0 + q * segMm - 1, y + 6, 2.5, `${+(q * step).toFixed(2)}`));
   c.push(text(x0 + 4 * segMm + 3, y + 2, 2.5, 'm'));
+  if (tl.fieldsH && opts.fields?.length) {
+    const cells = fieldCells(tl, opts.fields);
+    c.push(`0 0 0 RG ${(0.25 * k).toFixed(3)} w ${P(m / 2, cells[0].y)} m ${P(tl.W - m / 2, cells[0].y)} l S`);
+    for (const [i, cl] of cells.entries()) {
+      if (i) c.push(`${P(cl.x, cl.y)} m ${P(cl.x, cl.y + tl.fieldsH)} l S`);
+      c.push('0.333 0.333 0.333 rg', text(cl.x + 1.5, cl.y + 2.6, 1.9, cl.label), '0 0 0 rg', text(cl.x + 1.5, cl.y + 6.6, 3, cl.value, true));
+    }
+  }
+  const lg = logoBox(tl);
+  if (lg) { const [lx, ly, lw, lh] = lg.box; c.push(`q ${(lw * k).toFixed(2)} 0 0 ${(lh * k).toFixed(2)} ${(lx * k).toFixed(2)} ${(Hpt - (ly + lh) * k).toFixed(2)} cm /Im2 Do Q`); }
+  if (lay.titleX) c.push('Q');
   const content = c.join('\n');
-  return { content, W: (lay.W * k).toFixed(2), Hpt, img: opts.background?.jpeg || null };
+  return { content, W: (lay.W * k).toFixed(2), Hpt, img: opts.background?.jpeg || null, logo: lg?.logo.jpeg || null };
 }
 
-export function pdfBytes(objs, title) {
+/**
+ * A drawing for a sheet (#338): the section at a fixed scale with 3 mm around it and room for its annotation band,
+ * as PDF operators in its own box. -> {w, h} in mm and content in pt with (0, 0) at the box's bottom left.
+ */
+export function drawingForm(section, scale, opts) {
+  const b = section.bounds, pad = 3, padT = section.padTopMm || 0, padB = section.padBottomMm || 0;
+  const dw = (Math.max(b.maxX - b.minX, 0.01) * 1000) / scale, dh = (Math.max(b.maxY - b.minY, 0.01) * 1000) / scale;
+  const lay = { W: dw + 2 * pad, H: dh + 2 * pad + padT + padB, scale, margin: 0, title: 0, fieldsH: 0, fits: true,
+    map: (p) => [pad + ((p[0] - b.minX) * 1000) / scale, pad + padT + ((b.maxY - p[1]) * 1000) / scale] };
+  return { w: lay.W, h: lay.H, content: pdfPage(section, lay, {}, { ...opts, background: null, bare: true }).content };
+}
+
+export function pdfBytes(objs, title, version = '1.4') {
   const parts = [];
   let len = 0;
   const push = (x) => { const b = typeof x === 'string' ? latin1(x) : x; parts.push(b); len += b.length; };
-  push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  push(`%PDF-${version}\n%\xE2\xE3\xCF\xD3\n`);
   const offsets = [];
   objs.forEach((o, idx) => {
     offsets.push(len);
@@ -1391,60 +2046,99 @@ export function pdfStr(s) {
 function latin1(s) { const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255; return b; }
 const latin1Length = (s) => s.length;
 
-/** DXF (R12, ASCII) with one layer per IFC class. Coordinates in metres. */
+/**
+ * DXF (R12, ASCII) with one layer per IFC class. Coordinates in metres.
+ * opts (#337): layerMap (parseLayerMap) with dataOf(ref) -> the element's property row, puts elements and
+ * annotation on the office's layers; blocks: one block per element, inserted on its layer; simplify: tolerance (m).
+ */
 export function toDxf(section, info, opts = {}) {
   const L = [];
   const g = (code, val) => { L.push(String(code), String(val)); };
   const layerName = (cls) => cls.replace(/[^A-Za-z0-9_-]/g, '_').toUpperCase();
   const aci = [1, 5, 3, 6, 30, 4, 140, 40, 160, 210];
+  const map = opts.layerMap || null, tol = opts.simplify > 0 ? opts.simplify : 0;
   // annotation sized for the chosen scale (as on paper), else about 1:100 (#50)
   const dxfMarks = allMarks(section, opts.scale ? { scale: opts.scale, map: (p) => p } : null);
   const hatchSp = opts.hatch ? (HATCH_MM * (opts.scale || 100)) / 1000 : 0;
-  const hatches = hatchSp ? [...section.layers].map(([cls, L]) => [cls, hatchSegments(L.loops, hatchSp)]).filter(([, h]) => h.length) : [];
   // layer colours (AutoCAD colour index): band 7, points 4, slopes 3, dimensions 5, axis/marks 1, hatch 8
-  const MARK_ACI = { ANNOTATION_BAND: 7, ANNOTATION_POINTS: 4, ANNOTATION_SLOPES: 3, DIMENSIONS: 5, ALIGNMENT_AXIS: 1, OFFSET_LINES: 6, SECTION_MARKS: 1, CONTOURS: 32 };
+  const MARK_ACI = { PROFILE_SILHOUETTE: 8, ANNOTATION_BAND: 7, ANNOTATION_POINTS: 4, ANNOTATION_SLOPES: 3, DIMENSIONS: 5, LABELS: 7, ALIGNMENT_AXIS: 1, OFFSET_LINES: 6, SECTION_MARKS: 1, CONTOURS: 32, SOIL_LABELS: 7 };
+  const layerDefs = new Map(); // name -> [aci, linetype], in the order of the LAYER table
+  const def = (name, c, lt = 'CONTINUOUS') => { if (!layerDefs.has(name)) layerDefs.set(name, [c, lt]); return name; };
+  const markStyle = (ml) => map?.annotations[ml] || map?.annotations['*'];
+  const ML = (ml) => markStyle(ml)?.layer || ml;
+  // the elements' lines: one group per class, or with a mapping or blocks one per element (its rule decides the layers)
+  const groups = [];
+  const byKey = new Map();
+  [...section.layers].forEach(([cls, Lr], ci) => {
+    const cut = { layer: layerName(cls), aci: aci[ci % aci.length], ltype: 'CONTINUOUS' }, fill = { layer: `${layerName(cls)}_HATCH`, aci: 8, ltype: 'CONTINUOUS' };
+    const add = (list, refs, kind) => (list || []).forEach((l, k) => {
+      const ref = (map || opts.blocks) ? refs?.[k] : null;
+      const key = ref ? `${ref.m.modelID}|${ref.id}` : cls;
+      if (!byKey.has(key)) {
+        const r = map ? ruleIndex(map, cls, ref && opts.dataOf ? opts.dataOf(ref) : null) : -1;
+        const c = r >= 0 ? map.rules[r].cut : cut;
+        // the edges behind the cut (#335) on layers of their own, seen and hidden
+        const gr = { cls, ref, loops: [], open: [], vis: [], hid: [], cut: c, fill: r >= 0 ? map.rules[r].fill : fill,
+          visL: (r >= 0 && map.rules[r].visible) || { layer: `${c.layer}_VISIBLE`.slice(0, 31), aci: c.aci, ltype: 'CONTINUOUS' },
+          hidL: (r >= 0 && map.rules[r].hidden) || { layer: `${c.layer}_HIDDEN`.slice(0, 31), aci: c.aci, ltype: 'HIDDEN' } };
+        byKey.set(key, gr); groups.push(gr);
+      }
+      byKey.get(key)[kind].push(tol ? simplifyLine(l, tol, kind === 'loops') : l);
+      if (kind === 'loops') (byKey.get(key).loopRefs ||= []).push(refs?.[k]);
+    });
+    add(Lr.loops, Lr.loopRefs, 'loops');
+    add(Lr.open, Lr.openRefs, 'open');
+    add(Lr.vis, Lr.visRefs, 'vis');
+    add(Lr.hid, Lr.hidRefs, 'hid');
+  });
+  for (const gr of groups) gr.hatch = hatchSp ? hatchOf(gr.cls, gr.loops, gr.loopRefs, hatchSp) : [];
   const markLayers = [...new Set(dxfMarks.map((mk) => mk.layer || 'ANNOTATION'))];
+  if (section.cloud) def('POINTCLOUD', 8);
+  def('0', 7);
+  for (const ml of markLayers) { const s = markStyle(ml); def(ML(ml), s ? s.aci : MARK_ACI[ml] ?? 1, s?.ltype); }
+  for (const gr of groups) if (gr.hatch.length) def(gr.fill.layer, gr.fill.aci, gr.fill.ltype);
+  for (const gr of groups) if (gr.loops.length || gr.open.length || (opts.blocks && gr.ref)) def(gr.cut.layer, gr.cut.aci, gr.cut.ltype);
+  for (const gr of groups) if (gr.vis.length) def(gr.visL.layer, gr.visL.aci, gr.visL.ltype);
+  for (const gr of groups) if (gr.hid.length) def(gr.hidL.layer, gr.hidL.aci, gr.hidL.ltype);
   g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009');
   g(9, '$EXTMIN'); g(10, section.bounds.minX); g(20, section.bounds.minY);
   g(9, '$EXTMAX'); g(10, section.bounds.maxX); g(20, section.bounds.maxY);
   g(0, 'ENDSEC');
-  g(0, 'SECTION'); g(2, 'TABLES'); g(0, 'TABLE'); g(2, 'LAYER'); g(70, section.layers.size + 1 + markLayers.length + hatches.length + (section.cloud ? 1 : 0));
-  if (section.cloud) { g(0, 'LAYER'); g(2, 'POINTCLOUD'); g(70, 0); g(62, 8); g(6, 'CONTINUOUS'); }
-  g(0, 'LAYER'); g(2, '0'); g(70, 0); g(62, 7); g(6, 'CONTINUOUS');
-  for (const ml of markLayers) { g(0, 'LAYER'); g(2, ml); g(70, 0); g(62, MARK_ACI[ml] ?? 1); g(6, 'CONTINUOUS'); }
-  for (const [cls] of hatches) { g(0, 'LAYER'); g(2, `${layerName(cls)}_HATCH`); g(70, 0); g(62, 8); g(6, 'CONTINUOUS'); }
-  let i = 0;
-  for (const [cls] of section.layers) { g(0, 'LAYER'); g(2, layerName(cls)); g(70, 0); g(62, aci[i++ % aci.length]); g(6, 'CONTINUOUS'); }
+  g(0, 'SECTION'); g(2, 'TABLES');
+  const lts = map?.linetypes || LINETYPES;
+  if (map || groups.some((gr) => gr.hid.length)) {
+    // the linetypes the layers use, their dashes scaled from mm on paper to metres
+    const used = [...new Set(['CONTINUOUS', ...[...layerDefs.values()].map(([, lt]) => lt)])];
+    const k = (opts.scale || 100) / 1000;
+    g(0, 'TABLE'); g(2, 'LTYPE'); g(70, used.length);
+    for (const lt of used) {
+      const d = lts[lt] || [];
+      g(0, 'LTYPE'); g(2, lt); g(70, 0); g(3, lt === 'CONTINUOUS' ? 'Solid line' : lt); g(72, 65); g(73, d.length);
+      g(40, (d.reduce((s, x) => s + Math.abs(x), 0) * k).toFixed(5));
+      for (const x of d) g(49, (x * k).toFixed(5));
+    }
+    g(0, 'ENDTAB');
+  }
+  g(0, 'TABLE'); g(2, 'LAYER'); g(70, layerDefs.size);
+  for (const [name, [c, lt]] of layerDefs) { g(0, 'LAYER'); g(2, name); g(70, 0); g(62, c); g(6, lt); }
   g(0, 'ENDTAB'); g(0, 'ENDSEC');
-  g(0, 'SECTION'); g(2, 'ENTITIES');
   const poly = (layer, pts, closed) => {
     g(0, 'POLYLINE'); g(8, layer); g(66, 1); g(70, closed ? 1 : 0);
     for (const p of pts) { g(0, 'VERTEX'); g(8, layer); g(10, p[0].toFixed(5)); g(20, p[1].toFixed(5)); g(30, 0); }
     g(0, 'SEQEND'); g(8, layer);
   };
-  for (const [cls, layer] of section.layers) {
-    const ln = layerName(cls);
-    for (const l of layer.loops) poly(ln, l, true);
-    for (const l of layer.open) poly(ln, l, false);
-  }
-  // hatching (#50): lines on a layer of its own per class, so it can be switched off
-  for (const [cls, segs] of hatches) {
-    const ln = `${layerName(cls)}_HATCH`;
-    for (const [a, b] of segs) { g(0, 'LINE'); g(8, ln); g(10, a[0].toFixed(5)); g(20, a[1].toFixed(5)); g(30, 0); g(11, b[0].toFixed(5)); g(21, b[1].toFixed(5)); g(31, 0); }
-  }
   // DXF text is ASCII; other characters (‰, æøå, ·) are written as \U+XXXX, which CAD programs read
   const ascii = (x) => String(x).replace(/[–—]/g, '-').replace(/[^\x20-\x7E]/gu, (c) => `\\U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
-  // point cloud dots (#27)
-  for (const pg of section.cloud || []) for (let q = 0; q < pg.xy.length; q += 2) { g(0, 'POINT'); g(8, 'POINTCLOUD'); g(10, pg.xy[q].toFixed(4)); g(20, pg.xy[q + 1].toFixed(4)); g(30, 0); }
-  for (const mk of dxfMarks) {
-    const ln = mk.layer || 'ANNOTATION';
+  const writeMark = (mk) => {
+    const ln = ML(mk.layer || 'ANNOTATION');
     if (mk.line) poly(ln, mk.line, !!mk.closed);
     else if (mk.arrow) {
       // the arrow in drawing units: about 1 % of the drawing width
       const b = section.bounds, sz = (mk.size ?? 5) * Math.max(b.maxX - b.minX, b.maxY - b.minY) / 300;
       const [vx, vy] = mk.dir, L = Math.hypot(vx, vy) || 1, ux = vx / L, uy = vy / L;
-      const tip = [mk.arrow[0] + ux * sz, mk.arrow[1] + uy * sz], base = [mk.arrow[0] + ux * sz * 0.55, mk.arrow[1] + uy * sz * 0.55];
-      poly(ln, [mk.arrow, base], false);
+      const a0 = mk.tip ? [mk.arrow[0] - ux * sz, mk.arrow[1] - uy * sz] : mk.arrow;
+      const tip = [a0[0] + ux * sz, a0[1] + uy * sz], base = [a0[0] + ux * sz * 0.55, a0[1] + uy * sz * 0.55];
+      poly(ln, [a0, base], false);
       poly(ln, [tip, [base[0] - uy * sz * 0.28, base[1] + ux * sz * 0.28], [base[0] + uy * sz * 0.28, base[1] - ux * sz * 0.28]], true);
     } else if (mk.text !== undefined) {
       const b = section.bounds, h = mk.dxfH ?? ((mk.size ?? 3) * Math.max(b.maxX - b.minX, b.maxY - b.minY)) / 300;
@@ -1453,8 +2147,62 @@ export function toDxf(section, info, opts = {}) {
       if (mk.anchor === 'middle' || mk.anchor === 'end') { g(72, mk.anchor === 'middle' ? 1 : 2); g(11, mk.at[0]); g(21, mk.at[1]); }
       g(1, ascii(mk.text));
     }
+  };
+  // an element's lines; in a block on layer 0, so they take the layer of the INSERT
+  const hatchLines = (ln, segs) => { for (const [a, b] of segs) { g(0, 'LINE'); g(8, ln); g(10, a[0].toFixed(5)); g(20, a[1].toFixed(5)); g(30, 0); g(11, b[0].toFixed(5)); g(21, b[1].toFixed(5)); g(31, 0); } };
+  const elementLines = (gr, ln) => { for (const l of gr.loops) poly(ln, l, true); for (const l of gr.open) poly(ln, l, false); };
+  const projLines = (gr) => { for (const l of gr.vis) poly(gr.visL.layer, l, false); for (const l of gr.hid) poly(gr.hidL.layer, l, false); };
+  const blocks = opts.blocks ? groups.filter((gr) => gr.ref) : [];
+  // dimensions added by hand (#336): DIMENSION entities, each drawn by an anonymous block of its lines and text
+  const dimGroups = new Map(); // dimId -> {dxf, marks}
+  for (const mk of dxfMarks) {
+    if (mk.dimId === undefined) continue;
+    if (!dimGroups.has(mk.dimId)) dimGroups.set(mk.dimId, { dxf: null, marks: [] });
+    if (mk.dxf) dimGroups.get(mk.dimId).dxf = mk.dxf; else dimGroups.get(mk.dimId).marks.push(mk);
+  }
+  const dims = [...dimGroups.values()].filter((d) => d.dxf);
+  const DL = ML('DIMENSIONS');
+  g(0, 'SECTION'); g(2, 'BLOCKS');
+  dims.forEach((d, i) => {
+    d.name = `*D${i + 1}`;
+    g(0, 'BLOCK'); g(8, DL); g(2, d.name); g(70, 1); g(10, 0); g(20, 0); g(30, 0); g(3, d.name);
+    for (const mk of d.marks) writeMark(mk);
+    g(0, 'ENDBLK'); g(8, DL);
+  });
+  // one block per element (#337), named by its class and a number
+  blocks.forEach((gr, i) => {
+    gr.block = `${layerName(gr.cls).slice(0, 22)}_${i + 1}`;
+    g(0, 'BLOCK'); g(8, '0'); g(2, gr.block); g(70, 0); g(10, 0); g(20, 0); g(30, 0); g(3, gr.block);
+    elementLines(gr, '0');
+    hatchLines(gr.fill.layer, gr.hatch);
+    projLines(gr);
+    g(0, 'ENDBLK'); g(8, '0');
+  });
+  g(0, 'ENDSEC');
+  g(0, 'SECTION'); g(2, 'ENTITIES');
+  for (const gr of groups) {
+    if (gr.block) { g(0, 'INSERT'); g(8, gr.cut.layer); g(2, gr.block); g(10, 0); g(20, 0); g(30, 0); } else elementLines(gr, gr.cut.layer);
+  }
+  // hatching (#50): lines on a layer of its own per class, so it can be switched off
+  for (const gr of groups) if (!gr.block) { hatchLines(gr.fill.layer, gr.hatch); projLines(gr); }
+  // point cloud dots (#27)
+  for (const pg of section.cloud || []) for (let q = 0; q < pg.xy.length; q += 2) { g(0, 'POINT'); g(8, 'POINTCLOUD'); g(10, pg.xy[q].toFixed(4)); g(20, pg.xy[q + 1].toFixed(4)); g(30, 0); }
+  for (const mk of dxfMarks) if (!dimGroups.get(mk.dimId)?.dxf) writeMark(mk);
+  const xy = (c, p) => { g(c, p[0].toFixed(5)); g(c + 10, p[1].toFixed(5)); g(c + 20, 0); };
+  for (const d of dims) {
+    const x = d.dxf, txt = d.marks.find((mk) => mk.text !== undefined)?.text;
+    // types: 0 rotated (horizontal / vertical), 1 aligned, 4 radius, 5 angular 3-point, 6 ordinate (y)
+    const type = { aligned: 1, horizontal: 0, vertical: 0, radius: 4, angle: 5, level: 6 }[x.type];
+    g(0, 'DIMENSION'); g(8, DL); g(2, d.name);
+    xy(10, x.def); xy(11, x.mid); g(70, type);
+    if (txt) g(1, ascii(txt));
+    if (type <= 1 || type >= 5) { xy(13, x.p1); xy(14, x.p2); }
+    if (type === 0) g(50, x.rot);
+    if (type === 4) { xy(15, x.p1); g(40, 0); }
+    if (type === 5) xy(15, x.vertex);
   }
   g(0, 'TEXT'); g(8, '0'); g(10, section.bounds.minX); g(20, section.bounds.minY - 1); g(40, 0.25); g(1, ascii(`${info.title} - ${info.subtitle}`));
+  if (opts.fields?.length) { g(0, 'TEXT'); g(8, '0'); g(10, section.bounds.minX); g(20, section.bounds.minY - 1.5); g(40, 0.25); g(1, ascii(opts.fields.map((f) => `${f.label}: ${f.value}`).join('  |  '))); }
   g(0, 'ENDSEC'); g(0, 'EOF');
   return L.join('\r\n');
 }
@@ -1519,19 +2267,28 @@ export function renderBackground(viewer, section, lay) {
  * [{d, fill, stroke}] grouped by colour. opts like the writers ({colors, fill, mono}).
  */
 export function sectionPaths(section, opts = { colors: 'shown', fill: true }) {
-  const out = [];
   const path = (poly, close) => `M${poly.map((p) => `${p[0].toFixed(4)} ${(-p[1]).toFixed(4)}`).join('L')}${close ? 'Z' : ''}`;
+  // the projected edges (#335) first, so the cut is drawn over them
+  const out = projGroups(section, opts).map((g) => ({ d: g.lines.map((l) => path(l, false)).join(''), fill: 'none', stroke: g.color, proj: g.dash ? 'hid' : 'vis' }));
   let i = 0;
   for (const [cls, L] of section.layers) {
+    if (opts.rules) {
+      for (const g of ruleStyles(section, opts).get(cls)) {
+        if (g.kind !== 'cut') continue;
+        if (g.loops.length) out.push({ d: g.loops.map((l) => path(l, true)).join(''), fill: g.fill, stroke: g.stroke, cls });
+        if (g.open.length) out.push({ d: g.open.map((l) => path(l, false)).join(''), fill: 'none', stroke: g.stroke });
+      }
+      continue;
+    }
     if (isModelColors(opts)) {
       for (const [hex, g] of groupByColor(L, opts.colors)) {
-        if (g.loops.length) out.push({ d: g.loops.map((l) => path(l, true)).join(''), fill: opts.fill ? hex : 'none', stroke: outline(hex) });
+        if (g.loops.length) out.push({ d: g.loops.map((l) => path(l, true)).join(''), fill: opts.fill ? hex : 'none', stroke: outline(hex), cls });
         if (g.open.length) out.push({ d: g.open.map((l) => path(l, false)).join(''), fill: 'none', stroke: outline(hex) });
       }
       continue;
     }
     const col = opts.mono ? '#000000' : classColor(cls, i++);
-    if (L.loops?.length) out.push({ d: L.loops.map((l) => path(l, true)).join(''), fill: opts.fill ? (opts.mono ? '#d0d0d0' : tint(col, 0.75)) : 'none', stroke: col });
+    if (L.loops?.length) out.push({ d: L.loops.map((l) => path(l, true)).join(''), fill: opts.fill ? (opts.mono ? '#d0d0d0' : tint(col, 0.75)) : 'none', stroke: col, cls });
     if (L.open?.length) out.push({ d: L.open.map((l) => path(l, false)).join(''), fill: 'none', stroke: col });
   }
   return out;

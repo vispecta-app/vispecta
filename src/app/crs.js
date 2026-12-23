@@ -7,7 +7,9 @@ import { secViewer } from './sections.js';
 import { renderModels } from './browser.js';
 import { cloudsChanged } from './clouds.js';
 import { HEIGHT_SYSTEMS, heightSystemsIn } from '../heights.js';
-import { projects, updateAlignments, measure } from '../main.js';
+import { projects } from '../main.js';
+import { updateAlignments } from './files.js';
+import { measure } from './measure.js';
 import { loadRules, saveRules, ruleCrs, rememberCrs } from '../crsrules.js';
 
 // ------------------------------------------------- coordinate systems (#107)
@@ -22,7 +24,7 @@ export function crsChanged({ quiet = false } = {}) {
   if (!projectCrsChosen && !viewer.projectCrs) {
     viewer.projectCrs = viewer.referenceModel?.crs || viewer.models.find((m) => m.crs)?.crs || viewer.clouds.find((c) => c.crs)?.crs || null;
   }
-  if (!viewer.projectCrs && !viewer.models.some((m) => m.crsT || m.warped)) { for (const c of viewer.clouds) viewer.placeCloud(c); return; }
+  if (!viewer.projectCrs && !viewer.models.some((m) => m.crsT || m.warped || m.move)) { for (const c of viewer.clouds) viewer.placeCloud(c); return; }
   const res = viewer.applyCrs();
   updateAlignments();
   if (!quiet) for (const r of res) {

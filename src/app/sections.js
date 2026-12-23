@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { t, fmtNum } from '../i18n.js';
 import { SectionViewer } from '../secview.js';
 import { SectionMarks, pointAt, heightAt, project, formatStation, parseStation, stationAt, sAtStation, stationMarks } from '../alignment.js';
-import { computeSection, planeAxes, layout, toSvg, AXIS_COLOR } from '../drawing.js';
+import { computeSection, planeAxes, layout, toSvg, withTileLines, AXIS_COLOR } from '../drawing.js';
 import { $, ICONS, h, markInvalid, toast, viewer } from './core.js';
-import { annotOptions, drawingOpts, editAnnotPoint, openDrawingDialog, planeLabel, renderAnnotClasses, resetAnnotPoints } from './drawing.js';
+import { addDim, annotOptions, dimOptions, drawingOpts, editAnnotPoint, removeDim, openDrawingDialog, planeLabel, projOptions, renderAnnotClasses, resetAnnotPoints } from './drawing.js';
 import { planeStep } from './profile.js';
 import { drawnPaths } from './lines.js';
 import { renderStatus } from '../main.js';
@@ -14,6 +14,9 @@ import { hasScene, refineClouds } from './clouds.js';
 import { planContourMarks } from './terrain.js';
 import { today } from '../format.js';
 import { openSetOverview, openSetsDialog, setsFor, stepInSet } from './stationsets.js';
+import { createWorkArea } from './workarea.js';
+import { boxAxes } from '../viewer.js';
+import { DIM_CLICKS, DIM_COLOR, DIM_KINDS, LABEL_TEMPLATE, dimAt, dimMarks } from '../dims.js';
 
 // ====================================================================== sections
 export const AXIS_LABEL = { x: 'planes.x', y: 'planes.plan', z: 'planes.y', custom: 'planes.face' };
@@ -30,28 +33,79 @@ export function renderPlanes() {
   if (!viewer.planes.length) return;
   $('#plane-width').hidden = !viewer.planes.some((p) => p.station); // the width only applies to station sections
 
+  const box = viewer.sectionBoxFrame();
+  if (box) list.append(boxRow(box));
   for (const p of viewer.planes) list.append(p.station ? stationRow(p) : axisRow(p));
 }
+
+const DEG = 180 / Math.PI;
+/** The section box: its angle in plan, typed (the handle on its top face turns it too), and "Work area" (#324). */
+function boxRow(box) {
+  const angle = h('input', { type: 'number', step: 'any', value: String(Math.round(box.angle * DEG * 100) / 100), title: t('planes.boxAngle'), 'aria-label': t('planes.boxAngle') });
+  angle.addEventListener('change', () => {
+    if (angle.value === '' || !Number.isFinite(+angle.value)) { markInvalid(angle); return; }
+    viewer.setBoxAngle(+angle.value / DEG);
+    renderPlanes();
+  });
+  return h('div', { class: 'plane-box' },
+    h('label', {}, h('span', { text: t('planes.boxAngle') }), ' ', angle, ' °'),
+    h('button', { class: 'btn xs', text: t('area.fromBox'), title: t('area.fromBoxTitle'), onclick: () => { createWorkArea(); renderPlanes(); } }));
+}
+
+// the handle on the top face of the section box: drag it to turn the box in plan (#324)
+const boxHandle = h('button', { class: 'box-handle', type: 'button', hidden: true, 'data-i18n-title': 'planes.boxTurn', 'data-i18n-aria-label': 'planes.boxTurn',
+  html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>' });
+$('#viewport').append(boxHandle);
+const handlePoint = (f) => f.center.clone().addScaledVector(boxAxes(f.angle)[0], f.half.x).setY(f.center.y + f.half.y);
+viewer.beforeRenderHooks.push(() => {
+  const f = viewer.sectionBoxFrame();
+  const q = f && viewer.toScreen(handlePoint(f));
+  const el = viewer.renderer.domElement;
+  boxHandle.hidden = !q || q.x < 0 || q.y < 0 || q.x > el.clientWidth || q.y > el.clientHeight; // off the view: no handle
+  if (q) { boxHandle.style.left = `${q.x}px`; boxHandle.style.top = `${q.y}px`; }
+});
+boxHandle.addEventListener('pointerdown', (e) => {
+  const f = viewer.sectionBoxFrame();
+  if (!f || e.button !== 0) return;
+  e.preventDefault();
+  boxHandle.setPointerCapture(e.pointerId);
+  const top = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(f.center.y + f.half.y));
+  const rect = viewer.renderer.domElement.getBoundingClientRect();
+  const rc = new THREE.Raycaster();
+  // the direction from the box centre to the pointer on the top face's height
+  const dirAt = (ev) => {
+    rc.setFromCamera(new THREE.Vector2(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1), viewer.camera);
+    const P = rc.ray.intersectPlane(top, new THREE.Vector3());
+    return P && Math.atan2(-(P.z - f.center.z), P.x - f.center.x);
+  };
+  const phi0 = dirAt(e);
+  if (phi0 === null) return;
+  const move = (ev) => { const phi = dirAt(ev); if (phi !== null) viewer.setBoxAngle(f.angle + phi - phi0); };
+  const up = () => { boxHandle.removeEventListener('pointermove', move); boxHandle.removeEventListener('pointerup', up); boxHandle.removeEventListener('pointercancel', up); renderPlanes(); };
+  boxHandle.addEventListener('pointermove', move);
+  boxHandle.addEventListener('pointerup', up);
+  boxHandle.addEventListener('pointercancel', up);
+});
 
 /**
  * A row of the sections panel. Line 1: on/off, name, actions. Line 2: ‹ slider › position.
  * parts: {name (text or element), slider, posInput, unit, step(dir), cls}
  */
 function planeRow(p, { name, slider, posInput, unit, step, cls = '' }) {
-  const enabled = h('input', { type: 'checkbox', checked: p.enabled, title: t('planes.active') });
+  const enabled = h('input', { type: 'checkbox', checked: p.enabled, title: t('planes.active'), 'aria-label': t('planes.active') });
   enabled.addEventListener('change', () => viewer.togglePlane(p, enabled.checked));
-  const stepBtn = (dir) => h('button', {
-    class: 'btn xs step', text: dir > 0 ? '›' : '‹', title: t(dir > 0 ? 'planes.stepFwd' : 'planes.stepBack', { step: fmtNum(planeStep()) }),
-    onclick: () => step(dir),
-  });
-  const act = (text, title, fn) => h('button', { class: 'btn xs', [text.startsWith('<') ? 'html' : 'text']: text, title, onclick: fn });
+  const stepBtn = (dir) => {
+    const title = t(dir > 0 ? 'planes.stepFwd' : 'planes.stepBack', { step: fmtNum(planeStep()) });
+    return h('button', { class: 'btn xs step', text: dir > 0 ? '›' : '‹', title, 'aria-label': title, onclick: () => step(dir) });
+  };
+  const act = (text, title, fn) => h('button', { class: 'btn xs', [text.startsWith('<') ? 'html' : 'text']: text, title, 'aria-label': title, onclick: fn });
   return h('div', { class: `plane-row ${cls}` },
     h('div', { class: 'pl-head' },
       enabled,
       typeof name === 'string' ? h('span', { class: 'pl-name', text: name, title: name }) : name,
       act(ICONS.flip, t('planes.flip'), () => { viewer.flipPlane(p); renderPlanes(); }),
       // station sections: cut the 3D view or show the whole model (the section stays, #39)
-      p.station ? h('button', { class: `btn xs${p.cut3d !== false ? ' on' : ''}`, html: ICONS.cut, title: t('planes.cut3d'), 'aria-pressed': String(p.cut3d !== false), onclick: () => togglePlaneCut(p) }) : null,
+      p.station ? h('button', { class: `btn xs${p.cut3d !== false ? ' on' : ''}`, html: ICONS.cut, title: t('planes.cut3d'), 'aria-label': t('planes.cut3d'), 'aria-pressed': String(p.cut3d !== false), onclick: () => togglePlaneCut(p) }) : null,
       p.boxPart ? null : act(ICONS.section, t('sv.open'), () => openSecView(p)),
       p.boxPart ? null : act('2D', t('drw.title'), () => openDrawingDialog(p)),
       act(ICONS.close, t('planes.remove'), () => { viewer.removePlane(p); renderPlanes(); })),
@@ -69,7 +123,7 @@ function togglePlaneCut(p) {
 /** Row of a plan / X / Y / face section or a side of the section box. */
 function axisRow(p) {
   const range = viewer.planeRange(p);
-  const slider = h('input', { type: 'range', min: String(range.min), max: String(range.max), step: String((range.max - range.min) / 1000), value: String(viewer.getPlanePos(p)), 'aria-label': t('planes.posTitle') });
+  const slider = h('input', { type: 'range', min: String(range.min), max: String(range.max), step: String((range.max - range.min) / 1000), value: String(viewer.getPlanePos(p)), title: t('planes.posTitle'), 'aria-label': t('planes.posTitle') });
   // exact position: type it, or step with the arrow buttons / arrow keys in the field
   const posInput = h('input', { type: 'number', step: 'any', title: t('planes.posTitle') });
   const upd = () => { posInput.value = viewer.getPlanePos(p).toFixed(3); slider.value = String(viewer.getPlanePos(p)); };
@@ -194,7 +248,7 @@ function openSecView(p, { popOut = false } = {}) {
       const plan = planeAxes(pl).horizontal;
       // the section window uses the classes chosen in the drawing dialog
       if (withPoints && !plan && !$('#ann-classes').children.length) renderAnnotClasses();
-      return computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: withPoints && !plan ? annotOptions({ force: true }) : null });
+      return computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: withPoints && !plan ? annotOptions({ force: true }) : null, dims: dimOptions(), proj: projOptions() });
     },
     // with the set it steps through and the label of its station, e.g. the mast (#267)
     title: (pl) => [planeLabel(pl, viewer.planes.indexOf(pl)), pl.stepSet?.name, setItem(pl)?.label].filter(Boolean).join(' · '),
@@ -231,22 +285,89 @@ function openSecView(p, { popOut = false } = {}) {
     sheetSvg: (pl) => {
       const plan = planeAxes(pl).horizontal;
       if (pl.station) pl.stationLabel = `${t('st.axis')} ${stationText(pl)}`;
-      const section = computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions() });
+      const section = computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: plan ? null : annotOptions(), dims: dimOptions(), proj: projOptions() });
       if (!section.layers.size) return null;
       const opts = drawingOpts();
       const lay = layout(section, opts);
       const name = viewer.models[0]?.name.replace(/\.ifc$/i, '') || 'Model';
       const info = { title: `${name} – ${planeLabel(pl, viewer.planes.indexOf(pl))}`, subtitle: viewer.models.filter((m) => m.visible).map((m) => m.name).join(', '), date: today() };
-      return toSvg(section, lay, info, opts);
+      return withTileLines(toSvg(section, lay, info, opts), lay);
     },
     resetPoints: (pl) => resetAnnotPoints(pl),
     toggleCut: (pl) => togglePlaneCut(pl),
     onClose: () => viewer.setPlaneHighlight(null),
-    onPlane: (pl) => { viewer.setPlaneHighlight(pl); if (viewer.clouds.some((c) => c.stream)) setTimeout(refineClouds, 0); },
+    onPlane: (pl) => { viewer.setPlaneHighlight(pl); setDimTool(dimTool); if (viewer.clouds.some((c) => c.stream)) setTimeout(refineClouds, 0); },
+    // dimensions and labels (#336)
+    tool: () => dimTool,
+    toolKey: (key) => { if (key === 'Enter' && dimTool === 'chain' && dimPending.length >= 2) finishDim(secViewer.plane); else setDimTool(key === 'Escape' && !dimPending.length ? '' : dimTool); },
+    click: (pl, x, y) => dimClick(pl, x, y),
+    marks: () => dimLiveMarks(),
+    coordText: (pl, x, y) => [t('sv.coord', { x: x.toFixed(3), z: y.toFixed(3) }), dimTool && t(`dim.hint.${dimTool === 'delete' ? 'delete' : dimTool === 'label' && dimPending.length ? 'label2' : placing() ? 'place' : dimTool === 'chain' && dimPending.length >= 2 ? 'chain' : 'point'}`)].filter(Boolean).join(' · '),
   });
+  if (!secViewer.el.querySelector('.sv-dims')) {
+    dimSel = h('select', { class: 'sv-dims', title: t('dim.title'), 'aria-label': t('dim.title'), onchange: () => setDimTool(dimSel.value) },
+      ...['', ...DIM_KINDS, 'delete'].map((k) => h('option', { value: k, text: t(`dim.${k || 'off'}`) })));
+    dimTpl = h('input', { type: 'text', class: 'sv-dim-tpl', value: LABEL_TEMPLATE, title: t('dim.tplTitle'), 'aria-label': t('dim.tplTitle'), hidden: true });
+    secViewer.expBtn.parentElement.before(dimSel, dimTpl);
+  }
   secViewer.open(p);
   if (popOut && !secViewer.win) secViewer.popOut();
   viewer.setPlaneHighlight(p);
+}
+
+// ------------------------------------------------- dimensions and labels in the section window (#336)
+let dimTool = ''; // '' | a kind of DIM_KINDS | 'delete'
+let dimPending = []; // the points clicked so far
+let dimSel = null, dimTpl = null;
+function setDimTool(kind) {
+  dimTool = kind;
+  dimPending = [];
+  if (dimSel) dimSel.value = kind;
+  if (dimTpl) dimTpl.hidden = kind !== 'label';
+  secViewer?.el.classList.toggle('noting', !!kind);
+  secViewer?.render();
+}
+const dimsChanged = () => secViewer.update();
+/** The next click places the dimension line or the label's text (not snapped). */
+const placing = () => (['aligned', 'horizontal', 'vertical'].includes(dimTool) && dimPending.length === 2) || (dimTool === 'label' && dimPending.length === 1);
+function finishDim(pl) {
+  const it = { kind: dimTool, pts: dimPending.map((q) => q.p) };
+  if (dimTool === 'label') {
+    const ref = dimPending[0].ref;
+    it.guid = ref.m.api.GetLine(ref.m.modelID, ref.id, false)?.GlobalId?.value;
+    it.tpl = dimTpl.value.trim() || LABEL_TEMPLATE;
+    if (!it.guid) { toast(t('dim.noGuid')); dimPending = []; return secViewer.render(); }
+    // a property in the template needs the property index; drawn again once it is built
+    if (it.tpl.includes('.') && !ref.m._pindex) ref.m.buildPropertyIndex().then(dimsChanged, (e) => console.warn(e));
+  }
+  dimPending = [];
+  addDim(pl, it);
+  dimsChanged();
+}
+function dimClick(pl, x, y) {
+  if (!dimTool) return;
+  const px = secViewer.pxSize();
+  if (dimTool === 'delete') {
+    const hit = dimAt(secViewer.section?.dims?.items || [], [x, y], 8 * px);
+    if (hit) { removeDim(pl, hit.src || hit); dimsChanged(); }
+    return;
+  }
+  // points snap to the cut lines; a placement (dimension line, label text) goes where it is clicked
+  const sn = placing() ? null : secViewer.snap(x, y);
+  if (dimTool === 'label' && !dimPending.length && !sn?.ref) return toast(t('dim.noElement'));
+  const last = dimPending[dimPending.length - 1]?.p;
+  const p = sn ? [sn.x, sn.y] : [x, y];
+  if (dimTool === 'chain' && last && Math.hypot(p[0] - last[0], p[1] - last[1]) < 8 * px) return dimPending.length >= 2 ? finishDim(pl) : undefined;
+  dimPending.push({ p, ref: sn?.ref });
+  if (dimPending.length >= DIM_CLICKS[dimTool]) finishDim(pl); else secViewer.render();
+}
+function dimLiveMarks() {
+  const sec = secViewer?.section;
+  if (!sec) return [];
+  const k = 4.5 * secViewer.pxSize(); // as the live texts of the window: 4.5 px per paper mm
+  const out = sec.dims ? dimMarks(sec.dims.items, { ...sec.dims, ts: 1, k }) : [];
+  for (const { p } of dimPending) out.push({ text: '+', at: p, size: 4, anchor: 'middle', dy: 1.3, color: DIM_COLOR, live: true });
+  return out;
 }
 
 /**
@@ -389,8 +510,8 @@ export function planMarks(bounds) {
 /** Row of a cross section at a station: alignment, ‹ slider › station. */
 function stationRow(p) {
   const al = p.station.al;
-  const slider = h('input', { type: 'range', min: '0', max: String(al.length), step: String(Math.max(0.01, al.length / 4000)), value: String(p.station.s), 'aria-label': t('st.title') });
-  const posInput = h('input', { type: 'text', inputmode: 'decimal', title: t('st.title'), class: 'station-input' });
+  const slider = h('input', { type: 'range', min: '0', max: String(al.length), step: String(Math.max(0.01, al.length / 4000)), value: String(p.station.s), title: t('st.title'), 'aria-label': t('st.title') });
+  const posInput = h('input', { type: 'text', inputmode: 'decimal', title: t('st.title'), 'aria-label': t('st.title'), class: 'station-input' });
   const upd = () => { posInput.value = formatStation(stationAt(al, p.station.s)); posInput.removeAttribute('aria-invalid'); slider.value = String(p.station.s); };
   const moveTo = (s2) => { setStationPlane(p, p.station.al, s2); upd(); };
   slider.addEventListener('input', () => moveTo(+slider.value));
@@ -421,7 +542,7 @@ function stationRow(p) {
   if (p.stepSet && !sets.includes(p.stepSet)) p.stepSet = null;
   if (sets.length) row.append(h('div', { class: 'pl-set' },
     h('label', { class: 'pl-setpick' }, h('span', { text: t('sset.stepBy') }),
-      h('select', { onchange: (e) => { p.stepSet = sets[+e.target.value] || null; if (p.stepSet) stepStation(p, 0); renderPlanes(); } },
+      h('select', { title: t('sset.stepByTitle'), onchange: (e) => { p.stepSet = sets[+e.target.value] || null; if (p.stepSet) stepStation(p, 0); renderPlanes(); } },
         h('option', { value: '', text: t('sset.interval', { step: fmtNum(planeStep()) }) }),
         sets.map((x, i) => h('option', { value: String(i), text: x.name, selected: x === p.stepSet })))),
     p.stepSet ? h('span', { class: 'muted small pl-setlabel', text: setLabel(p), title: setLabel(p) }) : null,

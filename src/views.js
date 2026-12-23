@@ -61,9 +61,11 @@ export class ViewsPanel {
     v.renderFrame({ still: true });
     const g = c.getContext('2d');
     // the canvas is transparent (the page background shows through), JPEG needs a solid one
-    const bg = getComputedStyle(v.container).backgroundColor;
-    g.fillStyle = bg && !bg.startsWith('rgba(0, 0, 0, 0') && bg !== 'transparent' ? bg : (document.documentElement.dataset.theme === 'dark' ? '#1d2127' : '#e9edf2');
-    g.fillRect(0, 0, c.width, c.height);
+    if (!v.paintBackground(g, c.width, c.height)) {
+      const bg = getComputedStyle(v.container).backgroundColor;
+      g.fillStyle = bg && !bg.startsWith('rgba(0, 0, 0, 0') && bg !== 'transparent' ? bg : (document.documentElement.dataset.theme === 'dark' ? '#1d2127' : '#e9edf2');
+      g.fillRect(0, 0, c.width, c.height);
+    }
     g.drawImage(src, 0, 0, c.width, c.height);
     return c.toDataURL('image/jpeg', 0.75);
   }
@@ -87,12 +89,14 @@ export class ViewsPanel {
     }
     return {
       id: uuid(), name, created: new Date().toISOString(), thumb: thumb ? this.#thumb() : null,
-      viewpoint: vp, models, opacity, xray: !!state.xray,
+      viewpoint: vp, models, opacity, xray: !!state.xray, renderStyle: viewer.renderStyle,
+      schedule: this.ctx.schedule?.() || null,
     };
   }
 
   apply(view) {
     const { viewer } = this.ctx;
+    this.ctx.applySchedule?.(null); // its colours go before the view's own
     const missing = applyViewpoint(view.viewpoint, this.ctx);
     const byName = new Map((view.models || []).map((x) => [x.name, x]));
     for (const m of viewer.models) {
@@ -112,6 +116,8 @@ export class ViewsPanel {
       for (const [m, ids] of per) m.setElementOpacity(ids, Number(op));
     }
     this.ctx.setXray?.(!!view.xray);
+    if (view.renderStyle) viewer.setRenderStyle(view.renderStyle); // views saved before #321 keep the current style
+    if (view.schedule) this.ctx.applySchedule?.(view.schedule);
     this.ctx.afterVisibility?.();
     if (missing) this.ctx.toast(t('bcf.missing', { n: fmtNum(missing) }));
   }
@@ -136,9 +142,11 @@ export class ViewsPanel {
       models: viewer.models.map((m) => ({ name: m.name, schema: m.schema, fileSize: m.fileSize })),
       clouds: this.ctx.cloudSettings?.() || [], // point clouds: names and settings (#52)
       cloudSlab: viewer.cloudSlab,
+      workAreas: this.ctx.workAreas?.(), // (#324)
       current: this.capture('current'),
       views: this.views,
       issues: topics,
+      flags: this.ctx.flags?.() || [], // review flags (#334)
     }, null, 1);
   }
 
@@ -185,7 +193,9 @@ export class ViewsPanel {
       for (const tp of wsTopics) if (!have.has(tp.guid)) issues.topics.push(tp);
       issues.render();
     }
+    if (Array.isArray(ws.flags) && ws.flags.length) this.ctx.mergeFlags?.(ws.flags); // checked there
     if (ws.clouds.length || ws.cloudSlab) this.ctx.restoreClouds?.(ws.clouds, { slab: ws.cloudSlab });
+    if (isObj(ws.workAreas)) this.ctx.restoreWorkAreas?.(ws.workAreas); // checked there, like the rest
     const loaded = new Set([...viewer.models, ...(viewer.clouds || [])].map((m) => m.name));
     const missing = [...ws.models, ...ws.clouds].map((m) => m.name).filter((n) => typeof n === 'string' && !loaded.has(n));
     this.pendingCurrent = missing.length ? ws.current || null : null; // shown as a button once the models are open

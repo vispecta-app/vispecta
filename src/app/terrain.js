@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { loadIfcFile } from '../ifc.js';
 import { t, fmtNum, decimalSign } from '../i18n.js';
 import { BUILD } from '../version.js';
-import { readAlignments, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
+import { readAlignments, readAnnotationLines, formatStation, parseStation, stationAt, sAtStation } from '../alignment.js';
 import { crsName, normalizeCrs, customDefs } from '../crs.js';
 import { normalizeHeight } from '../heights.js';
 import { contourLines, planLength } from '../contours.js';
@@ -13,7 +13,9 @@ import { $, $$, download, h, markInvalid, state, toast, viewer, withLoading } fr
 import { allAlignments, alnLabel, clipSegment, secViewer } from './sections.js';
 import { modelTitle, renderModels } from './browser.js';
 import { crsChanged, crsFromRules } from './crs.js';
-import { afterModelsChanged, checkCoordinates, checkUnits, projects } from '../main.js';
+import { modelMoves } from './move.js';
+import { projects } from '../main.js';
+import { afterModelsChanged, checkCoordinates, checkUnits } from './files.js';
 import { hasScene } from './clouds.js';
 import { readLandXmlAlignments, transformAlignments } from '../landxml-alignment.js';
 import { writeIfcAlignments } from '../ifc-alignment-writer.js';
@@ -61,7 +63,7 @@ export function runTerrainWorker(msg, label) {
 // (PDF/SVG/DXF layer CONTOURS) and kept in the project. mode: false | 'auto' | interval in m.
 export const CONTOUR_INTERVALS = ['off', 'auto', 0.25, 0.5, 1, 2, 5];
 const CONTOUR_COLOR = '#7a5a32';
-function terrainTriangles(m) {
+export function terrainTriangles(m) {
   m.group.updateMatrixWorld(true);
   const mw = m.group.matrixWorld, v = new THREE.Vector3();
   let n = 0;
@@ -273,7 +275,7 @@ function workerCrs() {
 }
 
 /** The georeference written into the terrain file: the map conversion the models use. */
-function terrainGeoref() {
+export function terrainGeoref() {
   const mm = viewer.mapModel();
   return mm?.georef?.map && (mm.lengthScale || 1) === 1 ? { map: mm.georef.map } : null;
 }
@@ -290,16 +292,47 @@ async function openTerrain(res, name) {
   toast(t('ter.done', { name, n: fmtNum(res.triangles), p: fmtNum(res.points) }), true);
 }
 
-export function openTerrainDialog(cloud) {
+/**
+ * OBJ and PLY meshes (#330), converted to IFC in the terrain worker and opened as models. files: the
+ * meshes with the MTL files and textures dropped with them. Placed like a point cloud: in map
+ * coordinates through the models' map conversion when that lands nearer them.
+ */
+export async function openMeshFiles(meshes, others = []) {
+  const toIfc = viewer.mapToIfcMatrix();
+  const box = viewer.sceneBox({ visibleOnly: false, clouds: true });
+  const c = box.isEmpty() ? null : viewer.toIfc(box.getCenter(new THREE.Vector3()));
+  const images = others.filter((f) => /\.(png|jpe?g|webp|bmp)$/i.test(f.name));
+  for (const file of meshes) {
+    const name = file.name.replace(/\.[^.]+$/, '');
+    const mtl = others.find((f) => /\.mtl$/i.test(f.name) && f.name.replace(/\.mtl$/i, '').toLowerCase() === name.toLowerCase()) || others.find((f) => /\.mtl$/i.test(f.name)) || null;
+    try {
+      const res = await runTerrainWorker({ mesh: file, mtl, images, toIfc: toIfc?.elements || null, near: c && [c.x, c.y], name, georef: terrainGeoref() },
+        t('mesh.reading', { name: file.name }));
+      await openIfcFiles([new File([res.ifc], `${name}.ifc`, { type: 'application/x-step' })], null, { fit: !hasScene() });
+      toast(t('mesh.done', { name: file.name, n: fmtNum(res.triangles), p: fmtNum(res.points) }), true);
+    } catch (err) {
+      console.error(err);
+      toast(t('mesh.failed', { name: file.name, error: err.message || err }));
+    }
+  }
+}
+
+/** From a cloud card, or from the Tools menu without a cloud: then the first one, with a picker when there are several. */
+export function openTerrainDialog(cloud = viewer.clouds[0]) {
+  if (!cloud) return toast(t('ter.noCloud'));
   terrainCloud = cloud;
   const ground = cloud.classCounts.get(2) || 0;
-  $('#ter-cloud').textContent = `${cloud.label} · ${t('pc.points', { n: fmtNum(cloud.count) })}`;
+  const label = (c) => `${c.label} · ${t('pc.points', { n: fmtNum(c.count) })}`;
+  $('#ter-cloud').replaceChildren(viewer.clouds.length > 1
+    ? h('select', { 'aria-label': t('ter.cloud'), onchange: (e) => openTerrainDialog(viewer.clouds[+e.target.value]) },
+      ...viewer.clouds.map((c, i) => h('option', { value: String(i), text: label(c), selected: c === cloud })))
+    : label(cloud));
   const srcSel = $('#ter-source');
   srcSel.options[0].disabled = !ground;
   srcSel.options[0].textContent = `${t('ter.srcGround')}${ground ? ` · ${fmtNum(ground)}` : ` – ${t('ter.noGround')}`}`;
   srcSel.value = ground ? 'ground' : 'filter';
   updateTerrainEstimate();
-  $('#terrain-dialog').showModal();
+  if (!$('#terrain-dialog').open) $('#terrain-dialog').showModal();
 }
 function updateTerrainEstimate() {
   const c = terrainCloud;
@@ -441,8 +474,7 @@ export async function terrainFromGeoTiff(file) {
  * A terrain model as LandXML 1.2 (#92): its triangles as a TIN surface, in map coordinates (N E H)
  * when the models are georeferenced, else in IFC coordinates.
  */
-export function terrainLandXml(m) {
-  const tris = terrainTriangles(m);
+export function terrainLandXml(m, tris = terrainTriangles(m)) { // tris: another surface of m, e.g. a soil layer's offset surface (#375)
   const fromIfc = viewer.mapToIfcMatrix()?.invert() || null;
   const exp = viewer.exportConverter(); // in the chosen export system (#229)
   const v = new THREE.Vector3();
@@ -502,16 +534,29 @@ export async function openIfcFiles(list, keys = null, { fit = true } = {}) {
         model.crs = model.crsDetected = normalizeCrs(model.georef?.map?.crs); // its map coordinate system (#107)
         model.heightSys = model.heightSysDetected = normalizeHeight(model.georef?.map?.vdatum); // and its height system (#230)
         if (!model.crs && !keys) model.crs = crsFromRules(file.name); // not when a project opens it (#228)
+        model.move = modelMoves.get(file.name) || null; // moved by hand before, under this file name (#326)
         viewer.addModel(model);
+        if (/\.ifcxml$/i.test(file.name)) toast(t('msg.ifcXml', { names: file.name })); // converted to IFC on loading (#340)
         checkUnits(model);
         if (key) projects.modelAdded(model, file, key);
         try { model.alignments = await readAlignments(model); } catch (e) { console.warn('alignments', e); model.alignments = []; }
         for (const a of model.alignments) a.ifcName = a.name; // the name in the file; an alias replaces `name` (#89)
+        try { model.annotationLines = readAnnotationLines(model); } catch (e) { console.warn('annotation lines', e); }
+        if (model.annotationLines) { // e.g. breaklines: drawn with the model, not pickable
+          const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(model.annotationLines, 3));
+          const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc2185b }));
+          lines.raycast = () => {};
+          lines.userData.annotation = true;
+          model.group.add(lines);
+        }
         // a jump in the chainage: say so, the stations are not unique (#151, #160)
         for (const a of model.alignments) { const jump = stationJumpText(a); if (jump) toast(jump); }
         // tell when the file is cut off or has nothing to show, instead of silently showing less
         if (model.truncated) toast(t('msg.truncated', { name: file.name, n: fmtNum(model.elementIds.size) }));
-        else if (!model.elementIds.size && !model.alignments.length) toast(t('msg.noGeometry', { name: file.name }));
+        else if (!model.elementIds.size && !model.alignments.length && !model.annotationLines) toast(t('msg.noGeometry', { name: file.name }));
+        // heights along an alignment that web-ifc gets wrong (#406): what was corrected, and what could not be
+        if (model.heights?.lifted) toast(t('msg.heightsLifted', { name: file.name, n: fmtNum(model.heights.lifted) }), true);
+        if (model.heights?.sweeps) toast(t('msg.sweptHeights', { name: file.name, n: fmtNum(model.heights.sweeps) }));
         // Build the picking index (BVH) in the background so the first click is instant
         // (not for a model that was closed again in the meantime: that would cost seconds for nothing)
         setTimeout(() => { if (!viewer.models.includes(model)) return; try { model.pickTargets(); } catch { /* built on first pick instead */ } }, 300);

@@ -9,7 +9,11 @@
 // and cell, each with its own bounding box, so three.js skips what is out of view. Elements stay
 // whole (by the centre of their box), and cells with few triangles of a colour are put together
 // again, so the number of draw calls stays small.
+//
+// Geometry that many elements share (type geometry / mapped items: sleepers, bolts, posts) is kept
+// once with a matrix per element (#60): an instanced bucket, drawn with one THREE.InstancedMesh.
 import { WebIFC } from './webifc.js'; // loaded by the caller first (getApi, or the worker)
+import { heightFixes } from './linear-placement.js';
 
 /** expressIDs of all objects that can have geometry (same set as StreamAllMeshes, without spaces). */
 const GEOMETRY_TYPES = ['IFCSITE', 'IFCBUILDING', 'IFCBUILDINGSTOREY', 'IFCFACILITY', 'IFCFACILITYPART', 'IFCBRIDGE', 'IFCROAD', 'IFCRAILWAY',
@@ -64,11 +68,44 @@ export function cellGrid(pieces) {
   return (cx, cz) => (Number.isFinite(cx) ? Math.floor((cz - z0) / size) * nx + Math.floor((cx - x0) / size) + 1 : 0);
 }
 
+// a geometry of one colour drawn this many times or more is drawn instanced (sleepers, bolts, posts …)
+const INSTANCE_MIN = 16;
+
 /** Pieces -> buckets by colour and cell, small cells of a colour together again. */
 function mergePieces(pieces, colors) {
   const cellOf = cellGrid(pieces);
+  // shared geometry: instanced where it is used often enough, else transformed like the rest
+  const shared = new Map(); // colour key | geometry -> pieces
+  for (const p of pieces) {
+    if (!p.g) continue;
+    const k = `${p.key}|${p.gid}`;
+    if (!shared.has(k)) shared.set(k, []);
+    shared.get(k).push(p);
+  }
+  const out = [];
+  for (const list of shared.values()) {
+    if (list.length >= INSTANCE_MIN) {
+      const { color, opacity } = colors.get(list[0].key);
+      const byCell = new Map();
+      for (const p of list) {
+        const cell = cellOf(p.cx, p.cz);
+        if (!byCell.has(cell)) byCell.set(cell, []);
+        byCell.get(cell).push(p);
+        p.instanced = true;
+      }
+      const rest = [];
+      for (const c of byCell.values()) {
+        if (c.length < INSTANCE_MIN && byCell.size > 1) rest.push(...c);
+        else out.push(instancedOf(color, opacity, c));
+      }
+      if (rest.length) out.push(instancedOf(color, opacity, rest));
+    } else {
+      for (const p of list) { Object.assign(p, transformVerts(p.g.verts, p.m), { idx: p.g.idx }); p.g = p.m = null; }
+    }
+  }
   const groups = new Map(); // colour key -> Map(cell -> {pieces, tris})
   for (const p of pieces) {
+    if (p.instanced) continue;
     let g = groups.get(p.key);
     if (!g) groups.set(p.key, (g = new Map()));
     const cell = cellOf(p.cx, p.cz);
@@ -76,7 +113,6 @@ function mergePieces(pieces, colors) {
     if (!c) g.set(cell, (c = { list: [], tris: 0 }));
     c.list.push(p); c.tris += p.idx.length / 3;
   }
-  const out = [];
   for (const [key, cells] of groups) {
     const { color, opacity } = colors.get(key);
     const rest = [];
@@ -87,6 +123,13 @@ function mergePieces(pieces, colors) {
     if (rest.length) out.push(bucketOf(color, opacity, rest));
   }
   return out;
+}
+
+/** An instanced bucket: one geometry (web-ifc vertices, as read) and a matrix per element. */
+function instancedOf(color, opacity, list) {
+  const matrices = new Float32Array(list.length * 16), ids = new Int32Array(list.length);
+  list.forEach((p, k) => { matrices.set(p.m, k * 16); ids[k] = p.id; });
+  return { color, opacity, inst: { verts: list[0].g.verts, index: list[0].g.idx, ids, matrices } };
 }
 
 /** One bucket from pieces: arrays put together, indices moved, index ranges per element. */
@@ -110,9 +153,76 @@ function bucketOf(color, opacity, list) {
 }
 
 /**
+ * web-ifc vertices (x, y, z, nx, ny, nz …) transformed by a column-major 4×4 matrix: positions and
+ * normals (with the inverse transpose, packed in 3 bytes). `ext` [x0, z0, x1, z1] grows by them.
+ */
+export function transformVerts(verts, m, ext = null) {
+  const m0 = m[0], m1 = m[1], m2 = m[2], m4 = m[4], m5 = m[5], m6 = m[6], m8 = m[8], m9 = m[9], m10 = m[10], m12 = m[12], m13 = m[13], m14 = m[14];
+  // inverse transpose of the 3×3 part
+  const det = m0 * (m5 * m10 - m9 * m6) - m4 * (m1 * m10 - m9 * m2) + m8 * (m1 * m6 - m5 * m2) || 1;
+  const n0 = (m5 * m10 - m9 * m6) / det, n1 = (m9 * m2 - m1 * m10) / det, n2 = (m1 * m6 - m5 * m2) / det;
+  const n3 = (m8 * m6 - m4 * m10) / det, n4 = (m0 * m10 - m8 * m2) / det, n5 = (m4 * m2 - m0 * m6) / det;
+  const n6 = (m4 * m9 - m8 * m5) / det, n7 = (m8 * m1 - m0 * m9) / det, n8 = (m0 * m5 - m4 * m1) / det;
+  const vc = verts.length / 6;
+  const pos = new Float32Array(vc * 3);
+  const nor = new Int8Array(vc * 3); // normalized normals: 3 bytes per vertex instead of 12
+  for (let k = 0, o = 0, q = 0; k < vc; k++, o += 6, q += 3) {
+    const x = verts[o], y = verts[o + 1], z = verts[o + 2];
+    const px = m0 * x + m4 * y + m8 * z + m12, pz = m2 * x + m6 * y + m10 * z + m14;
+    pos[q] = px;
+    pos[q + 1] = m1 * x + m5 * y + m9 * z + m13;
+    pos[q + 2] = pz;
+    if (ext) extend(ext, px, pz);
+    const a = verts[o + 3], bb = verts[o + 4], cc = verts[o + 5];
+    const nx = n0 * a + n1 * bb + n2 * cc, ny = n3 * a + n4 * bb + n5 * cc, nz = n6 * a + n7 * bb + n8 * cc;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nor[q] = Math.round((nx / l) * 127); nor[q + 1] = Math.round((ny / l) * 127); nor[q + 2] = Math.round((nz / l) * 127);
+  }
+  return { pos, nor, vc };
+}
+
+function extend(ext, x, z) {
+  if (x < ext[0]) ext[0] = x; if (x > ext[2]) ext[2] = x; if (z < ext[1]) ext[1] = z; if (z > ext[3]) ext[3] = z;
+}
+
+/** The 8 corners of the box around web-ifc vertices. */
+function localBox(verts) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let o = 0; o < verts.length; o += 6) for (let j = 0; j < 3; j++) { const v = verts[o + j]; if (v < lo[j]) lo[j] = v; if (v > hi[j]) hi[j] = v; }
+  const out = [];
+  for (let k = 0; k < 8; k++) out.push([(k & 1 ? hi : lo)[0], (k & 2 ? hi : lo)[1], (k & 4 ? hi : lo)[2]]);
+  return out;
+}
+
+/** A bucket's box (of a loaded model) in the model's coordinates (an instanced bucket's geometry is that of one instance). */
+export function bucketBox(b) {
+  if (b.mesh.isInstancedMesh) return b.mesh.boundingBox;
+  if (!b.geometry.boundingBox) b.geometry.computeBoundingBox();
+  return b.geometry.boundingBox;
+}
+
+/**
+ * An instanced bucket as an ordinary one: every instance transformed into the model's coordinates
+ * ({positions, normals, index, items}), for the tools that read whole buckets.
+ */
+export function expandInstanced({ verts, index, ids, matrices }) {
+  const n = ids.length, vc = verts.length / 6, ni = index.length;
+  const positions = new Float32Array(n * vc * 3), normals = new Int8Array(n * vc * 3), idx = new Uint32Array(n * ni);
+  const items = new Array(n);
+  for (let k = 0; k < n; k++) {
+    const { pos, nor } = transformVerts(verts, matrices.subarray(k * 16, k * 16 + 16));
+    positions.set(pos, k * vc * 3); normals.set(nor, k * vc * 3);
+    for (let j = 0; j < ni; j++) idx[k * ni + j] = index[j] + k * vc;
+    items[k] = { id: ids[k], start: k * ni, count: ni };
+  }
+  return { positions, normals, index: idx, items };
+}
+
+/**
  * Reads and merges the geometry of an open model. progress(done, total) after each batch of
  * products; pause() is awaited between batches (the main thread lets the page breathe there).
- * Returns { buckets: [{color: [r, g, b], opacity, positions, normals, index, items}], spaceIds: [ids],
+ * Returns { buckets: [{color: [r, g, b], opacity, positions, normals, index, items} or, instanced,
+ * {color, opacity, inst: {verts, index, ids, matrices}}], spaceIds: [ids],
  * coordMatrix: [16] }.
  */
 export async function buildGeometry(api, modelID, { progress = () => {}, pause = async () => {} } = {}) {
@@ -145,11 +255,14 @@ export async function buildGeometry(api, modelID, { progress = () => {}, pause =
     const expressID = flatMesh.expressID;
     if (prefix) spaceIds.add(expressID);
     const n = flatMesh.geometries.size();
+    const lift = heights.lifts.get(expressID) || 0;
     const mine = [];
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    const ext = [Infinity, Infinity, -Infinity, -Infinity]; // x0, z0, x1, z1 in plan
     for (let i = 0; i < n; i++) {
       const pg = flatMesh.geometries.get(i);
-      const { verts, idx } = readGeometry(pg.geometryExpressID);
+      const gid = pg.geometryExpressID;
+      const g = readGeometry(gid);
+      const { verts, idx } = g;
       if (verts.length === 0 || idx.length === 0) continue;
 
       const c = pg.color;
@@ -157,39 +270,27 @@ export async function buildGeometry(api, modelID, { progress = () => {}, pause =
       // Spaces (IfcSpace) are semi-transparent so they don't hide the building.
       if (!colors.has(key)) colors.set(key, { color: [c.x, c.y, c.z], opacity: prefix ? Math.min(c.w, 0.25) : c.w });
 
-      // Transform positions and normals (column-major 4×4 matrix; normals with the inverse transpose)
-      const m = pg.flatTransformation;
-      const m0 = m[0], m1 = m[1], m2 = m[2], m4 = m[4], m5 = m[5], m6 = m[6], m8 = m[8], m9 = m[9], m10 = m[10], m12 = m[12], m13 = m[13], m14 = m[14];
-      // inverse transpose of the 3×3 part
-      const det = m0 * (m5 * m10 - m9 * m6) - m4 * (m1 * m10 - m9 * m2) + m8 * (m1 * m6 - m5 * m2) || 1;
-      const n0 = (m5 * m10 - m9 * m6) / det, n1 = (m9 * m2 - m1 * m10) / det, n2 = (m1 * m6 - m5 * m2) / det;
-      const n3 = (m8 * m6 - m4 * m10) / det, n4 = (m0 * m10 - m8 * m2) / det, n5 = (m4 * m2 - m0 * m6) / det;
-      const n6 = (m4 * m9 - m8 * m5) / det, n7 = (m8 * m1 - m0 * m9) / det, n8 = (m0 * m5 - m4 * m1) / det;
-      const vc = verts.length / 6;
-      const pos = new Float32Array(vc * 3);
-      const nor = new Int8Array(vc * 3); // normalized normals: 3 bytes per vertex instead of 12
-      for (let k = 0, o = 0, q = 0; k < vc; k++, o += 6, q += 3) {
-        const x = verts[o], y = verts[o + 1], z = verts[o + 2];
-        const px = m0 * x + m4 * y + m8 * z + m12, pz = m2 * x + m6 * y + m10 * z + m14;
-        pos[q] = px;
-        pos[q + 1] = m1 * x + m5 * y + m9 * z + m13;
-        pos[q + 2] = pz;
-        if (px < x0) x0 = px; if (px > x1) x1 = px; if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
-        const a = verts[o + 3], bb = verts[o + 4], cc = verts[o + 5];
-        const nx = n0 * a + n1 * bb + n2 * cc, ny = n3 * a + n4 * bb + n5 * cc, nz = n6 * a + n7 * bb + n8 * cc;
-        const l = Math.hypot(nx, ny, nz) || 1;
-        nor[q] = Math.round((nx / l) * 127); nor[q + 1] = Math.round((ny / l) * 127); nor[q + 2] = Math.round((nz / l) * 127);
-      }
-      // the index is only read when the buckets are put together: geometry used by many elements shares it
-      mine.push({ key, id: expressID, pos, nor, idx, vc });
+      let ft = pg.flatTransformation;
+      if (lift) { ft = Array.from(ft); ft[13] += lift; lifted.add(expressID); } // three.js Y is IFC Z
+      if (geomCache.get(gid) === g) {
+        const m = Float32Array.from(ft);
+        // small shared geometry: drawn instanced if it is used often enough (decided once all are read)
+        g.box ||= localBox(verts);
+        for (const [x, y, z] of g.box) extend(ext, m[0] * x + m[4] * y + m[8] * z + m[12], m[2] * x + m[6] * y + m[10] * z + m[14]);
+        mine.push({ key, id: expressID, gid, g, m });
+      } else mine.push({ key, id: expressID, ...transformVerts(verts, ft, ext), idx });
     }
     // the element's centre in plan (three.js: x and z) decides its cell
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const cx = (ext[0] + ext[2]) / 2, cz = (ext[1] + ext[3]) / 2;
     for (const pc of mine) { pc.cx = cx; pc.cz = cz; pieces.push(pc); }
   };
 
   // Stream geometry in batches so the progress can be reported during large models.
   const productIds = listProductIds(api, modelID);
+  // heights along alignments that web-ifc gets wrong (#406); never a reason not to show the model
+  let heights = { lifts: new Map(), sweeps: 0 };
+  const lifted = new Set(); // the elements with geometry that were lifted
+  try { heights = heightFixes(api, modelID, productIds); } catch (e) { console.warn('alignment heights', e); }
   const BATCH = 1500;
   for (let s0 = 0; s0 < productIds.length; s0 += BATCH) {
     streamMeshes(api, modelID, productIds.slice(s0, s0 + BATCH), (fm) => onMesh(fm, ''));
@@ -207,5 +308,5 @@ export async function buildGeometry(api, modelID, { progress = () => {}, pause =
 
   const merged = mergePieces(pieces, colors);
   pieces.length = 0;
-  return { buckets: merged, spaceIds: [...spaceIds], coordMatrix: [...api.GetCoordinationMatrix(modelID)] };
+  return { buckets: merged, spaceIds: [...spaceIds], coordMatrix: [...api.GetCoordinationMatrix(modelID)], heights: { lifted: lifted.size, sweeps: heights.sweeps } };
 }
