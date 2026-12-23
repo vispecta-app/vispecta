@@ -9,6 +9,7 @@ import { t } from './i18n.js';
 import { layerSetUsage } from './inspect.js';
 import { ramp, percentiles } from './pointcloud.js';
 import { meshEdges } from './edges.js';
+import { unitScale, readLengthScale } from './units.js';
 
 // a natural ramp for terrain heights (#90): green lowland, ochre, brown, white tops
 const EARTH = [[70, 125, 70], [150, 170, 90], [200, 180, 110], [150, 110, 70], [235, 235, 230]];
@@ -1351,18 +1352,7 @@ export class IfcModel {
   }
 
   /** Metres per project length unit (1 for m, 0.001 for mm …). */
-  #readLengthScale() {
-    try {
-      const ids = this.api.GetLineIDsWithType(this.modelID, WebIFC.IFCUNITASSIGNMENT);
-      if (!ids.size()) return 1;
-      const ua = this.api.GetLine(this.modelID, ids.get(0), true);
-      for (const u of ua.Units || []) {
-        if (u?.UnitType?.value !== 'LENGTHUNIT') continue;
-        return unitScale(u);
-      }
-    } catch { /* optional */ }
-    return 1;
-  }
+  #readLengthScale() { return readLengthScale(this.api, this.modelID); }
 
   /**
    * Georeferencing: IfcMapConversion (IFC4+) and IfcSite.RefElevation.
@@ -2126,21 +2116,6 @@ const SI_NAME = {
   METRE: 'm', SQUARE_METRE: 'm²', CUBIC_METRE: 'm³', GRAM: 'g', SECOND: 's', RADIAN: 'rad', DEGREE_CELSIUS: '°C',
   KELVIN: 'K', NEWTON: 'N', PASCAL: 'Pa', WATT: 'W', JOULE: 'J', VOLT: 'V', AMPERE: 'A', HERTZ: 'Hz', LUMEN: 'lm', LUX: 'lx',
 };
-
-const SI_FACTOR = { EXA: 1e18, PETA: 1e15, TERA: 1e12, GIGA: 1e9, MEGA: 1e6, KILO: 1e3, HECTO: 1e2, DECA: 10, DECI: 0.1, CENTI: 0.01, MILLI: 1e-3, MICRO: 1e-6, NANO: 1e-9 };
-
-/** Metres per unit for an IfcSIUnit or IfcConversionBasedUnit (length). */
-function unitScale(u) {
-  if (!u || typeof u !== 'object') return 1;
-  if (u.ConversionFactor) {
-    const vc = u.ConversionFactor.ValueComponent;
-    const f = Number(vc && typeof vc === 'object' ? vc._representationValue ?? vc.value : vc);
-    const base = unitScale(u.ConversionFactor.UnitComponent);
-    return Number.isFinite(f) ? f * base : 1;
-  }
-  const prefix = u.Prefix?.value;
-  return prefix ? SI_FACTOR[prefix] ?? 1 : 1;
-}
 
 function siSymbol(prefix, name) {
   const p = prefix ? SI_PREFIX[prefix] ?? '' : '';

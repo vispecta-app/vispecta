@@ -470,7 +470,8 @@ export class SectionViewer {
       const { paths, sil } = drawnOf(sec, this.ctx.colors());
       for (const g of sil) svg.append(mk('path', { d: g.d, fill: g.fill, stroke: g.color, 'stroke-width': 0.8, 'vector-effect': 'non-scaling-stroke', class: 'sv-sil' }));
       for (const p of paths) {
-        svg.append(mk('path', { d: p.d, fill: p.fill, stroke: p.stroke, 'stroke-width': 1.2, 'fill-rule': 'evenodd', 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
+        // the edges behind the cut (#335): thinner, the hidden ones dashed
+        svg.append(mk('path', { d: p.d, fill: p.fill, stroke: p.stroke, 'stroke-width': p.proj ? 0.7 : 1.2, ...(p.proj === 'hid' ? { 'stroke-dasharray': '4 3' } : {}), 'fill-rule': 'evenodd', 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
         if (hatch && p.fill && p.fill !== 'none') svg.append(mk('path', { d: p.d, fill: 'url(#sv-hatch)', stroke: 'none', 'fill-rule': 'evenodd' }));
       }
       // point cloud dots (#27): small squares, about 3 px

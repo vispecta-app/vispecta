@@ -17,7 +17,7 @@ import { readLandXmlAlignments } from '../src/landxml-alignment.js';
 import { csvRow } from '../src/csv.js';
 import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { toggleFlags, flagsFromJSON } from '../src/flags.js';
-import { crossFilter, chartBars, toggleFilter, dueBucket } from '../src/dashboard.js';
+import { crossFilter, chartBars, toggleFilter, dueBucket, issuesOverTime } from '../src/dashboard.js';
 import { boreholeLog, strataGroups } from '../src/geotech.js';
 import { buildSchedule, stateAt, parseDate } from '../src/schedule.js';
 import { layerMesh, parseOffsets } from '../src/sublayer.js';
@@ -27,6 +27,7 @@ import { fingerprint } from '../src/store.js';
 import { profileSheets, seriesBounds, tileGrid, layout, toPdfPages, toDxf } from '../src/drawing.js';
 import { parseLayerMap, simplifyLine, aciOf } from '../src/dxflayers.js';
 import { envelope } from '../src/silhouette.js';
+import { projectEdges } from '../src/hiddenline.js';
 import { planSheets, sheetSection, sectionInPlan } from '../src/plansheets.js';
 import { meshEdges } from '../src/edges.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
@@ -344,6 +345,26 @@ async function main() {
       check('drawing dialog: a DXF layer mapping is checked per rule and puts the elements as blocks on the office layer (#337)',
         ui337.shown && ui337.rows.length === 2 && ui337.rows[0].startsWith(`Class = ${cls0[0]} → S-OFFICE: `) && inserts > 0 && dxfM.includes('\r\nDASHED\r\n') && cleared.startsWith('No layer mapping'),
         JSON.stringify({ ui337, cls: cls0[0], inserts, cleared }));
+    }
+    {
+      // view depth (#335): the SVG gets the edges seen behind the cut (and dashed hidden ones), the DXF their own layers
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      const setD = (vals) => page.evaluate((v) => { for (const [q, x] of Object.entries(v)) { const el = document.querySelector(q); if (el.type === 'checkbox') el.checked = x; else el.value = x; el.dispatchEvent(new Event('change', { bubbles: true })); } }, vals);
+      await setD({ '#drw-format': 'svg', '#drw-depth': '20', '#drw-hidden': true });
+      const [dlP] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
+      const svgP = fs.readFileSync(await dlP.path(), 'utf8');
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await setD({ '#drw-format': 'dxf' });
+      const [dlPx] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="drawing-run"]').click())]);
+      const dxfP = fs.readFileSync(await dlPx.path(), 'latin1');
+      await page.evaluate(() => [...document.querySelectorAll('.plane-row button')].find((b) => b.textContent.trim() === '2D').click());
+      await page.waitForSelector('#drawing-dialog[open]');
+      await setD({ '#drw-depth': '0', '#drw-hidden': false });
+      await page.evaluate(() => document.querySelector('#drawing-dialog').close());
+      const pr = { vis: (svgP.match(/class="projected"[^>]*stroke-width="0\.18"/g) || []).length, hid: (svgP.match(/class="projected"[^>]*stroke-dasharray/g) || []).length, layer: /\r\n2\r\n[A-Z_]+_VISIBLE\r\n/.test(dxfP), ltype: /\r\nLTYPE\r\n2\r\nHIDDEN\r\n/.test(dxfP) };
+      check('drawing dialog: a view depth puts the edges behind the cut into the SVG (hidden ones dashed) and on own DXF layers (#335)', pr.vis > 0 && pr.hid > 0 && pr.layer && pr.ltype, JSON.stringify(pr));
     }
     {
       // a series of cross sections along the track: every page's cut lies inside the frame, also where
@@ -1143,6 +1164,29 @@ async function main() {
       check('material layers: drawing and table for an IfcMaterialLayerSetUsage; model statistics (#342)', layers.rows.join('|') === '1/Core/0.2/Concrete/-0.15|2/Insulation layer/0.1/Insulation/0.05'
         && layers.rects === 2 && layers.stats[1] === '25' && layers.stats[3] === '1' && layers.stats[5] === '12' && layers.stats.some((s) => / ms$/.test(s)), JSON.stringify(layers));
       await pi.context().close();
+    }
+
+    // ---------------------------------------------------------------- heights on IfcLinearPlacement (#406)
+    {
+      // tests/fixtures/make_linear_placement.py: boxes on an alignment with a vertical curve. web-ifc puts
+      // them at the height of the first gradient; they are lifted to the profile that Vispecta reads itself
+      const pl = await newPage(browser, base, errors);
+      await pl.setInputFiles('#file-input', path.join(ROOT, 'tests/fixtures/linear-placement.ifc'));
+      await pl.waitForFunction(() => window.onlineIfc.viewer.models.length === 1 && window.onlineIfc.viewer.models[0].alignments, null, { timeout: 60000 });
+      await idle(pl);
+      const got = await pl.evaluate(() => {
+        const v = window.onlineIfc.viewer, m = v.models[0];
+        const base = {};
+        for (const id of m.elementIds) base[m.api.GetLine(m.modelID, id).Name.value] = v.toIfc(m.getBox([id]).min).z;
+        return { base, vertical: m.alignments[0]?.vertical, heights: m.heights,
+          ok: [...document.querySelectorAll('#toasts-status .toast')].map((x) => x.textContent), alert: [...document.querySelectorAll('#toasts-alert .toast')].map((x) => x.textContent) };
+      });
+      const want = { 'at 100 m': [100, 0], 'at 250 m, 1 m above': [250, 1], 'at 300 m, RefDirection +Y': [300, 0], 'at 200 m': [200, 0], 'on the 200 m signal, 0.5 m up': [200, 0.5] };
+      const off = Object.entries(want).map(([n, [s, dz]]) => Math.abs(got.base[n] - (heightAt({ vertical: got.vertical }, s) + dz)));
+      check('elements on IfcLinearPlacement stand on the vertical profile, also one placed relative to them (#406)', got.vertical?.length && off.every((d) => d < 0.01) && got.heights?.lifted === 5, JSON.stringify({ off, got }));
+      check('a solid swept along the alignment is reported as possibly wrong in height; the lift is reported (#406)', got.heights?.sweeps === 1
+        && got.alert.some((x) => x.includes('1 solids')) && got.ok.some((x) => x.includes('5 elements')), JSON.stringify(got));
+      await pl.context().close();
     }
 
     // ---------------------------------------------------------------- 4D schedule (#346)
@@ -2847,6 +2891,9 @@ async function main() {
         && parseQuery('hide foo').error === 'foo' && parseQuery('zap class:x').error === 'zap' && parseQuery('hide').error === 'hide'
         && fuzzyScore('Show all', 'show') > fuzzyScore('Section box', 'show') && fuzzyScore('Quantity takeoff', 'qto') > 0 && fuzzyScore('Fit', 'zzz') === -1,
         JSON.stringify({ q, c }));
+      const big = Array.from({ length: 300000 }, (_, i) => i);
+      check('palette: a class of 300,000 elements matches without a stack overflow (audit 4)',
+        queryMatches([{ name: 'long.ifc', classes: new Map([['IfcTrackElement', big]]), nameOf: () => '' }], parseQuery('hide class:IfcTrackElement').crit).values().next().value?.length === 300000);
       const pal = {};
       const hidden = () => page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + m.hidden.size - m.spaceIds.size, 0));
       // Ctrl+K from the page (not a field); if it does not open, say what had the focus instead of timing out
@@ -3244,6 +3291,23 @@ ENDSEC;
       check('profile silhouettes: a mast is its rectangle, an element past the end is clipped to the range (#296)',
         JSON.stringify(mast) === '[[[10,8],[10.3,8],[10.3,0],[10,0]]]' && Math.max(...cut.map((p) => p[0])) === 100 && Math.min(...cut.map((p) => p[1])) === 0, JSON.stringify({ mast, cut }));
     }
+    // projected edges behind the cut (#335): a box behind another is partly hidden, flush boxes have no seam,
+    // what lies behind a cut face is hidden by it, the cut face's own outline is seen
+    {
+      const box = (x0, x1, y0, y1, d0, d1) => {
+        const v = []; for (const z of [d0, d1]) for (const y of [y0, y1]) for (const x of [x0, x1]) v.push([x, y, z]);
+        return [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]].flatMap((f) => [...v[f[0]], ...v[f[1]], ...v[f[2]], ...v[f[0]], ...v[f[2]], ...v[f[3]]]);
+      };
+      const own = Int32Array.from({ length: 24 }, (_, i) => (i < 12 ? 0 : 1));
+      const len = (r, e, k) => +(r.get(e)?.[k] || []).reduce((a, [p, q]) => a + Math.hypot(q[0] - p[0], q[1] - p[1]), 0).toFixed(4); // 0.1 mm
+      const behind = projectEdges(new Float64Array([...box(0, 1, 0, 1, 1, 2), ...box(0.5, 1.5, 0.5, 1.5, 3, 4)]), own, { depth: 10 });
+      const flush = projectEdges(new Float64Array([...box(0, 1, 0, 1, 1, 2), ...box(1, 2, 0, 1, 1, 2)]), own, { depth: 10 });
+      const cut = projectEdges(new Float64Array([...box(0, 1, 0, 1, -1, 1), ...box(0.2, 0.8, 0.2, 0.8, 3, 4)]), own, { depth: 10, caps: new Map([[0, [[[0, 0], [1, 0], [1, 1], [0, 1]]]]]) });
+      const shallow = projectEdges(new Float64Array([...box(0, 1, 0, 1, 1, 2), ...box(0.5, 1.5, 0.5, 1.5, 3, 4)]), own, { depth: 2.5 });
+      const r = { behind: [len(behind, 1, 'vis'), len(behind, 1, 'hid')], flush: [len(flush, 0, 'vis'), len(flush, 1, 'vis')], cut: [len(cut, 0, 'vis'), len(cut, 1, 'vis'), len(cut, 1, 'hid')], shallow: shallow.has(1) };
+      check('projected edges: hidden behind a box and behind a cut face, no seam between flush boxes, limited by the view depth (#335)',
+        JSON.stringify(r) === JSON.stringify({ behind: [6, 2], flush: [6, 6], cut: [4, 0, 4.8], shallow: false }), JSON.stringify(r));
+    }
     // sheets of a long profile at a fixed scale (#294): A3 at 1:1000 is 376 m beside the height labels, 20 m overlap
     {
       const sh = profileSheets(0, 1000, { paper: 'A3', scale: 1000, overlap: 20, labelMm: 14 });
@@ -3552,6 +3616,31 @@ ENDSEC;
       });
       check('dashboard: a class bar selects its elements in 3D, a chip shows the filter, clearing deselects; charts are tables',
         dash.n > 0 && dash.sel === dash.n && dash.chip && dash.tiles >= 2 && dash.tableA11y && dash.after === 0 && dash.closed, JSON.stringify(dash));
+      // issues over time: weeks from Monday, a closed issue on its last change; months past half a year
+      const ot = issuesOverTime([{ created: '2026-03-03T10:00:00Z', status: 'Open' }, { created: '2026-03-04T10:00:00Z', modified: '2026-03-11T10:00:00Z', status: 'Closed' }, { status: 'Open' }], new Date('2026-03-12T00:00:00Z'));
+      const otM = issuesOverTime([{ created: '2025-01-15T00:00:00Z', status: 'Open' }], new Date('2026-03-12T00:00:00Z'), 3);
+      check('dashboard: issues opened and closed per week, still open at the end; months over a long span (#372)',
+        ot?.unit === 'week' && ot.rows.map((r) => `${r.period}:${r.opened}/${r.closed}/${r.open}`).join() === '2026-03-02:2/0/2,2026-03-09:0/1/1'
+        && otM?.unit === 'month' && otM.rows.map((r) => r.period).join() === '2026-01,2026-02,2026-03' && issuesOverTime([{ status: 'Open' }]) === null, JSON.stringify({ ot, otM }));
+      // limited to the first 100 m of the track: fewer elements; then one page as PNG and PDF
+      await page2.evaluate(() => document.querySelector('[data-action="dashboard"]').click());
+      await page2.waitForSelector('#dashboard[open] #dash-scope');
+      const tileN = () => page2.evaluate(() => +document.querySelector('#dash-tiles .dash-tile-n').textContent.replace(/\D/g, ''));
+      const allN = await tileN();
+      await page2.selectOption('#dash-scope', 'station');
+      await page2.fill('#dashboard [data-qto="to"]', await page2.evaluate(() => document.querySelector('#dashboard [data-qto="from"]').value.replace(/^(\d+)\+(\d+)/, (_, km, m) => `${km}+${String(+m + 100).padStart(3, '0')}`)));
+      await page2.press('#dashboard [data-qto="to"]', 'Tab');
+      const rangeN = await tileN();
+      const rangeInfo = await page2.evaluate(() => document.querySelector('.dash-scope-info')?.textContent || '');
+      const [pngDl] = await Promise.all([page2.waitForEvent('download'), page2.click('#dash-png')]);
+      const [pdfDl] = await Promise.all([page2.waitForEvent('download'), page2.click('#dash-pdf')]);
+      const png = fs.readFileSync(await pngDl.path()), pdf = fs.readFileSync(await pdfDl.path()).toString('latin1');
+      await page2.selectOption('#dash-scope', '');
+      const backN = await tileN();
+      await page2.evaluate(() => document.querySelector('#dashboard').close());
+      check('dashboard: limited to a station range it counts fewer elements and says so; exported as one PNG and a one-page PDF (#372)',
+        rangeN > 0 && rangeN < allN && backN === allN && /\(100\.000 m\)/.test(rangeInfo) && png.subarray(1, 4).toString() === 'PNG' && /\.png$/.test(pngDl.suggestedFilename())
+        && pdf.startsWith('%PDF-') && /\/Count 1 /.test(pdf) && /DCTDecode/.test(pdf) && /\.pdf$/.test(pdfDl.suggestedFilename()), JSON.stringify({ allN, rangeN, backN, rangeInfo, png: png.length, pdf: pdf.length }));
     }
     // a 25 km alignment every metre (#152): the station list stops at 20,000 rows and says so, in the
     // report and in the exports (a straight stand-in alignment, removed again)

@@ -71,3 +71,37 @@ export function dueBucket(topic, now = new Date()) {
   if (due < today) return 'overdue';
   return due < today + 8 * day ? 'week' : 'later';
 }
+
+/**
+ * BCF issues opened and closed per week or month (#372): rows [{period, opened, closed, open}], open =
+ * still open at the end of the period. Weeks start on Monday (UTC); months when the issues span more
+ * than half a year. Only the last `max` periods. null without a creation date.
+ * shortcut: BCF keeps no closing date, so a resolved or closed issue counts as closed on its last
+ * modification (else its last comment, else its creation); exact once the issues keep a status history.
+ */
+export function issuesOverTime(topics, now = new Date(), max = 24) {
+  const day = 86400000, ms = (s) => { const v = Date.parse(s || ''); return Number.isNaN(v) ? null : v; };
+  const ev = topics.map((tp) => {
+    const o = ms(tp.created);
+    const last = Math.max(-Infinity, ...(tp.comments || []).map((c) => ms(c.date) ?? -Infinity));
+    const c = ['Resolved', 'Closed'].includes(tp.status) ? (ms(tp.modified) ?? (Number.isFinite(last) ? last : o)) : null;
+    return { o, c: c === null ? null : Math.max(c, o ?? c) };
+  }).filter((e) => e.o !== null);
+  if (!ev.length) return null;
+  const end = now.getTime(), first = Math.min(...ev.map((e) => e.o));
+  const month = end - first > 182 * day;
+  const startOf = (x) => {
+    const d = new Date(x);
+    if (month) return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+    const s = Math.floor(x / day) * day;
+    return s - ((new Date(s).getUTCDay() + 6) % 7) * day;
+  };
+  const next = (p) => { if (!month) return p + 7 * day; const d = new Date(p); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); };
+  const rows = [];
+  for (let p = startOf(first); p <= end; p = next(p)) {
+    const q = next(p), within = (x) => x !== null && x >= p && x < q;
+    rows.push({ period: new Date(p).toISOString().slice(0, month ? 7 : 10), opened: ev.filter((e) => within(e.o)).length,
+      closed: ev.filter((e) => within(e.c)).length, open: ev.filter((e) => e.o < q && (e.c === null || e.c >= q)).length });
+  }
+  return rows.length ? { unit: month ? 'month' : 'week', rows: rows.slice(-max) } : null;
+}

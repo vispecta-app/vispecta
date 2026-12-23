@@ -140,9 +140,9 @@ export async function loadIfcFile(file, opts = {}) {
   let model = null;
   try {
     const schema = api.GetModelSchema(modelID);
-    let merged, spaceIds, coordMatrix;
+    let merged, spaceIds, coordMatrix, heights;
     if (cached && cached.schema === schema) {
-      ({ buckets: merged, spaceIds, coordMatrix } = cached);
+      ({ buckets: merged, spaceIds, coordMatrix, heights } = cached);
     } else {
       cached = null; // nothing usable stored
       if (!geo) {
@@ -159,12 +159,14 @@ export async function loadIfcFile(file, opts = {}) {
       merged = geo.buckets.map((b) => ({ ...b, color: new THREE.Color(b.color[0], b.color[1], b.color[2]) }));
       spaceIds = new Set(geo.spaceIds);
       coordMatrix = new THREE.Matrix4().fromArray(geo.coordMatrix);
+      heights = geo.heights;
     }
 
     model = new IfcModel({ name, api, modelID, buckets: merged, schema, fileSize, coordMatrix, spaceIds, sourceBlob });
     model.fromCache = !!cached;
     model.geometrySource = cached ? 'cache' : geoFromWorker ? 'worker' : 'main'; // (#58)
     model.signatures = signatures ? await signatures : null; // [{ status, signer, issuer, … }] (#348)
+    model.heights = heights || null; // {lifted, sweeps}: elements moved to the alignment's height, and solids along it that may be wrong (#406)
     model.truncated = truncated; // the file has no END-ISO-10303-21: it was cut off, the model is incomplete
 
     onProgress(t('load.structure', { name }), 0.9);
@@ -177,7 +179,7 @@ export async function loadIfcFile(file, opts = {}) {
     // in positions0), and it is applied again when the model is opened from the cache.
     if (cache && !cached) {
       const m = model;
-      setTimeout(() => cache.put({ buckets: m.buckets.map((b) => (b.inst ? { color: b.color, opacity: b.opacity, inst: b.inst0 || b.inst } : { ...b, positions: b.positions0 || b.positions })), spaceIds, coordMatrix, schema, tree: m.tree }), 1500);
+      setTimeout(() => cache.put({ buckets: m.buckets.map((b) => (b.inst ? { color: b.color, opacity: b.opacity, inst: b.inst0 || b.inst } : { ...b, positions: b.positions0 || b.positions })), spaceIds, coordMatrix, heights, schema, tree: m.tree }), 1500);
     }
   } catch (e) {
     try { if (model) model.dispose(); else api.CloseModel(modelID); } catch { /* already closed */ }

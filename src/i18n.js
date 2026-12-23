@@ -100,7 +100,7 @@ const en = {
   'err.noAttribute': 'The element has no attribute {key}.', 'err.nameRequired': 'Please enter a name for the property set and property.',
   'err.propExists': 'A property named "{name}" already exists.', 'err.lastProperty': 'A property set must keep at least one property.',
   'err.boolean': '"{value}" is not a yes/no value (use true or false).', 'err.integer': '"{value}" is not an integer.',
-  'err.number': '"{value}" is not a number.', 'err.notIfc': 'This is not an IFC file (no ISO-10303-21 header), or it is empty.', 'msg.truncated': '{name} is incomplete: the file ends before END-ISO-10303-21 (cut off during export or download?). {n} elements could be read – the model may lack parts.', 'msg.noGeometry': '{name} has no elements with geometry to show.',
+  'err.number': '"{value}" is not a number.', 'err.notIfc': 'This is not an IFC file (no ISO-10303-21 header), or it is empty.', 'msg.truncated': '{name} is incomplete: the file ends before END-ISO-10303-21 (cut off during export or download?). {n} elements could be read – the model may lack parts.', 'msg.heightsLifted': '{name}: {n} elements placed along an alignment were moved to the height of its vertical profile (web-ifc places them wrongly).', 'msg.sweptHeights': '{name} has {n} solids that follow the vertical profile of an alignment. They may be drawn at a wrong height, or be missing.', 'msg.noGeometry': '{name} has no elements with geometry to show.',
   // merge
   'merge.title': 'Merge models',
   'merge.name': 'File name', 'merge.replace': 'Replace the source models in the view with the merged model',
@@ -1793,6 +1793,16 @@ const en = {
   'dash.reset': "Clear filters",
   'dash.noChecks': "Run an IDS check, the quick check or clash detection, or flag elements, to see their results here.",
   'dash.noIssues': "No BCF issues in this project yet.",
+  'dash.scope': "Limit to",
+  'dash.scopeAll': "Everything loaded",
+  'dash.scopeNote': "Issues count when they are linked to an element inside.",
+  'dash.export': "Export the dashboard as one page for a status report",
+  'dash.time': "Issues over time",
+  'dash.timeWeek': "Week from",
+  'dash.timeMonth': "Month",
+  'dash.timeOpened': "Opened",
+  'dash.timeClosed': "Closed",
+  'dash.timeOpen': "Open",
   'mx.menu': "3D mesh (GLB/glTF/STL)",
   'mx.menuDesc': "The visible elements in their current colours, for game engines, web viewers, AR or 3D printing",
   'mx.title': "Export 3D mesh",
@@ -1884,6 +1894,7 @@ const en = {
   'dxl.blocks': "One block per element",
   'dxl.simplify': "Simplify (mm)",
   'dxl.simplifyTitle': "Leave out points closer than this to the line (0 = exact)",
+  'drw.depth': 'View depth (m)', 'drw.depthHint': 'Draw the edges of the elements behind the cut up to this distance (0 = off)', 'drw.hiddenLines': 'Hidden lines dashed',
 };
 
 // The other languages: loaded when chosen. A key missing in one of them is shown in English.
