@@ -142,7 +142,7 @@ export function modelStats(model) {
   const all = api.GetAllLines(mid);
   for (let i = 0; i < all.size(); i++) { const ty = api.GetLineType(mid, all.get(i)); counts.set(ty, (counts.get(ty) || 0) + 1); }
   let triangles = 0;
-  for (const b of model.buckets) triangles += b.index.length / 3;
+  for (const b of model.buckets) triangles += b.inst ? (b.inst.index.length / 3) * b.inst.ids.length : b.index.length / 3; // b.index would expand an instanced bucket
   const classes = [...counts].map(([ty, n]) => [prettyTypeName(api, ty), n]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return { lines: all.size(), elements: model.elementIds.size, triangles, classes, times: model.loadTimes || {} };
 }
