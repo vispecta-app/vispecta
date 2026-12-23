@@ -18,7 +18,7 @@ import { csvRow } from '../src/csv.js';
 import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { toggleFlags, flagsFromJSON } from '../src/flags.js';
 import { crossFilter, chartBars, toggleFilter, dueBucket } from '../src/dashboard.js';
-import { strataGroups } from '../src/geotech.js';
+import { boreholeLog, strataGroups } from '../src/geotech.js';
 import { buildSchedule, stateAt, parseDate } from '../src/schedule.js';
 import { layerMesh, parseOffsets } from '../src/sublayer.js';
 import { geoAffine } from '../src/raster.js';
@@ -1279,7 +1279,7 @@ async function main() {
         const m = viewer.models.find((x) => x.name === '13-Geotechnics.ifc');
         const num = (s) => +s.replace(/[^\d,.-]/g, '').replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.');
         const rows = [...document.querySelectorAll('#geo-table tbody tr')].map((tr) => num(tr.cells[2].textContent));
-        const ids = [...m._pindex.data].filter(([, d]) => d['attr:Class'] === 'IfcGeotechnicalStratum').map(([id]) => id);
+        const ids = [...m._pindex.data].filter(([id, d]) => d['attr:Class'] === 'IfcGeotechnicalStratum' && m.typeName(m.parent.get(id)) !== 'IfcBorehole').map(([id]) => id);
         const ref = m.sumQuantities(ids).volume, sum = rows.reduce((a, b) => a + b, 0);
         const out = { rows: rows.length, sum, ref, colored: ids.every((id) => m.elementColor.has(id)), see: ids.every((id) => m.elementOpacity.get(id) < 1) };
         document.querySelector('#geo-range').click();
@@ -1293,6 +1293,59 @@ async function main() {
       });
       check('geotechnical strata: four types coloured and see-through, volumes per type = element volumes within 0.1 %, takeoff for strata only, reset (#374)',
         geo.rows === 4 && geo.colored && geo.see && Math.abs(geo.sum - geo.ref) <= geo.ref * 0.001 && geo.qto === 4 && geo.reset, JSON.stringify(geo));
+    }
+
+    // borehole logs (#374): the log of a borehole from its parts, top down, in Node; on the railway sample a
+    // click through the see-through strata picks a borehole layer and shows the log of B1 in the properties panel
+    {
+      const types = { 1: 'IfcBorehole', 2: 'IfcGeotechnicalStratum', 3: 'IfcGeotechnicalStratum', 4: 'IfcGeotechnicalStratum' };
+      const fm = { parent: new Map([[2, 1], [3, 1], [4, 9]]), typeName: (id) => types[id], label: (id) => `L${id}`,
+        _pindex: { data: new Map([[2, { 'attr:Class': 'IfcGeotechnicalStratum', 'attr:Name': 'Sand', 'calc:volume': 1 }], [4, { 'attr:Class': 'IfcGeotechnicalStratum', 'attr:Name': 'Sand', 'calc:volume': 7 }]]) } };
+      const z = { 2: [8, 10], 3: [2, 8] };
+      const lg = boreholeLog(fm, 1, (id) => z[id] || null);
+      const sg = strataGroups([fm], 'attr:Name').map((g) => `${g.label}:${g.count}:${g.volume}`).join();
+      check('borehole log: layers top down in m below the top, layers left out of the strata volumes (#374)',
+        lg?.top === 10 && lg.layers.map((l) => `${l.name}:${l.from}-${l.to}`).join() === 'L2:0-2,L3:2-8' && sg === 'Sand:1:7', JSON.stringify({ lg, sg }));
+      await page2.evaluate(() => document.querySelector('[data-action="geotech"]').click());
+      await page2.waitForSelector('#geotech[open] #geo-table tbody tr', { timeout: 120000 });
+      const at = await page2.evaluate(async () => {
+        const { viewer } = window.onlineIfc;
+        const THREE = viewer.camera.position.constructor;
+        const m = viewer.models.find((x) => x.name === '13-Geotechnics.ifc');
+        const bh = [...new Set(m.parent.values())].find((p) => m.typeName(p) === 'IfcBorehole' && m.label(p) === 'B1');
+        const parts = [...m.parent].filter(([, p]) => p === bh).map(([id]) => id);
+        const others = viewer.models.filter((x) => x !== m && x.visible);
+        for (const x of others) x.setVisible(false);
+        const box = m.getBox(parts);
+        const layer = parts.find((id) => m.label(id).startsWith('Moræneler'));
+        const c = m.getBox([layer]).getCenter(new THREE());
+        const cam = [viewer.camera.position.clone(), viewer.controls?.target?.clone()];
+        // seen from the side, 40 m off: the ray passes the see-through strata first
+        viewer.camera.position.copy(c).add(new THREE(40, 0, 0)); viewer.camera.lookAt(c);
+        if (viewer.controls?.target) viewer.controls.target.copy(c);
+        viewer.camera.updateMatrixWorld(); viewer.renderFrame?.();
+        const s = viewer.toScreen(c), r = viewer.renderer.domElement.getBoundingClientRect();
+        window.__bhOthers = others; window.__bhCam = cam;
+        const hit = viewer.pick(r.left + s.x, r.top + s.y);
+        return { x: r.left + s.x, y: r.top + s.y, hit: hit?.id === layer, n: parts.length, deep: +(box.max.y - box.min.y).toFixed(1) };
+      });
+      await page2.mouse.click(at.x, at.y);
+      await page2.waitForSelector('#props .bh-log', { timeout: 10000 }).catch(() => {});
+      const bl = await page2.evaluate(async () => {
+        const rows = [...document.querySelectorAll('#props .bh-layer')];
+        const out = { rows: rows.length, on: rows.findIndex((b) => b.classList.contains('on')), head: document.querySelector('#props .bh-head')?.textContent || '',
+          last: rows.at(-1)?.querySelector('.bh-depth').textContent || '' };
+        rows[0]?.click();
+        await new Promise((r) => setTimeout(r, 300));
+        out.picked = document.querySelector('#props .bh-layer.on .bh-name')?.textContent === rows[0]?.querySelector('.bh-name').textContent && /Muld/.test(document.querySelector('#props .prop-head .name')?.textContent || '');
+        const { viewer } = window.onlineIfc;
+        for (const x of window.__bhOthers) x.setVisible(true);
+        const [pos, tgt] = window.__bhCam; viewer.camera.position.copy(pos); if (tgt) { viewer.controls.target.copy(tgt); viewer.camera.lookAt(tgt); }
+        document.querySelector('#geotech .dialog-btns .btn').click();
+        return out;
+      });
+      check('borehole log: a click through the see-through strata picks a layer of B1; its log has 5 layers to 20 m, the layer marked; a row selects its layer (#374)',
+        at.hit && at.n === 5 && at.deep === 20 && bl.rows === 5 && bl.on === 2 && /B1/.test(bl.head) && /20[.,]00/.test(bl.last) && bl.picked, JSON.stringify({ at, bl }));
     }
     // soil layer from an offset (#375): in Node a closed mesh (its signed volume = thickness × area where the
     // reference has heights) and the offset table; on the railway sample a 0.3 m layer under the terrain,

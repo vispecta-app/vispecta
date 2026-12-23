@@ -2250,6 +2250,8 @@ export default {
   'geo.range': "Volumes dans une zone …",
   'geo.none': "Aucune couche géotechnique (IfcGeotechnicalStratum) dans les modèles chargés.",
   'geo.qtoNote': "Couches géotechniques uniquement.",
+  'geo.log': "Log de forage",
+  'geo.logTop': "Tête à {z} m, profondeur {depth} m",
   'sl.menu': "Couche de sol par décalage",
   'sl.menuDesc': "Une couche sous une surface par un décalage, avec son volume",
   'sl.title': "Couche de sol par décalage",
