@@ -49,21 +49,21 @@ async function openRail(browser, base, viewport, { scale = 1, station = true } =
   await page.waitForFunction(() => document.querySelector('#loading')?.hidden !== false);
   await page.waitForTimeout(1500);
   if (!station) return page;
-  // a station section on Spor 1
+  // a station section on Track 1
   await page.evaluate(() => document.querySelector('[data-action="plane-station"]').click());
   await page.waitForSelector('.plane-row.station .station-input');
   await page.evaluate(() => {
     const sel = document.querySelector('.plane-row.station select');
-    if (sel) { const o = [...sel.options].find((x) => /Spor 1/.test(x.textContent)); if (o) { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); } }
+    if (sel) { const o = [...sel.options].find((x) => /Track 1/.test(x.textContent)); if (o) { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); } }
   });
   await page.waitForTimeout(500);
   return page;
 }
 
-/** The camera behind the cut, to the left and above, looking along Spor 1 at station s (m). */
+/** The camera behind the cut, to the left and above, looking along Track 1 at station s (m). */
 const followCamera = (page, s, o) => page.evaluate(([s, o]) => {
   const v = window.onlineIfc.viewer;
-  const al = v.models.flatMap((m) => m.alignments || []).find((a) => a.name === 'Spor 1');
+  const al = v.models.flatMap((m) => m.alignments || []).find((a) => a.name === 'Track 1');
   const x = s - al.station0;
   let k = 1; while (k < al.cum.length - 1 && al.cum[k] < x) k++;
   const a = al.poly[k - 1], b = al.poly[k], L = al.cum[k] - al.cum[k - 1] || 1, f = (x - al.cum[k - 1]) / L;
@@ -186,14 +186,14 @@ function webp(png, name) {
   console.log(`${name}.webp: ${width} × ${height}, ${(fs.statSync(out).size / 1024).toFixed(0)} KB`);
 }
 
-/** The longitudinal profile dialog along Spor 1, 12+000 to 12+400 (embankment and bridge). */
+/** The longitudinal profile dialog along Track 1, 12+000 to 12+400 (embankment and bridge). */
 async function shotProfile(browser, base, tmp) {
   const page = await openRail(browser, base, { width: 1000, height: 790 }, { scale: 1.5, station: false });
   await page.evaluate(() => document.querySelector('[data-action="profile"]').click());
   await page.waitForSelector('#profile-dialog[open]');
   await page.evaluate(() => {
     const sel = document.querySelector('#prof-path');
-    const o = [...sel.options].find((x) => /Spor 1/.test(x.textContent)); sel.value = o.value; sel.dispatchEvent(new Event('change'));
+    const o = [...sel.options].find((x) => /Track 1/.test(x.textContent)); sel.value = o.value; sel.dispatchEvent(new Event('change'));
     for (const [id, v] of [['#prof-from', '12+100'], ['#prof-to', '12+300']]) { const el = document.querySelector(id); el.value = v; el.dispatchEvent(new Event('change')); }
     const ex = document.querySelector('#prof-exag'); ex.value = '10'; ex.dispatchEvent(new Event('change'));
     const pp = document.querySelector('#prof-paper'); pp.value = 'auto'; pp.dispatchEvent(new Event('change'));
@@ -246,7 +246,7 @@ async function shotDrawing(browser, base, tmp) {
   webp(png, 'drawing');
 }
 
-/** The terrain coloured by height with contours, and the cut and fill map along Spor 1. */
+/** The terrain coloured by height with contours, and the cut and fill map along Track 1. */
 async function shotTerrain(browser, base, tmp) {
   const page = await openRail(browser, base, { width: 1280, height: 800 }, { scale: 1.25, station: false });
   await page.evaluate(() => document.querySelector('[data-action="toggle-right"]')?.click());
@@ -268,7 +268,7 @@ async function shotTerrain(browser, base, tmp) {
     const cs = [...card.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === '0.5')); cs.value = '0.5'; cs.dispatchEvent(new Event('change'));
   });
   await page.waitForTimeout(800);
-  // cut and fill along Spor 1, its difference map left in 3D
+  // cut and fill along Track 1, its difference map left in 3D
   await page.evaluate(() => [...document.querySelectorAll('.model-card.open button')].find((b) => /Cut and fill/.test(b.textContent)).click());
   await page.waitForSelector('#volume-dialog[open]');
   await page.evaluate(() => document.querySelector('[data-action="vol-run"]').click());

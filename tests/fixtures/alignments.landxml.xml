@@ -4,7 +4,7 @@
   <Units><Metric linearUnit="meter" areaUnit="squareMeter" volumeUnit="cubicMeter" angularUnit="grads" directionUnit="grads"/></Units>
   <CoordinateSystem name="ETRS89 / UTM zone 32N" epsgCode="25832"/>
   <Alignments name="Test">
-    <Alignment name="Spor 1" desc="Track 1 of the railway sample" length="1000" staStart="12000">
+    <Alignment name="Track 1" desc="Track 1 of the railway sample" length="1000" staStart="12000">
       <CoordGeom>
         <Line staStart="12000.0000" length="300.0"><Start>6150000.000000 680000.000000</Start><End>6150102.869342 680281.811814</End></Line>
         <Spiral rot="ccw" spiType="clothoid" length="150.0" radiusStart="INF" radiusEnd="2000.0" staStart="12300.0000"><Start>6150102.869342 680281.811814</Start><PI>6150137.161649 680375.756006</PI><End>6150156.057928 680422.055038</End></Spiral>
@@ -12,8 +12,8 @@
         <Spiral rot="ccw" spiType="clothoid" length="150.0" radiusStart="2000.0" radiusEnd="INF" staStart="12700.0000"><Start>6150264.728530 680647.020285</Start><PI>6150289.249693 680690.602189</PI><End>6150341.522267 680775.860922</End></Spiral>
         <Line staStart="12850.0000" length="150.0"><Start>6150341.522267 680775.860922</Start><End>6150419.925351 680903.739600</End></Line>
       </CoordGeom>
-      <Profile name="Spor 1"><ProfAlign name="Top of rail"><PVI>12000 25</PVI><ParaCurve length="220">12500 27.5</ParaCurve><ParaCurve length="180">12800 25.7</ParaCurve><PVI>13000 26.3</PVI></ProfAlign></Profile>
-      <Cant name="Spor 1" gauge="1.435" rotationPoint="insideRail"><CantStation station="12000" appliedCant="0" curvature="ccw" transitionType="clothoid"/><CantStation station="12300" appliedCant="0" curvature="ccw" transitionType="clothoid"/><CantStation station="12450" appliedCant="110" curvature="ccw" transitionType="clothoid"/><CantStation station="12700" appliedCant="110" curvature="ccw" transitionType="clothoid"/><CantStation station="12850" appliedCant="0" curvature="ccw" transitionType="clothoid"/></Cant>
+      <Profile name="Track 1"><ProfAlign name="Top of rail"><PVI>12000 25</PVI><ParaCurve length="220">12500 27.5</ParaCurve><ParaCurve length="180">12800 25.7</ParaCurve><PVI>13000 26.3</PVI></ProfAlign></Profile>
+      <Cant name="Track 1" gauge="1.435" rotationPoint="insideRail"><CantStation station="12000" appliedCant="0" curvature="ccw" transitionType="clothoid"/><CantStation station="12300" appliedCant="0" curvature="ccw" transitionType="clothoid"/><CantStation station="12450" appliedCant="110" curvature="ccw" transitionType="clothoid"/><CantStation station="12700" appliedCant="110" curvature="ccw" transitionType="clothoid"/><CantStation station="12850" appliedCant="0" curvature="ccw" transitionType="clothoid"/></Cant>
       <Speeds><DesignSpeed staStart="12000" speed="160"/><DesignSpeed staStart="12400" speed="120"/><DesignSpeed staStart="12750" speed="140"/></Speeds>
     </Alignment>
     <Alignment name="Mirror" length="1000" staStart="12000">

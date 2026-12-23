@@ -1,6 +1,6 @@
 """Writes alignments.landxml.xml (python3 make_landxml.py): LandXML 1.2 alignments for the smoke test (#174).
 
-- "Spor 1": the centre line of track 1 of the railway sample (01-Alignment.ifc, generator in
+- "Track 1": the centre line of track 1 of the railway sample (01-Alignment.ifc, generator in
   scripts/samples/make_double_track_railway.py) in ETRS89 / UTM 32N, so the import must land on it:
   line 300 m, clothoid 150 m (INF -> R 2000 left), arc R 2000 250 m, clothoid 150 m, line 150 m,
   station 12+000, profile with two parabolic rounding curves (R 20000), cant 110 mm on the right rail.
@@ -79,12 +79,12 @@ xml = f'''<?xml version="1.0" encoding="UTF-8"?>
   <Units><Metric linearUnit="meter" areaUnit="squareMeter" volumeUnit="cubicMeter" angularUnit="grads" directionUnit="grads"/></Units>
   <CoordinateSystem name="ETRS89 / UTM zone 32N" epsgCode="25832"/>
   <Alignments name="Test">
-    <Alignment name="Spor 1" desc="Track 1 of the railway sample" length="1000" staStart="12000">
+    <Alignment name="Track 1" desc="Track 1 of the railway sample" length="1000" staStart="12000">
       <CoordGeom>
         {coord_geom(False)}
       </CoordGeom>
-      <Profile name="Spor 1"><ProfAlign name="Top of rail">{PROFILE1}</ProfAlign></Profile>
-      <Cant name="Spor 1" gauge="1.435" rotationPoint="insideRail">{CANT1}</Cant>
+      <Profile name="Track 1"><ProfAlign name="Top of rail">{PROFILE1}</ProfAlign></Profile>
+      <Cant name="Track 1" gauge="1.435" rotationPoint="insideRail">{CANT1}</Cant>
       <Speeds><DesignSpeed staStart="12000" speed="160"/><DesignSpeed staStart="12400" speed="120"/><DesignSpeed staStart="12750" speed="140"/></Speeds>
     </Alignment>
     <Alignment name="Mirror" length="1000" staStart="12000">

@@ -14,8 +14,8 @@ const RANGE = /^\s*(-?\d[\d.eE+-]*)?\s*\.\.\s*(-?\d[\d.eE+-]*)?\s*$/;
 export const TEMPLATE = [COLUMNS,
   ['Track elements', 'Sleepers and rails have a name and a tag', 'IFC4X3_ADD2', 'IFCTRACKELEMENT', '', '', '', '', '', 'Name', '', '', 'required', 'Name every track element'],
   ['Track elements', 'Sleepers and rails have a name and a tag', 'IFC4X3_ADD2', 'IFCTRACKELEMENT', '', '', '', '', '', 'Tag', '', '/S[12]-[0-9]{4}/', 'optional', 'Tag as S<track>-<number>'],
-  ['Track cross-section', '', 'IFC4X3_ADD2', 'IFCTRACKELEMENT', '', 'Vispecta_Spor', 'Profil', '', 'Vispecta_Spor', 'Sporafstand_fs', 'IFCREAL', '4..6', 'required', 'Track distance in metres'],
-  ['Track cross-section', '', 'IFC4X3_ADD2', 'IFCTRACKELEMENT', '', 'Vispecta_Spor', 'Profil', '', 'Vispecta_Spor', 'Skinnehaeldning', 'IFCLABEL', '1:20 | 1:40', 'required', ''],
+  ['Track cross-section', '', 'IFC4X3_ADD2', 'IFCTRACKELEMENT', '', 'Vispecta_Track', 'Profile', '', 'Vispecta_Track', 'TrackSpacing_fs', 'IFCREAL', '4..6', 'required', 'Track distance in metres'],
+  ['Track cross-section', '', 'IFC4X3_ADD2', 'IFCTRACKELEMENT', '', 'Vispecta_Track', 'Profile', '', 'Vispecta_Track', 'RailInclination', 'IFCLABEL', '1:20 | 1:40', 'required', ''],
   ['Columns and footings', '', 'IFC4X3_ADD2', 'IFCCOLUMN | IFCFOOTING', '', '', '', '', '', 'Description', '', '', 'optional', ''],
 ];
 
