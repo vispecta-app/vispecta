@@ -19,6 +19,7 @@ import { parseStationList, stationSetCsv } from '../src/stationsets.js';
 import { toggleFlags, flagsFromJSON } from '../src/flags.js';
 import { crossFilter, chartBars, toggleFilter, dueBucket } from '../src/dashboard.js';
 import { strataGroups } from '../src/geotech.js';
+import { buildSchedule, stateAt, parseDate } from '../src/schedule.js';
 import { layerMesh, parseOffsets } from '../src/sublayer.js';
 import { geoAffine } from '../src/raster.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
@@ -1141,6 +1142,55 @@ async function main() {
       check('material layers: drawing and table for an IfcMaterialLayerSetUsage; model statistics (#342)', layers.rows.join('|') === '1/Core/0.2/Concrete/-0.15|2/Insulation layer/0.1/Insulation/0.05'
         && layers.rects === 2 && layers.stats[1] === '25' && layers.stats[3] === '1' && layers.stats[5] === '12' && layers.stats.some((s) => / ms$/.test(s)), JSON.stringify(layers));
       await pi.context().close();
+    }
+
+    // ---------------------------------------------------------------- 4D schedule (#346)
+    {
+      const sch = buildSchedule([{ id: 1, children: [2] }, { id: 2, start: '2027-03-08', duration: 'P4D', elements: [7] }, { id: 3, type: 'DEMOLITION', start: '2027-03-01', finish: '2027-03-03', elements: [8] }]);
+      const st = (d) => [...stateAt(sch, parseDate(d))].map(([e, k]) => `${e}${k}`).join();
+      const node = [new Date(sch.tasks.get(1).finish).toISOString().slice(0, 10), st('2027-03-02'), st('2027-03-09'), st('2027-03-13')].join('|');
+      check('4D schedule: summary task spans its subtasks, finish from duration, building and removing states (#346)',
+        node === '2027-03-12|7todo,8removing|7active,8removed|7done,8removed', node);
+      const ps = await newPage(browser, base, errors);
+      const hiddenBefore = await ps.evaluate(() => document.querySelector('[data-action="schedule"]').hidden);
+      await ps.setInputFiles('#file-input', path.join(ROOT, 'tests/fixtures/schedule.ifc'));
+      await ps.waitForFunction(() => window.onlineIfc.viewer.models.length === 1 && !document.querySelector('[data-action="schedule"]').hidden, null, { timeout: 60000 });
+      await idle(ps);
+      const res = await ps.evaluate(async () => {
+        const { viewer, state, views } = window.onlineIfc;
+        const m = viewer.models[0];
+        document.querySelector('[data-action="schedule"]').click();
+        const d = () => document.querySelector('#schedule[open]');
+        const rows = () => [...d().querySelectorAll('#sch-table tbody tr[data-i]')];
+        const look = () => [30, 40, 60].map((id) => (m.isHidden(id) ? 'h' : m.elementColor.get(id) === 0xdc2626 ? 'r' : m.elementColor.get(id) === 0xf59e0b ? 'a' : m.elementOpacity.has(id) ? 'g' : 'n')).join('');
+        const step = (n) => d().querySelector(`[data-step="${n}"]`).click();
+        const out = { rows: rows().map((r) => r.querySelector('th').textContent).join('/'), at0: look() };
+        step(1); step(1); out.mar3 = look(); // old track gone, foundations in progress, masts ghosted
+        step(7); out.mar10 = look();
+        const mode = d().querySelector('#sch-mode'); mode.value = 'hide'; mode.dispatchEvent(new Event('change'));
+        step(-7); out.hide = look();
+        const v = views.capture('4D', { thumb: false });
+        out.saved = v.schedule;
+        step(7); step(7);
+        out.end = look();
+        views.apply(v); out.restored = look() + document.querySelector('#sch-at').textContent;
+        const r4 = rows()[4];
+        r4.focus();
+        r4.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        out.sel = [...(state.selection.get(m) || [])].sort().join();
+        r4.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        out.focus = document.activeElement?.querySelector('th')?.textContent;
+        d().querySelector('.dlg-x button').click();
+        await new Promise((r) => setTimeout(r, 50));
+        out.closed = !document.querySelector('#schedule[open]') && look();
+        return out;
+      });
+      check('4D schedule: menu only with tasks, task tree, day/week steps colour, ghost and hide elements, date in saved views, keyboard rows select, reset on close (#346)',
+        hiddenBefore && res.rows === '1 Removal/1.1 Remove old track/2 Catenary/2.1 Foundations/2.2 Masts/3 Handover'
+        && res.at0 === 'rgg' && res.mar3 === 'hag' && res.mar10 === 'hna' && res.hide === 'hah' && res.saved?.mode === 'hide' && res.saved.at.startsWith('2027-03-03')
+        && res.end === 'hnn' && res.restored.startsWith('hah') && res.sel === '60,70' && res.focus === '3 Handover' && res.closed === 'nnn',
+        JSON.stringify({ hiddenBefore, ...res }));
+      await ps.context().close();
     }
 
     // ---------------------------------------------------------------- compare versions without GlobalIds, Excel/HTML report (#327)
