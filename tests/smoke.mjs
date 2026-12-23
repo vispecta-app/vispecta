@@ -1037,6 +1037,43 @@ async function main() {
     const same = (a) => JSON.stringify(a) === JSON.stringify(cpSrc.rows);
     check('copy a property set to IfcProject and IfcSite (Pset_ warning shown)', cpWarn && same(cp.project) && same(cp.site) && cp.sites >= 1, `${cpSrc.pset}: ${JSON.stringify({ project: !!cp.project, site: !!cp.site, sites: cp.sites })}`);
     check('copy again merges; into another model; kept when saved and opened again', cp.again.merged === 1 && cp.again.created === 0 && cp.cross.created === 1 && cp.cross.rows === cpSrc.rows.length && same(cp.reopened), JSON.stringify({ again: cp.again, cross: cp.cross, reopened: !!cp.reopened }));
+    // ---------------------------------------------------------------- standard property set from a template, undo and redo (#343)
+    await page.waitForSelector('#std-pset-btn');
+    await page.click('#std-pset-btn');
+    await page.waitForSelector('#std-pset-dialog[open] #sp-set option');
+    const sp = await page.evaluate(() => {
+      const d = document.querySelector('#std-pset-dialog'), list = d.querySelector('#sp-set');
+      const names = [...list.options].map((o) => o.value && o.textContent);
+      const want = names.find((n) => /^Pset_\w+Common$/.test(n)) || names[0];
+      list.value = [...list.options].find((o) => o.textContent === want).value;
+      list.dispatchEvent(new Event('change'));
+      // a text or number field and a yes/no or enumeration field
+      const rows = [...d.querySelectorAll('.sp-props tr')];
+      const text = rows.find((r) => r.querySelector('input[type=text]') && /Label|Identifier|Text/.test(r.cells[3].textContent));
+      const pick = rows.find((r) => r.querySelector('select'));
+      text.querySelector('input[type=text]').value = 'Smoke-343';
+      text.querySelector('input[type=text]').dispatchEvent(new Event('input'));
+      const sel = pick.querySelector('select'); sel.value = sel.options[1].value; sel.dispatchEvent(new Event('change'));
+      return { n: names.length, pset: want, text: text.cells[1].textContent, pick: pick.cells[1].textContent, pickValue: sel.value };
+    });
+    await page.click('#sp-run');
+    await page.waitForSelector('#std-pset-dialog', { state: 'detached' });
+    const spRows = () => page.evaluate(async (pset) => {
+      const st = window.onlineIfc.state, [m, set] = [...st.selection][0];
+      const sec = (await m.getElementData([...set][0])).sections.find((q) => q.psetName === pset && !q.isType);
+      return sec ? sec.rows.map((r) => `${r[0]}=${r[1]}`).join('|') : '';
+    }, sp.pset);
+    const spAdded = await spRows();
+    await page.waitForTimeout(400);
+    await page.click('#undo-btn');
+    const spUndone = await spRows();
+    // a line deleted by undo is gone from every list of its type (web-ifc still lists it)
+    const spIndex = await page.evaluate(async () => { try { for (const [m] of window.onlineIfc.state.selection) await m.buildPropertyIndex(); return 'ok'; } catch (e) { return e.message; } });
+    await page.click('#redo-btn');
+    const spRedone = await spRows();
+    check('standard property set added from a template, undone and redone (#343)',
+      sp.n > 0 && spAdded.includes(`${sp.text}=Smoke-343`) && spAdded.includes(`${sp.pick}=`) && !spUndone.includes('Smoke-343') && spIndex === 'ok' && spRedone === spAdded,
+      JSON.stringify({ sp, spAdded, spUndone, spIndex, spRedone }));
     // the original file changed or synced on disk after it was opened: reads throw NotFoundError, so
     // IDS/Python, merge, split and save use the model in memory instead of failing
     const stale = await page.evaluate(async () => {

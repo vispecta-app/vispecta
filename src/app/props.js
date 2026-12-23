@@ -8,7 +8,8 @@ import { openCopyPset } from './copypset.js';
 import { boreholePanel } from './geotech.js';
 import { boreholeOf } from '../geotech.js';
 import { descendantIds, renderTree, revealInTree, searchIndex } from './tree.js';
-import { select, selectionCount, setEditMode } from '../main.js';
+import { history, select, selectionCount, setEditMode } from '../main.js';
+import { openStdPset } from './stdpset.js';
 
 // =================================================================== properties
 let propsToken = 0;
@@ -37,7 +38,7 @@ export async function renderProps({ keepScroll = false } = {}) {
     parts.push(selectionTotals());
   }
 
-  if (state.editMode && count > 0) parts.push(batchForm());
+  if (state.editMode && count > 0) parts.push(...batchForm());
   else if (!state.editMode && count > 1) {
     parts.push(h('button', { class: 'btn sm hint-btn', onclick: () => setEditMode(true), text: t('props.editHint') }));
   }
@@ -86,6 +87,7 @@ async function commitEdit(model, fn, { refreshTree = false } = {}) {
     renderModels();
     if (refreshTree) renderTree();
     await renderProps({ keepScroll: true });
+    history.commit(); // the edit is one undo step (#343), also when it took longer than the settle time
     return result;
   } catch (e) {
     console.error(e);
@@ -197,7 +199,7 @@ function selectionTotals() {
     h('table', { class: 'props' }, tbody));
 }
 
-/** Form for setting a property on all selected elements. */
+/** Form for setting a property on all selected elements, and the button for a standard set (#343). */
 function batchForm() {
   const count = selectionCount();
   const pset = h('input', { type: 'text', placeholder: 'Pset_…', list: 'pset-names' });
@@ -218,7 +220,7 @@ function batchForm() {
     }
     toast(t('edit.batchDone', total) + (total.others ? ` ${t('edit.batchOthers', { n: total.others })}` : ''), true);
   });
-  return h('details', { class: 'batch', open: count > 1 || !state.active },
+  return [h('details', { class: 'batch', open: count > 1 || !state.active },
     h('summary', { class: 'batch-title', text: t('edit.batchTitle', { n: fmtNum(count) }) }),
     h('div', { class: 'batch-grid' },
       h('label', { text: t('edit.pset') }), pset,
@@ -226,7 +228,7 @@ function batchForm() {
       h('label', { text: t('edit.value') }), h('div', { class: 'edit-cell' }, value, kind)),
     datalist,
     h('div', { class: 'batch-foot' }, h('span', { class: 'muted small', text: t('edit.batchHelp') }), apply),
-  );
+  ), h('button', { class: 'btn sm', id: 'std-pset-btn', onclick: () => openStdPset(commitEdit), text: t('sp.button') })];
 }
 
 function findNode(node, id) {
