@@ -1942,11 +1942,11 @@ def swung(P, sw):   # the upper structure slewed by sw radians
     c_, n_ = math.cos(sw), math.sin(sw)
     return lambda x, y, z: P(x * c_ - y * n_, x * n_ + y * c_, z)
 def excavator(s0_, v0_, hd, zg, sw=0.0):
-    """Tracked excavator, 20–23 t class: track length 4.45 m, gauge 2.38 m, 600 mm shoes (width 2.98 m), tail swing radius 2.83 m,
+    """Tracked excavator after the published Cat 320 data (5.7 m reach boom, 2.9 m stick): track length 4.45 m (assumed), gauge 2.36 m, 600 mm shoes (width 2.98 m), tail swing radius 2.83 m,
     counterweight clearance 1.03 m, cab height 2.96 m, boom 5.7 m, stick 2.9 m, bucket 1.2 m wide. Digging pose."""
     P = oP(s0_, v0_, hd); U = swung(lambda x, y, z: P(x, y, zg + z), sw)
     blk, yel, stl, rod, gls = [], [], [], [], []
-    for yc in (-1.19, 1.19):
+    for yc in (-1.18, 1.18):
         blk.append(ext(lambda x, y, z: P(x, y, zg + z), [(-1.9, 0.0), (1.9, 0.0), (2.25, 0.42), (1.95, 0.88), (-1.95, 0.88), (-2.25, 0.42)], yc - 0.30, yc + 0.30))
         yel.append(ext(lambda x, y, z: P(x, y, zg + z), [(-1.7, 0.22), (1.7, 0.22), (1.85, 0.45), (1.7, 0.70), (-1.7, 0.70), (-1.85, 0.45)], yc - 0.32, yc + 0.32))   # track frame side
         for xr in (-1.85, 1.85):
@@ -1979,7 +1979,7 @@ def excavator(s0_, v0_, hd, zg, sw=0.0):
         stl.append(cyl(U(p_[0], -0.40, p_[1]), U(p_[0], 0.30, p_[1]), 0.07, 8))                                 # pins
     return [(merge(*blk), st_blk), (merge(*yel), st_yel), (merge(*stl), st_steel), (merge(*rod), st_rod), (merge(*gls), st_glass)]
 def dump_truck(s0_, v0_, hd, zg):
-    """Three-axle 6×4 tipper: length 8.3 m, width 2.55 m, cab height 3.25 m, wheelbase 4.6 m + 1.35 m tandem, tyres 315/80 R22.5. Loaded."""
+    """Three-axle 6×4 tipper after published Volvo FM/FMX 6×4 rigid data: length 8.3 m, width 2.50 m, cab height 3.0 m, wheelbase 4.6 m + 1.35 m tandem, tyres 315/80 R22.5. Loaded."""
     P0 = oP(s0_, v0_, hd); P = lambda x, y, z: P0(x, y, zg + z)
     blk, rim, stl, cab, gls, yel = [], [], [], [], [], []
     for x_, ys in ((2.6, (1.07,)), (-1.4, (0.74, 1.08)), (-2.75, (0.74, 1.08))):
@@ -1991,18 +1991,18 @@ def dump_truck(s0_, v0_, hd, zg):
     stl.append(pbox(P, 3.95, 4.10, -1.20, 1.20, 0.45, 0.80))                                                 # bumper
     stl += [pbox(P, -3.3, -0.85, sg * 0.6 if sg > 0 else -1.27, 1.27 if sg > 0 else -0.6, 1.12, 1.20) for sg in (-1, 1)]   # mudguards
     stl.append(cyl(P(0.8, 0.95, 0.80), P(1.9, 0.95, 0.80), 0.30, 12)); stl.append(cyl(P(0.9, -0.85, 0.80), P(1.6, -0.85, 0.80), 0.18, 10))   # fuel and air tanks
-    cab.append(ext(P, [(2.15, 1.05), (3.95, 1.05), (4.0, 1.75), (3.85, 3.05), (3.6, 3.25), (2.15, 3.25)], -1.25, 1.25))
-    gls.append(ext(P, [(3.98, 2.0), (4.03, 2.0), (3.91, 2.95), (3.86, 2.95)], -1.15, 1.15))                  # windscreen
-    gls += [pbox(P, 2.9, 3.75, sg * 1.24 if sg > 0 else -1.27, 1.27 if sg > 0 else -1.24, 2.1, 2.95) for sg in (-1, 1)]   # side windows
+    cab.append(ext(P, [(2.15, 1.05), (3.95, 1.05), (4.0, 1.75), (3.87, 2.82), (3.6, 3.0), (2.15, 3.0)], -1.25, 1.25))
+    gls.append(ext(P, [(3.98, 1.95), (4.03, 1.95), (3.93, 2.72), (3.88, 2.72)], -1.15, 1.15))                  # windscreen
+    gls += [pbox(P, 2.9, 3.75, sg * 1.24 if sg > 0 else -1.27, 1.27 if sg > 0 else -1.24, 2.0, 2.75) for sg in (-1, 1)]   # side windows
     for sg in (-1, 1):
-        stl.append(cyl(P(3.75, sg * 1.25, 2.85), P(3.85, sg * 1.45, 2.85), 0.025, 6)); stl.append(pbox(P, 3.78, 3.86, sg * 1.40 - 0.06, sg * 1.40 + 0.06, 2.35, 2.85))   # mirrors
+        stl.append(cyl(P(3.75, sg * 1.25, 2.70), P(3.85, sg * 1.45, 2.70), 0.025, 6)); stl.append(pbox(P, 3.78, 3.86, sg * 1.40 - 0.06, sg * 1.40 + 0.06, 2.20, 2.70))   # mirrors
     yel.append(ext(P, [(-1.10, 1.25), (1.10, 1.25), (1.27, 2.65), (-1.27, 2.65)], -4.25, 1.95, 'x'))          # tipper body
-    yel.append(pbox(P, 1.95, 2.10, -1.27, 1.27, 1.25, 3.40))                                                 # front wall with cab protection
+    yel.append(pbox(P, 1.95, 2.10, -1.27, 1.27, 1.25, 3.15))                                                 # front wall with cab protection
     stl.append(pbox(P, -4.25, -3.95, -0.6, 0.6, 1.05, 1.25))                                                 # tipping hinge
     load = ext(P, [(-1.2, 2.65), (1.2, 2.65), (0.6, 3.05), (-0.6, 3.05)], -3.8, 1.6, 'x')
     return [(merge(*blk), st_blk), (merge(*rim, *stl), st_steel), (merge(*cab), st_cabw), (merge(*gls), st_glass), (merge(*yel), st_yel), (load, st_load)]
 def wheel_loader(s0_, v0_, hd, zg):
-    """Articulated wheel loader, 15 t class: length 7.7 m with the bucket down, height 3.35 m, wheelbase 3.0 m, tyres 20.5 R25, bucket 2.7 m wide (2.3–3.0 m³)."""
+    """Articulated wheel loader after the published Volvo L90H data: transport length 7.6 m, width 2.49 m, height 3.28 m, wheelbase 3.0 m (assumed), tyres 20.5 R25, bucket 2.7 m wide (2.3–3.0 m³)."""
     P0 = oP(s0_, v0_, hd); P = lambda x, y, z: P0(x, y, zg + z)
     blk, rim, yel, stl, rod, gls = [], [], [], [], [], []
     for x_ in (-1.5, 1.5):
@@ -2012,8 +2012,8 @@ def wheel_loader(s0_, v0_, hd, zg):
     yel.append(ext(P, [(-3.65, 0.60), (-3.3, 0.60), (-3.3, 1.60), (-3.65, 1.40)], -1.15, 1.15))               # counterweight
     for x0, x1 in ((-2.3, -0.7), (0.75, 2.25)):
         yel += [pbox(P, x0, x1, sg * 0.70 if sg > 0 else -1.27, 1.27 if sg > 0 else -0.70, 1.52, 1.58) for sg in (-1, 1)]   # fenders
-    gls.append(ext(P, [(-1.35, 1.60), (0.25, 1.60), (0.35, 2.5), (0.2, 3.28), (-1.3, 3.28)], -0.75, 0.75))     # cab
-    yel.append(pbox(P, -1.4, 0.3, -0.8, 0.8, 3.28, 3.36))
+    gls.append(ext(P, [(-1.35, 1.60), (0.25, 1.60), (0.35, 2.45), (0.2, 3.20), (-1.3, 3.20)], -0.75, 0.75))     # cab
+    yel.append(pbox(P, -1.4, 0.3, -0.8, 0.8, 3.20, 3.28))
     stl.append(cyl(P(0, 0, 0.80), P(0, 0, 1.50), 0.25, 12))                                                  # articulation joint
     yel.append(pbox(P, 0.0, 2.3, -0.55, 0.55, 0.70, 1.35)); yel.append(pbox(P, 0.3, 0.9, -0.65, 0.65, 1.35, 2.10))   # front frame and tower
     A, B = (0.6, 1.95), (2.9, 0.45)
@@ -2026,7 +2026,7 @@ def wheel_loader(s0_, v0_, hd, zg):
     stl.append(cyl(P(-2.4, -0.4, 2.0), P(-2.4, -0.4, 2.6), 0.06, 8))
     return [(merge(*blk), st_blk), (merge(*rim, *stl), st_steel), (merge(*yel), st_yel), (merge(*rod), st_rod), (merge(*gls), st_glass)]
 def tower_crane(s0_, v0_, hd, zg, h=32.0, jib=40.0):
-    """Flat-top tower crane, ~170 t·m class: 1.6 m lattice mast, 40 m triangular lattice jib, 12 m counter-jib with ballast blocks, trolley and hook block."""
+    """Flat-top tower crane after the published Liebherr 172 EC-B 8 Litronic data (max 8 t, 16 EC tower system) in a 40 m jib configuration: 1.6 m lattice mast, 40 m triangular lattice jib, 12 m counter-jib with ballast blocks, trolley and hook block."""
     P = oP(s0_, v0_, hd); Q = lambda x, y, z: P(x, y, zg + z)
     red, con, stl, gls = [], [], [], []
     con.append(pbox(Q, -3.0, 3.0, -3.0, 3.0, -1.5, 0.3))
@@ -2071,10 +2071,10 @@ def place_machine(name, parts_, ps, obj_type):
 zc_ = lambda s_, v_: terrain_at(s_, v_)
 TASK_ELS['site'] = []
 TASK_ELS['site'] += place_machine('Tower crane, flat-top (jib 40 m, hook height 32 m)', tower_crane(404.0, -50.0, math.atan2(-24.0 + 50.0, 430.0 - 404.0), zc_(404.0, -50.0)),
-                                  {'Type': 'Flat-top tower crane (~170 t·m class)', 'MastSection_m': 1.6, 'CounterJib_m': 12.0, 'JibLength_m': 40.0, 'HookHeight_m': 32.0, 'MaxLoad_t': 6.0, 'SlewingLimit': 'Kept 15 m clear of the 132 kV line and the overhead contact line'}, 'TOWERCRANE')
-TASK_ELS['site'] += place_machine('Excavator (22 t, tracked)', excavator(436.5, -25.0, math.radians(30), zc_(436.5, -25.0)), {'Type': 'Tracked excavator (20–23 t class)', 'OperatingWeight_t': 22, 'TrackLength_m': 4.45, 'Width_m': 2.98, 'TailSwingRadius_m': 2.83, 'Boom_m': 5.7, 'Stick_m': 2.9, 'Bucket_m3': 1.2}, 'EXCAVATOR')
-TASK_ELS['site'] += place_machine('Dump truck (3-axle)', dump_truck(412.0, -35.0, math.radians(90), z_ter(412.0, -35.0)), {'Type': 'Three-axle tipper 6×4', 'Payload_t': 18, 'Length_m': 8.3, 'Width_m': 2.55, 'Tyres': '315/80 R22.5'}, 'DUMPTRUCK')
-TASK_ELS['site'] += place_machine('Wheel loader', wheel_loader(392.0, -47.0, math.radians(20), zc_(392.0, -47.0)), {'Type': 'Articulated wheel loader (15 t class)', 'BucketVolume_m3': 2.3, 'Length_m': 7.7, 'Height_m': 3.35, 'Wheelbase_m': 3.0, 'Tyres': '20.5 R25'}, 'WHEELLOADER')
+                                  {'Type': 'Flat-top tower crane', 'ReferenceModel': 'Liebherr 172 EC-B 8 Litronic, 16 EC tower system (published data)', 'MastSection_m': 1.6, 'CounterJib_m': 12.0, 'JibLength_m': 40.0, 'HookHeight_m': 32.0, 'MaxLoad_t': 8.0, 'SlewingLimit': 'Kept 15 m clear of the 132 kV line and the overhead contact line'}, 'TOWERCRANE')
+TASK_ELS['site'] += place_machine('Excavator (22 t, tracked, Cat 320 size)', excavator(436.5, -25.0, math.radians(30), zc_(436.5, -25.0)), {'Type': 'Tracked excavator', 'ReferenceModel': 'Cat 320, 5.7 m reach boom, 2.9 m reach stick (published data)', 'OperatingWeight_t': 21.9, 'TrackGauge_m': 2.36, 'TrackLength_m': 4.45, 'Width_m': 2.98, 'CabHeight_m': 2.96, 'ShippingLength_m': 9.53, 'TailSwingRadius_m': 2.83, 'Boom_m': 5.7, 'Stick_m': 2.9, 'Bucket_m3': 1.19}, 'EXCAVATOR')
+TASK_ELS['site'] += place_machine('Dump truck (3-axle 6×4 tipper)', dump_truck(412.0, -35.0, math.radians(90), z_ter(412.0, -35.0)), {'Type': 'Three-axle tipper 6×4', 'ReferenceModel': 'Volvo FM/FMX 6×4 rigid tipper (published data)', 'Payload_t': 18, 'Length_m': 8.3, 'Width_m': 2.50, 'CabHeight_m': 3.0, 'Wheelbase_m': 4.6, 'Tyres': '315/80 R22.5'}, 'DUMPTRUCK')
+TASK_ELS['site'] += place_machine('Wheel loader (Volvo L90H size)', wheel_loader(392.0, -47.0, math.radians(20), zc_(392.0, -47.0)), {'Type': 'Articulated wheel loader', 'ReferenceModel': 'Volvo L90H (published data)', 'BucketVolume_m3': 2.3, 'Length_m': 7.6, 'Width_m': 2.49, 'Height_m': 3.28, 'Wheelbase_m': 3.0, 'Tyres': '20.5 R25'}, 'WHEELLOADER')
 huts = [pbox(oP(366.0 + 6.5 * j, -53.0, 0.0), -3.0, 3.0, -1.25, 1.25, zc_(366.0 + 6.5 * j, -53.0) + 0.2, zc_(366.0 + 6.5 * j, -53.0) + 2.8) for j in range(3)]
 TASK_ELS['site'].append(element('IfcBuildingElementProxy', 'Site huts (3 containers 6.0 × 2.5 m: office, canteen, toilets)', merge(*huts), site_c, st_hut, 'USERDEFINED', 'SITEHUT',
                                 psets={'Vispecta_ConstructionPhase': {'Temporary': True, **antaget}}))
