@@ -121,6 +121,7 @@ This file is updated when a release is made, from the pull requests merged since
 - A set's own CSV reported its header as a bad line ([#252](https://github.com/vispecta-app/vispecta/issues/252)).
 - A freehand line only showed after the mouse was released ([#272](https://github.com/vispecta-app/vispecta/pull/272)).
 - An updated sample model only showed one visit late: the offline cache now checks it with the server first ([#433](https://github.com/vispecta-app/vispecta/pull/433)).
+- Undoing an edit of a number that came from the file (e.g. a length in a property set) failed and left the new value ([#436](https://github.com/vispecta-app/vispecta/pull/436)).
 
 ## 2026.12.02 – 14.12.2026
 
