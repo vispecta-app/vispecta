@@ -1731,6 +1731,24 @@ async function main() {
     const opO = await clickItem('Make opaque');
     const opOff = await nOpaque();
     check('row menu: "Make opaque" removes the transparency "Make transparent" set', opT !== 'missing' && opO !== 'missing' && opOn > 0 && opOff === 0, JSON.stringify({ opT, opO, opOn, opOff }));
+    // touch has no right button: a finger held still on the 3D view opens the context menu, and lifting it selects nothing
+    const longPress = await page2.evaluate(async () => {
+      const el = window.onlineIfc.viewer.renderer.domElement, r = el.getBoundingClientRect();
+      const at = { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true };
+      const menu = document.querySelector('.ctx-menu');
+      el.setPointerCapture = el.releasePointerCapture = () => {}; // a synthetic pointer has nothing to capture
+      el.dispatchEvent(new PointerEvent('pointerdown', at));
+      await new Promise((ok) => setTimeout(ok, 250));
+      const early = !menu.hidden;
+      await new Promise((ok) => setTimeout(ok, 600));
+      el.dispatchEvent(new PointerEvent('pointerup', at));
+      delete el.setPointerCapture; delete el.releasePointerCapture;
+      const m = menu.getBoundingClientRect();
+      const res = { early, open: !menu.hidden, inside: m.right <= innerWidth && m.bottom <= innerHeight };
+      return res;
+    });
+    await page2.keyboard.press('Escape');
+    check('touch: a long press on the 3D view opens the context menu on screen', !longPress.early && longPress.open && longPress.inside, JSON.stringify(longPress));
     await page2.evaluate(() => { window.onlineIfc.state.selection.clear(); document.activeElement.blur(); });
     const treeKb = { treeKb0, kbDown, kbOpen, kbChild, kbSel, kbMenu, kbBack };
     check('Structure tree with the keyboard: arrows, open, Enter selects, Shift+F10 menu (#199)', treeKb0.stops === 1 && treeKb0.role === 'tree' && /^tree:/.test(kbDown.key) && kbOpen.expanded === 'true' && +kbChild.level === +kbOpen.level + 1 &&

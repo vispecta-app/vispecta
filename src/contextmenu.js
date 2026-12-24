@@ -215,8 +215,9 @@ export class ContextMenu {
     this.el.replaceChildren(...rows);
     this.el.hidden = false;
     this.el.querySelector('.ctx-item')?.focus({ preventScroll: true });
-    // keep it on screen
-    const r = this.el.getBoundingClientRect();
+    // keep it on screen: measured at the corner (at its last place it could be squeezed by the edge), without the opening scale
+    this.el.style.left = this.el.style.top = '0px';
+    const r = { width: this.el.offsetWidth, height: this.el.offsetHeight };
     const px = Math.min(x, window.innerWidth - r.width - 6);
     const py = y + r.height > window.innerHeight - 6 ? Math.max(6, window.innerHeight - r.height - 6) : y;
     this.el.style.left = `${Math.max(6, px)}px`;
