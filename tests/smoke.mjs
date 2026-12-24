@@ -1178,8 +1178,7 @@ async function main() {
       const edited = projects.keys.get(m);
       m.rewindEdits(0);
       await projects.saveNow();
-      let f = await stored();
-      for (let i = 0; i < 50 && f?.key !== key0; i++) { await new Promise((r) => setTimeout(r, 100)); f = await stored(); }
+      const f = await stored();
       const out = { changed: edited !== key0, back: projects.keys.get(m) === key0 && f?.key === key0, log: f?.changes.length };
       viewer.removeModel(m);
       return out;
