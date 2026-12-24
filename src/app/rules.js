@@ -5,6 +5,7 @@ import { fmtNum, t } from '../i18n.js';
 import { matchRules, parseRules, templateCsv } from '../rules.js';
 import { parseCsv } from '../idstable.js';
 import { readXlsx } from '../xlsx.js';
+import { KIND_TYPES, parseTyped } from '../model.js';
 import { $, ICONS, download, h, state, toast, viewer, withLoading } from './core.js';
 import { renderModels } from './browser.js';
 import { renderTree, searchIndex } from './tree.js';
@@ -38,8 +39,14 @@ export function openRules() {
       rows = /\.xlsx$/i.test(f.name) ? readXlsx(new Uint8Array(await f.arrayBuffer())) : parseCsv(await f.text());
     } catch (e) { console.error(e); return toast(t('rules.readFailed', { error: e.message || e })); }
     const parsed = parseRules(rows);
-    rules = parsed.rules;
-    errs.replaceChildren(...parsed.errors.map((e) => h('li', { text: `${t('rules.row', { n: e.row })}: ${t(`rules.err.${e.key}`, e)}` })));
+    // a value that can't be written as its kind (a number "abc") is named here: at Run it would stop
+    // the table half way, with the rows before it written
+    rules = parsed.rules.filter((r) => {
+      if (!r.pset || r.value === '') return true;
+      try { parseTyped(KIND_TYPES[r.kind], r.value); return true; } catch (e) { parsed.errors.push({ row: r.row, text: e.message }); return false; }
+    });
+    parsed.errors.sort((a, b) => a.row - b.row);
+    errs.replaceChildren(...parsed.errors.map((e) => h('li', { text: `${t('rules.row', { n: e.row })}: ${e.text ?? t(`rules.err.${e.key}`, e)}` })));
     errs.hidden = !parsed.errors.length;
     const sel = scope.value === 'sel';
     const models = sel ? editable().filter((m) => state.selection.get(m)?.size) : editable();

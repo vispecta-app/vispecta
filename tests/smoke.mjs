@@ -4927,9 +4927,12 @@ ENDSEC;
           && m.map(([, ids]) => ids.join('+')).join() === '1,2,2', JSON.stringify({ tpl: tpl.errors, bad: bad.errors, m: m.map(([, ids]) => ids) }));
       const signs = await page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + [...(m.elementIds || [])].filter((i) => m.typeName(i) === 'IfcSign').length, 0));
       await page2.evaluate(() => document.querySelector('[data-action="rules"]').click());
-      await page2.setInputFiles('#rules-file', { name: 'rules.csv', mimeType: 'text/csv', buffer: Buffer.from('Class;Name;If property;If value;Property set;Property;Value;Kind\r\nIfcSign;*;;;Pset_Smoke;Checked;yes;text\r\nIfcSign;;;;;Description;smoke rule;\r\n') });
+      await page2.setInputFiles('#rules-file', { name: 'rules.csv', mimeType: 'text/csv', buffer: Buffer.from('Class;Name;If property;If value;Property set;Property;Value;Kind\r\nIfcSign;*;;;Pset_Smoke;Checked;yes;text\r\nIfcSign;;;;;Description;smoke rule;\r\nIfcSign;;;;Pset_Smoke;Height;abc;number\r\n') });
       await page2.waitForFunction(() => document.querySelectorAll('#rules-dialog tbody tr').length === 2 && !document.querySelector('#rules-run').disabled, null, { timeout: 120000 });
       const counts = await page2.evaluate(() => [...document.querySelectorAll('#rules-dialog tbody td.num')].map((td) => td.textContent));
+      // a value that is not of its kind is named before Run, and its row is not applied
+      const badValue = await page2.evaluate(() => [...document.querySelectorAll('#rules-errors li')].map((li) => li.textContent).join(' | '));
+      check('Rule table: a value that is not of its kind is named by its row before Run', /^Row 4: .*abc/.test(badValue), badValue);
       await page2.click('#rules-run');
       await idle(page2);
       const ruleRead = () => page2.evaluate(async () => {
