@@ -1072,6 +1072,13 @@ async function main() {
       const sel = pick.querySelector('select'); sel.value = sel.options[1].value; sel.dispatchEvent(new Event('change'));
       return { n: names.length, pset: want, text: text.cells[1].textContent, pick: pick.cells[1].textContent, pickValue: sel.value };
     });
+    // a length field says the unit it is typed in (the simple scene is in mm)
+    const spUnit = await page.evaluate(() => {
+      const [m] = [...window.onlineIfc.state.selection][0];
+      const ph = [...document.querySelectorAll('#std-pset-dialog .sp-props input[type=text]')].map((i) => i.placeholder).filter((x) => /Length/.test(x));
+      return { unit: m.unitOf('IfcPositiveLengthMeasure'), ph };
+    });
+    check('standard property set: a length field names the model unit', spUnit.unit === 'mm' && spUnit.ph.every((x) => x.endsWith('(mm)')), JSON.stringify(spUnit));
     await page.click('#sp-run');
     await page.waitForSelector('#std-pset-dialog', { state: 'detached' });
     const spRows = () => page.evaluate(async (pset) => {
