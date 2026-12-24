@@ -1056,7 +1056,7 @@ export default {
   'pc.class.17': 'Brudekke',
   'pc.class.18': 'Høy støy',
   'samples.rail': 'Dobbeltsporet jernbane med en bru',
-  'samples.railInfo': 'Fiktiv 1 km, etter Banedanmarks normer · 16 fag + punktsky · 6 MB',
+  'samples.railInfo': 'Fiktiv 1 km, etter Banedanmarks normer · 17 fag + punktsky · 6 MB',
   'samples.grpTrack': 'Spor, kontaktledning og kabler',
   'samples.grpCivil': 'Grunnarbeider, drenering og bru',
   'samples.grpLand': 'Terreng og landskap', 'samples.grpSite': 'Byggefase (midlertidig)',

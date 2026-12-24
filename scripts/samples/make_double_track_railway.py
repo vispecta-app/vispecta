@@ -1204,6 +1204,39 @@ for km_ in range(int(START_STATION), int(START_STATION + TOTAL1) + 1, 200):
                                               'Board_mm': '312 x 312', 'DistanceToTrackCentre': 3.0, 'HeightAboveSO': 2.0}})
         nkm += 1
 
+# ------------------------------------------------------------------ signalling: ETCS level 2 (no lineside signals), as on the Danish main lines
+# Block boundaries mid-span near 12+090, 12+500 and 12+880: an ETCS stop marker board, a Eurobalise group of two
+# before it and an axle counter at it, per track. Right-hand running: track 2 runs towards rising stations, track 1
+# the other way; the boards stand outside the track, on the right of the running direction. All values assumed.
+CUR[0] = '18-Sikring'
+antaget = {'Assumed': 'Fictitious example: all dimensions are assumed'}
+st_mb = style('ETCS marker board (blue with a yellow arrow)', (0.10, 0.25, 0.65)); st_bal = style('Eurobalise (yellow)', (0.95, 0.80, 0.10))
+st_ac = style('Axle counter (grey)', (0.35, 0.36, 0.38))
+BLOCKS = [min(((a + b) / 2 for a, b in zip(mast_s, mast_s[1:])), key=lambda m: abs(m - x)) for x in (90.0, 500.0, 880.0)]
+n_sig = 0
+for s_b in BLOCKS:
+    for ti, (c_, sg, part_, dirn) in enumerate(((TRACKS[0], 1, part_t1, -1), (TRACKS[1], -1, part_t2, 1))):
+        nm_ = f'track {ti + 1}, st. {START_STATION + s_b:.0f}'
+        frb = frame(basis1, s_b); so = track_pt(s_b, c_, 0.0, 0.0)[1]
+        v_b = c_ + sg * 3.2; zg = section(s_b, lambda v, s=s_b: terrain_at(s_b, v))['zp'](v_b)
+        post = cyl(w3(frb, v_b, 0.0, zg - 0.8), w3(frb, v_b, 0.0, so + 3.0), 0.05, 8)
+        board = prism([(-0.25, -0.01), (0.25, -0.01), (0.25, 0.01), (-0.25, 0.01)], so + 2.35, so + 2.95, frb, v_b)
+        element('IfcSignal', f'ETCS stop marker board {nm_}', merge(post, board), part_, st_mb, 'VISUAL', 'ETCSMARKERBOARD',
+                psets={'Vispecta_Signalling': {'System': 'ETCS level 2, baseline 3', 'Type': 'ETCS stop marker (block boundary)', 'Track': ti + 1,
+                                               'Direction': 'rising stations' if dirn > 0 else 'falling stations', 'DistanceToTrackCentre_m': 3.2, **antaget}})
+        bal = []
+        for d_ in (3.0, 6.0):   # the group lies before the board in the running direction, on the sleepers between the rails
+            s_ = s_b - dirn * d_; fr_ = frame(basis1, s_); z_ = track_pt(s_, c_, 0.0, 0.0)[1] - 0.05
+            bal.append(prism([(-0.26, -0.18), (0.26, -0.18), (0.26, 0.18), (-0.26, 0.18)], z_ - 0.06, z_, fr_, c_))
+        element('IfcCommunicationsAppliance', f'Eurobalise group (2 balises) {nm_}', merge(*bal), part_, st_bal, 'TRANSPONDER',
+                psets={'Vispecta_Signalling': {'Type': 'Fixed Eurobalise group, 2 balises 3.0 m apart', 'Track': ti + 1, **antaget}})
+        ac = [prism([(-0.04, -0.12), (0.04, -0.12), (0.04, 0.12), (-0.04, 0.12)], so - 0.16, so - 0.04, frb, c_ + sg * 0.80),     # sensor on the outer rail
+              prism([(-0.20, -0.25), (0.20, -0.25), (0.20, 0.25), (-0.20, 0.25)], max(zg, so - 0.60), max(zg, so - 0.60) + 0.60, frb, c_ + sg * 2.40)]   # on the ballast slope           # trackside electronic unit
+        element('IfcSensor', f'Axle counter {nm_}', merge(*ac), part_, st_ac, 'WHEELSENSOR',
+                psets={'Vispecta_Signalling': {'Type': 'Double wheel sensor with trackside electronic unit', 'Track': ti + 1, **antaget}})
+        n_sig += 1
+print(f'signalling: {n_sig} marker boards with balise groups and axle counters at', [round(START_STATION + x) for x in BLOCKS])
+
 # ------------------------------------------------------------------ trees and the stream (landscape)
 CUR[0] = '09-Landskab'
 TREES = [(120, 30, 'Pedunculate oak (Quercus robur)', 14), (128, 37, 'Pedunculate oak (Quercus robur)', 12), (141, 31, 'Black alder (Alnus glutinosa)', 10),
@@ -2133,7 +2166,8 @@ TITLES = {'02-Spor': ('02-Track', 'Track'), '03-Jord': ('03-Earthworks', 'Earthw
           '11-Hoejspaending': ('11-Power-line', '132 kV overhead line (existing)'), '12-Vejbro': ('12-Road-bridge', 'Road bridge over the railway'),
           '13-Geoteknik': ('13-Geotechnics', 'Ground model (strata)'), '14-Ledninger': ('14-Utilities', 'Existing utilities'), '15-Brudlinjer': ('15-Breaklines', 'Breaklines of the corridor'),
           '16-Bygninger': ('16-Buildings', 'Buildings beside the line'),
-          '17-Byggeplads': ('17-Construction-site', 'Construction site (temporary, construction phase)')}
+          '17-Byggeplads': ('17-Construction-site', 'Construction site (temporary, construction phase)'),
+          '18-Sikring': ('18-Signalling', 'Signalling (ETCS level 2)')}
 TECH = 'Technical building (signalling and telecom)'
 tech_part = lambda word: (lambda T: [e for e in T[TECH] if word in e.Name])
 # (file, elements, name, id, type, start, finish, parent id); a summary task spans its subtasks
