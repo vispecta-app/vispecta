@@ -390,19 +390,32 @@ def hill(s):
 def terrain_at(s, v):
     return hill(s) - stream_dip(s) + height(s) - 2.6 - 0.9 * math.sin(2 * math.pi * s / 760.0) - 0.4 * math.sin(2 * math.pi * s / 230.0) + 0.012 * v
 
-# a wet stormwater basin on the left side before the cutting; the ditch wells there drain into it
-BS_S0, BS_S1, BS_V0, BS_V1 = 770.0, 840.0, 20.0, 39.0   # top edge (rim) in stations and offsets; clear of the gas main at 43 m
-BS_D, BS_SL, BS_WET = 2.0, 3.0, 0.60                       # depth below the rim, side slopes 1:3, permanent water depth
-BS_RIM = min(terrain_at(s_, v_) for s_ in (BS_S0, BS_S1) for v_ in (BS_V0, BS_V1))
+# a wet stormwater basin right of the line just upstream of the stream (its receiving water); the right ditch wells drain
+# into it. Natural outline (a wobbly ellipse), slopes 1:3; the rim level is the lowest terrain on the outline.
+BS_C, BS_AX = (158.0, -35.5), (30.0, 11.5)                  # centre (station, offset) and semi-axes along / across the line
+BS_D, BS_SL = 2.20, 3.0                                     # depth below the rim, side slopes 1:3
+def bs_wob(t):
+    return 1.0 + 0.10 * math.sin(2 * t + 0.6) + 0.06 * math.sin(3 * t + 1.9)
+def bs_R(t):   # rim radius in the direction t (radians from +s towards +v)
+    return bs_wob(t) * BS_AX[0] * BS_AX[1] / math.hypot(BS_AX[1] * math.cos(t), BS_AX[0] * math.sin(t))
+_rim_pts = [(BS_C[0] + bs_R(2 * math.pi * k / 72) * math.cos(2 * math.pi * k / 72), BS_C[1] + bs_R(2 * math.pi * k / 72) * math.sin(2 * math.pi * k / 72)) for k in range(72)]
+BS_S0, BS_S1 = min(p[0] for p in _rim_pts), max(p[0] for p in _rim_pts)
+BS_V0, BS_V1 = min(p[1] for p in _rim_pts), max(p[1] for p in _rim_pts)
+BS_RIM = min(terrain_at(*p) for p in _rim_pts)
 def basin_z(s, v):   # the basin surface, or None outside the rim
-    d = min(v - BS_V0, BS_V1 - v, s - BS_S0, BS_S1 - s)
+    ds, dv = s - BS_C[0], v - BS_C[1]; d = bs_R(math.atan2(dv, ds)) - math.hypot(ds, dv)
     return None if d <= 0 else max(BS_RIM - BS_D, BS_RIM - d / BS_SL)
 def ground(s, v):    # the finished terrain outside the corridor (with the basin dug in)
     z = terrain_at(s, v); b = basin_z(s, v)
     return z if b is None else min(z, b)
+# the permanent water level is set by the outlet invert, which must lie above the stream bed (0.15 m) with the pipe's fall
+BS_ZST = terrain_at(STREAM[0], BS_C[1]) - STREAM[2]
+BS_ZW = max(BS_RIM - BS_D + 0.90, BS_ZST + 0.15 + 0.25)
+BS_EXTRA = [x + 0.0 for x in range(int(BS_S0) - 2, int(BS_S1) + 3) if x % STEP]   # 1 m stations over the basin for its curved edge
 
 # ------------------------------------------------------------------ meshes
-stations = sorted(set([i * STEP for i in range(int(TOTAL1 / STEP))] + [TOTAL1, BR_S0, BR_S1, BR_S0 - LOZ, BR_S1 + LOZ, BR_S0 - FILTER_W, BR_S1 + FILTER_W, 198.0, 212.0]))
+BS_INLETS = []   # (station, offset, z) where well outlet pipes end in the basin
+stations = sorted(set([i * STEP for i in range(int(TOTAL1 / STEP))] + BS_EXTRA + [TOTAL1, BR_S0, BR_S1, BR_S0 - LOZ, BR_S1 + LOZ, BR_S0 - FILTER_W, BR_S1 + FILTER_W, 198.0, 212.0]))
 frames = [frame(basis1, s) for s in stations]
 secs = [section(s, lambda v, s=s: terrain_at(s, v)) for s in stations]
 
@@ -714,8 +727,12 @@ for side, name in (('left', 'Track ditch left'), ('right', 'Track ditch right'))
                                              'Grating': 'Domed, bar spacing 25–50 mm', 'Station': round(START_STATION + stations[i], 1)}})
         # outlet pipe (PVC ø200) from the well, 12 m out at right angles with a fall of 5 permille, to the recipient (field drain)
         z_in = zc - WELL_H + 0.25
-        into_basin = side == 'left' and BS_S0 < stations[i] < BS_S1
-        v_end = BS_V0 + min(BS_D, BS_RIM - (zc - WELL_H + 0.25)) * BS_SL + 0.3 if into_basin else pr[3][0] + sgn * 12.0   # ends in the basin slope
+        v_end = pr[3][0] + sgn * 12.0; into_basin = False
+        if side == 'right' and BS_S0 < stations[i] < BS_S1:
+            for j in range(1, 80):   # march out until the pipe meets the basin slope
+                v_ = pr[3][0] - 0.5 * j; zb_ = basin_z(stations[i], v_)
+                if zb_ is not None and zb_ <= z_in - 0.005 * abs(v_ - vc) + 0.10:
+                    v_end, into_basin = v_ - 0.3, True; BS_INLETS.append((stations[i], v_end, zb_)); break
         L_ = abs(v_end - vc)
         element('IfcPipeSegment', f'Outlet pipe ø200 from the well at st. {START_STATION + stations[i]:.0f} to the receiving water', cyl(w3(fr, vc, 0, z_in), w3(fr, v_end, 0, z_in - 0.005 * L_), 0.1, 10),
                 part_drain, style('Outlet pipe (PVC)', (0.72, 0.40, 0.22)), 'RIGIDSEGMENT',
@@ -734,7 +751,7 @@ for side, name in (('left', 'Track ditch left'), ('right', 'Track ditch right'))
 
 # ------------------------------------------------------------------ terrain with the ditches cut in
 CUR[0] = '08-Terraen'
-vs = sorted(set([VR + i * 5.0 - 55.0 for i in range(23)] + [BS_V0 + i * 1.0 for i in range(int(BS_V1 - BS_V0) + 1)]))
+vs = sorted(set([VR + i * 5.0 - 55.0 for i in range(23)] + [math.floor(BS_V0) + i * 1.0 for i in range(int(BS_V1 - BS_V0) + 3)]))
 L_in = min(p[0][0] for p in ditch['left']['prof']); L_out = max(p[3][0] for p in ditch['left']['prof'])
 R_in = max(p[0][0] for p in ditch['right']['prof']); R_out = min(p[3][0] for p in ditch['right']['prof'])
 far_l = [v for v in sorted(vs, reverse=True) if v > L_out + 0.5]
@@ -744,7 +761,7 @@ tp, tt = [], []
 terrain_rows = []   # (v, z) per station, also the top of the ground model
 for k, (fr, s) in enumerate(zip(frames, stations)):
     row = [(v, ground(s, v)) for v in far_l] + ditch['left']['prof'][k][::-1] + [(v, min(terrain_at(s, v), zsub(k, v))) for v in mid] \
-        + ditch['right']['prof'][k] + [(v, terrain_at(s, v)) for v in far_r]
+        + ditch['right']['prof'][k] + [(v, ground(s, v)) for v in far_r]
     terrain_rows.append(row)
     for v, z in row: tp.append(world(fr, v, z))
 nv = len(far_l) + len(mid) + len(far_r) + 8
@@ -1386,51 +1403,112 @@ for side, c in cutw.items():
     CUR[0] = '03-Jord'
 print('sheet pile walls: anchors', n_anc)
 
-# ------------------------------------------------------------------ stormwater basin (wet), left of the line before the cutting
+# ------------------------------------------------------------------ stormwater basin (wet), right of the line by the stream
 CUR[0] = '04-Afvanding'
-bs_sts = sorted(set([BS_S0 + 0.05, BS_S0 + BS_D * BS_SL, BS_S1 - BS_D * BS_SL, BS_S1 - 0.05] + [x for x in stations if BS_S0 < x < BS_S1]))
-bs_frs = [frame(basis1, x) for x in bs_sts]
-def bs_sec(s_, top=BS_RIM):   # cross section of the basin below the level top: top (left, right), then the bottom (right, left)
-    zb = basin_z(s_, (BS_V0 + BS_V1) / 2); w_ = (BS_RIM - zb) * BS_SL; w0 = (BS_RIM - top) * BS_SL
-    return [(BS_V0 + w0, top), (BS_V1 - w0, top), (BS_V1 - w_, zb), (BS_V0 + w_, zb)]
-zw_bs = BS_RIM - BS_D + BS_WET; dw_ = (BS_D - BS_WET) * BS_SL
-vol_ = sum((b - a) * 0.5 * (sum((p[0] * q[1] - q[0] * p[1]) for p, q in zip(bs_sec(a), bs_sec(a)[1:] + bs_sec(a)[:1])) + sum((p[0] * q[1] - q[0] * p[1]) for p, q in zip(bs_sec(b), bs_sec(b)[1:] + bs_sec(b)[:1]))) / 2
-           for a, b in zip(bs_sts, bs_sts[1:]))
-a_bs = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Stormwater basin st. {START_STATION + BS_S0:.0f}–{START_STATION + BS_S1:.0f} (wet, slopes 1:3)', predefined_type='USERDEFINED')
+W_ = lambda s_, v_, z_: world(frame(basis1, s_), v_, z_)
+def bs_pt(t, r, z=None):   # station/offset of the point at angle t, distance r from the centre
+    return BS_C[0] + r * math.cos(t), BS_C[1] + r * math.sin(t)
+NT = 72; TS = [2 * math.pi * k / NT for k in range(NT)]
+r_w = lambda t: bs_R(t) - (BS_RIM - BS_ZW) * BS_SL   # water line radius
+# permanent pool: flat top at the water level, bottom on the basin surface (polar mesh)
+JR = 8; pp, pt_ = [W_(*BS_C, BS_ZW)], []
+for t in TS: pp.append(W_(*bs_pt(t, r_w(t)), BS_ZW))
+cb = len(pp); pp.append(W_(*BS_C, BS_RIM - BS_D))
+for j in range(1, JR + 1):
+    for t in TS:
+        s_, v_ = bs_pt(t, r_w(t) * j / JR); pp.append(W_(s_, v_, min(BS_ZW - 0.01, basin_z(s_, v_))))
+for k in range(NT):
+    k2 = (k + 1) % NT
+    pt_.append((0, 1 + k, 1 + k2))                                     # top
+    pt_.append((cb, cb + 1 + k2, cb + 1 + k))                           # bottom centre fan
+    for j in range(1, JR):
+        a0, b0 = cb + 1 + (j - 1) * NT, cb + 1 + j * NT
+        pt_ += [(a0 + k, a0 + k2, b0 + k2), (a0 + k, b0 + k2, b0 + k)]
+    o_ = cb + 1 + (JR - 1) * NT
+    pt_ += [(1 + k, o_ + k, o_ + k2), (1 + k, o_ + k2, 1 + k2)]        # thin side at the water line
+vol_ = 0.0
+for i_ in range(int(BS_S0), int(BS_S1) + 1):
+    for j_ in range(int(BS_V0), int(BS_V1) + 1):
+        zb_ = basin_z(i_ + 0.5, j_ + 0.5)
+        if zb_ is not None: vol_ += max(0.0, terrain_at(i_ + 0.5, j_ + 0.5) - zb_)
+area_w = 0.5 * sum(r_w(t) ** 2 for t in TS) * 2 * math.pi / NT
+a_bs = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Stormwater basin st. {START_STATION + BS_S0:.0f}–{START_STATION + BS_S1:.0f} (wet, natural outline, slopes 1:3)', predefined_type='USERDEFINED')
 a_bs.ObjectType = 'STORMWATERBASIN'
 run('geometry.edit_object_placement', product=a_bs); run('spatial.assign_container', products=[a_bs], relating_structure=part_drain); fagtag(a_bs)
-bs_ps = {'Volume_excavated_m3': round(abs(vol_)), 'Depth_m': BS_D, 'SideSlope': f'1:{BS_SL:.0f}', 'PermanentWaterDepth_m': BS_WET,
-         'RimLevel_m': round(BS_RIM, 2), 'PermanentWaterLevel_m': round(zw_bs, 2), 'Inflow': 'Track ditch wells left (incl. the cutting drains)',
-         'Outflow': 'Throttled (1 l/s per ha) to the receiving water', **antaget}
-w_sts = sorted(set([BS_S0 + dw_ + 0.05, BS_S1 - dw_ - 0.05] + [x for x in bs_sts if BS_S0 + dw_ + 0.05 < x < BS_S1 - dw_ - 0.05]))
-fs_ = [(BS_S0 - 2.0, BS_V0 - 2.0), (BS_S1 + 2.0, BS_V0 - 2.0), (BS_S1 + 2.0, BS_V1 + 2.2), (BS_S0 - 2.0, BS_V1 + 2.2)]   # the throttle well inside
-f_pts = []
-for (s0_, v0_), (s1_, v1_) in zip(fs_, fs_[1:] + fs_[:1]):
-    n_ = max(1, round(math.hypot(s1_ - s0_, v1_ - v0_) / 2.5))
-    f_pts += [(s0_ + (s1_ - s0_) * j / n_, v0_ + (v1_ - v0_) * j / n_) for j in range(n_)]
+bs_ps = {'Volume_excavated_m3': round(vol_), 'Depth_m': BS_D, 'SideSlope': f'1:{BS_SL:.0f}', 'PermanentWaterDepth_m': round(BS_ZW - (BS_RIM - BS_D), 2),
+         'PermanentWaterArea_m2': round(area_w), 'RimLevel_m': round(BS_RIM, 2), 'PermanentWaterLevel_m': round(BS_ZW, 2),
+         'Inflow': 'Track ditch wells right', 'Outflow': 'Throttled (1 l/s per ha) to the stream at 12+205', **antaget}
+els_bs = [element('IfcEarthworksElement', f'Stormwater basin: permanent pool (water depth {BS_ZW - (BS_RIM - BS_D):.2f} m)', (pp, pt_), part_drain,
+                  style('Water', (0.35, 0.60, 0.85)), None, 'STORMWATERBASIN', psets={'Vispecta_Drainage': bs_ps})]
+# reed belt on the slope just above the water line (planted, 2.5 m wide), as a surface lying on the slope
+rp, rt = [], []
+for t in TS:
+    for r_ in (r_w(t) - 0.6, r_w(t) + 0.8, r_w(t) + 2.5):
+        s_, v_ = bs_pt(t, r_); zb_ = basin_z(s_, v_); rp.append(W_(s_, v_, (zb_ if zb_ is not None else BS_RIM) + 0.05))
+for k in range(NT):
+    k2 = (k + 1) % NT
+    for j in range(2):
+        rt += [(3 * k + j, 3 * k2 + j, 3 * k2 + j + 1), (3 * k + j, 3 * k2 + j + 1, 3 * k + j + 1)]
+els_bs.append(element('IfcGeographicElement', 'Stormwater basin: reed belt at the water line (Phragmites, planted)', (rp, rt), part_drain, style('Reeds', (0.45, 0.58, 0.30)), 'USERDEFINED', 'REEDBELT', closed=False,
+                      psets={'Vispecta_Landscape': {'Planting': 'Common reed and sedges, 4 plants per m²', 'Width_m': 2.5, **antaget}}))
+# sediment forebay: a submerged stone berm across the basin near the upstream end, 0.15 m under the water level
+s_b = BS_S0 + 0.28 * (BS_S1 - BS_S0); fr_b = frame(basis1, s_b)
+v_b = [v_ for v_ in [BS_V0 + 0.25 * j for j in range(int((BS_V1 - BS_V0) / 0.25) + 1)] if basin_z(s_b, v_) is not None and basin_z(s_b, v_) < BS_ZW - 0.25]
+z_bt = BS_ZW - 0.15
+berm = xloft(fr_b, [(v_, [(-1.6, min(basin_z(s_b - 1.6, v_) or BS_RIM, z_bt) - 0.05), (1.6, min(basin_z(s_b + 1.6, v_) or BS_RIM, z_bt) - 0.05), (0.4, z_bt), (-0.4, z_bt)]) for v_ in v_b])
+els_bs.append(element('IfcEarthworksFill', 'Stormwater basin: stone berm of the sediment forebay (fieldstone 100–300 mm)', berm, part_drain, style('Fieldstone (riprap)', (0.55, 0.53, 0.50)), 'USERDEFINED', 'BERM',
+                      psets={'Vispecta_Drainage': {'CrestLevel_m': round(z_bt, 2), 'Stone_mm': '100–300', **antaget}}))
+# the right track ditch is led into the basin by an inlet well in the ditch near the downstream end (the rest flows to the stream)
+k_iw = k_at(BS_S1 - 12.0); s_iw = stations[k_iw]; pr_iw = ditch['right']['prof'][k_iw]
+v_iw = (pr_iw[1][0] + pr_iw[2][0]) / 2; z_iwt = min(pr_iw[1][1], pr_iw[2][1]); fr_iw = frames[k_iw]; z_iin = z_iwt - 0.90
+els_bs.append(element('IfcDistributionChamberElement', f'Stormwater basin: inlet well in the right ditch st. {START_STATION + s_iw:.0f} (ø600 with sand trap and domed grating)',
+                      cyl(w3(fr_iw, v_iw, 0, z_iwt - 1.30), w3(fr_iw, v_iw, 0, z_iwt + 0.05), 0.30, 16), part_drain, style('Well (PE/concrete)', (0.30, 0.30, 0.32)), 'SUMP'))
+for j in range(1, 120):
+    v_ = v_iw - 0.5 * j; zb_ = basin_z(s_iw, v_)
+    if zb_ is not None and zb_ <= z_iin - 0.005 * abs(v_ - v_iw) + 0.10:
+        BS_INLETS.append((s_iw, v_ - 0.3, zb_)); break
+v_ie = BS_INLETS[-1][1]
+els_bs.append(element('IfcPipeSegment', f'Stormwater basin: inlet pipe PVC ø315 from the ditch at st. {START_STATION + s_iw:.0f}', cyl(w3(fr_iw, v_iw, 0, z_iin), w3(fr_iw, v_ie, 0, z_iin - 0.005 * abs(v_ie - v_iw)), 0.16, 12),
+                      part_drain, style('Outlet pipe (PVC)', (0.72, 0.40, 0.22)), 'RIGIDSEGMENT', psets={'Vispecta_Drainage': {'Fall': '5 o/oo', **antaget}}))
+# riprap pads where the inlet pipes end in the basin slope
+for k_, (s_i, v_i, z_i) in enumerate(BS_INLETS):
+    fr_i = frame(basis1, s_i)
+    pad = xloft(fr_i, [(v_, [(-1.0, (ground(s_i - 1.0, v_)) - 0.25), (1.0, ground(s_i + 1.0, v_) - 0.25), (1.0, ground(s_i + 1.0, v_) + 0.05), (-1.0, ground(s_i - 1.0, v_) + 0.05)]) for v_ in (v_i + 0.6, v_i - 0.4, v_i - 1.4, v_i - 2.4)])
+    els_bs.append(element('IfcCovering', f'Stormwater basin: riprap at inlet {k_ + 1} (st. {START_STATION + s_i:.0f})', pad, part_drain, style('Fieldstone (riprap)', (0.55, 0.53, 0.50)), 'USERDEFINED', 'RIPRAP'))
+# throttle well beyond the downstream rim, outlet pipe to the stream; emergency overflow channel lined with riprap beside it
+t_o = 0.0; R_o = bs_R(t_o); s_tw, v_tw = BS_C[0] + R_o + 1.6, BS_C[1]; z_tw = terrain_at(s_tw, v_tw)
+s_st = STREAM[0] - STREAM[1] / 2 - 0.4                                   # stream bed edge
+tw = cyl(W_(s_tw, v_tw, BS_ZW - 0.55), W_(s_tw, v_tw, z_tw + 0.05), 0.55, 16)
+pipe_in = cyl(W_(BS_C[0] + r_w(t_o) - 0.8, v_tw, BS_ZW - 0.05), W_(s_tw, v_tw, BS_ZW - 0.06), 0.08, 10)
+pipe_out = cyl(W_(s_tw, v_tw, BS_ZW - 0.20), W_(s_st, v_tw, BS_ZW - 0.20 - 0.005 * (s_st - s_tw)), 0.08, 10)
+els_bs += [element('IfcDistributionChamberElement', 'Stormwater basin: throttle well ø1000 with vortex flow control', tw, part_drain, style('Well (PE/concrete)', (0.30, 0.30, 0.32)), 'MANHOLE',
+                   psets={'Vispecta_Drainage': {'InnerDiameter_mm': 1000, 'FlowControl': 'Vortex, 1 l/s per ha', 'InletInvert_m': round(BS_ZW - 0.05, 2), **antaget}}),
+           element('IfcPipeSegment', 'Stormwater basin: outlet pipe PVC ø160 (basin → throttle well → stream)', merge(pipe_in, pipe_out), part_drain, style('Outlet pipe (PVC)', (0.72, 0.40, 0.22)), 'RIGIDSEGMENT')]
+v_ov = BS_C[1] + 4.0; s_ov0 = BS_C[0] + bs_R(math.atan2(4.0, R_o)) - 2.5
+ov_sts = [s_ov0 + 1.0 * j for j in range(int(s_st - s_ov0) + 1)]
+ov = gloft('p', ov_sts, [frame(basis1, x) for x in ov_sts], [{'p': [(v_ov - 1.5, ground(x, v_ov - 1.5) + 0.05), (v_ov + 1.5, ground(x, v_ov + 1.5) + 0.05), (v_ov + 1.5, ground(x, v_ov + 1.5) - 0.25), (v_ov - 1.5, ground(x, v_ov - 1.5) - 0.25)]} for x in ov_sts])
+els_bs.append(element('IfcCovering', 'Stormwater basin: emergency overflow to the stream, riprap lined (3.0 m wide)', ov, part_drain, style('Fieldstone (riprap)', (0.55, 0.53, 0.50)), 'USERDEFINED', 'RIPRAP',
+                      psets={'Vispecta_Drainage': {'OverflowLevel_m': round(BS_RIM - 0.20, 2), **antaget}}))
+# fence 2.5 m outside the rim (the throttle well inside), posts about every 2.5 m
+ring_ = []
+for k in range(360):
+    t = 2 * math.pi * k / 360; ring_.append(bs_pt(t, bs_R(t) + (3.0 if abs(math.remainder(t, 2 * math.pi)) < 0.25 else 2.5)))
+f_pts, acc = [ring_[0]], 0.0
+for p0, p1 in zip(ring_, ring_[1:] + ring_[:1]):
+    acc += math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+    if acc >= 2.5: f_pts.append(p1); acc = 0.0
 f_pts.append(f_pts[0])
-f_base = [world(frame(basis1, x), v, terrain_at(x, v)) for x, v in f_pts]
+f_base = [W_(x, v, terrain_at(x, v)) for x, v in f_pts]
 fence_bs = [cyl(p, (p[0], p[1], p[2] + 1.2), 0.03, 6) for p in f_base[:-1]] + [tube([(p[0], p[1], p[2] + h) for p in f_base], 0.012, 4) for h in (0.15, 0.65, 1.15)]
-s_m = (BS_S0 + BS_S1) / 2; fr_m = frame(basis1, s_m); v_tw = BS_V1 + 1.2; z_tw = terrain_at(s_m, v_tw)
-z_out = zw_bs - 0.30
-tw = merge(cyl(w3(fr_m, v_tw, 0, z_out - 0.40), w3(fr_m, v_tw, 0, z_tw + 0.05), 0.55, 16))
-# the excavation is dug into the terrain surface; as an element only the permanent pool is shown (a solid of water)
-place(a_bs, [element('IfcEarthworksElement', f'Stormwater basin: permanent pool (water depth {BS_WET:.2f} m)', gloft('p', w_sts, [frame(basis1, x) for x in w_sts], [{'p': bs_sec(x, zw_bs)} for x in w_sts]), part_drain,
-                     style('Water', (0.35, 0.60, 0.85)), None, 'STORMWATERBASIN', psets={'Vispecta_Drainage': bs_ps}),
-             element('IfcDistributionChamberElement', 'Stormwater basin: throttle well ø1000 with vortex flow control and overflow', tw, part_drain, style('Well (PE/concrete)', (0.30, 0.30, 0.32)), 'MANHOLE',
-                     psets={'Vispecta_Drainage': {'InnerDiameter_mm': 1000, 'FlowControl': 'Vortex, 1 l/s per ha', 'OverflowLevel_m': round(BS_RIM - 0.30, 2), **antaget}}),
-             element('IfcPipeSegment', 'Stormwater basin: outlet pipe PVC ø160 (basin → throttle well → receiving water)',
-                     merge(cyl(w3(fr_m, BS_V1 - dw_ + 1.0, 0, z_out), w3(fr_m, v_tw, 0, z_out - 0.01), 0.08, 10),
-                           cyl(w3(fr_m, v_tw, 0, z_out - 0.40), w3(fr_m, V_L, 0, z_out - 0.40 - 0.005 * (V_L - v_tw)), 0.08, 10)), part_drain,
-                     style('Outlet pipe (PVC)', (0.72, 0.40, 0.22)), 'RIGIDSEGMENT'),
-             element('IfcRailing', 'Stormwater basin: fence (h = 1.20 m, posts every 2.5 m)', merge(*fence_bs), part_drain, style('Fence (steel, galvanised)', (0.62, 0.64, 0.66)), 'FENCE')])
-print(f'stormwater basin: {abs(vol_):.0f} m3 dug, rim {BS_RIM:.2f}, water {zw_bs:.2f}')
+els_bs.append(element('IfcRailing', 'Stormwater basin: fence (h = 1.20 m, posts every 2.5 m)', merge(*fence_bs), part_drain, style('Fence (steel, galvanised)', (0.62, 0.64, 0.66)), 'FENCE'))
+place(a_bs, els_bs)
+print(f'stormwater basin: {vol_:.0f} m3 dug, rim {BS_RIM:.2f}, water {BS_ZW:.2f} (depth {BS_ZW - BS_RIM + BS_D:.2f}), stream bed {BS_ZST:.2f}, inlets {len(BS_INLETS)}, st {BS_S0:.0f}-{BS_S1:.0f} v {BS_V0:.1f}..{BS_V1:.1f}')
 
 # ------------------------------------------------------------------ boundary fences of the railway (outside the ditches, 3 m)
 CUR[0] = '03-Jord'
 n_fp = 0
 for side, sg in (('left', 1), ('right', -1)):
-    runs_ = [[i for i in r if i < FILL_N] for r in ([i for i in range(len(stations)) if stations[i] <= BR_S0 - 3], [i for i in range(len(stations)) if stations[i] >= BR_S1 + 3])]
+    runs_ = [[i for i in r if i < FILL_N and stations[i] not in BS_EXTRA] for r in ([i for i in range(len(stations)) if stations[i] <= BR_S0 - 3], [i for i in range(len(stations)) if stations[i] >= BR_S1 + 3])]
     parts_ = []
     for r in runs_:
         base_ = [world(frames[i], ditch[side]['prof'][i][3][0] + sg * 3.0, terrain_at(stations[i], ditch[side]['prof'][i][3][0] + sg * 3.0)) for i in r]
