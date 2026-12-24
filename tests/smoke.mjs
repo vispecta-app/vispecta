@@ -1038,6 +1038,36 @@ async function main() {
     const same = (a) => JSON.stringify(a) === JSON.stringify(cpSrc.rows);
     check('copy a property set to IfcProject and IfcSite (Pset_ warning shown)', cpWarn && same(cp.project) && same(cp.site) && cp.sites >= 1, `${cpSrc.pset}: ${JSON.stringify({ project: !!cp.project, site: !!cp.site, sites: cp.sites })}`);
     check('copy again merges; into another model; kept when saved and opened again', cp.again.merged === 1 && cp.again.created === 0 && cp.cross.created === 1 && cp.cross.rows === cpSrc.rows.length && same(cp.reopened), JSON.stringify({ again: cp.again, cross: cp.cross, reopened: !!cp.reopened }));
+    // a length copied from a model in mm to one in m is converted (5000 mm -> 5 m), not taken as 5000 m
+    const cpUnits = await page.evaluate(() => {
+      const ms = window.onlineIfc.viewer.models.filter((x) => x.copyPropertySet && x.units?.LENGTHUNIT === 'mm');
+      if (ms.length < 2) return { why: 'two models in mm' };
+      const [src, dst] = ms, api = src.api, mid = src.modelID;
+      const psets = api.GetLineIDsWithType(mid, api.GetTypeCodeFromName('IFCPROPERTYSET'));
+      let hit = null;
+      for (let i = 0; i < psets.size() && !hit; i++) {
+        const ps = api.GetLine(mid, psets.get(i), false);
+        for (const h of ps.HasProperties || []) {
+          const p = api.GetLine(mid, h.value, false);
+          if (/LENGTHMEASURE$/.test(p?.NominalValue?.name || '') && !p.Unit && Number(p.NominalValue.value) > 0) { hit = { ps: ps.expressID, name: p.Name.value, v: Number(p.NominalValue.value) }; break; }
+        }
+      }
+      if (!hit) return { why: 'no length property' };
+      const units = dst.units, pos = dst.editPos;
+      dst.units = { ...units, LENGTHUNIT: 'm' };
+      try {
+        dst.copyPropertySet({ model: src, psetId: hit.ps }, 'Smoke units', [dst.tree.expressID]);
+        const d = dst.api, ps = d.GetLineIDsWithType(dst.modelID, d.GetTypeCodeFromName('IFCPROPERTYSET'));
+        let got = null;
+        for (let i = 0; i < ps.size(); i++) {
+          const q = d.GetLine(dst.modelID, ps.get(i), false);
+          if (q.Name?.value !== 'Smoke units') continue;
+          for (const h of q.HasProperties) { const p = d.GetLine(dst.modelID, h.value, false); if (p.Name.value === hit.name) got = Number(p.NominalValue.value); }
+        }
+        return { from: hit.v, got };
+      } finally { dst.units = units; dst.rewindEdits(pos); }
+    });
+    check('copy a property set to a model in other units: a length is converted', Math.abs(cpUnits.got - cpUnits.from / 1000) < 1e-9, JSON.stringify(cpUnits));
     // ---------------------------------------------------------------- standard property set from a template, undo and redo (#343)
     await page.waitForSelector('#std-pset-btn');
     await page.click('#std-pset-btn');

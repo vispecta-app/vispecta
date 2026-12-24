@@ -2041,7 +2041,10 @@ export class IfcModel {
       const n = fmtValue(p?.Name);
       if (!KINDS[kind] || !n) { skipped++; continue; }
       const [valueKey, refKey] = KINDS[kind];
-      props.push({ name: n, kind, desc: p.Description?.value ?? null, value: p[valueKey] ?? null, ref: same ? p[refKey] ?? null : null });
+      // from another model, a length, area or volume without its own unit is in that model's unit: converted to this one's
+      let value = p[valueKey] ?? null;
+      if (!same && !p.Unit && value) value = Array.isArray(value) ? value.map((v) => this.#inMyUnits(src, v)) : this.#inMyUnits(src, value);
+      props.push({ name: n, kind, desc: p.Description?.value ?? null, value, ref: same ? p[refKey] ?? null : null });
     }
     if (!props.length) throw new Error(t('cp.nothing'));
     const ident = (x) => api.CreateIfcType(mid, WebIFC.IFCIDENTIFIER, x);
@@ -2094,6 +2097,16 @@ export class IfcModel {
     const count = missing.length + [...merged].reduce((n, pid) => n + (index.psetToElements.get(pid) || []).filter((e) => want.has(e)).length, 0);
     this.#touch(t('chg.copyPset', { pset: name, n: count }));
     return { props: props.length, skipped, created: missing.length, merged: count - missing.length, others };
+  }
+
+  /** A measure value of model `src` (IfcLengthMeasure 5000 in mm) in this model's unit (5 in m); other values as they are. */
+  #inMyUnits(src, v) {
+    const ut = MEASURE_UNITS[v?.name];
+    if (!/^(LENGTH|AREA|VOLUME)UNIT$/.test(ut || '')) return v;
+    const a = siScale(src.units[ut]), b = siScale(this.units[ut]);
+    const x = Number(v._representationValue ?? v.value);
+    if (!a || !b || a === b || !Number.isFinite(x)) return v;
+    return this.api.CreateIfcType(this.modelID, this.api.GetTypeCodeFromName(v.name), x * (a / b));
   }
 
   /** The classes an element of this model can get (#331), e.g. ['IfcActuator', …]. */
@@ -2335,6 +2348,14 @@ const SI_NAME = {
   METRE: 'm', SQUARE_METRE: 'm²', CUBIC_METRE: 'm³', GRAM: 'g', SECOND: 's', RADIAN: 'rad', DEGREE_CELSIUS: '°C',
   KELVIN: 'K', NEWTON: 'N', PASCAL: 'Pa', WATT: 'W', JOULE: 'J', VOLT: 'V', AMPERE: 'A', HERTZ: 'Hz', LUMEN: 'lm', LUX: 'lx',
 };
+
+/** Metres (m², m³) in one unit of an SI symbol from siSymbol: mm -> 0.001, cm² -> 0.0001; null for other units. */
+export function siScale(sym) {
+  const m = /^(da|[khdcmµ])?m([²³]?)$/.exec(sym || '');
+  if (!m) return null;
+  const p = m[1] ? { da: 10, k: 1e3, h: 1e2, d: 0.1, c: 0.01, m: 1e-3, µ: 1e-6 }[m[1]] : 1;
+  return p ** (m[2] === '²' ? 2 : m[2] === '³' ? 3 : 1);
+}
 
 function siSymbol(prefix, name) {
   const p = prefix ? SI_PREFIX[prefix] ?? '' : '';
