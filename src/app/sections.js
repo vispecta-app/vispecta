@@ -384,7 +384,7 @@ function keyPlan(pl) {
     for (const x of [b.min.x, b.max.x]) for (const z of [b.min.z, b.max.z]) { const q = viewer.toIfc(new THREE.Vector3(x, b.min.y, z)); xs.push(q.x); ys.push(q.y); }
     boxes.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
   }
-  const lines = allAlignments().map((al) => al.poly.map((q) => [q[0], q[1]]));
+  const lines = allAlignments().filter((al) => !al.hidden).map((al) => al.poly.map((q) => [q[0], q[1]])); // hidden ones (#89) as in 3D
   // size of the key plan: the cut line is drawn in proportion to it
   const xs = [], ys = [];
   for (const b of boxes) xs.push(b[0], b[2]), ys.push(b[1], b[3]);
@@ -467,6 +467,7 @@ function planAlignmentMarks(box) {
   const pad = 0.1 * Math.max(w, hgt, 1);
   const b = { minX: box.minX - pad, maxX: box.maxX + pad, minY: box.minY - pad, maxY: box.maxY + pad };
   for (const al of allAlignments()) {
+    if (al.hidden) continue; // hidden in 3D (#89): not drawn either, as on plan sheets
     // runs of the polyline inside the box, as [point, distance along]
     const runs = [];
     let run = null;
