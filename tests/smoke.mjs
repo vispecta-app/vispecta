@@ -3290,6 +3290,9 @@ ENDSEC;
         const two = toDxf({ bounds: { minX: 0, minY: 0, maxX: 300, maxY: 10 }, layers: new Map(), marks: [{ text: 'A', at: [50, 0], dy: 3.2, size: 2.4, anchor: 'middle' }, { text: 'B', at: [50, 0], dx: 2, dy: 6.4, size: 2 }] }, { title: 'T', subtitle: 'S' }, { scale: 500 }).split('\r\n');
         const txts = two.flatMap((v, i) => (v === 'TEXT' && two[i + 2] === 'ANNOTATION' ? [[+two[i + 4], +two[i + 6], +two[i + 8]]] : []));
         check('DXF: texts keep their offset on paper and the size of the chosen scale', JSON.stringify(txts) === JSON.stringify([[50, -1.6, 1.2], [51, -3.2, 1]]), JSON.stringify(txts));
+        // on a plan sheet turned 90°, "down on paper" is +x in the plan
+        const turned = sectionInPlan({ sheet: { c: [100, 200], ang: Math.PI / 2, w: 10, h: 5 }, layers: new Map(), marks: [{ text: 'N', at: [0, 0], dy: 2, size: 2 }] }, 1000).marks[0];
+        check('plan sheets in DXF: a text offset on paper turns with its sheet', Math.abs(turned.at[0] - 102) < 1e-9 && Math.abs(turned.at[1] - 200) < 1e-9 && !turned.dy, JSON.stringify(turned));
       }
       check('DWG/DXF: mirrored arcs, circles and polylines (extrusion 0, 0, -1) in their place, not at -X', xs.length > 0 && Math.min(...xs) >= 699995 - 1e-6 && Math.max(...xs) <= 700020 + 1e-6, `${Math.min(...xs)}…${Math.max(...xs)}`);
       // arcs and ellipses with huge or infinite angles must not hang the worker (#196); a quarter arc keeps its 18 segments
