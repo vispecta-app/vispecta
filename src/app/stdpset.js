@@ -62,6 +62,8 @@ export async function openStdPset(commit) {
   const tbody = h('tbody');
   const run = h('button', { class: 'btn primary', id: 'sp-run', text: t('edit.applyTo', { n: fmtNum(count) }), disabled: true });
   let rows = [];
+  // a length is typed in the model's unit (mm in many models): shown when all selected models agree
+  const unit = (type) => { const u = new Set(sel.map(([m]) => m.unitOf?.(type) || '')); return u.size === 1 ? [...u][0] : ''; };
 
   function fillList() {
     const q = search.value.trim().toLowerCase();
@@ -80,7 +82,7 @@ export async function openStdPset(commit) {
       const bool = /^Ifc(Boolean|Logical)$/.test(type);
       const input = values || bool
         ? h('select', {}, h('option', { value: '', text: '—' }), (values || ['true', 'false']).map((v) => h('option', { value: v, text: bool ? t(`val.${v}`) : v })))
-        : h('input', { type: 'text', placeholder: calc ? t('sp.calc') : type.replace(/^Ifc|Measure$/g, '') });
+        : h('input', { type: 'text', placeholder: calc ? t('sp.calc') : type.replace(/^Ifc|Measure$/g, '') + (unit(type) ? ` (${unit(type)})` : '') });
       // a value ticks its property; an emptied one stays ticked (it is added without a value)
       input.addEventListener(values || bool ? 'change' : 'input', () => { if (input.value) tick.checked = true; check(); });
       tick.addEventListener('change', check);
