@@ -662,6 +662,7 @@ export class IfcModel {
   }
 
   #rebuildAll() {
+    this.looks = (this.looks || 0) + 1; // hidden, colours or transparency may have changed (main.js undo snapshots)
     for (const b of this.buckets) this.#rebuild(b);
     this.#updateHighlight(); // (tells onChange)
   }
