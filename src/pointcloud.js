@@ -333,7 +333,9 @@ export class PointCloud {
     const e = m.elements, P = this.positions, n = this.count;
     const inv = new THREE.Matrix4().copy(this.points.matrixWorld).invert();
     const lp = planes.map((pl) => pl.clone().applyMatrix4(inv));
-    const ids = [], sxs = [], sys = [], szs = [];
+    // typed, not pushed onto arrays: 5M points took ~0.5 s and ~150 MB of garbage per camera position
+    const ids = new Uint32Array(n), sxs = new Float32Array(n), sys = new Float32Array(n), szs = new Float32Array(n);
+    let m2 = 0;
     for (let i = 0; i < n; i++) {
       const px = P[i * 3], py = P[i * 3 + 1], pz = P[i * 3 + 2];
       const cw = e[3] * px + e[7] * py + e[11] * pz + e[15];
@@ -346,15 +348,16 @@ export class PointCloud {
       let cut = false;
       for (const pl of lp) if (pl.normal.x * px + pl.normal.y * py + pl.normal.z * pz + pl.constant < 0) { cut = true; break; }
       if (cut) continue;
-      ids.push(i); sxs.push(sx); sys.push(sy); szs.push((e[2] * px + e[6] * py + e[10] * pz + e[14]) / cw);
+      ids[m2] = i; sxs[m2] = sx; sys[m2] = sy; szs[m2++] = (e[2] * px + e[6] * py + e[10] * pz + e[14]) / cw;
     }
     const C = 16, nx = Math.ceil(w / C) || 1, ny = Math.ceil(hgt / C) || 1;
-    const cellOf = new Int32Array(ids.length), count = new Int32Array(nx * ny + 1);
-    for (let k = 0; k < ids.length; k++) { const c = Math.floor(sys[k] / C) * nx + Math.floor(sxs[k] / C); cellOf[k] = c; count[c + 1]++; }
+    // (clamped: a Float32 screen position may round up to the far edge)
+    const cellOf = new Int32Array(m2), count = new Int32Array(nx * ny + 1);
+    for (let k = 0; k < m2; k++) { const c = Math.min(ny - 1, Math.floor(sys[k] / C)) * nx + Math.min(nx - 1, Math.floor(sxs[k] / C)); cellOf[k] = c; count[c + 1]++; }
     for (let c = 0; c < nx * ny; c++) count[c + 1] += count[c];
-    const start = Int32Array.from(count), fill = Int32Array.from(count), order = new Int32Array(ids.length);
-    for (let k = 0; k < ids.length; k++) order[fill[cellOf[k]]++] = k;
-    this._screen = { key, nx, ny, start, order, ids: Uint32Array.from(ids), sx: Float32Array.from(sxs), sy: Float32Array.from(sys), sz: Float32Array.from(szs) };
+    const start = Int32Array.from(count), fill = Int32Array.from(count), order = new Int32Array(m2);
+    for (let k = 0; k < m2; k++) order[fill[cellOf[k]]++] = k;
+    this._screen = { key, nx, ny, start, order, ids: ids.slice(0, m2), sx: sxs.slice(0, m2), sy: sys.slice(0, m2), sz: szs.slice(0, m2) };
     return this._screen;
   }
 

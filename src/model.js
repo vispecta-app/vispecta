@@ -662,6 +662,7 @@ export class IfcModel {
   }
 
   #rebuildAll() {
+    this.looks = (this.looks || 0) + 1; // hidden, colours or transparency may have changed (main.js undo snapshots)
     for (const b of this.buckets) this.#rebuild(b);
     this.#updateHighlight(); // (tells onChange)
   }
@@ -2631,31 +2632,47 @@ function minAreaRect(flat) {
 }
 
 // ---------------------------------------------------------------- instanced picking (#60)
-const _sphere = new THREE.Sphere(), _mat = new THREE.Matrix4();
+const _sphere = new THREE.Sphere(), _mat = new THREE.Matrix4(), _ray = new THREE.Ray();
+// matrices -> each instance's bounding sphere in the pick mesh's own coordinates (x, y, z, r); keyed by
+// the array, as an exploded view gets new matrices
+const instSpheres = new WeakMap();
+
+function spheresOf(b) {
+  const M = b.inst.matrices;
+  let S = instSpheres.get(M);
+  if (S) return S;
+  const s = b.geometry.boundingSphere, n = b.inst.ids.length;
+  S = new Float64Array(n * 4);
+  for (let k = 0; k < n; k++) {
+    _sphere.copy(s).applyMatrix4(_mat.fromArray(M, k * 16));
+    S[k * 4] = _sphere.center.x; S[k * 4 + 1] = _sphere.center.y; S[k * 4 + 2] = _sphere.center.z; S[k * 4 + 3] = _sphere.radius;
+  }
+  instSpheres.set(M, S);
+  return S;
+}
 
 /**
  * The pick mesh of an instanced bucket hits per instance: a hit's object is a stand-in mesh with
  * that instance's world matrix (userData.instance), so the hit's face and point read as on any mesh.
+ * The ray is tested against the instances' spheres in the mesh's own coordinates: 150k sleepers took
+ * ~45 ms a pick with a matrix product per instance.
  */
 function instancedRaycast(raycaster, intersects) {
-  const b = this.userData.bucket, M = b.inst.matrices, s = b.geometry.boundingSphere;
-  for (let k = 0; k < b.inst.ids.length; k++) {
-    _mat.fromArray(M, k * 16).premultiply(this.matrixWorld);
-    if (!raycaster.ray.intersectsSphere(_sphere.copy(s).applyMatrix4(_mat))) continue;
-    acceleratedRaycast.call(proxyOf(this, k), raycaster, intersects);
+  const S = spheresOf(this.userData.bucket);
+  _ray.copy(raycaster.ray).applyMatrix4(_mat.copy(this.matrixWorld).invert());
+  for (let k = 0; k * 4 < S.length; k++) {
+    _sphere.center.set(S[k * 4], S[k * 4 + 1], S[k * 4 + 2]);
+    _sphere.radius = S[k * 4 + 3];
+    if (_ray.intersectsSphere(_sphere)) acceleratedRaycast.call(proxyOf(this, k), raycaster, intersects);
   }
 }
 
+// a new stand-in each time: kept per instance they stayed in memory (box selection over 150k: ~190 MB)
 function proxyOf(pick, k) {
   const ud = pick.userData;
-  ud.proxyMap ||= new Map();
-  let p = ud.proxyMap.get(k);
-  if (!p) {
-    p = new THREE.Mesh(pick.geometry, PICK_MATERIAL);
-    p.matrixAutoUpdate = false;
-    p.userData = { model: ud.model, bucket: ud.bucket, pick: true, instance: k };
-    ud.proxyMap.set(k, p);
-  }
+  const p = new THREE.Mesh(pick.geometry, PICK_MATERIAL);
+  p.matrixAutoUpdate = false;
+  p.userData = { model: ud.model, bucket: ud.bucket, pick: true, instance: k };
   p.matrixWorld.fromArray(ud.bucket.inst.matrices, k * 16).premultiply(pick.matrixWorld);
   return p;
 }
