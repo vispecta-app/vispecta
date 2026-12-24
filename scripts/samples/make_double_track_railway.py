@@ -1835,41 +1835,154 @@ def oP(s0_, v0_, hd):   # local machine axes (x forward, y left, z up) at (s0, v
     return lambda x, y, z: sv_pt(s0_ + x * c_ - y * n_, v0_ + x * n_ + y * c_, z)
 def wheel(P, x, y, z0, r, w):
     return cyl(P(x, y - w / 2, z0 + r), P(x, y + w / 2, z0 + r), r, 12)
-def excavator(s0_, v0_, hd, zg):
-    P = oP(s0_, v0_, hd)
-    tracks = [pbox(P, -2.2, 2.2, y0, y0 + 0.6, zg, zg + 0.8) for y0 in (-1.5, 0.9)]
-    body = [pbox(P, -1.8, 1.2, -1.3, 1.3, zg + 0.95, zg + 2.0)]
-    cab = [pbox(P, 0.0, 1.0, 0.3, 1.25, zg + 2.0, zg + 3.0)]
-    j0 = P(1.0, -0.4, zg + 1.6); j1 = P(4.0, -0.4, zg + 4.2); j2 = P(6.2, -0.4, zg + 1.4)
-    boom = [cyl(j0, j1, 0.28, 8), cyl(j1, j2, 0.20, 8), pbox(P, 5.8, 6.6, -0.95, 0.15, zg + 0.3, zg + 1.3)]
-    return [(merge(*tracks), st_blk), (merge(*body, *boom), st_yel), (merge(*cab), st_glass)]
+st_steel = style('Machine steel (dark grey)', (0.22, 0.22, 0.24)); st_rod = style('Hydraulic piston rod (chrome)', (0.82, 0.83, 0.85))
+st_cabw = style('Truck cab (white)', (0.94, 0.94, 0.92)); st_load = style('Excavated soil (load)', (0.45, 0.36, 0.26))
+def orient(pts, tris):   # turn every face of a convex solid outwards
+    c = [sum(p[i] for p in pts) / len(pts) for i in range(3)]; out = []
+    for t in tris:
+        A, B, C = (pts[i] for i in t)
+        u = [B[i] - A[i] for i in range(3)]; w = [C[i] - A[i] for i in range(3)]
+        nrm = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+        m = [(A[i] + B[i] + C[i]) / 3 - c[i] for i in range(3)]
+        out.append(t if sum(nrm[i] * m[i] for i in range(3)) >= 0 else (t[0], t[2], t[1]))
+    return pts, out
+def ext(P, poly, a0, a1, ax='y'):
+    """A convex polygon extruded in local machine axes: ax 'y' = side profile (x, z), 'z' = plan (x, y), 'x' = cross-section (y, z)."""
+    f = {'y': lambda u, w, t: P(u, t, w), 'z': lambda u, w, t: P(u, w, t), 'x': lambda u, w, t: P(t, u, w)}[ax]
+    n = len(poly); pts = [f(u, w, a0) for u, w in poly] + [f(u, w, a1) for u, w in poly]
+    tris = [(0, k, k + 1) for k in range(1, n - 1)] + [(n, n + k + 1, n + k) for k in range(1, n - 1)]
+    for k in range(n):
+        k2 = (k + 1) % n; tris += [(k, k2, k2 + n), (k, k2 + n, k + n)]
+    return orient(pts, tris)
+def beam(P, p0, p1, h0, h1, y0, y1):   # tapered beam in the side view from p0 to p1 (x, z), depth h0 → h1
+    L = math.hypot(p1[0] - p0[0], p1[1] - p0[1]); nx, nz = -(p1[1] - p0[1]) / L, (p1[0] - p0[0]) / L
+    return ext(P, [(p0[0] - nx * h0 / 2, p0[1] - nz * h0 / 2), (p1[0] - nx * h1 / 2, p1[1] - nz * h1 / 2), (p1[0] + nx * h1 / 2, p1[1] + nz * h1 / 2), (p0[0] + nx * h0 / 2, p0[1] + nz * h0 / 2)], y0, y1)
+def ram(P, p0, p1, y, r, frac=0.58):   # hydraulic cylinder: barrel from p0, chrome rod to p1 (side view points)
+    m = (p0[0] + (p1[0] - p0[0]) * frac, p0[1] + (p1[1] - p0[1]) * frac)
+    return cyl(P(p0[0], y, p0[1]), P(m[0], y, m[1]), r, 10), cyl(P(m[0], y, m[1]), P(p1[0], y, p1[1]), r * 0.55, 8)
+def swung(P, sw):   # the upper structure slewed by sw radians
+    c_, n_ = math.cos(sw), math.sin(sw)
+    return lambda x, y, z: P(x * c_ - y * n_, x * n_ + y * c_, z)
+def excavator(s0_, v0_, hd, zg, sw=0.0):
+    """Tracked excavator, 20–23 t class: track length 4.45 m, gauge 2.38 m, 600 mm shoes (width 2.98 m), tail swing radius 2.83 m,
+    counterweight clearance 1.03 m, cab height 2.96 m, boom 5.7 m, stick 2.9 m, bucket 1.2 m wide. Digging pose."""
+    P = oP(s0_, v0_, hd); U = swung(lambda x, y, z: P(x, y, zg + z), sw)
+    blk, yel, stl, rod, gls = [], [], [], [], []
+    for yc in (-1.19, 1.19):
+        blk.append(ext(lambda x, y, z: P(x, y, zg + z), [(-1.9, 0.0), (1.9, 0.0), (2.25, 0.42), (1.95, 0.88), (-1.95, 0.88), (-2.25, 0.42)], yc - 0.30, yc + 0.30))
+        yel.append(ext(lambda x, y, z: P(x, y, zg + z), [(-1.7, 0.22), (1.7, 0.22), (1.85, 0.45), (1.7, 0.70), (-1.7, 0.70), (-1.85, 0.45)], yc - 0.32, yc + 0.32))   # track frame side
+        for xr in (-1.85, 1.85):
+            stl.append(cyl(P(xr, yc - 0.33, zg + 0.45), P(xr, yc + 0.33, zg + 0.45), 0.33, 14))   # idler and sprocket
+    yel.append(pbox(P, -1.2, 1.2, -0.9, 0.9, zg + 0.47, zg + 0.95))   # car body
+    stl.append(cyl(P(0, 0, zg + 0.95), P(0, 0, zg + 1.05), 1.0, 20))   # slewing ring
+    arc = [(2.83 * math.cos(math.radians(t)), 2.83 * math.sin(math.radians(t))) for t in range(209, 150, -6)]
+    yel.append(ext(U, [(-1.6, -1.37), (0.0, -1.37), (0.0, 1.37), (-1.6, 1.37)] , 1.05, 2.25, 'z'))           # engine deck
+    yel.append(ext(U, [(-1.6, 1.37)] + arc + [(-1.6, -1.37)], 1.05, 2.30, 'z'))                              # counterweight
+    yel.append(ext(U, [(-1.6, -1.37), (-0.2, -1.37), (-0.2, 0.30), (-1.6, 0.30)], 2.25, 2.55, 'z'))          # engine hood
+    yel.append(ext(U, [(0.0, -1.37), (1.70, -1.37), (1.70, 0.30), (0.0, 0.30)], 1.05, 2.00, 'z'))           # boom foot and tanks
+    yel.append(ext(U, [(0.0, 0.37), (1.75, 0.37), (1.75, 1.37), (0.0, 1.37)], 1.05, 1.25, 'z'))             # under the cab
+    stl.append(cyl(U(-0.9, -0.9, 2.55), U(-0.9, -0.9, 3.15), 0.06, 8))                                       # exhaust
+    gls.append(ext(U, [(0.0, 1.25), (1.75, 1.25), (1.85, 2.0), (1.62, 2.90), (0.05, 2.90), (0.0, 2.40)], 0.40, 1.34))   # cab
+    yel.append(pbox(U, -0.02, 1.68, 0.37, 1.37, 2.90, 2.96))                                                 # cab roof
+    for xp, yp in ((0.02, 0.41), (0.02, 1.33), (1.70, 0.41), (1.70, 1.33)):
+        yel.append(cyl(U(xp, yp, 1.25), U(xp + (0.12 if xp > 1 else 0.0), yp, 2.0), 0.035, 6)); yel.append(cyl(U(xp + (0.12 if xp > 1 else 0.0), yp, 2.0), U(min(xp, 1.62), yp, 2.90), 0.035, 6))
+    F, K, T, S = (0.6, 1.9), (3.2, 4.9), (5.6, 4.3), (6.4, 1.5)   # boom foot, knee, boom tip, bucket pin
+    yel += [beam(U, F, K, 0.55, 0.80, -0.33, 0.23), beam(U, K, T, 0.80, 0.50, -0.33, 0.23)]
+    d_ = (T[0] - S[0], T[1] - S[1]); L_ = math.hypot(*d_); S0 = (T[0] + d_[0] / L_ * 0.6, T[1] + d_[1] / L_ * 0.6)
+    yel.append(beam(U, S0, S, 0.45, 0.30, -0.25, 0.15))                                                       # stick
+    for y_ in (-0.44, 0.34):
+        b_, r_ = ram(U, (1.35, 1.55), (2.7, 3.55), y_, 0.085); yel.append(b_); rod.append(r_)                 # boom cylinders
+    b_, r_ = ram(U, (2.75, 5.30), (S0[0] - 0.15, S0[1] + 0.20), -0.05, 0.085); yel.append(b_); rod.append(r_)   # stick cylinder
+    b_, r_ = ram(U, (5.95, 4.05), (6.75, 1.95), -0.05, 0.07); yel.append(b_); rod.append(r_)                  # bucket cylinder
+    stl.append(ext(U, [(6.3, 1.6), (6.9, 1.5), (7.1, 0.9), (6.7, 0.25), (6.1, 0.35), (6.0, 1.0)], -0.65, 0.55))   # bucket
+    for k in range(5):
+        y_ = -0.55 + 0.24 * k; stl.append(ext(U, [(6.1, 0.35), (6.3, 0.30), (5.92, 0.12)], y_, y_ + 0.09))      # teeth
+    for p_ in (F, K, T, S):
+        stl.append(cyl(U(p_[0], -0.40, p_[1]), U(p_[0], 0.30, p_[1]), 0.07, 8))                                 # pins
+    return [(merge(*blk), st_blk), (merge(*yel), st_yel), (merge(*stl), st_steel), (merge(*rod), st_rod), (merge(*gls), st_glass)]
 def dump_truck(s0_, v0_, hd, zg):
-    P = oP(s0_, v0_, hd)
-    wheels = [wheel(P, x, y, zg, 0.55, 0.45) for x in (-2.6, -1.2, 2.6) for y in (-1.0, 1.0)]
-    chassis = [pbox(P, -3.4, 3.4, -0.9, 0.9, zg + 0.8, zg + 1.2)]
-    cab = [pbox(P, 2.0, 3.5, -1.25, 1.25, zg + 1.2, zg + 3.2)]
-    tipper = [pbox(P, -3.5, 1.8, -1.25, 1.25, zg + 1.3, zg + 2.8)]
-    return [(merge(*wheels), st_blk), (merge(*chassis, *tipper), st_yel), (merge(*cab), st_glass)]
+    """Three-axle 6×4 tipper: length 8.3 m, width 2.55 m, cab height 3.25 m, wheelbase 4.6 m + 1.35 m tandem, tyres 315/80 R22.5. Loaded."""
+    P0 = oP(s0_, v0_, hd); P = lambda x, y, z: P0(x, y, zg + z)
+    blk, rim, stl, cab, gls, yel = [], [], [], [], [], []
+    for x_, ys in ((2.6, (1.07,)), (-1.4, (0.74, 1.08)), (-2.75, (0.74, 1.08))):
+        for sg in (-1, 1):
+            for y_ in ys:
+                blk.append(cyl(P(x_, sg * (y_ - 0.155), 0.535), P(x_, sg * (y_ + 0.155), 0.535), 0.535, 16))
+            yo = sg * (max(ys) + 0.16); rim.append(cyl(P(x_, sg * max(ys), 0.535), P(x_, yo, 0.535), 0.30, 12))
+    stl += [pbox(P, -4.2, 3.9, y0, y0 + 0.10, 0.75, 1.05) for y0 in (-0.53, 0.43)]                            # chassis rails
+    stl.append(pbox(P, 3.95, 4.10, -1.20, 1.20, 0.45, 0.80))                                                 # bumper
+    stl += [pbox(P, -3.3, -0.85, sg * 0.6 if sg > 0 else -1.27, 1.27 if sg > 0 else -0.6, 1.12, 1.20) for sg in (-1, 1)]   # mudguards
+    stl.append(cyl(P(0.8, 0.95, 0.80), P(1.9, 0.95, 0.80), 0.30, 12)); stl.append(cyl(P(0.9, -0.85, 0.80), P(1.6, -0.85, 0.80), 0.18, 10))   # fuel and air tanks
+    cab.append(ext(P, [(2.15, 1.05), (3.95, 1.05), (4.0, 1.75), (3.85, 3.05), (3.6, 3.25), (2.15, 3.25)], -1.25, 1.25))
+    gls.append(ext(P, [(3.98, 2.0), (4.03, 2.0), (3.91, 2.95), (3.86, 2.95)], -1.15, 1.15))                  # windscreen
+    gls += [pbox(P, 2.9, 3.75, sg * 1.24 if sg > 0 else -1.27, 1.27 if sg > 0 else -1.24, 2.1, 2.95) for sg in (-1, 1)]   # side windows
+    for sg in (-1, 1):
+        stl.append(cyl(P(3.75, sg * 1.25, 2.85), P(3.85, sg * 1.45, 2.85), 0.025, 6)); stl.append(pbox(P, 3.78, 3.86, sg * 1.40 - 0.06, sg * 1.40 + 0.06, 2.35, 2.85))   # mirrors
+    yel.append(ext(P, [(-1.10, 1.25), (1.10, 1.25), (1.27, 2.65), (-1.27, 2.65)], -4.25, 1.95, 'x'))          # tipper body
+    yel.append(pbox(P, 1.95, 2.10, -1.27, 1.27, 1.25, 3.40))                                                 # front wall with cab protection
+    stl.append(pbox(P, -4.25, -3.95, -0.6, 0.6, 1.05, 1.25))                                                 # tipping hinge
+    load = ext(P, [(-1.2, 2.65), (1.2, 2.65), (0.6, 3.05), (-0.6, 3.05)], -3.8, 1.6, 'x')
+    return [(merge(*blk), st_blk), (merge(*rim, *stl), st_steel), (merge(*cab), st_cabw), (merge(*gls), st_glass), (merge(*yel), st_yel), (load, st_load)]
 def wheel_loader(s0_, v0_, hd, zg):
-    P = oP(s0_, v0_, hd)
-    wheels = [wheel(P, x, y, zg, 0.75, 0.55) for x in (-1.5, 1.5) for y in (-1.1, 1.1)]
-    body = [pbox(P, -2.8, 1.0, -0.9, 0.9, zg + 0.8, zg + 2.0), pbox(P, 1.0, 2.2, -0.6, 0.6, zg + 0.8, zg + 1.6)]
-    cab = [pbox(P, -0.6, 0.8, -0.8, 0.8, zg + 2.0, zg + 3.3)]
-    bucket = [pbox(P, 2.9, 3.7, -1.35, 1.35, zg + 0.1, zg + 1.0)]
-    return [(merge(*wheels), st_blk), (merge(*body, *bucket), st_yel), (merge(*cab), st_glass)]
+    """Articulated wheel loader, 15 t class: length 7.7 m with the bucket down, height 3.35 m, wheelbase 3.0 m, tyres 20.5 R25, bucket 2.7 m wide (2.3–3.0 m³)."""
+    P0 = oP(s0_, v0_, hd); P = lambda x, y, z: P0(x, y, zg + z)
+    blk, rim, yel, stl, rod, gls = [], [], [], [], [], []
+    for x_ in (-1.5, 1.5):
+        for sg in (-1, 1):
+            blk.append(cyl(P(x_, sg * 0.72, 0.75), P(x_, sg * 1.24, 0.75), 0.75, 18)); rim.append(cyl(P(x_, sg * 1.0, 0.75), P(x_, sg * 1.25, 0.75), 0.42, 12))
+    yel.append(ext(P, [(-3.35, 0.85), (-0.3, 0.85), (-0.3, 1.9), (-1.4, 2.1), (-3.2, 2.0), (-3.4, 1.4)], -0.85, 0.85))   # rear frame and engine hood
+    yel.append(ext(P, [(-3.65, 0.60), (-3.3, 0.60), (-3.3, 1.60), (-3.65, 1.40)], -1.15, 1.15))               # counterweight
+    for x0, x1 in ((-2.3, -0.7), (0.75, 2.25)):
+        yel += [pbox(P, x0, x1, sg * 0.70 if sg > 0 else -1.27, 1.27 if sg > 0 else -0.70, 1.52, 1.58) for sg in (-1, 1)]   # fenders
+    gls.append(ext(P, [(-1.35, 1.60), (0.25, 1.60), (0.35, 2.5), (0.2, 3.28), (-1.3, 3.28)], -0.75, 0.75))     # cab
+    yel.append(pbox(P, -1.4, 0.3, -0.8, 0.8, 3.28, 3.36))
+    stl.append(cyl(P(0, 0, 0.80), P(0, 0, 1.50), 0.25, 12))                                                  # articulation joint
+    yel.append(pbox(P, 0.0, 2.3, -0.55, 0.55, 0.70, 1.35)); yel.append(pbox(P, 0.3, 0.9, -0.65, 0.65, 1.35, 2.10))   # front frame and tower
+    A, B = (0.6, 1.95), (2.9, 0.45)
+    for sg in (-1, 1):
+        yel.append(beam(P, A, B, 0.35, 0.30, sg * 0.50 if sg > 0 else -0.64, 0.64 if sg > 0 else -0.50))       # lift arms
+        b_, r_ = ram(P, (1.15, 0.95), (1.85, 1.30), sg * 0.75, 0.08); yel.append(b_); rod.append(r_)          # lift cylinders
+    b_, r_ = ram(P, (0.95, 2.05), (1.85, 1.85), 0.0, 0.09); yel.append(b_); rod.append(r_)                    # tilt cylinder
+    yel.append(beam(P, (1.85, 1.85), (2.75, 0.95), 0.25, 0.20, -0.12, 0.12))                                  # Z-bar link
+    stl.append(ext(P, [(2.75, 0.35), (2.9, 1.25), (3.3, 1.30), (3.95, 0.20), (3.85, 0.05), (2.95, 0.05)], -1.35, 1.35))   # bucket
+    stl.append(cyl(P(-2.4, -0.4, 2.0), P(-2.4, -0.4, 2.6), 0.06, 8))
+    return [(merge(*blk), st_blk), (merge(*rim, *stl), st_steel), (merge(*yel), st_yel), (merge(*rod), st_rod), (merge(*gls), st_glass)]
 def tower_crane(s0_, v0_, hd, zg, h=32.0, jib=40.0):
-    P = oP(s0_, v0_, hd)
-    found = pbox(P, -2.5, 2.5, -2.5, 2.5, zg - 1.5, zg + 0.3)
-    mast = [cyl(P(x, y, zg + 0.3), P(x, y, zg + h), 0.08, 6) for x in (-0.8, 0.8) for y in (-0.8, 0.8)]
-    for k in range(int(h / 2) - 1):   # lacing on two faces
-        a_, b_ = (-0.8, 0.8) if k % 2 == 0 else (0.8, -0.8)
-        mast += [cyl(P(a_, -0.8, zg + 0.3 + 2.0 * k), P(b_, -0.8, zg + 2.3 + 2.0 * k), 0.04, 4), cyl(P(-0.8, a_, zg + 0.3 + 2.0 * k), P(-0.8, b_, zg + 2.3 + 2.0 * k), 0.04, 4)]
-    jibs = [pbox(P, -12.0, jib, -0.6, 0.6, zg + h, zg + h + 1.2), cyl(P(0, 0, zg + h + 1.2), P(0, 0, zg + h + 7.0), 0.25, 6),
-            cyl(P(0, 0, zg + h + 7.0), P(jib * 0.6, 0, zg + h + 1.2), 0.04, 4), cyl(P(0, 0, zg + h + 7.0), P(-12.0, 0, zg + h + 1.2), 0.04, 4)]
-    hook = [cyl(P(jib * 0.7, 0, zg + h), P(jib * 0.7, 0, zg + h * 0.45), 0.02, 4), pbox(P, jib * 0.7 - 0.4, jib * 0.7 + 0.4, -0.4, 0.4, zg + h * 0.45 - 0.8, zg + h * 0.45)]
-    ballast = pbox(P, -12.0, -9.0, -1.2, 1.2, zg + h - 2.0, zg + h)
-    cab = pbox(P, 0.9, 2.6, -1.4, 0.0, zg + h - 2.2, zg + h)
-    return [(found, st_conc), (merge(*mast, *jibs, *hook), st_crane), (ballast, st_conc), (cab, st_glass)]
+    """Flat-top tower crane, ~170 t·m class: 1.6 m lattice mast, 40 m triangular lattice jib, 12 m counter-jib with ballast blocks, trolley and hook block."""
+    P = oP(s0_, v0_, hd); Q = lambda x, y, z: P(x, y, zg + z)
+    red, con, stl, gls = [], [], [], []
+    con.append(pbox(Q, -3.0, 3.0, -3.0, 3.0, -1.5, 0.3))
+    m_ = 0.8
+    for x in (-m_, m_):
+        for y in (-m_, m_):
+            red.append(cyl(Q(x, y, 0.3), Q(x, y, h), 0.07, 6))
+    for k in range(int((h - 0.3) / 2.0)):
+        z0 = 0.3 + 2.0 * k; a_, b_ = (-m_, m_) if k % 2 == 0 else (m_, -m_)
+        for face in range(4):
+            c_, n_ = [(1, 0), (0, 1), (-1, 0), (0, -1)][face]
+            f = lambda t, z: Q(c_ * m_ - n_ * t, n_ * m_ + c_ * t, z)
+            red.append(cyl(f(a_, z0), f(b_, z0 + 2.0), 0.035, 4))
+            if k % 2 == 0: red.append(cyl(f(-m_, z0), f(m_, z0), 0.03, 4))
+    stl.append(cyl(Q(0, 0, h), Q(0, 0, h + 0.8), 1.2, 16))                                                    # slewing unit
+    def truss(x0, x1, zb, hz, w):   # triangular truss along x: two bottom chords at ±w, top chord at zb + hz
+        out = [cyl(Q(x0, -w, zb), Q(x1, -w, zb), 0.06, 6), cyl(Q(x0, w, zb), Q(x1, w, zb), 0.06, 6), cyl(Q(x0, 0, zb + hz), Q(x1, 0, zb + hz), 0.06, 6)]
+        n_ = int(abs(x1 - x0) / 2.0); sx = 1 if x1 > x0 else -1
+        for k in range(n_):
+            xa, xb = x0 + sx * 2.0 * k, x0 + sx * 2.0 * (k + 1)
+            out += [cyl(Q(xa, -w, zb), Q(xb, 0, zb + hz), 0.03, 4), cyl(Q(xb, 0, zb + hz), Q(xb, -w, zb), 0.03, 4),
+                    cyl(Q(xa, w, zb), Q(xb, 0, zb + hz), 0.03, 4), cyl(Q(xb, 0, zb + hz), Q(xb, w, zb), 0.03, 4), cyl(Q(xb, -w, zb), Q(xb, w, zb), 0.03, 4)]
+        return out
+    red += truss(1.0, jib, h + 0.8, 1.7, 0.8) + truss(-1.0, -12.0, h + 0.8, 1.2, 0.9)
+    red.append(pbox(Q, -1.0, 1.0, -0.9, 0.9, h + 0.8, h + 2.6))                                               # jib heel / slewing platform
+    stl.append(pbox(Q, -7.2, -5.0, -0.9, 0.9, h + 0.9, h + 2.0))                                              # hoist winch
+    for k in range(4):
+        con.append(pbox(Q, -11.8 + 0.6 * k, -11.25 + 0.6 * k, -1.0, 1.0, h - 1.6, h + 0.8))                   # ballast blocks
+    gls.append(ext(Q, [(0.9, h - 1.6), (2.6, h - 1.6), (2.8, h - 0.2), (2.4, h + 0.7), (0.9, h + 0.7)], -2.3, -1.0))   # cab
+    xt, zh = jib * 0.7, h * 0.45
+    stl.append(pbox(Q, xt - 0.5, xt + 0.5, -0.95, 0.95, h + 0.55, h + 0.85))                                  # trolley
+    stl += [cyl(Q(xt + dx, 0, h + 0.55), Q(xt + dx, 0, zh + 0.6), 0.015, 4) for dx in (-0.25, 0.25)]          # hoist ropes
+    stl.append(pbox(Q, xt - 0.4, xt + 0.4, -0.2, 0.2, zh, zh + 0.6)); stl.append(cyl(Q(xt, 0, zh), Q(xt, 0, zh - 0.4), 0.06, 6))   # hook block and hook
+    return [(con[0], st_conc), (merge(*red), st_crane), (merge(*con[1:]), st_conc), (merge(*stl), st_steel), (merge(*gls), st_glass)]
 def place_machine(name, parts_, ps, obj_type):
     a_m = run('root.create_entity', ifc_class='IfcElementAssembly', name=name, predefined_type='USERDEFINED'); a_m.ObjectType = obj_type
     run('geometry.edit_object_placement', product=a_m); run('spatial.assign_container', products=[a_m], relating_structure=site_c); fagtag(a_m)
@@ -1879,11 +1992,11 @@ def place_machine(name, parts_, ps, obj_type):
     return [a_m] + els_
 zc_ = lambda s_, v_: terrain_at(s_, v_)
 TASK_ELS['site'] = []
-TASK_ELS['site'] += place_machine('Tower crane (jib 40 m, hook height 32 m)', tower_crane(404.0, -50.0, math.atan2(-24.0 + 50.0, 430.0 - 404.0), zc_(404.0, -50.0)),
-                                  {'Type': 'Top-slewing tower crane', 'JibLength_m': 40.0, 'HookHeight_m': 32.0, 'MaxLoad_t': 6.0, 'SlewingLimit': 'Kept 15 m clear of the 132 kV line and the overhead contact line'}, 'TOWERCRANE')
-TASK_ELS['site'] += place_machine('Excavator (22 t, tracked)', excavator(436.5, -25.0, math.radians(30), zc_(436.5, -25.0)), {'Type': 'Tracked excavator', 'OperatingWeight_t': 22}, 'EXCAVATOR')
-TASK_ELS['site'] += place_machine('Dump truck (3-axle)', dump_truck(412.0, -35.0, math.radians(90), z_ter(412.0, -35.0)), {'Type': 'Three-axle tipper', 'Payload_t': 18}, 'DUMPTRUCK')
-TASK_ELS['site'] += place_machine('Wheel loader', wheel_loader(392.0, -47.0, math.radians(20), zc_(392.0, -47.0)), {'Type': 'Wheel loader', 'BucketVolume_m3': 2.3}, 'WHEELLOADER')
+TASK_ELS['site'] += place_machine('Tower crane, flat-top (jib 40 m, hook height 32 m)', tower_crane(404.0, -50.0, math.atan2(-24.0 + 50.0, 430.0 - 404.0), zc_(404.0, -50.0)),
+                                  {'Type': 'Flat-top tower crane (~170 t·m class)', 'MastSection_m': 1.6, 'CounterJib_m': 12.0, 'JibLength_m': 40.0, 'HookHeight_m': 32.0, 'MaxLoad_t': 6.0, 'SlewingLimit': 'Kept 15 m clear of the 132 kV line and the overhead contact line'}, 'TOWERCRANE')
+TASK_ELS['site'] += place_machine('Excavator (22 t, tracked)', excavator(436.5, -25.0, math.radians(30), zc_(436.5, -25.0)), {'Type': 'Tracked excavator (20–23 t class)', 'OperatingWeight_t': 22, 'TrackLength_m': 4.45, 'Width_m': 2.98, 'TailSwingRadius_m': 2.83, 'Boom_m': 5.7, 'Stick_m': 2.9, 'Bucket_m3': 1.2}, 'EXCAVATOR')
+TASK_ELS['site'] += place_machine('Dump truck (3-axle)', dump_truck(412.0, -35.0, math.radians(90), z_ter(412.0, -35.0)), {'Type': 'Three-axle tipper 6×4', 'Payload_t': 18, 'Length_m': 8.3, 'Width_m': 2.55, 'Tyres': '315/80 R22.5'}, 'DUMPTRUCK')
+TASK_ELS['site'] += place_machine('Wheel loader', wheel_loader(392.0, -47.0, math.radians(20), zc_(392.0, -47.0)), {'Type': 'Articulated wheel loader (15 t class)', 'BucketVolume_m3': 2.3, 'Length_m': 7.7, 'Height_m': 3.35, 'Wheelbase_m': 3.0, 'Tyres': '20.5 R25'}, 'WHEELLOADER')
 huts = [pbox(oP(366.0 + 6.5 * j, -53.0, 0.0), -3.0, 3.0, -1.25, 1.25, zc_(366.0 + 6.5 * j, -53.0) + 0.2, zc_(366.0 + 6.5 * j, -53.0) + 2.8) for j in range(3)]
 TASK_ELS['site'].append(element('IfcBuildingElementProxy', 'Site huts (3 containers 6.0 × 2.5 m: office, canteen, toilets)', merge(*huts), site_c, st_hut, 'USERDEFINED', 'SITEHUT',
                                 psets={'Vispecta_ConstructionPhase': {'Temporary': True, **antaget}}))
