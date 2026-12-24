@@ -1191,8 +1191,7 @@ async function main() {
       const edited = projects.keys.get(m);
       m.rewindEdits(0);
       await projects.saveNow();
-      let f = await stored();
-      for (let i = 0; i < 50 && f?.key !== key0; i++) { await new Promise((r) => setTimeout(r, 100)); f = await stored(); }
+      const f = await stored();
       const out = { changed: edited !== key0, back: projects.keys.get(m) === key0 && f?.key === key0, log: f?.changes.length };
       viewer.removeModel(m);
       return out;
@@ -3211,15 +3210,24 @@ async function main() {
       });
       const count = () => page2.evaluate(() => window.onlineIfc.flags.length);
       // wait for the count, not a fixed time: under load a key can take longer than 400 ms
-      const press = async (key, n) => { await page2.keyboard.press(key); await page2.waitForFunction((n) => window.onlineIfc.flags.length === n, n, { timeout: 5000 }).catch(() => {}); return count(); };
-      const fl = { flagged: await press('g', 2) };
+      const press = async (key, n) => {
+        await page2.keyboard.press(key);
+        await page2.waitForFunction((n) => window.onlineIfc.flags.length === n, n, { timeout: 5000 }).catch(() => {});
+        await page2.evaluate(() => window.onlineIfc.history.commit()); // as the 250 ms settle timer would: one undo step per key
+        return count();
+      };
+      const why = () => page2.evaluate(() => ({ act: `${document.activeElement?.tagName}#${document.activeElement?.id}.${document.activeElement?.className}`, dlg: [...document.querySelectorAll('dialog[open]')].map((d) => d.id), sel: window.onlineIfc.state.selection.size, toast: [...document.querySelectorAll('.toast')].map((x) => x.textContent).slice(-2) }));
+      const fl = { before: await why(), flagged: await press('g', 2) };
+      fl.after = await why();
       fl.again = await press('g', 0);
       fl.undone = await press('Control+z', 2);
       Object.assign(fl, await page2.evaluate(() => {
         const { flags, projects, views } = window.onlineIfc;
+        if (!flags[0]) return { none: true }; // reported by the check below, with why the key did nothing
         flags[0].note = 'Check the bolt';
         return { rows: document.querySelectorAll('#flags .flag-row').length, project: projects.ctx.getExtra().flags?.length, workspace: JSON.parse(views.workspaceJson()).flags.length };
       }));
+      if (!fl.none) {
       const [flDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => [...document.querySelectorAll('#flags button')].find((x) => x.textContent === 'Report').click())]);
       const fz = unzipSync(new Uint8Array(fs.readFileSync(await flDl.path())));
       fl.report = { name: flDl.suggestedFilename().startsWith('flags-report-'), images: Object.keys(fz).filter((n) => n.startsWith('images/')).length, note: /Check the bolt/.test(strFromU8(fz['report.md'])) };
@@ -3233,8 +3241,9 @@ async function main() {
         flags.length = 0;
         return out;
       }));
+      }
       check('review flags: G flags two elements, G removes, undo restores; in project, workspace, report and one BCF issue each (#334)',
-        fl.flagged === 2 && fl.again === 0 && fl.undone === 2 && fl.rows === 2 && fl.project === 2 && fl.workspace === 2
+        !fl.none && fl.flagged === 2 && fl.again === 0 && fl.undone === 2 && fl.rows === 2 && fl.project === 2 && fl.workspace === 2
         && fl.report.name && fl.report.images === 2 && fl.report.note && fl.issues === 2 && fl.selection === '1,1' && fl.snap, JSON.stringify(fl));
     }
     // command palette (#319): parser and matcher in Node, then Ctrl+K on the railway sample

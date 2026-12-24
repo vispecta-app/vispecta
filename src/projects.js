@@ -223,11 +223,12 @@ export class ProjectManager extends EventTarget {
     this.pendingSince = 0;
     this.timer = null;
     if (!this.enabled || this.restoring || !this.current || this.readOnly) return;
-    if (this.saving) { this.again = true; return; }
+    // a save already running may have read the models before the latest change: wait for it, then
+    // save again (returning at once left that change unsaved, e.g. on pagehide)
+    while (this.saving) await this.saving;
     this.saving = this.#save();
     await this.saving;
     this.saving = null;
-    if (this.again) { this.again = false; this.touch(); }
   }
 
   /** Saves everything, also when a save was already running: before the project is switched or closed. */
