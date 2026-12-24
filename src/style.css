@@ -227,7 +227,7 @@ select.lang { background: var(--panel-2); padding: 0 6px; }
 .caret-down { font-size: var(--fs-2xs); color: var(--muted); margin-left: -2px; }
 .menu-badge { background: var(--accent); color: var(--on-accent); border-radius: 9px; font-size: var(--fs-xs); padding: 0 6px; line-height: 16px; font-weight: 600; }
 .menu-pop {
-  position: fixed; z-index: 50; min-width: 300px; max-width: 370px; max-height: calc(100vh - 60px); overflow: auto;
+  position: fixed; z-index: 50; min-width: 300px; max-width: 370px; max-height: calc(100dvh - 60px); overflow: auto;
   background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 6px;
 }
 .menu-item {
@@ -284,7 +284,7 @@ select.lang { background: var(--panel-2); padding: 0 6px; }
 
 /* right-click menu */
 .ctx-menu {
-  position: fixed; z-index: 2000; min-width: 230px; max-width: 340px; max-height: calc(100vh - 12px); overflow: auto;
+  position: fixed; z-index: 2000; min-width: 230px; max-width: 340px; max-height: calc(100dvh - 12px); overflow: auto;
   background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow); padding: 4px;
 }
 .ctx-head { display: flex; flex-direction: column; padding: 5px 8px 3px; }
@@ -1412,7 +1412,7 @@ details.idse-spec > summary { cursor: pointer; font-weight: 600; }
 details.idse-spec > .idse-row:last-child { margin-top: 8px; }
 
 /* ============================================================ geotechnical strata (#374) */
-dialog.geo { position: fixed; inset: 56px 12px auto auto; margin: 0; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 68px); overflow: auto; z-index: 40; }
+dialog.geo { position: fixed; inset: 56px 12px auto auto; margin: 0; width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 68px); overflow: auto; z-index: 40; }
 .geo .swatch-dot { display: inline-block; vertical-align: -1px; }
 
 .bh-log { padding: 0 4px 10px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
@@ -1474,7 +1474,7 @@ dialog .dash-bars td, dialog .dash-bars th { padding: 1px 0; vertical-align: mid
 .dash-topics li { padding: 2px 0; }
 
 /* 4D schedule (#346) */
-dialog.sch { position: fixed; inset: 56px 12px auto auto; margin: 0; width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 68px); overflow: auto; z-index: 40; }
+dialog.sch { position: fixed; inset: 56px 12px auto auto; margin: 0; width: min(640px, calc(100vw - 24px)); max-height: calc(100dvh - 68px); overflow: auto; z-index: 40; }
 .sch-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 8px; margin: 6px 0; }
 .sch-controls .spacer { flex: 1; }
 .sch #sch-date { width: 100%; }
