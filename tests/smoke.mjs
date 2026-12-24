@@ -1437,7 +1437,7 @@ async function main() {
       const lab = stratumLabels(L);
       const h = { clay: flat(kinds[0]) && kinds[0].length >= 3, sand: flat(kinds[1]) && len(kinds[1]) < 0.2 && kinds[1].length > 20, rock: !flat(kinds[2]) && kinds[2].some(([a, b]) => Math.abs(a[0] - b[0]) < 1e-9),
         other: kinds[3].every(([a, b]) => Math.abs(Math.abs(b[1] - a[1]) - Math.abs(b[0] - a[0])) < 1e-6), wall: hatchOf('IfcWall', [sq], [{ m, id: 1 }], 1).length === kinds[3].length,
-        label: lab.length === 1 && lab[0].text === 'Moræneler (ML)' && lab[0].at.join() === '5,2' };
+        label: lab.length === 1 && lab[0].text === 'Moræneler (ML)' && lab[0].at.join() === '5,2' && stratumLabels(L, 4.5).length === 0 };
       check('soil layers: hatch per soil type (clay lines, sand dots, rock crossed, other 45°), labels amid the face, none on borehole layers (#374)', Object.values(h).every(Boolean), JSON.stringify(h));
     }
     // borehole logs (#374): the log of a borehole from its parts, top down, in Node; on the railway sample a

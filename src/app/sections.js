@@ -484,7 +484,8 @@ function planAlignmentMarks(box) {
       if (r.length < 2) continue;
       out.push({ line: r.map((x) => x[0]), color: AXIS_COLOR, w: 0.25, dash: 'dashdot', layer: 'ALIGNMENT_AXIS' });
       const s0 = r[0][1], s1 = r[r.length - 1][1];
-      const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000].find((x) => (s1 - s0) / x <= 12) || 5000;
+      // about 12 ticks along the run, but not closer than 1/40 of the drawing (a short road crossing a long plan)
+      const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000].find((x) => (s1 - s0) / x <= 12 && x >= Math.max(w, hgt) / 40) || 5000;
       const tick = Math.max(w, hgt, 1) / 100;
       for (const { s, station: st } of stationMarks(al, s0, s1, step)) {
         const q = pointAt(al, s);

@@ -179,7 +179,7 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
   // cross section at a station: the alignment axis (offset 0) is part of the drawing
   // marks may depend on the extent of the cut (e.g. the part of an alignment inside the plan)
   if (typeof marks === 'function') marks = Number.isFinite(bounds.minX) ? marks({ ...bounds }) : [];
-  const out = [...marks, ...stratumLabels(layers.get(STRATUM))];
+  const out = [...marks, ...stratumLabels(layers.get(STRATUM), 0.01 * Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY))];
   if (entry.station && Number.isFinite(bounds.minX)) {
     bounds.minX = Math.min(bounds.minX, 0); bounds.maxX = Math.max(bounds.maxX, 0);
     const pad = 0.06 * (bounds.maxY - bounds.minY || 1);
@@ -1248,8 +1248,11 @@ export function hatchOf(cls, loops, refs, sp) {
     : hatchSegments(ls, sp));
 }
 
-/** The name of each stratum (#374) amid its cut face, on the longest vertical chord through the middle; not for borehole layers. */
-export function stratumLabels(L) {
+/**
+ * The name of each stratum (#374) amid its cut face, on the longest vertical chord through the middle; not for borehole layers,
+ * nor for faces whose chord is shorter than minChord (m): slivers, as where a plan cuts thin strata in a slope, would pile up their names.
+ */
+export function stratumLabels(L, minChord = 0) {
   const out = [];
   (L?.loops || []).forEach((l, k) => {
     const r = L.loopRefs?.[k];
@@ -1264,7 +1267,7 @@ export function stratumLabels(L) {
     ys.sort((a, b) => a - b);
     let best = null;
     for (let i = 0; i + 1 < ys.length; i += 2) if (!best || ys[i + 1] - ys[i] > best[1] - best[0]) best = [ys[i], ys[i + 1]];
-    if (best) out.push({ text: r.m.nameOf(r.id), at: [x, (best[0] + best[1]) / 2], dy: 0.9, size: 2.5, anchor: 'middle', color: '#222222', layer: 'SOIL_LABELS', live: true });
+    if (best && best[1] - best[0] >= minChord) out.push({ text: r.m.nameOf(r.id), at: [x, (best[0] + best[1]) / 2], dy: 0.9, size: 2.5, anchor: 'middle', color: '#222222', layer: 'SOIL_LABELS', live: true });
   });
   return out;
 }
