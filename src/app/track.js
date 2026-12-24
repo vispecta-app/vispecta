@@ -118,14 +118,14 @@ function renderPreview() {
   const bad = tables.reduce((n, tb) => n + (tb.failures || 0), 0);
   const cut = tables.find((tb) => tb.note)?.note; // the station list stops at the limit (#152)
   $('#trk-preview').replaceChildren(
-    cut ? h('p', { class: 'warn trk-cut', role: 'status', text: cut }) : null,
-    tables.some((tb) => tb.failures !== undefined) ? h('p', { class: `small ${bad ? 'sight-bad' : 'clr-ok'}`, text: bad ? t('trk.fails', { n: bad }) : t('trk.noFails') }) : null,
+    cut ? h('p', { class: 'warn trk-cut', role: 'status', text: cut }) : '',
+    tables.some((tb) => tb.failures !== undefined) ? h('p', { class: `small ${bad ? 'sight-bad' : 'clr-ok'}`, text: bad ? t('trk.fails', { n: bad }) : t('trk.noFails') }) : '',
     ...tables.filter((tb) => tb.key !== 'stations').map((tb) => h('div', {},
     h('h3', { text: `${tb.name} (${tb.rows.length})` }),
     h('div', { class: 'clr-scroll' }, h('table', { class: 'cor-table trk-table' },
       h('tr', {}, tb.header.map((x) => h('th', { text: x }))),
       tb.rows.slice(0, 200).map((row) => h('tr', { class: tb.failures && row.at(-1) ? 'trk-bad' : '' }, row.map((v) => h('td', { text: v === null ? '' : typeof v === 'number' ? fmtNum(v) : v })))))))),
-  tables.length <= 1 ? h('p', { class: 'muted small', text: t('trk.noElements') }) : null);
+  tables.length <= 1 ? h('p', { class: 'muted small', text: t('trk.noElements') }) : '');
 }
 
 export function exportTrack(kind) {

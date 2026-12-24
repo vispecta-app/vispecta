@@ -305,7 +305,7 @@ function renderPanel() {
   }
   $('#clash-group').checked = grouped;
   $('#clash-list').replaceChildren(...(rows.length ? rows : [h('p', { class: 'muted small', text: results.length ? t('clash.noneShown') : t('clash.none') })]),
-    !grouped && list.length > 500 ? h('p', { class: 'muted small', text: t('rep.more', { n: fmtNum(list.length - 500) }) }) : null);
+    !grouped && list.length > 500 ? h('p', { class: 'muted small', text: t('rep.more', { n: fmtNum(list.length - 500) }) }) : '');
 }
 
 function renameGroup(g) {

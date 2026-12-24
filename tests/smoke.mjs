@@ -2051,8 +2051,11 @@ async function main() {
       const id = d.getAttribute('aria-labelledby');
       return { id: d.id, name: (d.getAttribute('aria-label') || (id && document.getElementById(id)?.textContent) || '').trim() };
     }).filter((x) => !x.name).map((x) => x.id));
+    // an optional part left out must not show up as the word "null" (replaceChildren turns null into text)
+    const qtoNull = await page2.evaluate(() => [...document.querySelector('#qto-dialog').childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() === 'null'));
     await page2.evaluate(() => document.querySelector('#qto-dialog').close());
     check('every dialog has an accessible name from its title (#203)', dlgNames.length === 0, dlgNames.join(', '));
+    check('the quantities dialog shows no "null" text', !qtoNull);
     // quantities clipped to a drawn area or a station range (#195): first the clipping itself (Node), then the dialog
     {
       const vs = [[0, 0, 5], [2, 0, 5], [2, 1, 5], [0, 1, 5], [0, 0, 6], [2, 0, 6], [2, 1, 6], [0, 1, 6]];

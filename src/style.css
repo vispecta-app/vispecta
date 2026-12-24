@@ -135,7 +135,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); margi
 .search { width: calc(100% - 16px); margin: 0 8px 8px; background: var(--panel-2); }
 .tab-body .search { width: 100%; margin: 0 0 8px; }
 .chk { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
-.field { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.field { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; min-width: 0; } /* min-width: a long select shrinks with a narrow dialog instead of pushing it wider */
 /* settings */
 #settings-dialog .set-section { border-top: 1px solid var(--border); padding: 10px 0 4px; }
 #settings-dialog .set-section:first-of-type { border-top: 0; padding-top: 0; }
@@ -561,7 +561,7 @@ tr.add-row td { background: var(--panel-2); }
 :root[data-theme="dark"] .warn { background: #2f2610; color: #f2cf7d; }
 .batch { border: 1px solid var(--accent); border-radius: var(--r); padding: 8px 10px; margin-bottom: 10px; background: var(--accent-soft); }
 .batch-title { font-weight: 600; }
-.batch-grid { display: grid; grid-template-columns: auto 1fr; gap: 5px 8px; align-items: center; }
+.batch-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 8px; align-items: center; }
 .batch-grid label { color: var(--muted); font-size: var(--fs-sm); }
 .batch-foot { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 8px; }
 details.batch > summary { cursor: pointer; font-weight: 600; list-style: none; }
@@ -758,7 +758,7 @@ body.py-open .planes-panel { max-height: calc(100% - 60px); }
 .station-panel { top: 12px; left: 50%; transform: translateX(-50%); z-index: 6; font-size: var(--fs); max-width: calc(100% - 24px); padding: 6px 10px; }
 .station-panel .float-head { margin-bottom: 0; }
 .station-panel #station-path { max-width: 180px; }
-.station-panel #station-input { width: 110px; font-variant-numeric: tabular-nums; }
+.station-panel #station-input { width: 110px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
 #station-xyz { display: grid; grid-template-columns: auto auto auto auto; gap: 2px 10px; margin: 6px 0 4px; user-select: text; }
 #station-xyz dt { color: var(--muted); white-space: nowrap; }
 #station-xyz dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
@@ -1047,7 +1047,10 @@ dialog .qto-table td:first-child { color: var(--text); }
   .py-body { grid-template-columns: 1fr; grid-template-rows: 1fr 90px; }
   .grid3 { grid-template-columns: 1fr 1fr; }
 }
-@media (max-width: 600px) { .grid3 { grid-template-columns: 1fr; } }
+@media (max-width: 600px) {
+  .grid3 { grid-template-columns: 1fr; }
+  #station-xyz { grid-template-columns: auto auto; }
+}
 
 /* annotation of break points (drawing dialog) */
 fieldset.annot .annot-row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
@@ -1408,7 +1411,7 @@ details.idse-spec > summary { cursor: pointer; font-weight: 600; }
 details.idse-spec > .idse-row:last-child { margin-top: 8px; }
 
 /* ============================================================ geotechnical strata (#374) */
-dialog.geo { position: fixed; inset: 56px 12px auto auto; margin: 0; width: min(520px, calc(100vw - 24px)); z-index: 40; }
+dialog.geo { position: fixed; inset: 56px 12px auto auto; margin: 0; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 68px); overflow: auto; z-index: 40; }
 .geo .swatch-dot { display: inline-block; vertical-align: -1px; }
 
 .bh-log { padding: 0 4px 10px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
