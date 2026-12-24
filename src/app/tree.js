@@ -188,7 +188,7 @@ export function revealInTree(model, id) {
 }
 
 // Search in the tree
-export const searchIndex = new Map(); // model -> {version, items}
+export const searchIndex = new WeakMap(); // model -> {version, items}; weak: a removed model must not stay in memory
 function buildIndex(model) {
   const cached = searchIndex.get(model);
   if (cached && cached.version === model.version) return cached.items;
@@ -250,11 +250,11 @@ $('#tree-search').addEventListener('input', () => {
 export function renderClasses() {
   const root = $('#classes');
   root.replaceChildren();
+  for (const k of [...rowRegistry.keys()]) if (k.startsWith('cls:')) rowRegistry.delete(k); // also with no model left: a row keeps its model alive
   if (!viewer.models.length) {
     root.append(h('div', { class: 'empty-hint', text: t('classes.empty') }));
     return;
   }
-  for (const k of [...rowRegistry.keys()]) if (k.startsWith('cls:')) rowRegistry.delete(k);
   for (const m of viewer.models) {
     const ul = h('ul');
     for (const [cls, ids] of [...m.classes].sort((a, b) => a[0].localeCompare(b[0]))) {

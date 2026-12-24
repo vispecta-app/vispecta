@@ -89,8 +89,9 @@ export function toast(msg, ok = false) {
   const el = h('div', { class: `toast${ok ? ' ok' : ''}`, text: msg });
   ($(ok ? '#toasts-status' : '#toasts-alert') ?? document.body).append(el);
   let timer = setTimeout(() => dropToast(el), 6000);
-  el.addEventListener('mouseenter', () => clearTimeout(timer));
-  el.addEventListener('mouseleave', () => { timer = setTimeout(() => dropToast(el), 3000); });
+  // a mouse over it keeps it for reading; a tap must not (a touch screen sends no leave, so it stayed for good over the menus)
+  el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') clearTimeout(timer); });
+  el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') timer = setTimeout(() => dropToast(el), 3000); });
 }
 
 /** Takes a toast away: it fades and folds its height first, so the stack does not jump (#223). */

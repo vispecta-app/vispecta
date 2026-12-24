@@ -1415,10 +1415,27 @@ const modelUid = new WeakMap();
 let modelSeq = 0;
 const uidOf = (m) => { if (!modelUid.has(m)) modelUid.set(m, ++modelSeq); return modelUid.get(m); };
 
+// Per model, the last hidden/colour/transparency lists and a number for each: a snapshot shares the lists
+// that did not change, and its key holds the numbers. On a model with 150k coloured elements every
+// snapshot held its own copies (about 9 MB each, 50 kept) and every click stringified them.
+const looksOf = new WeakMap();
+let looksSeq = 0;
+function looks(m) {
+  let c = looksOf.get(m);
+  if (c && c.looks === m.looks) return c;
+  const part = (old, arr) => {
+    const json = JSON.stringify(arr);
+    return old && old.json === json ? old : { arr, json, id: ++looksSeq };
+  };
+  c = { looks: m.looks, hidden: part(c?.hidden, [...m.hidden]), colors: part(c?.colors, [...m.elementColor]), opac: part(c?.opac, [...m.elementOpacity]) };
+  looksOf.set(m, c);
+  return c;
+}
+
 function captureState() {
   const st = {
     models: viewer.models.map((m) => ({
-      m, hidden: [...m.hidden], colors: [...m.elementColor], opac: [...m.elementOpacity],
+      m, ...((c) => ({ hidden: c.hidden.arr, colors: c.colors.arr, opac: c.opac.arr, looksKey: [c.hidden.id, c.colors.id, c.opac.id] }))(looks(m)),
       vis: m.ownVisible !== false, color: m.overrideColor ? m.overrideColor.getHex() : null, opacity: m.opacity, group: m.groupId || null,
       move: m.move || null, // (#326)
       edit: m.editPos ?? 0, // IFC edits in effect (#343)
@@ -1442,7 +1459,7 @@ function captureState() {
   };
   const r = (x) => Math.round(x * 1e4) / 1e4;
   const key = JSON.stringify({
-    models: st.models.map((x) => [uidOf(x.m), x.hidden.length, x.hidden, x.colors, x.opac, x.vis, x.color, x.opacity, x.group, x.move, x.edit, fileOf.get(x.m)?.n || 0]),
+    models: st.models.map((x) => [uidOf(x.m), x.looksKey, x.vis, x.color, x.opacity, x.group, x.move, x.edit, fileOf.get(x.m)?.n || 0]),
     groups: st.groups.map((g) => [g.id, g.name, g.visible]),
     planes: st.planes.map((p) => [p.axis, p.n.map(r), r(p.c), p.enabled, p.cut3d, p.boxPart, p.station ? [p.station.al.id || p.station.al.name, r(p.station.s)] : null]),
     measures: st.measures.map((m) => m.id),

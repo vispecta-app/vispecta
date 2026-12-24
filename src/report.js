@@ -7,7 +7,7 @@
 // or the annotations), the elements, the texts of the annotations, the comments and the snapshots.
 import * as THREE from 'three';
 import { zipSync, strToU8 } from 'fflate';
-import { guidIndex } from './bcf.js';
+import { guidIndex, snapshotExt } from './bcf.js';
 import { escXml as html } from './format.js';
 import { reportLogo } from './logo.js';
 
@@ -59,7 +59,7 @@ export function buildReport(topics, ctx) {
     const shots = [];
     tp.viewpoints.forEach((v, i) => {
       if (!v.snapshot?.length) return;
-      const path = `images/${String(n + 1).padStart(2, '0')}-${i + 1}.png`;
+      const path = `images/${String(n + 1).padStart(2, '0')}-${i + 1}.${snapshotExt(v.snapshot)}`;
       images[path] = v.snapshot;
       shots.push(path);
     });
@@ -156,7 +156,7 @@ code{font-size:12px;color:#5b6670}.topic{break-inside:avoid-page}.st{display:inl
       for (const x of d.notes) H.push(`<li value="${x.i}">${html(x.kind)}: ${htmlBlock(x.text)}</li>`);
       H.push('</ol>');
     }
-    for (const s of d.shots) H.push(`<img alt="${html(tp.title)}" src="data:image/png;base64,${b64(images[s])}">`);
+    for (const s of d.shots) H.push(`<img alt="${html(tp.title)}" src="data:image/${s.endsWith('.jpg') ? 'jpeg' : 'png'};base64,${b64(images[s])}">`);
     if (tp.comments.length) {
       H.push(`<p><b>${html(t('rep.comments'))}</b></p><ul>`);
       for (const c of tp.comments) H.push(`<li><b>${html(c.author || '')}</b> <span class="muted">${html(date(c.date))}</span><br>${htmlBlock(c.text)}</li>`);

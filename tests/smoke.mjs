@@ -37,7 +37,7 @@ import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
 import { parseQuery, queryMatches, fuzzyScore } from '../src/scenequery.js';
 import { comboOf, actionFor, conflictOf, effectiveKeys, keysFromJSON } from '../src/shortcuts.js';
-import { TEMPLATE as IDS_TEMPLATE, tableToSpecs, specsToTable, parseCsv } from '../src/idstable.js';
+import { TEMPLATE as IDS_TEMPLATE, tableToSpecs, specsToTable, parseCsv, readCsvText } from '../src/idstable.js';
 import { parseRules, matchRules, templateCsv } from '../src/rules.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1119,6 +1119,52 @@ async function main() {
     check('standard property set added from a template, undone and redone (#343)',
       sp.n > 0 && spAdded.includes(`${sp.text}=Smoke-343`) && spAdded.includes(`${sp.pick}=`) && !spUndone.includes('Smoke-343') && spIndex === 'ok' && spRedone === spAdded,
       JSON.stringify({ sp, spAdded, spUndone, spIndex, spRedone }));
+    // ---------------------------------------------------------------- standard quantity set with calculated values, undo (#343 part 2)
+    const sqRead = (name) => page.evaluate(async (name) => {
+      const [m, set] = [...window.onlineIfc.state.selection][0], id = [...set][0];
+      const sec = (await m.getElementData(id)).sections.find((q) => q.psetName === name && q.kind === 'qto');
+      const q = m.computeQuantities(id);
+      const text = new TextDecoder().decode(await m.getBytes());
+      return { rows: sec ? Object.fromEntries(sec.rows.map((r) => [r[0], parseFloat(r[1])])) : null, calc: q && { volume: q.volume, length: q.length }, inFile: text.includes(`IFCELEMENTQUANTITY(`) && text.includes(`'${name}'`) };
+    }, name);
+    await page.click('#std-pset-btn');
+    await page.waitForSelector('#std-pset-dialog[open] #sp-set option');
+    const sq = await page.evaluate(() => {
+      const d = document.querySelector('#std-pset-dialog'), list = d.querySelector('#sp-set');
+      const opt = [...list.options].find((o) => /^Qto_/.test(o.textContent));
+      if (!opt) return null;
+      list.value = opt.value;
+      list.dispatchEvent(new Event('change'));
+      const rows = [...d.querySelectorAll('.sp-props tr')];
+      const calc = rows.filter((r) => r.querySelector('input[type=checkbox]').checked).map((r) => r.cells[1].textContent);
+      // a quantity without a calculated value needs one typed: ticked and empty, the button is off
+      const other = rows.find((r) => !r.querySelector('input[type=checkbox]').checked);
+      let blocked = null;
+      if (other) {
+        other.querySelector('input[type=checkbox]').click();
+        blocked = d.querySelector('#sp-run').disabled;
+        const inp = other.querySelector('input[type=text]'); inp.value = '7'; inp.dispatchEvent(new Event('input'));
+      }
+      return { qto: opt.textContent, calc, typed: other?.cells[1].textContent || null, blocked, runOff: d.querySelector('#sp-run').disabled };
+    });
+    const sqBefore = sq ? await sqRead(sq.qto) : null; // the element may have the set already: undo brings it back
+    if (sq) {
+      await page.click('#sp-run');
+      await page.waitForSelector('#std-pset-dialog', { state: 'detached' });
+    }
+    const sqAdded = sq ? await sqRead(sq.qto) : null;
+    await page.waitForTimeout(400);
+    if (sq) await page.click('#undo-btn');
+    const sqUndone = sq ? await sqRead(sq.qto) : null;
+    if (sq) await page.click('#redo-btn');
+    const sqRedone = sq ? await sqRead(sq.qto) : null;
+    if (sq) await page.click('#undo-btn');
+    const nearQ = (a, b) => Number.isFinite(a) && Math.abs(a - b) <= 1e-3 * Math.max(1, Math.abs(b));
+    const sqVol = sqAdded?.rows && Object.keys(sqAdded.rows).find((k) => /^(Net)?Volume$/.test(k));
+    check('standard quantity set (Qto_) with calculated quantities, typed value, undo (#343)',
+      sq && sq.calc.length > 0 && sq.blocked !== false && !sq.runOff && sqAdded.rows && sq.calc.every((n) => n in sqAdded.rows || /^Gross/.test(n))
+        && (!sqVol || nearQ(sqAdded.rows[sqVol], sqAdded.calc.volume)) && (!sq.typed || sqAdded.rows[sq.typed] === 7) && sqAdded.inFile && JSON.stringify(sqUndone.rows) === JSON.stringify(sqBefore.rows) && JSON.stringify(sqRedone.rows) === JSON.stringify(sqAdded.rows),
+      JSON.stringify({ sq, sqAdded, before: sqBefore?.rows, undone: sqUndone?.rows, redone: sqRedone?.rows }));
     // a number read from the file (STEP text "167.") is written back by undo and redo
     const realUndo = await page.evaluate(() => {
       const m = window.onlineIfc.viewer.models.find((x) => x.name === 'Infra-Landscaping.ifc'), api = m.api, mid = m.modelID;
@@ -1137,6 +1183,29 @@ async function main() {
       } catch (e) { return { before, error: e.message }; }
     });
     check('undo and redo of an edited number read from the file', realUndo && realUndo.undone === realUndo.before && realUndo.redone === 12.5, JSON.stringify(realUndo));
+    // every edit undone: the project stores the unedited file again, not the edited copy
+    const projUndo = await page.evaluate(async () => {
+      const { viewer, projects, openFiles } = window.onlineIfc;
+      if (!projects.enabled) return { why: 'projects off' };
+      const src = viewer.models.find((x) => x.name === 'Infra-Landscaping.ifc');
+      await openFiles([new File([await src.getBytes()], 'smoke-undo.ifc')]);
+      const m = viewer.models.find((x) => x.name === 'smoke-undo.ifc');
+      for (let i = 0; i < 100 && !(projects.keys.has(m) && projects.current); i++) await new Promise((r) => setTimeout(r, 100));
+      if (!projects.keys.has(m)) return { why: 'not in the project' };
+      const api = m.api, ids = api.GetLineIDsWithType(m.modelID, api.GetTypeCodeFromName('IFCPROPERTYSINGLEVALUE'));
+      const key0 = projects.keys.get(m);
+      const stored = async () => (await projects.list()).find((p) => p.id === projects.current.id).files.find((f) => f.name === m.name);
+      m.setPropertyValue(ids.get(0), '12.5');
+      await projects.saveNow();
+      const edited = projects.keys.get(m);
+      m.rewindEdits(0);
+      await projects.saveNow();
+      const f = await stored();
+      const out = { changed: edited !== key0, back: projects.keys.get(m) === key0 && f.key === key0, log: f.changes.length };
+      viewer.removeModel(m);
+      return out;
+    });
+    check('project: undoing every edit stores the unedited file again', projUndo.changed && projUndo.back && projUndo.log === 0, JSON.stringify(projUndo));
     // the original file changed or synced on disk after it was opened: reads throw NotFoundError, so
     // IDS/Python, merge, split and save use the model in memory instead of failing
     const stale = await page.evaluate(async () => {
@@ -1179,6 +1248,18 @@ async function main() {
     await page.check('#settings-viewcube');
     await page.keyboard.press('Escape');
     check('settings: stationing, cut outline, unit, theme and view cube in one dialog', set.fmt === fmt2 && set.outline === 'black' && set.unit === 'mm' && set.theme === 'dark' && set.cube && set.once && set.formats === 1, JSON.stringify(set));
+    // a rule without a kind writes into an existing property in its own value type (a length stays a length)
+    const keepType = await page.evaluate(async () => {
+      const m = window.onlineIfc.viewer.models.find((x) => x.setPropertyOnElements), id = m.tree.expressID, pos = m.editPos;
+      m.addPropertySet([id], 'Smoke kind', [{ name: 'Span', type: 'IFCLENGTHMEASURE', value: '5' }]);
+      await m.setPropertyOnElements([id], 'Smoke kind', 'Span', '7', '');
+      await m.setPropertyOnElements([id], 'Smoke kind', 'Added', 'x', '');
+      const rows = (await m.getElementData(id)).sections.find((q) => q.psetName === 'Smoke kind').rows.map((r) => r[2]?.valueType || '');
+      const raw = (await m.getElementData(id)).sections.find((q) => q.psetName === 'Smoke kind').rows.map((r) => r[2]?.raw);
+      m.rewindEdits(pos);
+      return { types: rows.join(), raw: raw.join() };
+    });
+    check('rule without a kind: an existing property keeps its value type, a new one is text', keepType.types === 'IFCLENGTHMEASURE,IFCLABEL' && keepType.raw === '7,x', JSON.stringify(keepType));
     await page.click('.tab[data-tab="models"]');
     await page.context().close();
 
@@ -1481,7 +1562,7 @@ async function main() {
       const lab = stratumLabels(L);
       const h = { clay: flat(kinds[0]) && kinds[0].length >= 3, sand: flat(kinds[1]) && len(kinds[1]) < 0.2 && kinds[1].length > 20, rock: !flat(kinds[2]) && kinds[2].some(([a, b]) => Math.abs(a[0] - b[0]) < 1e-9),
         other: kinds[3].every(([a, b]) => Math.abs(Math.abs(b[1] - a[1]) - Math.abs(b[0] - a[0])) < 1e-6), wall: hatchOf('IfcWall', [sq], [{ m, id: 1 }], 1).length === kinds[3].length,
-        label: lab.length === 1 && lab[0].text === 'Moræneler (ML)' && lab[0].at.join() === '5,2' };
+        label: lab.length === 1 && lab[0].text === 'Moræneler (ML)' && lab[0].at.join() === '5,2' && stratumLabels(L, 4.5).length === 0 };
       check('soil layers: hatch per soil type (clay lines, sand dots, rock crossed, other 45°), labels amid the face, none on borehole layers (#374)', Object.values(h).every(Boolean), JSON.stringify(h));
     }
     // borehole logs (#374): the log of a borehole from its parts, top down, in Node; on the railway sample a
@@ -1775,6 +1856,24 @@ async function main() {
     const opO = await clickItem('Make opaque');
     const opOff = await nOpaque();
     check('row menu: "Make opaque" removes the transparency "Make transparent" set', opT !== 'missing' && opO !== 'missing' && opOn > 0 && opOff === 0, JSON.stringify({ opT, opO, opOn, opOff }));
+    // touch has no right button: a finger held still on the 3D view opens the context menu, and lifting it selects nothing
+    const longPress = await page2.evaluate(async () => {
+      const el = window.onlineIfc.viewer.renderer.domElement, r = el.getBoundingClientRect();
+      const at = { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true };
+      const menu = document.querySelector('.ctx-menu');
+      el.setPointerCapture = el.releasePointerCapture = () => {}; // a synthetic pointer has nothing to capture
+      el.dispatchEvent(new PointerEvent('pointerdown', at));
+      await new Promise((ok) => setTimeout(ok, 250));
+      const early = !menu.hidden;
+      await new Promise((ok) => setTimeout(ok, 600));
+      el.dispatchEvent(new PointerEvent('pointerup', at));
+      delete el.setPointerCapture; delete el.releasePointerCapture;
+      const m = menu.getBoundingClientRect();
+      const res = { early, open: !menu.hidden, inside: m.right <= innerWidth && m.bottom <= innerHeight };
+      return res;
+    });
+    await page2.keyboard.press('Escape');
+    check('touch: a long press on the 3D view opens the context menu on screen', !longPress.early && longPress.open && longPress.inside, JSON.stringify(longPress));
     await page2.evaluate(() => { window.onlineIfc.state.selection.clear(); document.activeElement.blur(); });
     const treeKb = { treeKb0, kbDown, kbOpen, kbChild, kbSel, kbMenu, kbBack };
     check('Structure tree with the keyboard: arrows, open, Enter selects, Shift+F10 menu (#199)', treeKb0.stops === 1 && treeKb0.role === 'tree' && /^tree:/.test(kbDown.key) && kbOpen.expanded === 'true' && +kbChild.level === +kbOpen.level + 1 &&
@@ -2095,8 +2194,11 @@ async function main() {
       const id = d.getAttribute('aria-labelledby');
       return { id: d.id, name: (d.getAttribute('aria-label') || (id && document.getElementById(id)?.textContent) || '').trim() };
     }).filter((x) => !x.name).map((x) => x.id));
+    // an optional part left out must not show up as the word "null" (replaceChildren turns null into text)
+    const qtoNull = await page2.evaluate(() => [...document.querySelector('#qto-dialog').childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() === 'null'));
     await page2.evaluate(() => document.querySelector('#qto-dialog').close());
     check('every dialog has an accessible name from its title (#203)', dlgNames.length === 0, dlgNames.join(', '));
+    check('the quantities dialog shows no "null" text', !qtoNull);
     // quantities clipped to a drawn area or a station range (#195): first the clipping itself (Node), then the dialog
     {
       const vs = [[0, 0, 5], [2, 0, 5], [2, 1, 5], [0, 1, 5], [0, 0, 6], [2, 0, 6], [2, 1, 6], [0, 1, 6]];
@@ -3074,6 +3176,20 @@ async function main() {
     rt.same = await back(bcfBytes, 'round.bcfzip');
     const other = {}; for (const n of names) if (!n.endsWith('.vispecta.json')) other[n] = bz[n];
     rt.other = await back(zip2(other), 'other.bcfzip');
+    // a JPEG snapshot from another program stays a .jpg, and a comment keeps who changed it, when exported again
+    const jpg = {};
+    for (const n of names) {
+      if (n.endsWith('.vispecta.json')) continue;
+      if (n.endsWith('.png')) jpg[n.replace(/\.png$/, '.jpg')] = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]);
+      else jpg[n] = n.endsWith('markup.bcf') ? strToU8(strFromU8(bz[n]).replace(/\.png<\/Snapshot>/g, '.jpg</Snapshot>').replace('</Author>', '</Author><ModifiedAuthor>Smoke-modifier</ModifiedAuthor>')) : bz[n];
+    }
+    await back(zip2(jpg), 'jpg.bcfzip');
+    const [jpgDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => window.onlineIfc.issues.export())]);
+    const jz = unzipSync(new Uint8Array(fs.readFileSync(await jpgDl.path())));
+    const jMk = strFromU8(jz[Object.keys(jz).find((n) => n.endsWith('markup.bcf'))]);
+    check('BCF: a JPEG snapshot is exported again as .jpg, a comment keeps its ModifiedAuthor',
+      Object.keys(jz).some((n) => /snapshot-.*\.jpg$/.test(n)) && !Object.keys(jz).some((n) => n.endsWith('.png')) && /\.jpg<\/Snapshot>/.test(jMk) && jMk.includes('<ModifiedAuthor>Smoke-modifier</ModifiedAuthor>'), `${Object.keys(jz).join(', ')}`);
+    await back(zip2(other), 'other.bcfzip'); // the topic as before, for the report below
     check('BCF: annotations come back as they were; texts in a comment; lines of other programs joined, not one arrow each',
       rt.json && rt.lines === 5 && rt.comment && rt.same.kinds === 'note:Mast 12: check,cloud:Ret her' && rt.same.comments === 0 && rt.other.kinds === 'pen:' && rt.other.comments === 1, JSON.stringify(rt));
     // the issue report: Markdown and HTML (escaped) with the snapshot and where the issue is
@@ -3330,6 +3446,13 @@ ENDSEC;
           red: aciOf('#ff0000'), bad, simp: simplifyLine(sq(0, 0), 0.001, true).length, plain: plain.includes('\r\nIFCRAIL\r\n') && !plain.includes('INSERT') && !plain.includes('LTYPE') };
         check('DXF layer standard: class and property rules, own linetype, annotation layer, one block per element read back by LibreDWG, simplified (#337)',
           res337.rail === 8 && res337.concrete === 8 && res337.text && res337.inserts === 2 && res337.ltype && res337.red === 1 && /NOPE/.test(bad) && res337.simp === 4 && res337.plain, JSON.stringify(res337));
+        // texts offset on paper (dx / dy, mm) keep that offset in the DXF, sized at its scale: station and height under one tick don't overlap
+        const two = toDxf({ bounds: { minX: 0, minY: 0, maxX: 300, maxY: 10 }, layers: new Map(), marks: [{ text: 'A', at: [50, 0], dy: 3.2, size: 2.4, anchor: 'middle' }, { text: 'B', at: [50, 0], dx: 2, dy: 6.4, size: 2 }] }, { title: 'T', subtitle: 'S' }, { scale: 500 }).split('\r\n');
+        const txts = two.flatMap((v, i) => (v === 'TEXT' && two[i + 2] === 'ANNOTATION' ? [[+two[i + 4], +two[i + 6], +two[i + 8]]] : []));
+        check('DXF: texts keep their offset on paper and the size of the chosen scale', JSON.stringify(txts) === JSON.stringify([[50, -1.6, 1.2], [51, -3.2, 1]]), JSON.stringify(txts));
+        // on a plan sheet turned 90°, "down on paper" is +x in the plan
+        const turned = sectionInPlan({ sheet: { c: [100, 200], ang: Math.PI / 2, w: 10, h: 5 }, layers: new Map(), marks: [{ text: 'N', at: [0, 0], dy: 2, size: 2 }] }, 1000).marks[0];
+        check('plan sheets in DXF: a text offset on paper turns with its sheet', Math.abs(turned.at[0] - 102) < 1e-9 && Math.abs(turned.at[1] - 200) < 1e-9 && !turned.dy, JSON.stringify(turned));
       }
       check('DWG/DXF: mirrored arcs, circles and polylines (extrusion 0, 0, -1) in their place, not at -X', xs.length > 0 && Math.min(...xs) >= 699995 - 1e-6 && Math.max(...xs) <= 700020 + 1e-6, `${Math.min(...xs)}…${Math.max(...xs)}`);
       // arcs and ellipses with huge or infinite angles must not hang the worker (#196); a quarter arc keeps its 18 segments
@@ -4966,14 +5089,23 @@ ENDSEC;
       const bad = parseRules(parseCsv('Class;Property set;Property;Value;Kind\r\nIfcWall;P;;1;\r\nIfcWall;P;X;1;colour\r\nIfcWall;;Height;1;\r\n;;Tag;T1;\r\n'));
       const idx = { data: new Map([[1, { 'attr:Class': 'IfcSignal', 'attr:Name': 'Mast 12' }], [2, { 'attr:Class': 'IfcSign', 'attr:Name': 'Board', 'pset:P.S': 'EXISTING' }]]) };
       const m = matchRules(parseRules([['Class', 'Name', 'If property', 'If value', 'Property', 'Value'], ['ifcsign*', 'mast ??', '', '', 'Tag', 'x'], ['*', '', 'P.S', 'EXIST*', 'Tag', 'y'], ['', '', 'P.S', '', 'Tag', 'z']]).rules, idx);
+      const dec = matchRules(parseRules([['If property', 'If value', 'Property', 'Value'], ['P.L', '12,5', 'Tag', 'x']]).rules, { data: new Map([[1, { 'pset:P.L': 12.5 }], [2, { 'pset:P.L': 125 }]]) });
+      check('Rule table: "If value" 12,5 (decimal comma) matches the number 12.5', dec[0][1].join() === '1', JSON.stringify(dec[0][1]));
       check('Rule table: the template parses, bad rows are named by row number, class/name/property wildcards match (#331)',
         tpl.rules.length === 3 && !tpl.errors.length && bad.errors.map((e) => `${e.row}:${e.key}`).join() === '2:noProp,3:kind,4:attr' && bad.rules.length === 1
           && m.map(([, ids]) => ids.join('+')).join() === '1,2,2', JSON.stringify({ tpl: tpl.errors, bad: bad.errors, m: m.map(([, ids]) => ids) }));
+      // a CSV saved by Excel as "CSV (semicolon delimited)" is Windows-1252, not UTF-8: æ ø å are kept
+      const ansi = await readCsvText(new Blob([Uint8Array.from([0x48, 0xf8, 0x6a, 0x65, 0x3b, 0xc6, 0xe5])]));
+      const utf8 = await readCsvText(new Blob(['\uFEFFHøje;Æå']));
+      check('CSV files read as UTF-8 or, from Excel, as Windows-1252', ansi === 'Høje;Æå' && utf8 === 'Høje;Æå', JSON.stringify({ ansi, utf8 }));
       const signs = await page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + [...(m.elementIds || [])].filter((i) => m.typeName(i) === 'IfcSign').length, 0));
       await page2.evaluate(() => document.querySelector('[data-action="rules"]').click());
-      await page2.setInputFiles('#rules-file', { name: 'rules.csv', mimeType: 'text/csv', buffer: Buffer.from('Class;Name;If property;If value;Property set;Property;Value;Kind\r\nIfcSign;*;;;Pset_Smoke;Checked;yes;text\r\nIfcSign;;;;;Description;smoke rule;\r\n') });
+      await page2.setInputFiles('#rules-file', { name: 'rules.csv', mimeType: 'text/csv', buffer: Buffer.from('Class;Name;If property;If value;Property set;Property;Value;Kind\r\nIfcSign;*;;;Pset_Smoke;Checked;yes;text\r\nIfcSign;;;;;Description;smoke rule;\r\nIfcSign;;;;Pset_Smoke;Height;abc;number\r\n') });
       await page2.waitForFunction(() => document.querySelectorAll('#rules-dialog tbody tr').length === 2 && !document.querySelector('#rules-run').disabled, null, { timeout: 120000 });
       const counts = await page2.evaluate(() => [...document.querySelectorAll('#rules-dialog tbody td.num')].map((td) => td.textContent));
+      // a value that is not of its kind is named before Run, and its row is not applied
+      const badValue = await page2.evaluate(() => [...document.querySelectorAll('#rules-errors li')].map((li) => li.textContent).join(' | '));
+      check('Rule table: a value that is not of its kind is named by its row before Run', /^Row 4: .*abc/.test(badValue), badValue);
       await page2.click('#rules-run');
       await idle(page2);
       const ruleRead = () => page2.evaluate(async () => {
