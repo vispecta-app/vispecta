@@ -143,7 +143,7 @@ export async function exportPlanSheets(fmt) {
       return pages(r);
     });
   } catch (e) { console.error(e); return toast(t('drw.failed', { error: e.message || e })); }
-  const clean = (x) => x.replace(/[^\w\-æøåÆØÅäöüÄÖÜß+ ]+/g, '').trim().replace(/\s+/g, '_');
+  const clean = (x) => x.replace(/[^\w\-+.æøåÆØÅäöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '_');
   const file = clean(`${t('psh.drawingTitle')} ${r.al.name}`) || 'plan';
   if (fmt === 'pdf') download(`${file}.pdf`, toPdfPages(list), 'application/pdf');
   else {

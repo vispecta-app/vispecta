@@ -1483,7 +1483,7 @@ async function main() {
       const lab = stratumLabels(L);
       const h = { clay: flat(kinds[0]) && kinds[0].length >= 3, sand: flat(kinds[1]) && len(kinds[1]) < 0.2 && kinds[1].length > 20, rock: !flat(kinds[2]) && kinds[2].some(([a, b]) => Math.abs(a[0] - b[0]) < 1e-9),
         other: kinds[3].every(([a, b]) => Math.abs(Math.abs(b[1] - a[1]) - Math.abs(b[0] - a[0])) < 1e-6), wall: hatchOf('IfcWall', [sq], [{ m, id: 1 }], 1).length === kinds[3].length,
-        label: lab.length === 1 && lab[0].text === 'Moræneler (ML)' && lab[0].at.join() === '5,2' };
+        label: lab.length === 1 && lab[0].text === 'Moræneler (ML)' && lab[0].at.join() === '5,2' && stratumLabels(L, 4.5).length === 0 };
       check('soil layers: hatch per soil type (clay lines, sand dots, rock crossed, other 45°), labels amid the face, none on borehole layers (#374)', Object.values(h).every(Boolean), JSON.stringify(h));
     }
     // borehole logs (#374): the log of a borehole from its parts, top down, in Node; on the railway sample a
@@ -3332,6 +3332,13 @@ ENDSEC;
           red: aciOf('#ff0000'), bad, simp: simplifyLine(sq(0, 0), 0.001, true).length, plain: plain.includes('\r\nIFCRAIL\r\n') && !plain.includes('INSERT') && !plain.includes('LTYPE') };
         check('DXF layer standard: class and property rules, own linetype, annotation layer, one block per element read back by LibreDWG, simplified (#337)',
           res337.rail === 8 && res337.concrete === 8 && res337.text && res337.inserts === 2 && res337.ltype && res337.red === 1 && /NOPE/.test(bad) && res337.simp === 4 && res337.plain, JSON.stringify(res337));
+        // texts offset on paper (dx / dy, mm) keep that offset in the DXF, sized at its scale: station and height under one tick don't overlap
+        const two = toDxf({ bounds: { minX: 0, minY: 0, maxX: 300, maxY: 10 }, layers: new Map(), marks: [{ text: 'A', at: [50, 0], dy: 3.2, size: 2.4, anchor: 'middle' }, { text: 'B', at: [50, 0], dx: 2, dy: 6.4, size: 2 }] }, { title: 'T', subtitle: 'S' }, { scale: 500 }).split('\r\n');
+        const txts = two.flatMap((v, i) => (v === 'TEXT' && two[i + 2] === 'ANNOTATION' ? [[+two[i + 4], +two[i + 6], +two[i + 8]]] : []));
+        check('DXF: texts keep their offset on paper and the size of the chosen scale', JSON.stringify(txts) === JSON.stringify([[50, -1.6, 1.2], [51, -3.2, 1]]), JSON.stringify(txts));
+        // on a plan sheet turned 90°, "down on paper" is +x in the plan
+        const turned = sectionInPlan({ sheet: { c: [100, 200], ang: Math.PI / 2, w: 10, h: 5 }, layers: new Map(), marks: [{ text: 'N', at: [0, 0], dy: 2, size: 2 }] }, 1000).marks[0];
+        check('plan sheets in DXF: a text offset on paper turns with its sheet', Math.abs(turned.at[0] - 102) < 1e-9 && Math.abs(turned.at[1] - 200) < 1e-9 && !turned.dy, JSON.stringify(turned));
       }
       check('DWG/DXF: mirrored arcs, circles and polylines (extrusion 0, 0, -1) in their place, not at -X', xs.length > 0 && Math.min(...xs) >= 699995 - 1e-6 && Math.max(...xs) <= 700020 + 1e-6, `${Math.min(...xs)}…${Math.max(...xs)}`);
       // arcs and ellipses with huge or infinite angles must not hang the worker (#196); a quarter arc keeps its 18 segments
