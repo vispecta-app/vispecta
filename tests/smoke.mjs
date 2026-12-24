@@ -1101,6 +1101,13 @@ async function main() {
       const sel = pick.querySelector('select'); sel.value = sel.options[1].value; sel.dispatchEvent(new Event('change'));
       return { n: names.length, pset: want, text: text.cells[1].textContent, pick: pick.cells[1].textContent, pickValue: sel.value };
     });
+    // a length field says the unit it is typed in (the simple scene is in mm)
+    const spUnit = await page.evaluate(() => {
+      const [m] = [...window.onlineIfc.state.selection][0];
+      const ph = [...document.querySelectorAll('#std-pset-dialog .sp-props input[type=text]')].map((i) => i.placeholder).filter((x) => /Length/.test(x));
+      return { unit: m.unitOf('IfcPositiveLengthMeasure'), ph };
+    });
+    check('standard property set: a length field names the model unit', spUnit.unit === 'mm' && spUnit.ph.every((x) => x.endsWith('(mm)')), JSON.stringify(spUnit));
     await page.click('#sp-run');
     await page.waitForSelector('#std-pset-dialog', { state: 'detached' });
     const spRows = () => page.evaluate(async (pset) => {
@@ -1200,8 +1207,9 @@ async function main() {
       const edited = projects.keys.get(m);
       m.rewindEdits(0);
       await projects.saveNow();
-      const f = await stored();
-      const out = { changed: edited !== key0, back: projects.keys.get(m) === key0 && f.key === key0, log: f.changes.length };
+      let f = await stored();
+      for (let i = 0; i < 50 && f?.key !== key0; i++) { await new Promise((r) => setTimeout(r, 100)); f = await stored(); }
+      const out = { changed: edited !== key0, back: projects.keys.get(m) === key0 && f?.key === key0, log: f?.changes.length };
       viewer.removeModel(m);
       return out;
     });
@@ -1505,10 +1513,10 @@ async function main() {
       await pc.context().close();
     }
 
-    // ---------------------------------------------------------------- railway sample: 14 discipline models and a LAZ survey
+    // ---------------------------------------------------------------- railway sample: 17 discipline models and a LAZ survey
     const page2 = await newPage(browser, base, errors);
     await page2.click('[data-sample="rail"]');
-    await page2.waitForFunction(() => window.onlineIfc.viewer.models.length === 14 && window.onlineIfc.viewer.clouds.length === 1, null, { timeout: 180000 });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.length === 17 && window.onlineIfc.viewer.clouds.length === 1, null, { timeout: 180000 });
     await idle(page2);
     const rail = await page2.evaluate(() => ({ cloud: window.onlineIfc.viewer.clouds[0].placement, terrain: window.onlineIfc.viewer.models.filter((m) => m.terrain).length }));
     // the sample's surroundings: strata, a road bridge and a power line as elements; breaklines (IfcAnnotation curves) drawn as lines
@@ -1516,9 +1524,9 @@ async function main() {
       const by = (n) => window.onlineIfc.viewer.models.find((m) => m.name === n);
       const bl = by('15-Breaklines.ifc'), seg = bl?.group.children.find((o) => o.userData.annotation);
       const box = seg && (seg.geometry.computeBoundingBox(), seg.updateWorldMatrix(true, false), seg.geometry.boundingBox.clone().applyMatrix4(seg.matrixWorld)), all = window.onlineIfc.viewer.models.find((m) => m.name === '08-Terrain.ifc')?.getBox();
-      return { road: by('12-Road-bridge.ifc')?.alignments?.map((x) => `${x.name}:${Math.round(x.length)}`).join(), n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc'].map((n) => by(n)?.elementIds.size || 0), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
+      return { road: by('12-Road-bridge.ifc')?.alignments?.map((x) => `${x.name}:${Math.round(x.length)}`).join(), n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc', '16-Buildings.ifc', '17-Construction-site.ifc', '18-Signalling.ifc'].map((n) => by(n)?.elementIds.size || 0), tasks: window.onlineIfc.viewer.models.filter((m) => m.hasTasks()).map((m) => m.name.slice(0, 2)).join(), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
     });
-    check('railway sample: surroundings (power line, road bridge with its alignment, strata, utilities) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && /^Municipal road \(overpass\):110$/.test(surround.road) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
+    check('railway sample: surroundings (power line, road bridge with its alignment, strata, utilities, buildings, construction site with a 4D schedule, ETCS signalling) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && surround.tasks === '12,16,17' && /^Municipal road \(overpass\):110$/.test(surround.road) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
     // geotechnical strata (#374): grouped per soil type in Node; on the railway sample the dialog colours
     // the four strata, makes them see-through, and its volumes per type match the element volumes (0.1 %);
     // "Volumes in a range" opens the quantity takeoff for the strata only
@@ -1969,7 +1977,7 @@ async function main() {
     }
     await page2.evaluate(() => [...document.querySelectorAll('.plane-row.station')].at(-1).querySelector('.pl-head button:last-child').click());
     await page2.evaluate(() => document.querySelector('[data-action="drive-play"]').click());
-    await page2.waitForTimeout(300);
+    await page2.waitForFunction(() => document.querySelector('.tracker-label').hidden && document.querySelector('#station-input').value !== '12+215.000', null, { timeout: 5000 }).catch(() => {});
     const cab = await page2.evaluate(() => ({ label: document.querySelector('.tracker-label').hidden, st: document.querySelector('#station-input').value }));
     await page2.evaluate(() => document.querySelector('[data-action="drive-play"]').click());
     const nPl2 = await page2.evaluate(() => window.onlineIfc.viewer.planes.length);
@@ -2667,7 +2675,7 @@ async function main() {
       && /1 errors, 3 warnings – 1 for the authoring tool, 3 for the modeller/.test(svRes.summary) && svRes.sel.length === 1 && svRes.issues.length === 2 && svRes.issues.includes('Schema validation: Broken reference (1)'), JSON.stringify(svRes));
     check('schema validation: CSV and HTML report of the findings; road markings under the pavement they adhere to (#341)',
       /^schema-validation-12-Road-bridge-.*\.csv$/.test(svDl[0]?.name) && /IfcDirection\.MagnitudeGreaterZero/.test(svDl[0].text) && /2 more/.test(svDl[0].text)
-      && /<h3 class="error">Broken reference \(1\)<\/h3>/.test(svDl[1]?.text) && svRes.markParents.length === 2 && svRes.markParents.every((p) => p === 'IfcPavement'), JSON.stringify({ dl: svDl.map((d) => [d.name, d.text.slice(0, 300)]), marks: svRes.markParents }));
+      && /<h3 class="error">Broken reference \(1\)<\/h3>/.test(svDl[1]?.text) && svRes.markParents.length === 4 && svRes.markParents.every((p) => p === 'IfcPavement'), JSON.stringify({ dl: svDl.map((d) => [d.name, d.text.slice(0, 300)]), marks: svRes.markParents }));
 
     check('accessibility with the rail sample: Views, Issues, Settings, IDS, IDS editor (axe-core, #204)',Object.values(axe2).every((v) => !v.length), JSON.stringify(axe2).slice(0, 600));
     // Python (#150): a model whose load failed in the worker is sent again with the next run, and the
@@ -2905,7 +2913,10 @@ async function main() {
     await page2.keyboard.press('Escape'); // the new group's name is being edited: keep the default
     const afterNew = await page2.evaluate(() => { const { viewer, state } = window.onlineIfc; const m = viewer.models.find((x) => x.name === '07-Cables.ifc'); const g = state.modelGroups.find((x) => x.id === m.groupId); return { groups: state.modelGroups.length, alone: g ? viewer.models.filter((x) => x.groupId === g.id).length : 0 }; });
     const terrainGroup = page2.locator('.mgroup', { hasText: '08-Terrain.ifc' }).first();
+    const vp0 = page2.viewportSize();
+    await page2.setViewportSize({ width: vp0.width, height: 1800 }); // the sample's list is longer than the panel: keep card and target both on screen during the drag
     await cardOf('07-Cables.ifc').dragTo(terrainGroup.locator('.mg-head'));
+    await page2.setViewportSize(vp0);
     const afterMove = await page2.evaluate(() => { const { viewer } = window.onlineIfc; const a = viewer.models.find((x) => x.name === '07-Cables.ifc'), b = viewer.models.find((x) => x.name === '08-Terrain.ifc'); return a.groupId === b.groupId; });
     // touch: the grip followed by pointer events
     const touch = await page2.evaluate(() => {
@@ -3215,12 +3226,11 @@ async function main() {
         document.activeElement?.blur();
       });
       const count = () => page2.evaluate(() => window.onlineIfc.flags.length);
-      await page2.keyboard.press('g'); await page2.waitForTimeout(400);
-      const fl = { flagged: await count() };
-      await page2.keyboard.press('g'); await page2.waitForTimeout(400);
-      fl.again = await count();
-      await page2.keyboard.press('Control+z'); await page2.waitForTimeout(400);
-      fl.undone = await count();
+      // wait for the count, not a fixed time: under load a key can take longer than 400 ms
+      const press = async (key, n) => { await page2.keyboard.press(key); await page2.waitForFunction((n) => window.onlineIfc.flags.length === n, n, { timeout: 5000 }).catch(() => {}); return count(); };
+      const fl = { flagged: await press('g', 2) };
+      fl.again = await press('g', 0);
+      fl.undone = await press('Control+z', 2);
       Object.assign(fl, await page2.evaluate(() => {
         const { flags, projects, views } = window.onlineIfc;
         flags[0].note = 'Check the bolt';
@@ -3286,7 +3296,7 @@ async function main() {
       pal.isolated = await page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + (m.elementIds ? [...m.elementIds].filter((id) => !m.hidden.has(id)).length : 0), 0));
       await page2.keyboard.press('Control+z'); await page2.waitForTimeout(400);
       await openPal();
-      await page2.fill('#palette-input', 'hide class:door');
+      await page2.fill('#palette-input', 'hide class:furniture'); // the railway sample has no furniture (it has doors since #438)
       pal.none = await statusText();
       await page2.keyboard.press('Enter');
       pal.stillOpen = await page2.evaluate(() => document.querySelector('#palette-dialog').open);
@@ -3536,7 +3546,7 @@ ENDSEC;
         hadNotes, notesLeft, notesBack: notes.items.length };
     });
     await idle(page2);
-    check('drawings are saved in the project and come back with their layers and transparency', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 14 && projDw.layerOff && projDw.opacity === 0.4 && projDw.lineOpacity === 0.4, JSON.stringify(projDw));
+    check('drawings are saved in the project and come back with their layers and transparency', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 17 && projDw.layerOff && projDw.opacity === 0.4 && projDw.lineOpacity === 0.4, JSON.stringify(projDw));
     check('closing a project clears its notes, so a new project does not inherit them; they come back on open (audit 4)',
       projDw.hadNotes > 0 && projDw.notesLeft === 0 && projDw.notesBack === projDw.hadNotes, JSON.stringify(projDw));
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; while (v.drawings.length) { const d = v.drawings.pop(); d.dispose(); } });
