@@ -154,12 +154,11 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
             // cut cleanly at the limits: faces stay closed (the limit becomes their edge)
             loops = loops.map((l) => clipPolygonX(l, lim.lo, lim.hi)).filter((l) => l.length >= 3);
             open = open.flatMap((l) => clipPolylineX(l, lim.lo, lim.hi));
-            segs = segs.flatMap((sg) => clipPolylineX(sg, lim.lo, lim.hi)).filter((sg) => sg.length === 2);
             if (!loops.length && !open.length) continue;
           }
           for (const l of loops) for (const p of l) grow(p);
           for (const l of open) for (const p of l) grow(p);
-          if (!layers.has(cls)) layers.set(cls, { segments: [], elements: 0 });
+          if (!layers.has(cls)) layers.set(cls, { elements: 0 });
           const L = layers.get(cls);
           L.elements++;
           if (pi >= 0) { projEls[pi].cut = true; if (loops.length) caps.set(pi, loops); }
@@ -169,7 +168,6 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
           (L.openCols ||= []).push(...open.map(() => col));
           (L.loopRefs ||= []).push(...loops.map(() => ref));
           (L.openRefs ||= []).push(...open.map(() => ref));
-          L.segments.push(...segs);
         }
       }
     }
@@ -293,7 +291,7 @@ function addProjected(layers, res, els, hidden, lim, grow) {
       if (!segs.length) continue;
       const { loops, open } = stitch(segs);
       const lines = [...loops.map((l) => [...l, l[0]]), ...open];
-      if (!layers.has(el.cls)) layers.set(el.cls, { segments: [], elements: 0, loops: [], open: [] });
+      if (!layers.has(el.cls)) layers.set(el.cls, { elements: 0, loops: [], open: [] });
       const L = layers.get(el.cls);
       if (!el.cut && !el.counted) { L.elements++; el.counted = true; }
       for (const l of lines) for (const p of l) grow(p);
@@ -887,7 +885,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
         }
         if (!pieces) continue;
         const cls = m.typeName(it.id) || 'IfcElement';
-        if (!layers.has(cls)) layers.set(cls, { segments: [], elements: 0 });
+        if (!layers.has(cls)) layers.set(cls, { elements: 0 });
         const L = layers.get(cls);
         L.elements++;
         const { loops, open } = stitch(pieces);
@@ -897,9 +895,10 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
         (L.loopCols ||= []).push(...loops.map(() => col));
         (L.open ||= []).push(...open);
         (L.openCols ||= []).push(...open.map(() => col));
-        (L.loopRefs ||= []).push(...loops.map(() => ({ m, id: it.id })));
-        L.segments.push(...pieces);
-        if (m.terrain) terrainPieces.push(...pieces);
+        const ref = { m, id: it.id };
+        (L.loopRefs ||= []).push(...loops.map(() => ref));
+        (L.openRefs ||= []).push(...open.map(() => ref)); // lines cut open at a sheet's ends keep their element (layer rules, labels)
+        if (m.terrain) for (const pc of pieces) terrainPieces.push(pc); // a loop: push(...x) overflows the stack past ~120k pieces
       }
     }
   }
@@ -1916,7 +1915,7 @@ function pdfPage(section, lay, info, opts) {
   let i = 0;
   const clip = clipBox(section, lay);
   if (clip) c.push(`q ${P(clip[0], clip[1] + clip[3])} ${(clip[2] * k).toFixed(2)} ${(clip[3] * k).toFixed(2)} re W n`);
-  c.push(...marksPdf(section, lay, P, k, rgb, true));
+  for (const x of marksPdf(section, lay, P, k, rgb, true)) c.push(x); // silhouettes: one per element, can pass the ~120k of push(...x)
   for (const g of projGroups(section, opts)) {
     c.push(`q ${rgb(g.color)} RG ${(g.w * k).toFixed(3)} w ${g.dash ? `[${g.dash.map((v) => (v * k).toFixed(2)).join(' ')}] 0 d` : ''}`);
     for (const l of g.lines) { const pts = l.map((p) => lay.map(p)); c.push(`${P(...pts[0])} m ${pts.slice(1).map((p) => `${P(...p)} l`).join(' ')} S`); }
@@ -1981,7 +1980,7 @@ function pdfPage(section, lay, info, opts) {
     }
   }
   if (clip) c.push('Q');
-  c.push(...marksPdf(section, lay, P, k, rgb));
+  for (const x of marksPdf(section, lay, P, k, rgb)) c.push(x);
   // a drawing placed on a sheet (#338): no frame and no title block of its own
   if (opts.bare) return { content: c.join('\n'), W: (lay.W * k).toFixed(2), Hpt, img: null, logo: null };
   const m = lay.margin;
