@@ -390,6 +390,17 @@ def hill(s):
 def terrain_at(s, v):
     return hill(s) - stream_dip(s) + height(s) - 2.6 - 0.9 * math.sin(2 * math.pi * s / 760.0) - 0.4 * math.sin(2 * math.pi * s / 230.0) + 0.012 * v
 
+# a wet stormwater basin on the left side before the cutting; the ditch wells there drain into it
+BS_S0, BS_S1, BS_V0, BS_V1 = 770.0, 840.0, 20.0, 39.0   # top edge (rim) in stations and offsets; clear of the gas main at 43 m
+BS_D, BS_SL, BS_WET = 2.0, 3.0, 0.60                       # depth below the rim, side slopes 1:3, permanent water depth
+BS_RIM = min(terrain_at(s_, v_) for s_ in (BS_S0, BS_S1) for v_ in (BS_V0, BS_V1))
+def basin_z(s, v):   # the basin surface, or None outside the rim
+    d = min(v - BS_V0, BS_V1 - v, s - BS_S0, BS_S1 - s)
+    return None if d <= 0 else max(BS_RIM - BS_D, BS_RIM - d / BS_SL)
+def ground(s, v):    # the finished terrain outside the corridor (with the basin dug in)
+    z = terrain_at(s, v); b = basin_z(s, v)
+    return z if b is None else min(z, b)
+
 # ------------------------------------------------------------------ meshes
 stations = sorted(set([i * STEP for i in range(int(TOTAL1 / STEP))] + [TOTAL1, BR_S0, BR_S1, BR_S0 - LOZ, BR_S1 + LOZ, BR_S0 - FILTER_W, BR_S1 + FILTER_W, 198.0, 212.0]))
 frames = [frame(basis1, s) for s in stations]
@@ -703,11 +714,12 @@ for side, name in (('left', 'Track ditch left'), ('right', 'Track ditch right'))
                                              'Grating': 'Domed, bar spacing 25–50 mm', 'Station': round(START_STATION + stations[i], 1)}})
         # outlet pipe (PVC ø200) from the well, 12 m out at right angles with a fall of 5 permille, to the recipient (field drain)
         z_in = zc - WELL_H + 0.25
-        v_end = pr[3][0] + sgn * 12.0
+        into_basin = side == 'left' and BS_S0 < stations[i] < BS_S1
+        v_end = BS_V0 + min(BS_D, BS_RIM - (zc - WELL_H + 0.25)) * BS_SL + 0.3 if into_basin else pr[3][0] + sgn * 12.0   # ends in the basin slope
         L_ = abs(v_end - vc)
         element('IfcPipeSegment', f'Outlet pipe ø200 from the well at st. {START_STATION + stations[i]:.0f} to the receiving water', cyl(w3(fr, vc, 0, z_in), w3(fr, v_end, 0, z_in - 0.005 * L_), 0.1, 10),
                 part_drain, style('Outlet pipe (PVC)', (0.72, 0.40, 0.22)), 'RIGIDSEGMENT',
-                psets={'Vispecta_BN1-11-1': {'Dimension': 'PVC ø200', 'Fall': '5 o/oo', 'Outfall': 'Receiving water (field drain), outside the model'}})
+                psets={'Vispecta_BN1-11-1': {'Dimension': 'PVC ø200', 'Fall': '5 o/oo', 'Outfall': 'Stormwater basin' if into_basin else 'Receiving water (field drain), outside the model'}})
     # lining where the ditch runs into the stream: concrete slabs 500 x 500 x 50 on 100 mm cement-bound gravel (BN1-11-1, 12.1)
     idx = [k for k, x in enumerate(stations) if BR_S0 <= x <= BR_S1]
     def lining(pr, t):
@@ -722,7 +734,7 @@ for side, name in (('left', 'Track ditch left'), ('right', 'Track ditch right'))
 
 # ------------------------------------------------------------------ terrain with the ditches cut in
 CUR[0] = '08-Terraen'
-vs = [VR + i * 5.0 - 55.0 for i in range(23)]
+vs = sorted(set([VR + i * 5.0 - 55.0 for i in range(23)] + [BS_V0 + i * 1.0 for i in range(int(BS_V1 - BS_V0) + 1)]))
 L_in = min(p[0][0] for p in ditch['left']['prof']); L_out = max(p[3][0] for p in ditch['left']['prof'])
 R_in = max(p[0][0] for p in ditch['right']['prof']); R_out = min(p[3][0] for p in ditch['right']['prof'])
 far_l = [v for v in sorted(vs, reverse=True) if v > L_out + 0.5]
@@ -731,7 +743,7 @@ far_r = [v for v in sorted(vs, reverse=True) if v < R_out - 0.5]
 tp, tt = [], []
 terrain_rows = []   # (v, z) per station, also the top of the ground model
 for k, (fr, s) in enumerate(zip(frames, stations)):
-    row = [(v, terrain_at(s, v)) for v in far_l] + ditch['left']['prof'][k][::-1] + [(v, min(terrain_at(s, v), zsub(k, v))) for v in mid] \
+    row = [(v, ground(s, v)) for v in far_l] + ditch['left']['prof'][k][::-1] + [(v, min(terrain_at(s, v), zsub(k, v))) for v in mid] \
         + ditch['right']['prof'][k] + [(v, terrain_at(s, v)) for v in far_r]
     terrain_rows.append(row)
     for v, z in row: tp.append(world(fr, v, z))
@@ -1192,6 +1204,39 @@ for km_ in range(int(START_STATION), int(START_STATION + TOTAL1) + 1, 200):
                                               'Board_mm': '312 x 312', 'DistanceToTrackCentre': 3.0, 'HeightAboveSO': 2.0}})
         nkm += 1
 
+# ------------------------------------------------------------------ signalling: ETCS level 2 (no lineside signals), as on the Danish main lines
+# Block boundaries mid-span near 12+090, 12+500 and 12+880: an ETCS stop marker board, a Eurobalise group of two
+# before it and an axle counter at it, per track. Right-hand running: track 2 runs towards rising stations, track 1
+# the other way; the boards stand outside the track, on the right of the running direction. All values assumed.
+CUR[0] = '18-Sikring'
+antaget = {'Assumed': 'Fictitious example: all dimensions are assumed'}
+st_mb = style('ETCS marker board (blue with a yellow arrow)', (0.10, 0.25, 0.65)); st_bal = style('Eurobalise (yellow)', (0.95, 0.80, 0.10))
+st_ac = style('Axle counter (grey)', (0.35, 0.36, 0.38))
+BLOCKS = [min(((a + b) / 2 for a, b in zip(mast_s, mast_s[1:])), key=lambda m: abs(m - x)) for x in (90.0, 500.0, 880.0)]
+n_sig = 0
+for s_b in BLOCKS:
+    for ti, (c_, sg, part_, dirn) in enumerate(((TRACKS[0], 1, part_t1, -1), (TRACKS[1], -1, part_t2, 1))):
+        nm_ = f'track {ti + 1}, st. {START_STATION + s_b:.0f}'
+        frb = frame(basis1, s_b); so = track_pt(s_b, c_, 0.0, 0.0)[1]
+        v_b = c_ + sg * 3.2; zg = section(s_b, lambda v, s=s_b: terrain_at(s_b, v))['zp'](v_b)
+        post = cyl(w3(frb, v_b, 0.0, zg - 0.8), w3(frb, v_b, 0.0, so + 3.0), 0.05, 8)
+        board = prism([(-0.25, -0.01), (0.25, -0.01), (0.25, 0.01), (-0.25, 0.01)], so + 2.35, so + 2.95, frb, v_b)
+        element('IfcSignal', f'ETCS stop marker board {nm_}', merge(post, board), part_, st_mb, 'VISUAL', 'ETCSMARKERBOARD',
+                psets={'Vispecta_Signalling': {'System': 'ETCS level 2, baseline 3', 'Type': 'ETCS stop marker (block boundary)', 'Track': ti + 1,
+                                               'Direction': 'rising stations' if dirn > 0 else 'falling stations', 'DistanceToTrackCentre_m': 3.2, **antaget}})
+        bal = []
+        for d_ in (3.0, 6.0):   # the group lies before the board in the running direction, on the sleepers between the rails
+            s_ = s_b - dirn * d_; fr_ = frame(basis1, s_); z_ = track_pt(s_, c_, 0.0, 0.0)[1] - 0.05
+            bal.append(prism([(-0.26, -0.18), (0.26, -0.18), (0.26, 0.18), (-0.26, 0.18)], z_ - 0.06, z_, fr_, c_))
+        element('IfcCommunicationsAppliance', f'Eurobalise group (2 balises) {nm_}', merge(*bal), part_, st_bal, 'TRANSPONDER',
+                psets={'Vispecta_Signalling': {'Type': 'Fixed Eurobalise group, 2 balises 3.0 m apart', 'Track': ti + 1, **antaget}})
+        ac = [prism([(-0.04, -0.12), (0.04, -0.12), (0.04, 0.12), (-0.04, 0.12)], so - 0.16, so - 0.04, frb, c_ + sg * 0.80),     # sensor on the outer rail
+              prism([(-0.20, -0.25), (0.20, -0.25), (0.20, 0.25), (-0.20, 0.25)], max(zg, so - 0.60), max(zg, so - 0.60) + 0.60, frb, c_ + sg * 2.40)]   # on the ballast slope           # trackside electronic unit
+        element('IfcSensor', f'Axle counter {nm_}', merge(*ac), part_, st_ac, 'WHEELSENSOR',
+                psets={'Vispecta_Signalling': {'Type': 'Double wheel sensor with trackside electronic unit', 'Track': ti + 1, **antaget}})
+        n_sig += 1
+print(f'signalling: {n_sig} marker boards with balise groups and axle counters at', [round(START_STATION + x) for x in BLOCKS])
+
 # ------------------------------------------------------------------ trees and the stream (landscape)
 CUR[0] = '09-Landskab'
 TREES = [(120, 30, 'Pedunculate oak (Quercus robur)', 14), (128, 37, 'Pedunculate oak (Quercus robur)', 12), (141, 31, 'Black alder (Alnus glutinosa)', 10),
@@ -1340,6 +1385,104 @@ for side, c in cutw.items():
             psets={'Vispecta_BN1-11-1': {'Dimension': 'PE ø200, perforated', 'Fall_min_permille': round(min(falls) * 1000, 2), 'Outfall': 'Well at the end of the track ditch', **antaget}})
     CUR[0] = '03-Jord'
 print('sheet pile walls: anchors', n_anc)
+
+# ------------------------------------------------------------------ stormwater basin (wet), left of the line before the cutting
+CUR[0] = '04-Afvanding'
+bs_sts = sorted(set([BS_S0 + 0.05, BS_S0 + BS_D * BS_SL, BS_S1 - BS_D * BS_SL, BS_S1 - 0.05] + [x for x in stations if BS_S0 < x < BS_S1]))
+bs_frs = [frame(basis1, x) for x in bs_sts]
+def bs_sec(s_, top=BS_RIM):   # cross section of the basin below the level top: top (left, right), then the bottom (right, left)
+    zb = basin_z(s_, (BS_V0 + BS_V1) / 2); w_ = (BS_RIM - zb) * BS_SL; w0 = (BS_RIM - top) * BS_SL
+    return [(BS_V0 + w0, top), (BS_V1 - w0, top), (BS_V1 - w_, zb), (BS_V0 + w_, zb)]
+zw_bs = BS_RIM - BS_D + BS_WET; dw_ = (BS_D - BS_WET) * BS_SL
+vol_ = sum((b - a) * 0.5 * (sum((p[0] * q[1] - q[0] * p[1]) for p, q in zip(bs_sec(a), bs_sec(a)[1:] + bs_sec(a)[:1])) + sum((p[0] * q[1] - q[0] * p[1]) for p, q in zip(bs_sec(b), bs_sec(b)[1:] + bs_sec(b)[:1]))) / 2
+           for a, b in zip(bs_sts, bs_sts[1:]))
+a_bs = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Stormwater basin st. {START_STATION + BS_S0:.0f}–{START_STATION + BS_S1:.0f} (wet, slopes 1:3)', predefined_type='USERDEFINED')
+a_bs.ObjectType = 'STORMWATERBASIN'
+run('geometry.edit_object_placement', product=a_bs); run('spatial.assign_container', products=[a_bs], relating_structure=part_drain); fagtag(a_bs)
+bs_ps = {'Volume_excavated_m3': round(abs(vol_)), 'Depth_m': BS_D, 'SideSlope': f'1:{BS_SL:.0f}', 'PermanentWaterDepth_m': BS_WET,
+         'RimLevel_m': round(BS_RIM, 2), 'PermanentWaterLevel_m': round(zw_bs, 2), 'Inflow': 'Track ditch wells left (incl. the cutting drains)',
+         'Outflow': 'Throttled (1 l/s per ha) to the receiving water', **antaget}
+w_sts = sorted(set([BS_S0 + dw_ + 0.05, BS_S1 - dw_ - 0.05] + [x for x in bs_sts if BS_S0 + dw_ + 0.05 < x < BS_S1 - dw_ - 0.05]))
+fs_ = [(BS_S0 - 2.0, BS_V0 - 2.0), (BS_S1 + 2.0, BS_V0 - 2.0), (BS_S1 + 2.0, BS_V1 + 2.2), (BS_S0 - 2.0, BS_V1 + 2.2)]   # the throttle well inside
+f_pts = []
+for (s0_, v0_), (s1_, v1_) in zip(fs_, fs_[1:] + fs_[:1]):
+    n_ = max(1, round(math.hypot(s1_ - s0_, v1_ - v0_) / 2.5))
+    f_pts += [(s0_ + (s1_ - s0_) * j / n_, v0_ + (v1_ - v0_) * j / n_) for j in range(n_)]
+f_pts.append(f_pts[0])
+f_base = [world(frame(basis1, x), v, terrain_at(x, v)) for x, v in f_pts]
+fence_bs = [cyl(p, (p[0], p[1], p[2] + 1.2), 0.03, 6) for p in f_base[:-1]] + [tube([(p[0], p[1], p[2] + h) for p in f_base], 0.012, 4) for h in (0.15, 0.65, 1.15)]
+s_m = (BS_S0 + BS_S1) / 2; fr_m = frame(basis1, s_m); v_tw = BS_V1 + 1.2; z_tw = terrain_at(s_m, v_tw)
+z_out = zw_bs - 0.30
+tw = merge(cyl(w3(fr_m, v_tw, 0, z_out - 0.40), w3(fr_m, v_tw, 0, z_tw + 0.05), 0.55, 16))
+# the excavation is dug into the terrain surface; as an element only the permanent pool is shown (a solid of water)
+place(a_bs, [element('IfcEarthworksElement', f'Stormwater basin: permanent pool (water depth {BS_WET:.2f} m)', gloft('p', w_sts, [frame(basis1, x) for x in w_sts], [{'p': bs_sec(x, zw_bs)} for x in w_sts]), part_drain,
+                     style('Water', (0.35, 0.60, 0.85)), None, 'STORMWATERBASIN', psets={'Vispecta_Drainage': bs_ps}),
+             element('IfcDistributionChamberElement', 'Stormwater basin: throttle well ø1000 with vortex flow control and overflow', tw, part_drain, style('Well (PE/concrete)', (0.30, 0.30, 0.32)), 'MANHOLE',
+                     psets={'Vispecta_Drainage': {'InnerDiameter_mm': 1000, 'FlowControl': 'Vortex, 1 l/s per ha', 'OverflowLevel_m': round(BS_RIM - 0.30, 2), **antaget}}),
+             element('IfcPipeSegment', 'Stormwater basin: outlet pipe PVC ø160 (basin → throttle well → receiving water)',
+                     merge(cyl(w3(fr_m, BS_V1 - dw_ + 1.0, 0, z_out), w3(fr_m, v_tw, 0, z_out - 0.01), 0.08, 10),
+                           cyl(w3(fr_m, v_tw, 0, z_out - 0.40), w3(fr_m, V_L, 0, z_out - 0.40 - 0.005 * (V_L - v_tw)), 0.08, 10)), part_drain,
+                     style('Outlet pipe (PVC)', (0.72, 0.40, 0.22)), 'RIGIDSEGMENT'),
+             element('IfcRailing', 'Stormwater basin: fence (h = 1.20 m, posts every 2.5 m)', merge(*fence_bs), part_drain, style('Fence (steel, galvanised)', (0.62, 0.64, 0.66)), 'FENCE')])
+print(f'stormwater basin: {abs(vol_):.0f} m3 dug, rim {BS_RIM:.2f}, water {zw_bs:.2f}')
+
+# ------------------------------------------------------------------ boundary fences of the railway (outside the ditches, 3 m)
+CUR[0] = '03-Jord'
+n_fp = 0
+for side, sg in (('left', 1), ('right', -1)):
+    runs_ = [[i for i in r if i < FILL_N] for r in ([i for i in range(len(stations)) if stations[i] <= BR_S0 - 3], [i for i in range(len(stations)) if stations[i] >= BR_S1 + 3])]
+    parts_ = []
+    for r in runs_:
+        base_ = [world(frames[i], ditch[side]['prof'][i][3][0] + sg * 3.0, terrain_at(stations[i], ditch[side]['prof'][i][3][0] + sg * 3.0)) for i in r]
+        parts_ += [cyl(p, (p[0], p[1], p[2] + 1.2), 0.025, 6) for p in base_] + [tube([(p[0], p[1], p[2] + h) for p in base_], 0.01, 4) for h in (0.40, 0.80, 1.20)]
+        n_fp += len(base_)
+    element('IfcRailing', f'Boundary fence {side} (h = 1.20 m, wire on steel posts every 5 m), 3 m outside the ditch', merge(*parts_), part_sub, style('Fence (steel, galvanised)', (0.62, 0.64, 0.66)), 'FENCE',
+            psets={'Vispecta_Earthworks': {'Height_m': 1.2, 'PostSpacing_m': STEP, 'DistanceOutsideDitch_m': 3.0, **antaget}})
+print('boundary fences: posts', n_fp)
+
+# ------------------------------------------------------------------ buildings beside the line (two houses, a barn, a technical building)
+CUR[0] = '16-Bygninger'
+def building(name, use, s_c, v_c, L, W, h_e, pitch, wall_rgb, roof_rgb, windows, door_side=1):
+    """A simple building: L along the track (a), W across it (v), eaves height h_e, gable roof with the ridge across the track (pitch in degrees, 0 = flat)."""
+    fr = frame(basis1, s_c); zg = max(terrain_at(s_c + da, v_c + dv) for da in (-L / 2, L / 2) for dv in (-W / 2, W / 2)) + 0.15
+    P = lambda x, y, z: w3(fr, v_c + x, y, z); t = 0.40
+    bld = run('root.create_entity', ifc_class='IfcBuilding', name=name)
+    sto = run('root.create_entity', ifc_class='IfcBuildingStorey', name='Ground floor')
+    run('aggregate.assign_object', relating_object=site, products=[bld]); run('aggregate.assign_object', relating_object=bld, products=[sto])
+    for p_ in (bld, sto): run('geometry.edit_object_placement', product=p_)
+    bld.ElevationOfRefHeight = round(zg, 3); sto.Elevation = round(zg, 3)
+    run('pset.edit_pset', pset=run('pset.add_pset', product=bld, name='Vispecta_Buildings'),
+        properties={'Use': use, 'Storeys': 1, 'FootprintArea_m2': round(L * W, 1), 'EavesHeight_m': h_e, 'RoofPitch_deg': pitch, 'Station': START_STATION + s_c, 'Offset_m': v_c, **antaget})
+    st_w, st_r = style(f'Facade ({use})', wall_rgb), style(f'Roof ({use})', roof_rgb)
+    element('IfcSlab', f'{name}: ground slab', pbox(P, -W / 2, W / 2, -L / 2, L / 2, zg - 0.45, zg), sto, style('Concrete (foundation)', (0.70, 0.70, 0.68)), 'BASESLAB')
+    for nm, box_ in (('south', (-W / 2, W / 2, -L / 2, -L / 2 + t)), ('north', (-W / 2, W / 2, L / 2 - t, L / 2)),
+                     ('track side' if v_c > 0 else 'field side', (-W / 2, -W / 2 + t, -L / 2 + t, L / 2 - t)), ('field side' if v_c > 0 else 'track side', (W / 2 - t, W / 2, -L / 2 + t, L / 2 - t))):
+        element('IfcWall', f'{name}: wall {nm}', pbox(P, *box_, zg, zg + h_e), sto, st_w, 'SOLIDWALL')
+    ov = 0.40
+    if pitch:
+        z_r = zg + h_e + (L / 2 + ov) * math.tan(math.radians(pitch))
+        tri = [(-L / 2 - ov, zg + h_e - 0.05), (L / 2 + ov, zg + h_e - 0.05), (0.0, z_r)]
+        roof = xloft(fr, [(v_c - W / 2 - ov, tri), (v_c + W / 2 + ov, tri)])
+    else:
+        roof = pbox(P, -W / 2 - 0.15, W / 2 + 0.15, -L / 2 - 0.15, L / 2 + 0.15, zg + h_e, zg + h_e + 0.30)
+    element('IfcRoof', f'{name}: roof' + (f' (gable, {pitch}°)' if pitch else ' (flat)'), roof, sto, st_r, 'GABLE_ROOF' if pitch else 'FLAT_ROOF')
+    wins = []
+    for x in windows:   # windows in both long walls (south and north), at offset x from the centre
+        for y0, y1 in ((-L / 2 - 0.04, -L / 2 + 0.02), (L / 2 - 0.02, L / 2 + 0.04)):
+            wins.append(pbox(P, x - 0.6, x + 0.6, y0, y1, zg + 0.9, zg + 2.2))
+    if wins: element('IfcWindow', f'{name}: windows ({len(wins)})', merge(*wins), sto, style('Window (glass, dark)', (0.20, 0.26, 0.32)), 'WINDOW')
+    xd = door_side * (W / 2 + 0.04)
+    element('IfcDoor', f'{name}: door', pbox(P, min(xd, xd - door_side * 0.08), max(xd, xd - door_side * 0.08), -0.5, 0.5, zg, zg + 2.1), sto, style('Door (wood)', (0.40, 0.28, 0.18)), 'DOOR')
+    return bld
+BUILDINGS = [('House, Banevej 12', 'Dwelling', 700.0, 30.0, 9.0, 13.0, 3.0, 45, (0.86, 0.78, 0.52), (0.62, 0.25, 0.18), [-4.0, -1.0, 2.5, 5.0], 1),
+             ('House, Banevej 15', 'Dwelling', 702.0, -39.0, 8.5, 12.0, 2.9, 40, (0.92, 0.92, 0.90), (0.20, 0.20, 0.22), [-3.5, 0.0, 3.5], -1),
+             ('Barn, Banevej 15', 'Agricultural storage', 774.0, -40.0, 12.0, 22.0, 4.5, 25, (0.55, 0.16, 0.12), (0.58, 0.60, 0.60), [], -1),
+             ('Technical building (signalling and telecom)', 'Railway technical building', 430.0, -24.0, 3.6, 6.0, 3.0, 0, (0.62, 0.62, 0.60), (0.25, 0.25, 0.27), [], 1)]
+TASK_ELS = {}   # schedule (4D): task key -> elements
+for b_ in BUILDINGS:
+    n0 = len(FAG.get('16-Bygninger', [])); building(*b_)
+    TASK_ELS[b_[0]] = FAG['16-Bygninger'][n0:]
+print('buildings', len(BUILDINGS))
 
 # ------------------------------------------------------------------ 132 kV overhead line crossing the railway
 CUR[0] = '11-Hoejspaending'
@@ -1559,10 +1702,23 @@ for nm, sg in (('south', -1), ('north', 1)):
 for j, v in enumerate([v for v in range(math.ceil(v_d0 + 2), math.floor(v_d1 - 2) + 1) if v % 10 == 0]):
     element('IfcWasteTerminal', f'Gully {j + 1} (cast iron 300 × 500)', pbox(P_rb, v - 0.25, v + 0.25, CW0 + 0.02, CW0 + 0.32, zs(v, CW0) - 0.30, zr(v, CW0) + 0.002), rb_sup, st_gully, 'GULLYTRAP')
 # lighting columns on the footway near the abutments (not over the tracks), 8 m, with a short arm
-for j, v in enumerate((v_ar + 3.0, v_al - 3.0)):
-    a_l = e_ - 0.35; z0_ = zr(v, CW1) + RB_FW; z1_ = z0_ + 8.0
-    el_m = element('IfcMember', f'Lighting column {j + 1} (8 m)', merge(cyl(P_rb(v, a_l, z0_), P_rb(v, a_l, z1_), 0.07, 10), cyl(P_rb(v, a_l, z1_), P_rb(v, a_l - 1.5, z1_ + 0.3), 0.04, 8)), rb_sup, st_lamp, 'POST')
-    element('IfcLightFixture', f'Street light {j + 1} (LED)', pbox(P_rb, v - 0.25, v + 0.25, a_l - 1.9, a_l - 1.3, z1_ + 0.22, z1_ + 0.34), rb_sup, st_lamp, 'POINTSOURCE')
+# and on the approaches every 25 m (lighting class M4, assumed)
+v_lamps = sorted([v_ar + 3.0 - 25.0 * i for i in range(int((v_ar - V_R) / 25.0) + 1)] + [v_al - 3.0 + 25.0 * i for i in range(int((V_L - v_al) / 25.0) + 1)])
+for j, v in enumerate(v_lamps):
+    a_l = e_ - 0.35; z0_ = zr(v, CW1) + RB_FW; z1_ = z0_ + 8.0; ct_ = rb_sup if v_d0 < v < v_d1 else road
+    el_m = element('IfcMember', f'Lighting column {j + 1} (8 m)', merge(cyl(P_rb(v, a_l, z0_), P_rb(v, a_l, z1_), 0.07, 10), cyl(P_rb(v, a_l, z1_), P_rb(v, a_l - 1.5, z1_ + 0.3), 0.04, 8)), ct_, st_lamp, 'POST')
+    element('IfcLightFixture', f'Street light {j + 1} (LED, 40 W, class M4)', pbox(P_rb, v - 0.25, v + 0.25, a_l - 1.9, a_l - 1.3, z1_ + 0.22, z1_ + 0.34), ct_, st_lamp, 'POINTSOURCE')
+# road gullies along both kerbs of the approaches, 25 m apart between the lighting columns (assumed, no norm checked)
+st_gul = style('Gully grate (cast iron)', (0.25, 0.25, 0.27)); n_gul = 0
+for v in [v + 12.5 for v in v_lamps[:-1]]:
+    if v_d0 - 2.0 < v < v_d1 + 2.0 or not (V_R + 3.0 < v < V_L - 3.0):
+        continue
+    for a_g in (CW0 + 0.25, CW1 - 0.25):
+        z_g = zr(v, a_g)
+        element('IfcWasteTerminal', f'Road gully {n_gul + 1} (ø450, grate 400 × 400)', merge(pbox(P_rb, v - 0.20, v + 0.20, a_g - 0.20, a_g + 0.20, z_g - 0.10, z_g + 0.005),
+                cyl(P_rb(v, a_g, z_g - 1.10), P_rb(v, a_g, z_g - 0.10), 0.225, 12)), road, st_gul, 'GULLYSUMP', psets={'Vispecta_Roads': {'Grate_mm': '400 × 400', 'Depth_m': 1.10, **antaget}})
+        n_gul += 1
+print('road gullies', n_gul)
 # substructure: abutments (front wall, seat, back wall, wing walls, approach slab) and piers (two columns and a cap)
 def bearing(nm, v, a):
     z_ = zs(v, a) - rb_h(v) if abs(a) <= RB_CORE else None
@@ -1617,6 +1773,176 @@ fagtag(align_rd)
 rb_soffit = min(zs(c, a_) - rb_h(c) - track_pt(S_RB + a_, c, 0.0, 0.0)[1] for c in TRACKS for a_ in (-RB_CORE, RB_CORE))
 print(f'road bridge at {START_STATION + S_RB:.0f}: spans {rb_ps["Spans_m"]} m, soffit {rb_soffit:.2f} m above SO, piers {min(abs(v_pl), abs(v_pr - TRACKS[1])):.1f} m from the track centres')
 
+# ------------------------------------------------------------------ a parallel road (Banevej) and a parking area at the technical building
+# Both new with the railway works; they sit on the terrain (asphalt 0.10 + base 0.35). All values assumed.
+CUR[0] = '12-Vejbro'
+def sv_pt(s_, v_, z_):   # (station, offset, height) -> world
+    return world(frame(basis1, s_), v_, z_)
+def ostrip(pl, half, zfun, dz0, dz1, step=5.0):
+    """A strip along a polyline [(s, v)] in the (s, v) plane, half width `half`, from zfun(s, v) + dz0 to + dz1."""
+    pts_sv = []
+    for (s0_, v0_), (s1_, v1_) in zip(pl, pl[1:]):
+        n_ = max(1, round(math.hypot(s1_ - s0_, v1_ - v0_) / step))
+        pts_sv += [(s0_ + (s1_ - s0_) * j / n_, v0_ + (v1_ - v0_) * j / n_) for j in range(n_)]
+    pts_sv.append(pl[-1])
+    secs_ = []
+    for j, (s_, v_) in enumerate(pts_sv):
+        a_, b_ = pts_sv[max(0, j - 1)], pts_sv[min(len(pts_sv) - 1, j + 1)]
+        ds, dv = b_[0] - a_[0], b_[1] - a_[1]; L_ = math.hypot(ds, dv); ns, nv = -dv / L_, ds / L_
+        z_ = zfun(s_, v_)
+        secs_.append([(s_ + ns * half, v_ + nv * half, z_ + dz1), (s_ - ns * half, v_ - nv * half, z_ + dz1), (s_ - ns * half, v_ - nv * half, z_ + dz0), (s_ + ns * half, v_ + nv * half, z_ + dz0)])
+    pts, tris = [], []
+    for sec in secs_: pts += [sv_pt(*p) for p in sec]
+    for i in range(len(secs_) - 1):
+        a0, b0 = i * 4, (i + 1) * 4
+        for j in range(4):
+            j2 = (j + 1) % 4
+            tris += [(a0 + j, b0 + j, b0 + j2), (a0 + j, b0 + j2, a0 + j2)]
+    last = (len(secs_) - 1) * 4
+    tris += [(2, 1, 0), (3, 2, 0), (last, last + 1, last + 2), (last, last + 2, last + 3)]
+    return pts, tris
+PR_W = 2.75                                                       # half width of Banevej (5.5 m)
+PR_PL = [(425.0, -31.0), (660.0, -31.0), (676.0, -36.0), (684.0, -57.0)]   # from the parking area to the edge of the model, past the houses
+PK_S0, PK_S1, PK_V0, PK_V1 = 400.0, 425.0, -42.0, -27.0           # parking area
+z_ter = lambda s_, v_: terrain_at(s_, v_) + 0.15                   # top of the asphalt
+rd_els = [element('IfcPavement', 'Banevej (parallel road, 5.5 m, asphalt on a gravel base)', ostrip(PR_PL, PR_W, z_ter, -0.45, 0.0), road, st_asf, 'FLEXIBLE',
+                  psets={'Vispecta_Roads': {'Width_m': 2 * PR_W, 'Pavement': 'AC 0.10 m on 0.35 m crushed gravel', 'Length_m': round(sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(PR_PL, PR_PL[1:])), 1), **antaget}}),
+          element('IfcPavement', 'Parking area at the technical building (10 bays, asphalt)', ostrip([(PK_S0, (PK_V0 + PK_V1) / 2), (PK_S1, (PK_V0 + PK_V1) / 2)], (PK_V1 - PK_V0) / 2, z_ter, -0.45, 0.0), road, st_asf, 'FLEXIBLE',
+                  psets={'Vispecta_Roads': {'Bays': 10, 'BaySize_m': '2.5 × 5.0', **antaget}})]
+bays = []
+for j in range(6):   # bay lines on both rows, 2.5 m apart
+    s_ = PK_S0 + 5.0 + 2.5 * j
+    for v0_, v1_ in ((PK_V0 + 0.5, PK_V0 + 5.5), (PK_V1 - 5.5, PK_V1 - 0.5)):
+        bays.append(ostrip([(s_, v0_), (s_, v1_)], 0.06, z_ter, 0.0, 0.003, step=10.0))
+rd_els.append(element('IfcSurfaceFeature', 'Parking area: bay markings (white)', merge(*bays), None, st_mark, 'MARKING'))
+rd_els.append(element('IfcSurfaceFeature', 'Banevej: centre line (white, broken)',
+                      merge(*[ostrip([(s_, -31.0), (s_ + 3.0, -31.0)], 0.06, z_ter, 0.0, 0.003, step=10.0) for s_ in range(430, 655, 9)]), None, st_mark, 'MARKING'))
+f.createIfcRelAdheresToElement(ifcopenshell.guid.new(), None, None, None, rd_els[1], [rd_els[2]])   # bay markings on the parking area
+f.createIfcRelAdheresToElement(ifcopenshell.guid.new(), None, None, None, rd_els[0], [rd_els[3]])   # centre line on Banevej
+TASK_ELS['road'] = rd_els
+print(f'parallel road {len(PR_PL)} points, parking {PK_S1 - PK_S0:.0f} x {PK_V1 - PK_V0:.0f} m')
+
+# ------------------------------------------------------------------ construction site at the technical building (temporary, construction phase)
+# A site compound with huts and a fence, a tower crane, an excavator, a dump truck and a wheel loader. In the
+# schedule (4D) they come with the site setup and go when the site is cleared.
+CUR[0] = '17-Byggeplads'
+site_c = facility('Construction site, technical building 12+430 (temporary)')
+st_yel = style('Construction machine (yellow)', (0.93, 0.72, 0.10)); st_blk = style('Tyres and tracks (black)', (0.10, 0.10, 0.10))
+st_glass = style('Cab glass', (0.25, 0.35, 0.42)); st_hut = style('Site hut (white)', (0.90, 0.90, 0.88))
+st_crane = style('Tower crane (red)', (0.78, 0.14, 0.12)); st_sfence = style('Site fence (galvanised mesh)', (0.70, 0.72, 0.74)); st_conc = style('Concrete (foundation)', (0.70, 0.70, 0.68))
+def oP(s0_, v0_, hd):   # local machine axes (x forward, y left, z up) at (s0, v0), heading hd (radians from +s towards +v)
+    c_, n_ = math.cos(hd), math.sin(hd)
+    return lambda x, y, z: sv_pt(s0_ + x * c_ - y * n_, v0_ + x * n_ + y * c_, z)
+def wheel(P, x, y, z0, r, w):
+    return cyl(P(x, y - w / 2, z0 + r), P(x, y + w / 2, z0 + r), r, 12)
+def excavator(s0_, v0_, hd, zg):
+    P = oP(s0_, v0_, hd)
+    tracks = [pbox(P, -2.2, 2.2, y0, y0 + 0.6, zg, zg + 0.8) for y0 in (-1.5, 0.9)]
+    body = [pbox(P, -1.8, 1.2, -1.3, 1.3, zg + 0.95, zg + 2.0)]
+    cab = [pbox(P, 0.0, 1.0, 0.3, 1.25, zg + 2.0, zg + 3.0)]
+    j0 = P(1.0, -0.4, zg + 1.6); j1 = P(4.0, -0.4, zg + 4.2); j2 = P(6.2, -0.4, zg + 1.4)
+    boom = [cyl(j0, j1, 0.28, 8), cyl(j1, j2, 0.20, 8), pbox(P, 5.8, 6.6, -0.95, 0.15, zg + 0.3, zg + 1.3)]
+    return [(merge(*tracks), st_blk), (merge(*body, *boom), st_yel), (merge(*cab), st_glass)]
+def dump_truck(s0_, v0_, hd, zg):
+    P = oP(s0_, v0_, hd)
+    wheels = [wheel(P, x, y, zg, 0.55, 0.45) for x in (-2.6, -1.2, 2.6) for y in (-1.0, 1.0)]
+    chassis = [pbox(P, -3.4, 3.4, -0.9, 0.9, zg + 0.8, zg + 1.2)]
+    cab = [pbox(P, 2.0, 3.5, -1.25, 1.25, zg + 1.2, zg + 3.2)]
+    tipper = [pbox(P, -3.5, 1.8, -1.25, 1.25, zg + 1.3, zg + 2.8)]
+    return [(merge(*wheels), st_blk), (merge(*chassis, *tipper), st_yel), (merge(*cab), st_glass)]
+def wheel_loader(s0_, v0_, hd, zg):
+    P = oP(s0_, v0_, hd)
+    wheels = [wheel(P, x, y, zg, 0.75, 0.55) for x in (-1.5, 1.5) for y in (-1.1, 1.1)]
+    body = [pbox(P, -2.8, 1.0, -0.9, 0.9, zg + 0.8, zg + 2.0), pbox(P, 1.0, 2.2, -0.6, 0.6, zg + 0.8, zg + 1.6)]
+    cab = [pbox(P, -0.6, 0.8, -0.8, 0.8, zg + 2.0, zg + 3.3)]
+    bucket = [pbox(P, 2.9, 3.7, -1.35, 1.35, zg + 0.1, zg + 1.0)]
+    return [(merge(*wheels), st_blk), (merge(*body, *bucket), st_yel), (merge(*cab), st_glass)]
+def tower_crane(s0_, v0_, hd, zg, h=32.0, jib=40.0):
+    P = oP(s0_, v0_, hd)
+    found = pbox(P, -2.5, 2.5, -2.5, 2.5, zg - 1.5, zg + 0.3)
+    mast = [cyl(P(x, y, zg + 0.3), P(x, y, zg + h), 0.08, 6) for x in (-0.8, 0.8) for y in (-0.8, 0.8)]
+    for k in range(int(h / 2) - 1):   # lacing on two faces
+        a_, b_ = (-0.8, 0.8) if k % 2 == 0 else (0.8, -0.8)
+        mast += [cyl(P(a_, -0.8, zg + 0.3 + 2.0 * k), P(b_, -0.8, zg + 2.3 + 2.0 * k), 0.04, 4), cyl(P(-0.8, a_, zg + 0.3 + 2.0 * k), P(-0.8, b_, zg + 2.3 + 2.0 * k), 0.04, 4)]
+    jibs = [pbox(P, -12.0, jib, -0.6, 0.6, zg + h, zg + h + 1.2), cyl(P(0, 0, zg + h + 1.2), P(0, 0, zg + h + 7.0), 0.25, 6),
+            cyl(P(0, 0, zg + h + 7.0), P(jib * 0.6, 0, zg + h + 1.2), 0.04, 4), cyl(P(0, 0, zg + h + 7.0), P(-12.0, 0, zg + h + 1.2), 0.04, 4)]
+    hook = [cyl(P(jib * 0.7, 0, zg + h), P(jib * 0.7, 0, zg + h * 0.45), 0.02, 4), pbox(P, jib * 0.7 - 0.4, jib * 0.7 + 0.4, -0.4, 0.4, zg + h * 0.45 - 0.8, zg + h * 0.45)]
+    ballast = pbox(P, -12.0, -9.0, -1.2, 1.2, zg + h - 2.0, zg + h)
+    cab = pbox(P, 0.9, 2.6, -1.4, 0.0, zg + h - 2.2, zg + h)
+    return [(found, st_conc), (merge(*mast, *jibs, *hook), st_crane), (ballast, st_conc), (cab, st_glass)]
+def place_machine(name, parts_, ps, obj_type):
+    a_m = run('root.create_entity', ifc_class='IfcElementAssembly', name=name, predefined_type='USERDEFINED'); a_m.ObjectType = obj_type
+    run('geometry.edit_object_placement', product=a_m); run('spatial.assign_container', products=[a_m], relating_structure=site_c); fagtag(a_m)
+    run('pset.edit_pset', pset=run('pset.add_pset', product=a_m, name='Vispecta_ConstructionPhase'), properties={'Temporary': True, **ps, **antaget})
+    els_ = [element('IfcBuildingElementProxy', f'{name}: part {j + 1}', m_, site_c, st_, 'USERDEFINED', obj_type) for j, (m_, st_) in enumerate(parts_)]
+    place(a_m, els_)
+    return [a_m] + els_
+zc_ = lambda s_, v_: terrain_at(s_, v_)
+TASK_ELS['site'] = []
+TASK_ELS['site'] += place_machine('Tower crane (jib 40 m, hook height 32 m)', tower_crane(404.0, -50.0, math.atan2(-24.0 + 50.0, 430.0 - 404.0), zc_(404.0, -50.0)),
+                                  {'Type': 'Top-slewing tower crane', 'JibLength_m': 40.0, 'HookHeight_m': 32.0, 'MaxLoad_t': 6.0, 'SlewingLimit': 'Kept 15 m clear of the 132 kV line and the overhead contact line'}, 'TOWERCRANE')
+TASK_ELS['site'] += place_machine('Excavator (22 t, tracked)', excavator(436.5, -25.0, math.radians(30), zc_(436.5, -25.0)), {'Type': 'Tracked excavator', 'OperatingWeight_t': 22}, 'EXCAVATOR')
+TASK_ELS['site'] += place_machine('Dump truck (3-axle)', dump_truck(412.0, -35.0, math.radians(90), z_ter(412.0, -35.0)), {'Type': 'Three-axle tipper', 'Payload_t': 18}, 'DUMPTRUCK')
+TASK_ELS['site'] += place_machine('Wheel loader', wheel_loader(392.0, -47.0, math.radians(20), zc_(392.0, -47.0)), {'Type': 'Wheel loader', 'BucketVolume_m3': 2.3}, 'WHEELLOADER')
+huts = [pbox(oP(366.0 + 6.5 * j, -53.0, 0.0), -3.0, 3.0, -1.25, 1.25, zc_(366.0 + 6.5 * j, -53.0) + 0.2, zc_(366.0 + 6.5 * j, -53.0) + 2.8) for j in range(3)]
+TASK_ELS['site'].append(element('IfcBuildingElementProxy', 'Site huts (3 containers 6.0 × 2.5 m: office, canteen, toilets)', merge(*huts), site_c, st_hut, 'USERDEFINED', 'SITEHUT',
+                                psets={'Vispecta_ConstructionPhase': {'Temporary': True, **antaget}}))
+fz_ = [(412.0, -46.0), (412.0, -56.0), (360.0, -56.0), (360.0, -44.0), (397.0, -44.0)]   # open at the gate to the parking area (s 397 to 412)
+fp_ = []
+for (s0_, v0_), (s1_, v1_) in zip(fz_, fz_[1:]):
+    n_ = max(1, round(math.hypot(s1_ - s0_, v1_ - v0_) / 3.5))
+    fp_ += [(s0_ + (s1_ - s0_) * j / n_, v0_ + (v1_ - v0_) * j / n_) for j in range(n_)]
+fp_.append(fz_[-1])
+panels = []
+for (s0_, v0_), (s1_, v1_) in zip(fp_, fp_[1:]):
+    p0, p1 = sv_pt(s0_, v0_, zc_(s0_, v0_)), sv_pt(s1_, v1_, zc_(s1_, v1_))
+    panels.append(([(p0[0], p0[1], p0[2] + 0.1), (p1[0], p1[1], p1[2] + 0.1), (p1[0], p1[1], p1[2] + 2.0), (p0[0], p0[1], p0[2] + 2.0)], [(0, 1, 2), (0, 2, 3)]))
+    panels.append(cyl(p0, (p0[0], p0[1], p0[2] + 2.0), 0.03, 6))
+TASK_ELS['site'].append(element('IfcRailing', 'Site fence (h = 2.0 m mesh panels), gate to Banevej', merge(*panels), site_c, st_sfence, 'FENCE', closed=False,
+                                psets={'Vispecta_ConstructionPhase': {'Temporary': True, **antaget}}))
+print('construction site: elements', len(TASK_ELS['site']))
+
+# ------------------------------------------------------------------ traffic signs on the roads (Danish signs, assumed)
+CUR[0] = '12-Vejbro'
+st_sgn = style('Traffic sign (retroreflective)', (0.95, 0.95, 0.95)); st_sred = style('Traffic sign border (red)', (0.80, 0.10, 0.10)); st_sblue = style('Traffic sign (blue)', (0.10, 0.30, 0.70))
+def road_sign(name, base, face, kind, psets):
+    """A sign on a post: base (x, y, z) on the ground, face a unit (dx, dy) towards the traffic, kind 'round' (red ring) or 'square' (blue)."""
+    x, y, z = base; top = z + 2.2
+    post = cyl((x, y, z - 0.6), (x, y, top + 0.35), 0.03, 8)
+    fx, fy = face; c_ = (x + fx * 0.05, y + fy * 0.05, top)
+    if kind == 'round':
+        ring = cyl(c_, (c_[0] + fx * 0.02, c_[1] + fy * 0.02, c_[2]), 0.30, 20); disc = cyl((c_[0] + fx * 0.021, c_[1] + fy * 0.021, c_[2]), (c_[0] + fx * 0.025, c_[1] + fy * 0.025, c_[2]), 0.24, 20)
+        parts_ = [(ring, st_sred), (disc, st_sgn)]
+    else:
+        px, py = -fy, fx   # across the face
+        q = [(c_[0] + px * dx_ + fx * 0.02, c_[1] + py * dx_ + fy * 0.02, c_[2] + dz_) for dx_, dz_ in ((-0.3, -0.3), (0.3, -0.3), (0.3, 0.3), (-0.3, 0.3))]
+        parts_ = [((q + [(p[0] + fx * 0.01, p[1] + fy * 0.01, p[2]) for p in q], [(0, 1, 2), (0, 2, 3), (4, 6, 5), (4, 7, 6), (0, 4, 5), (0, 5, 1), (1, 5, 6), (1, 6, 2), (2, 6, 7), (2, 7, 3), (3, 7, 4), (3, 4, 0)]), st_sblue)]
+    a_s = run('root.create_entity', ifc_class='IfcElementAssembly', name=name, predefined_type='USERDEFINED'); a_s.ObjectType = 'TRAFFICSIGN'
+    run('geometry.edit_object_placement', product=a_s); run('spatial.assign_container', products=[a_s], relating_structure=road); fagtag(a_s)
+    els_ = [element('IfcMember', f'{name}: post', post, road, st_post, 'POST')] + [element('IfcSign', f'{name}: plate {j + 1}', m_, road, st_, 'PICTORAL', psets=psets if j == 0 else None) for j, (m_, st_) in enumerate(parts_)]
+    place(a_s, els_)
+d_rd = (P_rb(1.0, 0.0, 0.0)[0] - P_rb(0.0, 0.0, 0.0)[0], P_rb(1.0, 0.0, 0.0)[1] - P_rb(0.0, 0.0, 0.0)[1])   # unit vector along the road (rising v)
+n_sg = 0
+for v_s, sgn_ in ((V_L - 6.0, 1), (V_R + 6.0, -1)):   # speed limit 50 for traffic coming in at both ends, on its right-hand side
+    a_s = sgn_ * (RB_W + 0.6)
+    road_sign(f'Speed limit 50 (C55), municipal road at {"west" if sgn_ > 0 else "east"} end', P_rb(v_s, a_s, zr(v_s, 0.0) - 0.05), (sgn_ * d_rd[0], sgn_ * d_rd[1]), 'round',
+              {'Vispecta_Roads': {'SignCode': 'C55', 'Text': '50', 'Diameter_mm': 600, **antaget}}); n_sg += 1
+d_bv = (sv_pt(661.0, -31.0, 0)[0] - sv_pt(660.0, -31.0, 0)[0], sv_pt(661.0, -31.0, 0)[1] - sv_pt(660.0, -31.0, 0)[1])
+road_sign('Speed limit 30 (C55), Banevej', sv_pt(650.0, -31.0 + PR_W + 0.8, z_ter(650.0, -28.0) - 0.15), d_bv, 'round', {'Vispecta_Roads': {'SignCode': 'C55', 'Text': '30', 'Diameter_mm': 600, **antaget}}); n_sg += 1
+road_sign('Parking (E33), Banevej at the technical building', sv_pt(428.0, -31.0 - PR_W - 0.8, z_ter(428.0, -34.0) - 0.15), d_bv, 'square', {'Vispecta_Roads': {'SignCode': 'E33', 'Text': 'P', 'Size_mm': '600 × 600', **antaget}}); n_sg += 1
+print('traffic signs', n_sg)
+
+# ------------------------------------------------------------------ cable route from the technical building to the right cable trough
+CUR[0] = '07-El-og-kabler'
+k_tb = k_at(430.0); fr_tb = frames[k_tb]; pr_tb = ditch['right']['prof'][k_tb]; ctb = secs[k_tb]['ctr_body']
+v_ct = min(v for v, _ in ctb); z_ct = min(z for _, z in ctb)
+z_db = pr_tb[1][1] - 0.60                                 # 0.60 m under the ditch bottom
+duct_vz = [(-21.2, terrain_at(430.0, -21.2) - 0.60), (pr_tb[3][0] - 1.0, min(terrain_at(430.0, pr_tb[3][0] - 1.0) - 0.60, z_db)), (pr_tb[3][0], z_db), (pr_tb[0][0], z_db), (v_ct - 0.10, z_ct - 0.10)]
+ducts = [tube([w3(fr_tb, v, da, z) for v, z in duct_vz], 0.055, 10) for da in (-0.15, 0.15)]
+element('IfcCableCarrierSegment', 'Cable ducts 2 × PE ø110, technical building → cable trough right (under the ditch)', merge(*ducts), part_cable, style('Cable duct (PE, red)', (0.80, 0.20, 0.15)), 'CONDUITSEGMENT',
+        psets={'Vispecta_Cables': {'Ducts': '2 × PE ø110', 'CoverUnderDitch_m': 0.60, 'Station': START_STATION + stations[k_tb], **antaget}})
+print('cable ducts at', START_STATION + stations[k_tb])
+
 # ------------------------------------------------------------------ ground model: four strata below the terrain
 CUR[0] = '13-Geoteknik'
 STRATA = [   # name, depth of the bottom below the terrain d(s, v), colour, properties
@@ -1631,7 +1957,7 @@ STRATA = [   # name, depth of the bottom below the terrain d(s, v), colour, prop
 ]
 geomodel = run('root.create_entity', ifc_class='IfcGeomodel', name='Geotechnical model (fictitious, not based on boreholes)')
 run('geometry.edit_object_placement', product=geomodel); run('spatial.assign_container', products=[geomodel], relating_structure=site); fagtag(geomodel)
-G_IDX = [i for i, x in enumerate(stations) if x % 10 < 1e-9 or 180 <= x <= 230 or i == len(stations) - 1]   # every 10 m, every 5 m at the stream
+G_IDX = [i for i, x in enumerate(stations) if x % 10 < 1e-9 or 180 <= x <= 230 or BS_S0 - 5 <= x <= BS_S1 + 5 or i == len(stations) - 1]   # every 10 m, every 5 m at the stream and the basin
 def stratum(top, bot):   # a closed solid between two grids of rows of (v, z), one row per station in G_IDX
     nr, nc = len(top), len(top[0]); pts, tris = [], []
     for rows in (top, bot):
@@ -1645,7 +1971,7 @@ def stratum(top, bot):   # a closed solid between two grids of rows of (v, z), o
     for (r0, c0), (r1, c1) in zip(edge, edge[1:] + edge[:1]):
         tris += [(ix(r0, c0), ix(r1, c1, o), ix(r1, c1)), (ix(r0, c0), ix(r0, c0, o), ix(r1, c1, o))]
     return pts, tris
-top = [[(v, min(z, terrain_at(stations[i], v) - 0.30)) for v, z in terrain_rows[i]] for i in G_IDX]; parts = []   # the topsoil (0.30 m) is left to the terrain surface
+top = [[(v, min(z - (0.30 if basin_z(stations[i], v) is not None else 0.0), terrain_at(stations[i], v) - 0.30)) for v, z in terrain_rows[i]] for i in G_IDX]; parts = []   # the topsoil (0.30 m) is left to the terrain surface
 for nm, d, rgb, props in STRATA:
     bot = [[(v, min(terrain_at(s, v) - d(s, v), zt - 0.10)) for v, zt in row] for s, row in zip([stations[i] for i in G_IDX], top)]   # at least 0.10 m thick
     el = element('IfcGeotechnicalStratum', nm, stratum(top, bot), site, style(nm, rgb), 'SOLID', psets={'Vispecta_Geotechnics': {**props, **antaget}})
@@ -1890,7 +2216,21 @@ TITLES = {'02-Spor': ('02-Track', 'Track'), '03-Jord': ('03-Earthworks', 'Earthw
           '05-Bro': ('05-Bridge', 'Bridge'), '06-Koereledning': ('06-Overhead-line', 'Overhead contact line'),
           '07-El-og-kabler': ('07-Cables', 'Cables'), '08-Terraen': ('08-Terrain', 'Terrain'), '09-Landskab': ('09-Landscape', 'Landscape (trees and the stream)'),
           '11-Hoejspaending': ('11-Power-line', '132 kV overhead line (existing)'), '12-Vejbro': ('12-Road-bridge', 'Road bridge over the railway'),
-          '13-Geoteknik': ('13-Geotechnics', 'Ground model (strata)'), '14-Ledninger': ('14-Utilities', 'Existing utilities'), '15-Brudlinjer': ('15-Breaklines', 'Breaklines of the corridor')}
+          '13-Geoteknik': ('13-Geotechnics', 'Ground model (strata)'), '14-Ledninger': ('14-Utilities', 'Existing utilities'), '15-Brudlinjer': ('15-Breaklines', 'Breaklines of the corridor'),
+          '16-Bygninger': ('16-Buildings', 'Buildings beside the line'),
+          '17-Byggeplads': ('17-Construction-site', 'Construction site (temporary, construction phase)'),
+          '18-Sikring': ('18-Signalling', 'Signalling (ETCS level 2)')}
+TECH = 'Technical building (signalling and telecom)'
+tech_part = lambda word: (lambda T: [e for e in T[TECH] if word in e.Name])
+# (file, elements, name, id, type, start, finish, parent id); a summary task spans its subtasks
+SCHEDULE = [('17-Byggeplads', 'site', 'Site setup: fence, huts, tower crane and machines', 'A10', 'CONSTRUCTION', '2027-03-29T07:00:00', '2027-04-02T15:00:00', None),
+            ('17-Byggeplads', 'site', 'Clear the site: tower crane, machines, huts and fence away', 'A90', 'REMOVAL', '2027-09-06T07:00:00', '2027-09-17T15:00:00', None),
+            ('12-Vejbro', 'road', 'Banevej (parallel road) and the parking area', 'B10', 'CONSTRUCTION', '2027-04-05T07:00:00', '2027-05-28T15:00:00', None),
+            ('16-Bygninger', None, 'Technical building at 12+430', 'C00', 'CONSTRUCTION', None, None, None),
+            ('16-Bygninger', tech_part('slab'), 'Foundation and ground slab', 'C10', 'CONSTRUCTION', '2027-05-03T07:00:00', '2027-05-21T15:00:00', 'C00'),
+            ('16-Bygninger', tech_part('wall'), 'Walls (precast concrete)', 'C20', 'CONSTRUCTION', '2027-05-24T07:00:00', '2027-07-02T15:00:00', 'C00'),
+            ('16-Bygninger', tech_part('roof'), 'Roof', 'C30', 'CONSTRUCTION', '2027-07-05T07:00:00', '2027-07-30T15:00:00', 'C00'),
+            ('16-Bygninger', tech_part('door'), 'Door, fit-out and equipment', 'C40', 'CONSTRUCTION', '2027-08-02T07:00:00', '2027-08-27T15:00:00', 'C00')]
 for fag, els in sorted(FAG.items()):
     pt = EE.Patcher(f, None, query='IfcNothing')
     pt.contained_ins = {}; pt.aggregates = {}; pt.new = ifcopenshell.file(schema_version=f.schema_version)
@@ -1911,6 +2251,17 @@ for fag, els in sorted(FAG.items()):
     for rel in f.by_type('IfcRelAdheresToElement'):   # not carried over by ExtractElements (road markings on the asphalt)
         try: pt.new.createIfcRelAdheresToElement(rel.GlobalId, None, None, None, pt.new.by_guid(rel.RelatingElement.GlobalId), [pt.new.by_guid(x.GlobalId) for x in rel.RelatedSurfaceFeatures])
         except RuntimeError: pass   # not in this file
+    sched = [t_ for t_ in SCHEDULE if t_[0] == fag]
+    if sched:   # IfcTask with IfcTaskTime, linked to the elements by IfcRelAssignsToProcess (read by Tools > Schedule (4D))
+        ws = ifcopenshell.api.run('sequence.add_work_schedule', pt.new, name='Construction schedule (railway works, 2027)', predefined_type='PLANNED')
+        ws.CreationDate = '2026-12-24T00:00:00'; ws.StartTime = '2027-03-29T07:00:00'
+        parents = {}
+        for _, key, nm, ident, ttype, t0, t1, parent in sched:
+            tk = ifcopenshell.api.run('sequence.add_task', pt.new, work_schedule=None if parent else ws, parent_task=parents.get(parent), name=nm, identification=ident, predefined_type=ttype)
+            parents[ident] = tk; tk.Identification = ident
+            if t0: tk.TaskTime = pt.new.createIfcTaskTime(ScheduleStart=t0, ScheduleFinish=t1)   # written as given (the api shifts them to local time)
+            for el in ((key(TASK_ELS) if callable(key) else TASK_ELS.get(key, [])) if key else []):
+                ifcopenshell.api.run('sequence.assign_process', pt.new, relating_process=tk, related_object=pt.new.by_guid(el.GlobalId))
     fn, title = TITLES[fag]
     pt.new.by_type('IfcProject')[0].Name = f'{title} – double-track railway 180 km/h (BN1-6-7)'
     pt.new.write(os.path.join(OUT_DIR, f'{fn}.ifc'))

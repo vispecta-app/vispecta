@@ -2278,6 +2278,9 @@ export class IfcModel {
     return this.api.SaveModel(this.modelID);
   }
 
+  /** The unit symbol a value of an IFC measure type is in, in this model (IFCLENGTHMEASURE -> 'mm'), or ''. */
+  unitOf(type) { return this.units[MEASURE_UNITS[String(type).toUpperCase()]] || ''; }
+
   /** Collects all properties of all elements (for CSV export). */
   async exportRows(onProgress = () => {}) {
     const ids = [...this.elementIds];
