@@ -8,9 +8,11 @@ import { parseStation, sAtStation, formatStation, stationAt } from './alignment.
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from './clip.js';
 import * as THREE from 'three';
 import { boxAxes } from './viewer.js';
+import { siScale } from './model.js';
 
 const CALC = [['calc:volume', 'm³'], ['calc:area', 'm²'], ['calc:planArea', 'm²'], ['calc:length', 'm']];
 const NONE = '';
+const SI_UNIT = { LENGTHUNIT: 'm', AREAUNIT: 'm²', VOLUMEUNIT: 'm³' };
 
 const fmt = (v, d = 3) => (Number.isFinite(v) ? v.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }) : '');
 
@@ -59,6 +61,13 @@ export class QtoTable {
     return all;
   }
 
+  /** " (m)" after a summed length property (its values are converted from each model's unit), else ''. */
+  #unitNote(c) {
+    if (c.startsWith('calc:')) return '';
+    const u = this.ctx.viewer.models.map((m) => m._pindex?.keys.get(c)?.unit).find(Boolean);
+    return u ? ` (${SI_UNIT[u]})` : '';
+  }
+
   #boundaryScope() { return this.scope === 'area' || this.scope === 'station' || this.scope === 'box'; }
 
   #elements() {
@@ -87,6 +96,12 @@ export class QtoTable {
     if (bound?.error) { this.result = { cols, rows: [], total, error: bound.error }; return; }
     const shareOf = bound && this.bnd.sharer(bound);
     let clipped = 0;
+    // a length, area or volume property is in its model's unit (mm in many files): summed in m, m², m³
+    const scales = new Map();
+    const scaleOf = (m) => {
+      if (!scales.has(m)) scales.set(m, Object.fromEntries(cols.map((c) => [c, siScale(m.units?.[m._pindex?.keys.get(c)?.unit]) || 1])));
+      return scales.get(m);
+    };
     for (const [m, id] of this.#elements()) {
       const d0 = m._pindex?.data.get(id);
       if (!d0 || (this.only && !this.only(d0, m, id))) continue;
@@ -106,11 +121,12 @@ export class QtoTable {
       const key = g2 === null ? g1 : `${g1}\u0000${g2}`;
       let g = groups.get(key);
       if (!g) { g = { ...blank(), g1, g2 }; groups.set(key, g); }
+      const sc = scaleOf(m);
       for (const tgt of [g, total]) {
         tgt.count++;
         for (const c of cols) {
           const v = d[c];
-          if (typeof v === 'number') { tgt.sums[c] += v; tgt.has[c] = true; }
+          if (typeof v === 'number') { tgt.sums[c] += v * sc[c]; tgt.has[c] = true; }
         }
         if (!tgt.ids.has(m)) tgt.ids.set(m, []);
         tgt.ids.get(m).push(id);
@@ -170,7 +186,7 @@ export class QtoTable {
       const arrow = this.sort.col === col ? (this.sort.dir > 0 ? ' ▲' : ' ▼') : '';
       return h('th', { class: num ? 'num' : '', text: text + arrow, onclick: () => { this.sort = { col, dir: this.sort.col === col ? -this.sort.dir : (col === 'label' ? 1 : -1) }; this.render(); } });
     };
-    const colTitle = (c) => (c.startsWith('calc:') ? keyLabel(c) : keyLabel(c));
+    const colTitle = (c) => keyLabel(c) + this.#unitNote(c);
     const thead = h('thead', {}, h('tr', {},
       head('label', keyLabel(this.group1), false),
       this.group2 ? h('th', { text: keyLabel(this.group2) }) : null,
@@ -214,7 +230,7 @@ export class QtoTable {
     const dec = (1.5).toLocaleString().charAt(1); // decimal separator of the user's locale (Excel reads it that way)
     const num = (g, c) => (g.has[c] ? String(Math.round(g.sums[c] * 1000) / 1000).replace('.', dec) : '');
     const mark = (c) => (r.bound && !['calc:volume', 'calc:area', 'calc:planArea'].includes(c) ? ` (${t('qto.proratedShort')})` : '');
-    const header = [keyLabel(this.group1), ...(this.group2 ? [keyLabel(this.group2)] : []), t('qto.count'), ...r.cols.map((c) => keyLabel(c) + mark(c))];
+    const header = [keyLabel(this.group1), ...(this.group2 ? [keyLabel(this.group2)] : []), t('qto.count'), ...r.cols.map((c) => keyLabel(c) + this.#unitNote(c) + mark(c))];
     const lines = [...(r.bound ? [[`${this.bnd.text(r.bound)} ${t('qto.csvClipped')}`]] : []), header, ...this.#sorted().map((g) => [g.g1, ...(this.group2 ? [g.g2] : []), g.count, ...r.cols.map((c) => num(g, c))]),
       [t('qto.total'), ...(this.group2 ? [''] : []), r.total.count, ...r.cols.map((c) => num(r.total, c))]];
     return '﻿' + lines.map((l) => csvRow(l)).join('\r\n');

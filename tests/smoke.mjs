@@ -1038,6 +1038,35 @@ async function main() {
     const same = (a) => JSON.stringify(a) === JSON.stringify(cpSrc.rows);
     check('copy a property set to IfcProject and IfcSite (Pset_ warning shown)', cpWarn && same(cp.project) && same(cp.site) && cp.sites >= 1, `${cpSrc.pset}: ${JSON.stringify({ project: !!cp.project, site: !!cp.site, sites: cp.sites })}`);
     check('copy again merges; into another model; kept when saved and opened again', cp.again.merged === 1 && cp.again.created === 0 && cp.cross.created === 1 && cp.cross.rows === cpSrc.rows.length && same(cp.reopened), JSON.stringify({ again: cp.again, cross: cp.cross, reopened: !!cp.reopened }));
+    // quantities: a length property of models in mm is summed in metres, and the column says so
+    const qtoKey = await page.evaluate(async () => {
+      const { viewer, state } = window.onlineIfc;
+      if (viewer.models.some((m) => m.units?.LENGTHUNIT !== 'mm')) return null;
+      // the dialog sums the selection when there is one, else what is visible: the length key most of those have
+      const sel = state.selection.size > 0, sums = new Map();
+      for (const m of viewer.models) {
+        const ix = await m.buildPropertyIndex();
+        const ids = sel ? state.selection.get(m) || [] : m.visible ? [...m.elementIds].filter((id) => !m.hidden.has(id)) : [];
+        for (const id of ids) for (const [k, v] of Object.entries(ix.data.get(id) || {})) if (typeof v === 'number' && ix.keys.get(k)?.unit === 'LENGTHUNIT') sums.set(k, (sums.get(k) || 0) + v);
+      }
+      const best = [...sums].sort((a, b) => b[1] - a[1])[0];
+      return best ? { k: best[0], raw: best[1] } : null;
+    });
+    let qtoMm = null;
+    if (qtoKey) {
+      await page.keyboard.press('q');
+      await page.waitForSelector('#qto-dialog[open]');
+      qtoMm = await page.evaluate((k) => {
+        const d = document.querySelector('#qto-dialog'), sel = [...d.querySelectorAll('.qto-controls select')].filter((x) => [...x.options].some((o) => o.value === k)).at(-1);
+        sel.value = k; sel.dispatchEvent(new Event('change'));
+        const d2 = document.querySelector('#qto-dialog'), head = [...d2.querySelectorAll('thead th')].at(-1).textContent, cell = [...d2.querySelectorAll('tfoot td')].at(-1).textContent;
+        const r = { head, sum: +cell.replace(/,/g, '') };
+        sel.value = ''; sel.dispatchEvent(new Event('change'));
+        d2.close();
+        return r;
+      }, qtoKey.k);
+    }
+    check('quantities: a length in mm models is summed in metres', !qtoKey || (/\(m\)/.test(qtoMm.head) && Math.abs(qtoMm.sum - qtoKey.raw / 1000) <= Math.max(0.001, qtoKey.raw / 1e6)), JSON.stringify({ qtoKey, qtoMm }));
     // a length copied from a model in mm to one in m is converted (5000 mm -> 5 m), not taken as 5000 m
     const cpUnits = await page.evaluate(async () => {
       const ms = window.onlineIfc.viewer.models.filter((x) => x.copyPropertySet && x.units?.LENGTHUNIT === 'mm');
