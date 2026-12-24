@@ -1075,6 +1075,52 @@ async function main() {
     check('standard property set added from a template, undone and redone (#343)',
       sp.n > 0 && spAdded.includes(`${sp.text}=Smoke-343`) && spAdded.includes(`${sp.pick}=`) && !spUndone.includes('Smoke-343') && spIndex === 'ok' && spRedone === spAdded,
       JSON.stringify({ sp, spAdded, spUndone, spIndex, spRedone }));
+    // ---------------------------------------------------------------- standard quantity set with calculated values, undo (#343 part 2)
+    const sqRead = (name) => page.evaluate(async (name) => {
+      const [m, set] = [...window.onlineIfc.state.selection][0], id = [...set][0];
+      const sec = (await m.getElementData(id)).sections.find((q) => q.psetName === name && q.kind === 'qto');
+      const q = m.computeQuantities(id);
+      const text = new TextDecoder().decode(await m.getBytes());
+      return { rows: sec ? Object.fromEntries(sec.rows.map((r) => [r[0], parseFloat(r[1])])) : null, calc: q && { volume: q.volume, length: q.length }, inFile: text.includes(`IFCELEMENTQUANTITY(`) && text.includes(`'${name}'`) };
+    }, name);
+    await page.click('#std-pset-btn');
+    await page.waitForSelector('#std-pset-dialog[open] #sp-set option');
+    const sq = await page.evaluate(() => {
+      const d = document.querySelector('#std-pset-dialog'), list = d.querySelector('#sp-set');
+      const opt = [...list.options].find((o) => /^Qto_/.test(o.textContent));
+      if (!opt) return null;
+      list.value = opt.value;
+      list.dispatchEvent(new Event('change'));
+      const rows = [...d.querySelectorAll('.sp-props tr')];
+      const calc = rows.filter((r) => r.querySelector('input[type=checkbox]').checked).map((r) => r.cells[1].textContent);
+      // a quantity without a calculated value needs one typed: ticked and empty, the button is off
+      const other = rows.find((r) => !r.querySelector('input[type=checkbox]').checked);
+      let blocked = null;
+      if (other) {
+        other.querySelector('input[type=checkbox]').click();
+        blocked = d.querySelector('#sp-run').disabled;
+        const inp = other.querySelector('input[type=text]'); inp.value = '7'; inp.dispatchEvent(new Event('input'));
+      }
+      return { qto: opt.textContent, calc, typed: other?.cells[1].textContent || null, blocked, runOff: d.querySelector('#sp-run').disabled };
+    });
+    const sqBefore = sq ? await sqRead(sq.qto) : null; // the element may have the set already: undo brings it back
+    if (sq) {
+      await page.click('#sp-run');
+      await page.waitForSelector('#std-pset-dialog', { state: 'detached' });
+    }
+    const sqAdded = sq ? await sqRead(sq.qto) : null;
+    await page.waitForTimeout(400);
+    if (sq) await page.click('#undo-btn');
+    const sqUndone = sq ? await sqRead(sq.qto) : null;
+    if (sq) await page.click('#redo-btn');
+    const sqRedone = sq ? await sqRead(sq.qto) : null;
+    if (sq) await page.click('#undo-btn');
+    const nearQ = (a, b) => Number.isFinite(a) && Math.abs(a - b) <= 1e-3 * Math.max(1, Math.abs(b));
+    const sqVol = sqAdded?.rows && Object.keys(sqAdded.rows).find((k) => /^(Net)?Volume$/.test(k));
+    check('standard quantity set (Qto_) with calculated quantities, typed value, undo (#343)',
+      sq && sq.calc.length > 0 && sq.blocked !== false && !sq.runOff && sqAdded.rows && sq.calc.every((n) => n in sqAdded.rows || /^Gross/.test(n))
+        && (!sqVol || nearQ(sqAdded.rows[sqVol], sqAdded.calc.volume)) && (!sq.typed || sqAdded.rows[sq.typed] === 7) && sqAdded.inFile && JSON.stringify(sqUndone.rows) === JSON.stringify(sqBefore.rows) && JSON.stringify(sqRedone.rows) === JSON.stringify(sqAdded.rows),
+      JSON.stringify({ sq, sqAdded, before: sqBefore?.rows, undone: sqUndone?.rows, redone: sqRedone?.rows }));
     // a number read from the file (STEP text "167.") is written back by undo and redo
     const realUndo = await page.evaluate(() => {
       const m = window.onlineIfc.viewer.models.find((x) => x.name === 'Infra-Landscaping.ifc'), api = m.api, mid = m.modelID;

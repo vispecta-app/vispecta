@@ -9,7 +9,7 @@ import { t } from './i18n.js';
 import { layerSetUsage } from './inspect.js';
 import { ramp, percentiles } from './pointcloud.js';
 import { meshEdges } from './edges.js';
-import { unitScale, readLengthScale } from './units.js';
+import { unitScale, readLengthScale, readUnitScale } from './units.js';
 import { canChangeClass, predefinedOf, targetClasses } from './reclass.js';
 
 // a natural ramp for terrain heights (#90): green lowland, ochre, brown, white tops
@@ -1955,6 +1955,90 @@ export class IfcModel {
     return r;
   }
 
+  /**
+   * Adds a quantity set (Qto_*, #343) to each element: an IfcElementQuantity of its own, as the values
+   * differ per element. qs: [{name, type, value, calc}]: type the measure type (IFCLENGTHMEASURE …),
+   * value the text typed (in the model's units) or '' to use the quantity calculated from the
+   * element's geometry, calc its key (qtoCalc). Where an element has a set of that name of its own,
+   * the quantities are set in it; a set it shares with other elements is left alone (counted as shared).
+   * Calculated values the element has none of (no geometry; a gross quantity of an element with
+   * openings) are left out (counted as missing). Returns {created, edited, added, missing, shared}.
+   */
+  addQuantitySet(ids, name, qs) {
+    if (!name || !qs.length) throw new Error(t('err.nameRequired'));
+    const api = this.api, mid = this.modelID;
+    const typed = qs.map((q) => (q.value === '' ? null : parseTyped(q.type, q.value))); // a bad value stops before anything is written
+    if (qs.some((q, i) => typed[i] === null && !q.calc)) throw new Error(t('err.number', { value: '' }));
+    const scale = { volume: readUnitScale(api, mid, 'VOLUMEUNIT'), area: readUnitScale(api, mid, 'AREAUNIT'), planArea: readUnitScale(api, mid, 'AREAUNIT') };
+    const len = readUnitScale(api, mid, 'LENGTHUNIT');
+    let voids = null; // elements with openings: their geometry is net, so gross quantities stay unset
+    const hasOpenings = (id) => {
+      if (!voids) {
+        voids = new Set();
+        const rels = api.GetLineIDsWithType(mid, WebIFC.IFCRELVOIDSELEMENT);
+        for (let i = 0; i < rels.size(); i++) voids.add(api.GetLine(mid, rels.get(i), false)?.RelatingBuildingElement?.value);
+      }
+      return voids.has(id);
+    };
+    const values = (id) => qs.map((q, i) => {
+      if (typed[i] !== null) return typed[i];
+      if (/^Gross/.test(q.name) && hasOpenings(id)) return null;
+      const v = this.computeQuantities(id)?.[q.calc];
+      return Number.isFinite(v) ? Number((v / (scale[q.calc] ?? len)).toPrecision(6)) : null;
+    });
+    const value = (q, v) => api.CreateIfcType(mid, api.GetTypeCodeFromName(q.type), v);
+    const make = (q, v) => {
+      const e = api.CreateIfcEntity(mid, WebIFC[QUANTITY_ENTITY[q.type]], api.CreateIfcType(mid, WebIFC.IFCLABEL, q.name), null, null, value(q, v), null);
+      this.#write(e);
+      return new WebIFC.Handle(e.expressID);
+    };
+    const index = this.#relIndex();
+    const r = { created: 0, edited: 0, added: 0, missing: 0, shared: 0 };
+    const fresh = [];
+    let updated = 0; // elements whose own set was updated
+    for (const id of ids) {
+      const vals = values(id);
+      r.missing += vals.filter((v) => v === null).length;
+      const own = (index.elementToPsets.get(id) || []).find((pid) => {
+        const ps = api.GetLine(mid, pid, false);
+        return ps && Array.isArray(ps.Quantities) && fmtValue(ps.Name) === name;
+      });
+      if (own && (index.psetToElements.get(own) || []).length > 1) { r.shared++; continue; }
+      if (!own) {
+        const handles = qs.flatMap((q, i) => (vals[i] === null ? [] : [make(q, vals[i])]));
+        if (handles.length) fresh.push([id, handles]);
+        continue;
+      }
+      const ps = api.GetLine(mid, own, false);
+      const handles = [...ps.Quantities];
+      qs.forEach((q, i) => {
+        if (vals[i] === null) return;
+        const h = handles.find((hh) => fmtValue(api.GetLine(mid, hh.value, false)?.Name) === q.name);
+        const cur = h && api.GetLine(mid, h.value, false);
+        const key = cur && QTO_UNITS.map(([k]) => k).find((k) => k in cur);
+        if (!key) { handles.push(make(q, vals[i])); r.added++; return; }
+        cur[key] = value(q, vals[i]);
+        this.#write(cur);
+        r.edited++;
+      });
+      if (handles.length !== ps.Quantities.length) { ps.Quantities = handles; this.#write(ps); }
+      updated++;
+    }
+    for (const [id, handles] of fresh) {
+      const owner = api.GetLine(mid, id, false)?.OwnerHistory ?? null;
+      const method = qs.some((q, i) => typed[i] === null) ? api.CreateIfcType(mid, WebIFC.IFCLABEL, QTO_METHOD) : null;
+      const set = api.CreateIfcEntity(mid, WebIFC.IFCELEMENTQUANTITY, api.CreateIFCGloballyUniqueId(mid), owner,
+        api.CreateIfcType(mid, WebIFC.IFCLABEL, name), null, method, handles);
+      this.#write(set);
+      const rel = api.CreateIfcEntity(mid, WebIFC.IFCRELDEFINESBYPROPERTIES, api.CreateIFCGloballyUniqueId(mid), owner,
+        null, null, [new WebIFC.Handle(id)], new WebIFC.Handle(set.expressID));
+      this.#write(rel);
+      r.created++;
+    }
+    if (r.created + r.edited + r.added) this.#touch(t('chg.addQto', { pset: name, n: qs.length, count: r.created + updated }));
+    return r;
+  }
+
   #setProperties(ids, psetName, props) {
     if (!psetName) throw new Error(t('err.nameRequired'));
     const api = this.api;
@@ -2307,6 +2391,25 @@ function rawValue(v) {
     }
   }
   return String(v);
+}
+
+// the IfcPhysicalSimpleQuantity entity per measure type, for addQuantitySet
+const QUANTITY_ENTITY = {
+  IFCLENGTHMEASURE: 'IFCQUANTITYLENGTH', IFCAREAMEASURE: 'IFCQUANTITYAREA', IFCVOLUMEMEASURE: 'IFCQUANTITYVOLUME',
+  IFCCOUNTMEASURE: 'IFCQUANTITYCOUNT', IFCMASSMEASURE: 'IFCQUANTITYWEIGHT', IFCTIMEMEASURE: 'IFCQUANTITYTIME',
+};
+const QTO_METHOD = 'Calculated by Vispecta from the triangulated geometry';
+
+/**
+ * The calculated quantity (a key of computeQuantities) that fills a standard quantity of this name,
+ * or null: volume, surface area, footprint, and the length, width and height of the element's
+ * smallest bounding rectangle in plan.
+ */
+export function qtoCalc(name) {
+  if (/^(Net|Gross)?Volume$/.test(name)) return 'volume';
+  if (/^(Net|Gross|Total)?SurfaceArea$/.test(name)) return 'area';
+  if (/^(Net|Gross)?Foot[Pp]rintArea$|^(Plan|Projected)Area$/.test(name)) return 'planArea';
+  return { Length: 'length', Width: 'width', Height: 'height' }[name] || null;
 }
 
 const QTO_UNITS = [
