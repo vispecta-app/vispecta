@@ -1,9 +1,11 @@
-// Add a standard property set (#343): buildingSMART's Pset_* templates for IFC4 and IFC4X3 that apply to
-// every selected element (class and predefined type), with each property's IFC value type. Tick
-// properties, fill values and add the set to the whole selection (IfcModel.addPropertySet, undoable).
+// Add a standard property or quantity set (#343): buildingSMART's Pset_* and Qto_* templates for IFC4
+// and IFC4X3 that apply to every selected element (class and predefined type), with each property's IFC
+// value type. Tick properties, fill values and add the set to the whole selection (IfcModel.addPropertySet,
+// undoable). A quantity left empty gets each element's calculated value (IfcModel.addQuantitySet, qtoCalc).
 // The templates come from IfcOpenShell (scripts/make-pset-templates.py) and are bundled: no network.
 import { fmtNum, t } from '../i18n.js';
 import { fmtValue } from '../ifc.js';
+import { qtoCalc } from '../model.js';
 import { $, ICONS, h, state, toast } from './core.js';
 
 let templates = null;
@@ -14,7 +16,7 @@ export const templateSchema = (schema) => (/^IFC4X3/i.test(schema) ? 'IFC4X3' : 
 
 /**
  * The indexes of the sets in `tpl` (one schema of psettemplates.json) that apply to all `keys`:
- * [class, predefined type] of each selected element. Common sets of the class first.
+ * [class, predefined type] of each selected element. Common and base quantity sets of the class first.
  */
 export function applicableSets(tpl, keys) {
   let common = null;
@@ -24,7 +26,8 @@ export function applicableSets(tpl, keys) {
     if (!common.size) break;
   }
   const name = (i) => tpl.psets[i].n;
-  return [...(common || [])].sort((a, b) => (/Common$/.test(name(b)) - /Common$/.test(name(a))) || name(a).localeCompare(name(b)));
+  const first = (i) => /(Common|BaseQuantities)$/.test(name(i));
+  return [...(common || [])].sort((a, b) => (first(b) - first(a)) || name(a).localeCompare(name(b)));
 }
 
 let dialog = null;
@@ -55,6 +58,7 @@ export async function openStdPset(commit) {
   const search = h('input', { type: 'search', id: 'sp-search', placeholder: t('sp.search') });
   const list = h('select', { id: 'sp-set', size: 8 });
   const desc = h('p', { class: 'muted small sp-desc' });
+  const note = h('p', { class: 'muted small' });
   const tbody = h('tbody');
   const run = h('button', { class: 'btn primary', id: 'sp-run', text: t('edit.applyTo', { n: fmtNum(count) }), disabled: true });
   let rows = [];
@@ -71,28 +75,42 @@ export async function openStdPset(commit) {
   function showSet() {
     const ps = tpl.psets[+list.value];
     desc.textContent = ps?.d || '';
+    note.textContent = t(ps?.q ? 'sp.qNote' : 'sp.note');
     rows = (ps?.p || []).map(([name, type, values, d]) => {
-      const tick = h('input', { type: 'checkbox', 'aria-label': name });
+      const calc = ps.q ? qtoCalc(name) : null;
+      const tick = h('input', { type: 'checkbox', 'aria-label': name, checked: !!calc });
       const bool = /^Ifc(Boolean|Logical)$/.test(type);
       const input = values || bool
         ? h('select', {}, h('option', { value: '', text: '—' }), (values || ['true', 'false']).map((v) => h('option', { value: v, text: bool ? t(`val.${v}`) : v })))
-        : h('input', { type: 'text', placeholder: type.replace(/^Ifc|Measure$/g, '') + (unit(type) ? ` (${unit(type)})` : '') });
+        : h('input', { type: 'text', placeholder: calc ? t('sp.calc') : type.replace(/^Ifc|Measure$/g, '') + (unit(type) ? ` (${unit(type)})` : '') });
       // a value ticks its property; an emptied one stays ticked (it is added without a value)
       input.addEventListener(values || bool ? 'change' : 'input', () => { if (input.value) tick.checked = true; check(); });
       tick.addEventListener('change', check);
-      return { name, type, enum: !!values, tick, input, tr: h('tr', { title: d }, h('td', {}, tick), h('td', { text: name }), h('td', {}, input), h('td', { class: 'muted small', text: values ? t('sp.enum') : type })) };
+      return { name, type, calc, enum: !!values, tick, input, tr: h('tr', { title: d }, h('td', {}, tick), h('td', { text: name }), h('td', {}, input), h('td', { class: 'muted small', text: values ? t('sp.enum') : type })) };
     });
     tbody.replaceChildren(...rows.map((r) => r.tr));
     check();
   }
 
-  function check() { run.disabled = !rows.some((r) => r.tick.checked); }
+  // a quantity needs a value: typed, or calculated
+  const unfilled = (r) => tpl.psets[+list.value]?.q && r.tick.checked && !r.calc && !r.input.value.trim();
+  function check() { run.disabled = !rows.some((r) => r.tick.checked) || rows.some(unfilled); }
 
   search.addEventListener('input', fillList);
   list.addEventListener('change', showSet);
   run.addEventListener('click', async () => {
-    const psetName = tpl.psets[+list.value].n;
-    const props = rows.filter((r) => r.tick.checked).map((r) => ({ name: r.name, type: r.type.toUpperCase(), value: r.input.value.trim(), enum: r.enum }));
+    const { n: psetName, q: isQto } = tpl.psets[+list.value];
+    const props = rows.filter((r) => r.tick.checked).map((r) => ({ name: r.name, type: r.type.toUpperCase(), value: r.input.value.trim(), enum: r.enum, calc: r.calc }));
+    if (isQto) {
+      const total = { created: 0, edited: 0, added: 0, missing: 0, shared: 0 };
+      for (const [m, set] of sel) {
+        const r = await commit(m, () => m.addQuantitySet([...set], psetName, props));
+        if (!r) return;
+        for (const k of Object.keys(total)) total[k] += r[k];
+      }
+      dialog.close();
+      return toast([t('sp.qDone', total), total.missing && t('sp.qMissing', { n: total.missing }), total.shared && t('sp.qShared', { n: total.shared })].filter(Boolean).join(' '), true);
+    }
     const total = { edited: 0, added: 0, created: 0, others: 0 };
     for (const [m, set] of sel) {
       const r = await commit(m, () => m.addPropertySet([...set], psetName, props));
@@ -110,7 +128,7 @@ export async function openStdPset(commit) {
     sets.length
       ? h('div', {}, search, list, desc,
         h('table', { class: 'props sp-props' }, tbody),
-        h('p', { class: 'muted small', text: t('sp.note') }),
+        note,
         h('div', { class: 'dialog-btns' }, run))
       : h('p', { class: 'empty-hint', text: t('sp.none') }));
   dialog.addEventListener('close', () => dialog?.remove());

@@ -170,8 +170,8 @@ export class FilterPanel {
     let groups = [];
     if (numeric && values.size > MAX_CATEGORIES) {
       // equal-interval bins
-      const nums = [...values.keys()];
-      const min = Math.min(...nums), max = Math.max(...nums);
+      let min = Infinity, max = -Infinity; // not Math.min(...values): one argument per value overflows past ~120k
+      for (const v of values.keys()) { if (v < min) min = v; if (v > max) max = v; }
       const n = RAMP.length;
       const step = (max - min) / n || 1;
       groups = RAMP.map((color, i) => ({ label: `${fmtVal(min + i * step)} – ${fmtVal(i === n - 1 ? max : min + (i + 1) * step)}`, color, ids: new Map(), hidden: false }));

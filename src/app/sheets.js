@@ -202,7 +202,7 @@ export async function exportSheet() {
   const values = { ...cur.values, title: cur.name, date: cur.values.date || today(), scale: scalesText(cur.items.filter((it) => it.kind === 'section').map((it) => it.scale)) };
   const { bytes, fits } = sheetPdf({ ...cur, title: cur.name }, items, block, values, LABELS());
   if (!fits) toast(t('sht.tooBig'));
-  download(`${cur.name.replace(/[^\w\-æøåÆØÅäöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '_') || 'sheet'}.pdf`, bytes, 'application/pdf');
+  download(`${cur.name.replace(/[^\w\-+.æøåÆØÅäöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '_') || 'sheet'}.pdf`, bytes, 'application/pdf');
   renderItems();
 }
 

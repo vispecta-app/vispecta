@@ -106,16 +106,24 @@ function inside(p, l) {
 
 /** Joins 2D segments into closed loops (end points matched to 0.1 mm); open chains are dropped. */
 export function loopsOf(segs) {
-  const key = (x, y) => `${Math.round(x * 1e4)},${Math.round(y * 1e4)}`;
-  const adj = new Map();
   const n = segs.length / 4;
-  for (let i = 0; i < n; i++) {
-    for (const e of [0, 1]) {
-      const k = key(segs[i * 4 + e * 2], segs[i * 4 + e * 2 + 1]);
+  // ends meet at the same 0.1 mm grid point; ends of one segment are h = 2i and 2i + 1
+  const rx = new Float64Array(n * 2), ry = new Float64Array(n * 2);
+  for (let h = 0; h < n * 2; h++) { rx[h] = Math.round(segs[h * 2] * 1e4); ry[h] = Math.round(segs[h * 2 + 1] * 1e4); }
+  // the free end at a grid point, first one first: a scan for the few segments of one element (a
+  // sleeper cut gives 4; string keys in a Map made a horizontal cut through 150k of them take seconds)
+  let nextAt;
+  if (n <= 64) {
+    nextAt = (x, y, used) => { for (let h = 0; h < n * 2; h++) if (!used[h >> 1] && rx[h] === x && ry[h] === y) return h; return undefined; };
+  } else {
+    const adj = new Map();
+    for (let h = 0; h < n * 2; h++) {
+      const k = `${rx[h]},${ry[h]}`;
       let l = adj.get(k);
       if (!l) adj.set(k, (l = []));
-      l.push(i * 2 + e);
+      l.push(h);
     }
+    nextAt = (x, y, used) => (adj.get(`${x},${y}`) || []).find((h) => !used[h >> 1]);
   }
   const used = new Uint8Array(n);
   const loops = [];
@@ -123,18 +131,17 @@ export function loopsOf(segs) {
     if (used[i]) continue;
     used[i] = 1;
     const loop = [[segs[i * 4], segs[i * 4 + 1]]];
-    let x = segs[i * 4 + 2], y = segs[i * 4 + 3];
-    const start = key(segs[i * 4], segs[i * 4 + 1]);
+    let x = segs[i * 4 + 2], y = segs[i * 4 + 3], kx = rx[i * 2 + 1], ky = ry[i * 2 + 1];
+    const sx = rx[i * 2], sy = ry[i * 2];
     let closed = false;
     for (let guard = 0; guard < n; guard++) {
-      const k = key(x, y);
-      if (k === start) { closed = true; break; }
+      if (kx === sx && ky === sy) { closed = true; break; }
       loop.push([x, y]);
-      const next = (adj.get(k) || []).find((h) => !used[h >> 1]);
+      const next = nextAt(kx, ky, used);
       if (next === undefined) break;
-      const j = next >> 1, e = next & 1;
+      const j = next >> 1, e = next & 1, o = j * 2 + 1 - e;
       used[j] = 1;
-      x = segs[j * 4 + (1 - e) * 2]; y = segs[j * 4 + (1 - e) * 2 + 1];
+      x = segs[o * 2]; y = segs[o * 2 + 1]; kx = rx[o]; ky = ry[o];
     }
     if (closed && loop.length >= 3) loops.push(loop);
   }

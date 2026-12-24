@@ -5,7 +5,7 @@ import { t } from '../i18n.js';
 import { readIds, writeIds, emptyIds, newSpec, newFacet, valueText, valueFrom, idsProblems, FACET_PARTS, FACET_TYPES, IFC_VERSIONS, RELATIONS } from '../idsdoc.js';
 import { $, $$, download, ICONS, h, toast, viewer, withLoading } from './core.js';
 import { runIdsText } from './checks.js';
-import { TEMPLATE, tableToSpecs, specsToTable, parseCsv } from '../idstable.js';
+import { TEMPLATE, tableToSpecs, specsToTable, parseCsv, readCsvText } from '../idstable.js';
 import { readXlsx, writeXlsx } from '../xlsx.js';
 
 let doc = null;
@@ -187,7 +187,7 @@ $('#idse-tbl-file').addEventListener('change', async (e) => {
   e.target.value = '';
   if (!file) return;
   try {
-    const rows = /\.xlsx$/i.test(file.name) ? readXlsx(new Uint8Array(await file.arrayBuffer())) : parseCsv(await file.text());
+    const rows = /\.xlsx$/i.test(file.name) ? readXlsx(new Uint8Array(await file.arrayBuffer())) : parseCsv(await readCsvText(file));
     pending = tableToSpecs(rows);
   } catch (err) {
     toast(t(err.message === 'no-class' ? 'idse.tbl.noClass' : 'idse.tbl.readFailed'));

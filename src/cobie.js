@@ -112,7 +112,8 @@ function readModel(m) {
       for (const h of ps?.HasProperties || ps?.Quantities || []) {
         const p = L(ref(h));
         const k = p && QTY.find((q) => q in p);
-        const v = k ? raw(p[k]) : undefined;
+        // an enumerated property (e.g. AssetAccountingType) holds its values in a list
+        const v = k ? raw(p[k]) : Array.isArray(p?.EnumerationValues) ? p.EnumerationValues.map(text).filter(Boolean).join(', ') : undefined;
         if (v !== undefined && v !== '') out.set(text(p.Name), v);
       }
       psetCache.set(pid, out);

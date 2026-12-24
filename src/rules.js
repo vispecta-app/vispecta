@@ -36,10 +36,10 @@ export function parseRules(rows) {
     if (rows[r].every((v) => String(v ?? '').trim() === '')) continue;
     const rule = {
       row: r + 1, cls: cell('Class'), name: cell('Name'), ifKey: cell('If property'), ifValue: cell('If value'),
-      pset: cell('Property set'), prop: cell('Property'), value: cell('Value'), kind: cell('Kind').toLowerCase() || 'text',
+      pset: cell('Property set'), prop: cell('Property'), value: cell('Value'), kind: cell('Kind').toLowerCase(), // empty: an existing property keeps its value type, a new one is text
     };
     if (!rule.prop) { errors.push({ row: rule.row, key: 'noProp' }); continue; }
-    if (!RULE_KINDS.includes(rule.kind)) { errors.push({ row: rule.row, key: 'kind', kind: rule.kind }); continue; }
+    if (rule.kind && !RULE_KINDS.includes(rule.kind)) { errors.push({ row: rule.row, key: 'kind', kind: rule.kind }); continue; }
     if (!rule.pset && !RULE_ATTRS.includes(rule.prop)) { errors.push({ row: rule.row, key: 'attr', name: rule.prop }); continue; }
     rule.test = matcher(rule);
     rules.push(rule);
@@ -59,7 +59,8 @@ function matcher(rule) {
     const key = ifKeyOf(rule.ifKey);
     // an "If property" without a value: the element has the property
     const re = any(rule.ifValue) ? null : glob(rule.ifValue);
-    tests.push((o) => { const v = o[key]; return v !== undefined && v !== '' && (!re || re.test(String(v))); });
+    // a number matches as written with a point or (Excel in most of Europe) a comma: 12.5 or 12,5
+    tests.push((o) => { const v = o[key]; return v !== undefined && v !== '' && (!re || re.test(String(v)) || (typeof v === 'number' && re.test(String(v).replace('.', ',')))); });
   }
   return (o) => tests.every((f) => f(o));
 }

@@ -200,7 +200,7 @@ export class SectionViewer {
     // move the floating window by its header
     let mv = null;
     this.head.addEventListener('pointerdown', (e) => {
-      if (this.win || e.target.closest('button, input, label')) return;
+      if (this.win || e.target.closest('button, input, label, select')) return; // not from its controls (the set, dimension and note pickers are selects)
       const r = this.el.getBoundingClientRect(), pr = this.el.offsetParent?.getBoundingClientRect() || { left: 0, top: 0 };
       mv = { dx: e.clientX - r.left + pr.left, dy: e.clientY - r.top + pr.top };
       this.head.setPointerCapture(e.pointerId);
