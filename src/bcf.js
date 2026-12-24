@@ -304,7 +304,8 @@ export function exportBcf(topics, files, version = '2.1', projectName = 'Vispect
   for (const topic of topics) {
     const dir = `${topic.guid}/`;
     // the comments with the texts of the annotations: made again from the annotations at every export
-    const made = new Set(topic.viewpoints.map((v) => markupCommentGuid(v.guid)));
+    // (a viewpoint without them, e.g. read from a BCF another program wrote, keeps its comment)
+    const made = new Set(topic.viewpoints.filter((v) => Array.isArray(v.markup)).map((v) => markupCommentGuid(v.guid)));
     const extra = topic.viewpoints.map((v) => markupComment(v, topic, kindName)).filter(Boolean);
     const comments = [...topic.comments.filter((c) => !made.has(c.guid)), ...extra];
     zip[`${dir}markup.bcf`] = strToU8(markupXml({ ...topic, comments }, files, version));
