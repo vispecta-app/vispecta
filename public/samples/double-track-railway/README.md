@@ -3,7 +3,7 @@
 A 1 km double-track ballasted railway (12+000 – 13+000) with a 20 m bridge over a stream and a deep cutting between anchored sheet pile walls at the far end, drawn up by
 Vispecta to show what an infrastructure model can hold. **Everything is fictitious**: the alignment,
 the terrain, the survey and the stream are generated, and values that the norms leave open are
-assumed and marked as such in the property sets. The surroundings (files 11–17) follow no norm: every value there is assumed. The model follows the Banedanmark norms below as
+assumed and marked as such in the property sets. The surroundings (files 11–18) follow no norm: every value there is assumed. The model follows the Banedanmark norms below as
 far as a simple model can; it is not a design and not checked by Banedanmark. Element names,
 property sets, soil layers and alignments are in English.
 
@@ -18,7 +18,7 @@ heights DVR90.
 | `01-Alignment.ifc` | Two IfcAlignment (Track 1 and Track 2): line, clothoid 150 m, arc R = 2000 m, clothoid, line; vertical curves R = 20 000 m; cant 110 mm; stationing from 12+000 |
 | `02-Track.ifc` | Ballast (an upper layer per track and a lower layer, split by a plane parallel to SO 7 cm below the sleepers), 60E1 rails (1:40), 3 200 S99 sleepers (one mapped type), aluminothermic welds every 120 m, km marks |
 | `03-Earthworks.ifc` | Sub-ballast (stable gravel and sub-base, 2 × 0.20 m), transition wedges at the bridge, embankment, topsoil 0.20 m on the slopes; from 12+830 the line runs into a hill in a cutting up to 7.5 m deep between two sheet pile walls (AZ 26-700, 1.50 m outside the cable banket, embedment 2.0 m + 0.7 × retained height) with a concrete capping beam, a fence, and where the retained height is over 4 m a steel waling and ground anchors (15 m at 30°, every 2.52 m); boundary fences (1.20 m) 3 m outside the ditches on both sides |
-| `04-Drainage.ifc` | Ditches, wells with sand traps, outlet pipes, a lined outlet into the stream, filter and drain pipes behind the abutments; in the cutting drainage gravel against the walls with perforated drain pipes (ø200, ≥ 2 ‰) back to a well at the end of each ditch; a wet stormwater basin (12+770–12+835, left, 2.0 m deep, slopes 1:3, permanent pool 0.60 m) that takes the left ditch wells there, with a throttle well, an outlet pipe and a fence |
+| `04-Drainage.ifc` | Ditches, wells with sand traps, outlet pipes, a lined outlet into the stream, filter and drain pipes behind the abutments; in the cutting drainage gravel against the walls with perforated drain pipes (ø200, ≥ 2 ‰) back to a well at the end of each ditch; a wet stormwater basin (12+770–12+840, left, 2.0 m deep, slopes 1:3, permanent pool 0.60 m) that takes the left ditch wells there, with a throttle well, an outlet pipe and a fence |
 | `05-Bridge.ifc` | A 20 m slab bridge: deck, edge beams, waterproofing, protection concrete, abutments, wing walls, bearings, railings with ballast screens, stairs with handrails |
 | `06-Overhead-line.ifc` | Sicat SX: foundations, masts, cantilevers with insulators, contact wire, messenger, droppers |
 | `07-Cables.ifc` | Cable troughs and cable ducts in the edge beams of the bridge |
@@ -32,6 +32,7 @@ heights DVR90.
 | `15-Breaklines.ifc` | The breaklines of the railway corridor as IfcAnnotation 3D curves (ballast shoulders and toes, ballast split plane edges, planum crest, cable banket edges, embankment toes, ditch edges, sheet pile wall foot and top of ground), broken at the bridge |
 | `16-Buildings.ifc` | Buildings beside the line (IfcBuilding with a storey each): two houses and a barn near the road bridge, and a railway technical building for signalling and telecom at 12+430; walls, ground slab, roof, windows and a door; a 4D schedule (IfcTask) for building the technical building |
 | `17-Construction-site.ifc` | The construction site at the technical building (temporary): a tower crane, an excavator, a dump truck, a wheel loader, three site huts and a site fence, with a 4D schedule (IfcTask CONSTRUCTION for the site setup, REMOVAL when the site is cleared), so *Tools ▸ Schedule (4D)* shows the construction phase |
+| `18-Signalling.ifc` | ETCS level 2 signalling without lineside signals: at three block boundaries (12+088, 12+500, 12+853) per track an ETCS stop marker board (IfcSignal), a Eurobalise group of two (IfcCommunicationsAppliance TRANSPONDER) and an axle counter (IfcSensor WHEELSENSOR); right-hand running |
 
 ## Norms
 

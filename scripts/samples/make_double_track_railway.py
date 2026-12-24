@@ -391,7 +391,7 @@ def terrain_at(s, v):
     return hill(s) - stream_dip(s) + height(s) - 2.6 - 0.9 * math.sin(2 * math.pi * s / 760.0) - 0.4 * math.sin(2 * math.pi * s / 230.0) + 0.012 * v
 
 # a wet stormwater basin on the left side before the cutting; the ditch wells there drain into it
-BS_S0, BS_S1, BS_V0, BS_V1 = 770.0, 835.0, 24.0, 46.0   # top edge (rim) in stations and offsets
+BS_S0, BS_S1, BS_V0, BS_V1 = 770.0, 840.0, 20.0, 39.0   # top edge (rim) in stations and offsets; clear of the gas main at 43 m
 BS_D, BS_SL, BS_WET = 2.0, 3.0, 0.60                       # depth below the rim, side slopes 1:3, permanent water depth
 BS_RIM = min(terrain_at(s_, v_) for s_ in (BS_S0, BS_S1) for v_ in (BS_V0, BS_V1))
 def basin_z(s, v):   # the basin surface, or None outside the rim
@@ -1403,7 +1403,7 @@ bs_ps = {'Volume_excavated_m3': round(abs(vol_)), 'Depth_m': BS_D, 'SideSlope': 
          'RimLevel_m': round(BS_RIM, 2), 'PermanentWaterLevel_m': round(zw_bs, 2), 'Inflow': 'Track ditch wells left (incl. the cutting drains)',
          'Outflow': 'Throttled (1 l/s per ha) to the receiving water', **antaget}
 w_sts = sorted(set([BS_S0 + dw_ + 0.05, BS_S1 - dw_ - 0.05] + [x for x in bs_sts if BS_S0 + dw_ + 0.05 < x < BS_S1 - dw_ - 0.05]))
-fs_ = [(BS_S0 - 2.0, BS_V0 - 2.0), (BS_S1 + 2.0, BS_V0 - 2.0), (BS_S1 + 2.0, BS_V1 + 2.0), (BS_S0 - 2.0, BS_V1 + 2.0)]
+fs_ = [(BS_S0 - 2.0, BS_V0 - 2.0), (BS_S1 + 2.0, BS_V0 - 2.0), (BS_S1 + 2.0, BS_V1 + 2.2), (BS_S0 - 2.0, BS_V1 + 2.2)]   # the throttle well inside
 f_pts = []
 for (s0_, v0_), (s1_, v1_) in zip(fs_, fs_[1:] + fs_[:1]):
     n_ = max(1, round(math.hypot(s1_ - s0_, v1_ - v0_) / 2.5))
@@ -1411,7 +1411,7 @@ for (s0_, v0_), (s1_, v1_) in zip(fs_, fs_[1:] + fs_[:1]):
 f_pts.append(f_pts[0])
 f_base = [world(frame(basis1, x), v, terrain_at(x, v)) for x, v in f_pts]
 fence_bs = [cyl(p, (p[0], p[1], p[2] + 1.2), 0.03, 6) for p in f_base[:-1]] + [tube([(p[0], p[1], p[2] + h) for p in f_base], 0.012, 4) for h in (0.15, 0.65, 1.15)]
-s_m = (BS_S0 + BS_S1) / 2; fr_m = frame(basis1, s_m); v_tw = BS_V1 + 3.0; z_tw = terrain_at(s_m, v_tw)
+s_m = (BS_S0 + BS_S1) / 2; fr_m = frame(basis1, s_m); v_tw = BS_V1 + 1.2; z_tw = terrain_at(s_m, v_tw)
 z_out = zw_bs - 0.30
 tw = merge(cyl(w3(fr_m, v_tw, 0, z_out - 0.40), w3(fr_m, v_tw, 0, z_tw + 0.05), 0.55, 16))
 # the excavation is dug into the terrain surface; as an element only the permanent pool is shown (a solid of water)
@@ -1474,7 +1474,7 @@ def building(name, use, s_c, v_c, L, W, h_e, pitch, wall_rgb, roof_rgb, windows,
     xd = door_side * (W / 2 + 0.04)
     element('IfcDoor', f'{name}: door', pbox(P, min(xd, xd - door_side * 0.08), max(xd, xd - door_side * 0.08), -0.5, 0.5, zg, zg + 2.1), sto, style('Door (wood)', (0.40, 0.28, 0.18)), 'DOOR')
     return bld
-BUILDINGS = [('House, Banevej 12', 'Dwelling', 700.0, 38.0, 9.0, 13.0, 3.0, 45, (0.86, 0.78, 0.52), (0.62, 0.25, 0.18), [-4.0, -1.0, 2.5, 5.0], 1),
+BUILDINGS = [('House, Banevej 12', 'Dwelling', 700.0, 30.0, 9.0, 13.0, 3.0, 45, (0.86, 0.78, 0.52), (0.62, 0.25, 0.18), [-4.0, -1.0, 2.5, 5.0], 1),
              ('House, Banevej 15', 'Dwelling', 702.0, -39.0, 8.5, 12.0, 2.9, 40, (0.92, 0.92, 0.90), (0.20, 0.20, 0.22), [-3.5, 0.0, 3.5], -1),
              ('Barn, Banevej 15', 'Agricultural storage', 774.0, -40.0, 12.0, 22.0, 4.5, 25, (0.55, 0.16, 0.12), (0.58, 0.60, 0.60), [], -1),
              ('Technical building (signalling and telecom)', 'Railway technical building', 430.0, -24.0, 3.6, 6.0, 3.0, 0, (0.62, 0.62, 0.60), (0.25, 0.25, 0.27), [], 1)]
@@ -1870,7 +1870,7 @@ zc_ = lambda s_, v_: terrain_at(s_, v_)
 TASK_ELS['site'] = []
 TASK_ELS['site'] += place_machine('Tower crane (jib 40 m, hook height 32 m)', tower_crane(404.0, -50.0, math.atan2(-24.0 + 50.0, 430.0 - 404.0), zc_(404.0, -50.0)),
                                   {'Type': 'Top-slewing tower crane', 'JibLength_m': 40.0, 'HookHeight_m': 32.0, 'MaxLoad_t': 6.0, 'SlewingLimit': 'Kept 15 m clear of the 132 kV line and the overhead contact line'}, 'TOWERCRANE')
-TASK_ELS['site'] += place_machine('Excavator (22 t, tracked)', excavator(436.5, -25.0, math.radians(150), zc_(436.5, -25.0)), {'Type': 'Tracked excavator', 'OperatingWeight_t': 22}, 'EXCAVATOR')
+TASK_ELS['site'] += place_machine('Excavator (22 t, tracked)', excavator(436.5, -25.0, math.radians(30), zc_(436.5, -25.0)), {'Type': 'Tracked excavator', 'OperatingWeight_t': 22}, 'EXCAVATOR')
 TASK_ELS['site'] += place_machine('Dump truck (3-axle)', dump_truck(412.0, -35.0, math.radians(90), z_ter(412.0, -35.0)), {'Type': 'Three-axle tipper', 'Payload_t': 18}, 'DUMPTRUCK')
 TASK_ELS['site'] += place_machine('Wheel loader', wheel_loader(392.0, -47.0, math.radians(20), zc_(392.0, -47.0)), {'Type': 'Wheel loader', 'BucketVolume_m3': 2.3}, 'WHEELLOADER')
 huts = [pbox(oP(366.0 + 6.5 * j, -53.0, 0.0), -3.0, 3.0, -1.25, 1.25, zc_(366.0 + 6.5 * j, -53.0) + 0.2, zc_(366.0 + 6.5 * j, -53.0) + 2.8) for j in range(3)]
