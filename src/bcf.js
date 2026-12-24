@@ -18,6 +18,9 @@ export function uuid() {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
+/** The file extension of a snapshot: BCF allows PNG and JPEG, and one from another program keeps its kind. */
+export const snapshotExt = (bytes) => (bytes?.[0] === 0xff && bytes[1] === 0xd8 ? 'jpg' : 'png');
+
 // ------------------------------------------------------------------ GUIDs
 export function guidOf(model, id) {
   if (!model._guids) model._guids = new Map();
@@ -266,10 +269,10 @@ function markupXml(topic, files, version) {
     : (topic.labels || []).map((l) => el('Labels', l)).join('');
   const topicBody = `${el('Title', topic.title)}${el('Priority', topic.priority)}${labels}${el('CreationDate', topic.created)}${el('CreationAuthor', topic.author)}`
     + `${el('ModifiedDate', topic.modified)}${el('ModifiedAuthor', topic.modifiedAuthor)}${el('DueDate', topic.dueDate)}${el('AssignedTo', topic.assignedTo)}${el('Description', topic.description)}`;
-  const comment = (c) => `<Comment Guid="${c.guid}">${el('Date', c.date)}${el('Author', c.author)}${el('Comment', c.text)}${c.viewpoint ? `<Viewpoint Guid="${c.viewpoint}"/>` : ''}${el('ModifiedDate', c.modified)}</Comment>`;
+  const comment = (c) => `<Comment Guid="${c.guid}">${el('Date', c.date)}${el('Author', c.author)}${el('Comment', c.text)}${c.viewpoint ? `<Viewpoint Guid="${c.viewpoint}"/>` : ''}${el('ModifiedDate', c.modified)}${el('ModifiedAuthor', c.modifiedAuthor)}</Comment>`;
   const vpRef = (v) => (version === '3.0'
-    ? `<ViewPoint Guid="${v.guid}"><Viewpoint>viewpoint-${v.guid}.bcfv</Viewpoint>${v.snapshot ? `<Snapshot>snapshot-${v.guid}.png</Snapshot>` : ''}</ViewPoint>`
-    : `<Viewpoints Guid="${v.guid}"><Viewpoint>viewpoint-${v.guid}.bcfv</Viewpoint>${v.snapshot ? `<Snapshot>snapshot-${v.guid}.png</Snapshot>` : ''}</Viewpoints>`);
+    ? `<ViewPoint Guid="${v.guid}"><Viewpoint>viewpoint-${v.guid}.bcfv</Viewpoint>${v.snapshot ? `<Snapshot>snapshot-${v.guid}.${snapshotExt(v.snapshot)}</Snapshot>` : ''}</ViewPoint>`
+    : `<Viewpoints Guid="${v.guid}"><Viewpoint>viewpoint-${v.guid}.bcfv</Viewpoint>${v.snapshot ? `<Snapshot>snapshot-${v.guid}.${snapshotExt(v.snapshot)}</Snapshot>` : ''}</Viewpoints>`);
   const attrs = `Guid="${topic.guid}" TopicType="${esc(topic.type)}" TopicStatus="${esc(topic.status)}"`;
   if (version === '3.0') {
     return `${XML_HEAD}<Markup>${header}<Topic ${attrs}>${topicBody}`
@@ -308,7 +311,7 @@ export function exportBcf(topics, files, version = '2.1', projectName = 'Vispect
     for (const v of topic.viewpoints) {
       zip[`${dir}viewpoint-${v.guid}.bcfv`] = strToU8(viewpointXml(v, version));
       if (Array.isArray(v.markup) && v.markup.length) zip[`${dir}viewpoint-${v.guid}.vispecta.json`] = strToU8(JSON.stringify({ format: 'vispecta-markup', version: 1, markup: v.markup }));
-      if (v.snapshot) zip[`${dir}snapshot-${v.guid}.png`] = [v.snapshot, { level: 0 }];
+      if (v.snapshot) zip[`${dir}snapshot-${v.guid}.${snapshotExt(v.snapshot)}`] = [v.snapshot, { level: 0 }];
     }
   }
   return zipSync(zip, { level: 6 });
@@ -400,7 +403,8 @@ export function importBcf(bytes) {
     };
     const commentNodes = [...kids(root, 'Comment'), ...(kid(tn, 'Comments') ? kids(kid(tn, 'Comments'), 'Comment') : [])];
     for (const c of commentNodes) {
-      topic.comments.push({ guid: c.getAttribute('Guid') || uuid(), date: txt(c, 'Date'), author: txt(c, 'Author'), text: txt(c, 'Comment'), viewpoint: kid(c, 'Viewpoint')?.getAttribute('Guid') || null });
+      topic.comments.push({ guid: c.getAttribute('Guid') || uuid(), date: txt(c, 'Date'), author: txt(c, 'Author'), text: txt(c, 'Comment'), viewpoint: kid(c, 'Viewpoint')?.getAttribute('Guid') || null,
+        modified: txt(c, 'ModifiedDate'), modifiedAuthor: txt(c, 'ModifiedAuthor') });
     }
     const vpNodes = [...kids(root, 'Viewpoints'), ...(kid(tn, 'Viewpoints') ? kids(kid(tn, 'Viewpoints'), 'ViewPoint') : [])];
     for (const v of vpNodes) {
