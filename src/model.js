@@ -1851,6 +1851,8 @@ export class IfcModel {
     if (v instanceof WebIFC.Handle) return new WebIFC.Handle(this.#cur(v.value));
     const o = Object.create(Object.getPrototypeOf(v));
     for (const k of Object.keys(v)) o[k] = this.#remap(v[k]);
+    // a real number read from the file keeps its STEP text ("250."), which WriteLine can't take back
+    if (typeof o._internalValue === 'string' && typeof o._representationValue === 'number') o._internalValue = Number(o._internalValue);
     return o;
   }
 
