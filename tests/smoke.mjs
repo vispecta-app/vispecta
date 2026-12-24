@@ -3120,6 +3120,20 @@ async function main() {
     rt.same = await back(bcfBytes, 'round.bcfzip');
     const other = {}; for (const n of names) if (!n.endsWith('.vispecta.json')) other[n] = bz[n];
     rt.other = await back(zip2(other), 'other.bcfzip');
+    // a JPEG snapshot from another program stays a .jpg, and a comment keeps who changed it, when exported again
+    const jpg = {};
+    for (const n of names) {
+      if (n.endsWith('.vispecta.json')) continue;
+      if (n.endsWith('.png')) jpg[n.replace(/\.png$/, '.jpg')] = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]);
+      else jpg[n] = n.endsWith('markup.bcf') ? strToU8(strFromU8(bz[n]).replace(/\.png<\/Snapshot>/g, '.jpg</Snapshot>').replace('</Author>', '</Author><ModifiedAuthor>Smoke-modifier</ModifiedAuthor>')) : bz[n];
+    }
+    await back(zip2(jpg), 'jpg.bcfzip');
+    const [jpgDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => window.onlineIfc.issues.export())]);
+    const jz = unzipSync(new Uint8Array(fs.readFileSync(await jpgDl.path())));
+    const jMk = strFromU8(jz[Object.keys(jz).find((n) => n.endsWith('markup.bcf'))]);
+    check('BCF: a JPEG snapshot is exported again as .jpg, a comment keeps its ModifiedAuthor',
+      Object.keys(jz).some((n) => /snapshot-.*\.jpg$/.test(n)) && !Object.keys(jz).some((n) => n.endsWith('.png')) && /\.jpg<\/Snapshot>/.test(jMk) && jMk.includes('<ModifiedAuthor>Smoke-modifier</ModifiedAuthor>'), `${Object.keys(jz).join(', ')}`);
+    await back(zip2(other), 'other.bcfzip'); // the topic as before, for the report below
     check('BCF: annotations come back as they were; texts in a comment; lines of other programs joined, not one arrow each',
       rt.json && rt.lines === 5 && rt.comment && rt.same.kinds === 'note:Mast 12: check,cloud:Ret her' && rt.same.comments === 0 && rt.other.kinds === 'pen:' && rt.other.comments === 1, JSON.stringify(rt));
     // the issue report: Markdown and HTML (escaped) with the snapshot and where the issue is
