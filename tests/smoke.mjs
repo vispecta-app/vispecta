@@ -3197,7 +3197,12 @@ async function main() {
       });
       const count = () => page2.evaluate(() => window.onlineIfc.flags.length);
       // wait for the count, not a fixed time: under load a key can take longer than 400 ms
-      const press = async (key, n) => { await page2.keyboard.press(key); await page2.waitForFunction((n) => window.onlineIfc.flags.length === n, n, { timeout: 5000 }).catch(() => {}); return count(); };
+      const press = async (key, n) => {
+        await page2.keyboard.press(key);
+        await page2.waitForFunction((n) => window.onlineIfc.flags.length === n, n, { timeout: 5000 }).catch(() => {});
+        await page2.evaluate(() => window.onlineIfc.history.commit()); // as the 250 ms settle timer would: one undo step per key
+        return count();
+      };
       const why = () => page2.evaluate(() => ({ act: `${document.activeElement?.tagName}#${document.activeElement?.id}.${document.activeElement?.className}`, dlg: [...document.querySelectorAll('dialog[open]')].map((d) => d.id), sel: window.onlineIfc.state.selection.size, toast: [...document.querySelectorAll('.toast')].map((x) => x.textContent).slice(-2) }));
       const fl = { before: await why(), flagged: await press('g', 2) };
       fl.after = await why();
