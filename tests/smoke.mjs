@@ -37,7 +37,7 @@ import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
 import { parseQuery, queryMatches, fuzzyScore } from '../src/scenequery.js';
 import { comboOf, actionFor, conflictOf, effectiveKeys, keysFromJSON } from '../src/shortcuts.js';
-import { TEMPLATE as IDS_TEMPLATE, tableToSpecs, specsToTable, parseCsv } from '../src/idstable.js';
+import { TEMPLATE as IDS_TEMPLATE, tableToSpecs, specsToTable, parseCsv, readCsvText } from '../src/idstable.js';
 import { parseRules, matchRules, templateCsv } from '../src/rules.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -4925,6 +4925,10 @@ ENDSEC;
       check('Rule table: the template parses, bad rows are named by row number, class/name/property wildcards match (#331)',
         tpl.rules.length === 3 && !tpl.errors.length && bad.errors.map((e) => `${e.row}:${e.key}`).join() === '2:noProp,3:kind,4:attr' && bad.rules.length === 1
           && m.map(([, ids]) => ids.join('+')).join() === '1,2,2', JSON.stringify({ tpl: tpl.errors, bad: bad.errors, m: m.map(([, ids]) => ids) }));
+      // a CSV saved by Excel as "CSV (semicolon delimited)" is Windows-1252, not UTF-8: æ ø å are kept
+      const ansi = await readCsvText(new Blob([Uint8Array.from([0x48, 0xf8, 0x6a, 0x65, 0x3b, 0xc6, 0xe5])]));
+      const utf8 = await readCsvText(new Blob(['\uFEFFHøje;Æå']));
+      check('CSV files read as UTF-8 or, from Excel, as Windows-1252', ansi === 'Høje;Æå' && utf8 === 'Høje;Æå', JSON.stringify({ ansi, utf8 }));
       const signs = await page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + [...(m.elementIds || [])].filter((i) => m.typeName(i) === 'IfcSign').length, 0));
       await page2.evaluate(() => document.querySelector('[data-action="rules"]').click());
       await page2.setInputFiles('#rules-file', { name: 'rules.csv', mimeType: 'text/csv', buffer: Buffer.from('Class;Name;If property;If value;Property set;Property;Value;Kind\r\nIfcSign;*;;;Pset_Smoke;Checked;yes;text\r\nIfcSign;;;;;Description;smoke rule;\r\n') });

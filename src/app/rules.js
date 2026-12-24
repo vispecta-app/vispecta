@@ -3,7 +3,7 @@
 // elements per rule, and applied as one undo step.
 import { fmtNum, t } from '../i18n.js';
 import { matchRules, parseRules, templateCsv } from '../rules.js';
-import { parseCsv } from '../idstable.js';
+import { parseCsv, readCsvText } from '../idstable.js';
 import { readXlsx } from '../xlsx.js';
 import { $, ICONS, download, h, state, toast, viewer, withLoading } from './core.js';
 import { renderModels } from './browser.js';
@@ -35,7 +35,7 @@ export function openRules() {
     if (!f) return;
     let rows;
     try {
-      rows = /\.xlsx$/i.test(f.name) ? readXlsx(new Uint8Array(await f.arrayBuffer())) : parseCsv(await f.text());
+      rows = /\.xlsx$/i.test(f.name) ? readXlsx(new Uint8Array(await f.arrayBuffer())) : parseCsv(await readCsvText(f));
     } catch (e) { console.error(e); return toast(t('rules.readFailed', { error: e.message || e })); }
     const parsed = parseRules(rows);
     rules = parsed.rules;
