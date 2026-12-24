@@ -390,19 +390,32 @@ def hill(s):
 def terrain_at(s, v):
     return hill(s) - stream_dip(s) + height(s) - 2.6 - 0.9 * math.sin(2 * math.pi * s / 760.0) - 0.4 * math.sin(2 * math.pi * s / 230.0) + 0.012 * v
 
-# a wet stormwater basin on the left side before the cutting; the ditch wells there drain into it
-BS_S0, BS_S1, BS_V0, BS_V1 = 770.0, 840.0, 20.0, 39.0   # top edge (rim) in stations and offsets; clear of the gas main at 43 m
-BS_D, BS_SL, BS_WET = 2.0, 3.0, 0.60                       # depth below the rim, side slopes 1:3, permanent water depth
-BS_RIM = min(terrain_at(s_, v_) for s_ in (BS_S0, BS_S1) for v_ in (BS_V0, BS_V1))
+# a wet stormwater basin right of the line just upstream of the stream (its receiving water); the right ditch wells drain
+# into it. Natural outline (a wobbly ellipse), slopes 1:3; the rim level is the lowest terrain on the outline.
+BS_C, BS_AX = (158.0, -35.5), (30.0, 11.5)                  # centre (station, offset) and semi-axes along / across the line
+BS_D, BS_SL = 2.20, 3.0                                     # depth below the rim, side slopes 1:3
+def bs_wob(t):
+    return 1.0 + 0.10 * math.sin(2 * t + 0.6) + 0.06 * math.sin(3 * t + 1.9)
+def bs_R(t):   # rim radius in the direction t (radians from +s towards +v)
+    return bs_wob(t) * BS_AX[0] * BS_AX[1] / math.hypot(BS_AX[1] * math.cos(t), BS_AX[0] * math.sin(t))
+_rim_pts = [(BS_C[0] + bs_R(2 * math.pi * k / 72) * math.cos(2 * math.pi * k / 72), BS_C[1] + bs_R(2 * math.pi * k / 72) * math.sin(2 * math.pi * k / 72)) for k in range(72)]
+BS_S0, BS_S1 = min(p[0] for p in _rim_pts), max(p[0] for p in _rim_pts)
+BS_V0, BS_V1 = min(p[1] for p in _rim_pts), max(p[1] for p in _rim_pts)
+BS_RIM = min(terrain_at(*p) for p in _rim_pts)
 def basin_z(s, v):   # the basin surface, or None outside the rim
-    d = min(v - BS_V0, BS_V1 - v, s - BS_S0, BS_S1 - s)
+    ds, dv = s - BS_C[0], v - BS_C[1]; d = bs_R(math.atan2(dv, ds)) - math.hypot(ds, dv)
     return None if d <= 0 else max(BS_RIM - BS_D, BS_RIM - d / BS_SL)
 def ground(s, v):    # the finished terrain outside the corridor (with the basin dug in)
     z = terrain_at(s, v); b = basin_z(s, v)
     return z if b is None else min(z, b)
+# the permanent water level is set by the outlet invert, which must lie above the stream bed (0.15 m) with the pipe's fall
+BS_ZST = terrain_at(STREAM[0], BS_C[1]) - STREAM[2]
+BS_ZW = max(BS_RIM - BS_D + 0.90, BS_ZST + 0.15 + 0.25)
+BS_EXTRA = [x + 0.0 for x in range(int(BS_S0) - 2, int(BS_S1) + 3) if x % STEP]   # 1 m stations over the basin for its curved edge
 
 # ------------------------------------------------------------------ meshes
-stations = sorted(set([i * STEP for i in range(int(TOTAL1 / STEP))] + [TOTAL1, BR_S0, BR_S1, BR_S0 - LOZ, BR_S1 + LOZ, BR_S0 - FILTER_W, BR_S1 + FILTER_W, 198.0, 212.0]))
+BS_INLETS = []   # (station, offset, z) where well outlet pipes end in the basin
+stations = sorted(set([i * STEP for i in range(int(TOTAL1 / STEP))] + BS_EXTRA + [TOTAL1, BR_S0, BR_S1, BR_S0 - LOZ, BR_S1 + LOZ, BR_S0 - FILTER_W, BR_S1 + FILTER_W, 198.0, 212.0]))
 frames = [frame(basis1, s) for s in stations]
 secs = [section(s, lambda v, s=s: terrain_at(s, v)) for s in stations]
 
@@ -714,8 +727,12 @@ for side, name in (('left', 'Track ditch left'), ('right', 'Track ditch right'))
                                              'Grating': 'Domed, bar spacing 25–50 mm', 'Station': round(START_STATION + stations[i], 1)}})
         # outlet pipe (PVC ø200) from the well, 12 m out at right angles with a fall of 5 permille, to the recipient (field drain)
         z_in = zc - WELL_H + 0.25
-        into_basin = side == 'left' and BS_S0 < stations[i] < BS_S1
-        v_end = BS_V0 + min(BS_D, BS_RIM - (zc - WELL_H + 0.25)) * BS_SL + 0.3 if into_basin else pr[3][0] + sgn * 12.0   # ends in the basin slope
+        v_end = pr[3][0] + sgn * 12.0; into_basin = False
+        if side == 'right' and BS_S0 < stations[i] < BS_S1:
+            for j in range(1, 80):   # march out until the pipe meets the basin slope
+                v_ = pr[3][0] - 0.5 * j; zb_ = basin_z(stations[i], v_)
+                if zb_ is not None and zb_ <= z_in - 0.005 * abs(v_ - vc) + 0.10:
+                    v_end, into_basin = v_ - 0.3, True; BS_INLETS.append((stations[i], v_end, zb_)); break
         L_ = abs(v_end - vc)
         element('IfcPipeSegment', f'Outlet pipe ø200 from the well at st. {START_STATION + stations[i]:.0f} to the receiving water', cyl(w3(fr, vc, 0, z_in), w3(fr, v_end, 0, z_in - 0.005 * L_), 0.1, 10),
                 part_drain, style('Outlet pipe (PVC)', (0.72, 0.40, 0.22)), 'RIGIDSEGMENT',
@@ -734,7 +751,7 @@ for side, name in (('left', 'Track ditch left'), ('right', 'Track ditch right'))
 
 # ------------------------------------------------------------------ terrain with the ditches cut in
 CUR[0] = '08-Terraen'
-vs = sorted(set([VR + i * 5.0 - 55.0 for i in range(23)] + [BS_V0 + i * 1.0 for i in range(int(BS_V1 - BS_V0) + 1)]))
+vs = sorted(set([VR + i * 5.0 - 55.0 for i in range(23)] + [math.floor(BS_V0) + i * 1.0 for i in range(int(BS_V1 - BS_V0) + 3)]))
 L_in = min(p[0][0] for p in ditch['left']['prof']); L_out = max(p[3][0] for p in ditch['left']['prof'])
 R_in = max(p[0][0] for p in ditch['right']['prof']); R_out = min(p[3][0] for p in ditch['right']['prof'])
 far_l = [v for v in sorted(vs, reverse=True) if v > L_out + 0.5]
@@ -744,7 +761,7 @@ tp, tt = [], []
 terrain_rows = []   # (v, z) per station, also the top of the ground model
 for k, (fr, s) in enumerate(zip(frames, stations)):
     row = [(v, ground(s, v)) for v in far_l] + ditch['left']['prof'][k][::-1] + [(v, min(terrain_at(s, v), zsub(k, v))) for v in mid] \
-        + ditch['right']['prof'][k] + [(v, terrain_at(s, v)) for v in far_r]
+        + ditch['right']['prof'][k] + [(v, ground(s, v)) for v in far_r]
     terrain_rows.append(row)
     for v, z in row: tp.append(world(fr, v, z))
 nv = len(far_l) + len(mid) + len(far_r) + 8
@@ -1386,51 +1403,112 @@ for side, c in cutw.items():
     CUR[0] = '03-Jord'
 print('sheet pile walls: anchors', n_anc)
 
-# ------------------------------------------------------------------ stormwater basin (wet), left of the line before the cutting
+# ------------------------------------------------------------------ stormwater basin (wet), right of the line by the stream
 CUR[0] = '04-Afvanding'
-bs_sts = sorted(set([BS_S0 + 0.05, BS_S0 + BS_D * BS_SL, BS_S1 - BS_D * BS_SL, BS_S1 - 0.05] + [x for x in stations if BS_S0 < x < BS_S1]))
-bs_frs = [frame(basis1, x) for x in bs_sts]
-def bs_sec(s_, top=BS_RIM):   # cross section of the basin below the level top: top (left, right), then the bottom (right, left)
-    zb = basin_z(s_, (BS_V0 + BS_V1) / 2); w_ = (BS_RIM - zb) * BS_SL; w0 = (BS_RIM - top) * BS_SL
-    return [(BS_V0 + w0, top), (BS_V1 - w0, top), (BS_V1 - w_, zb), (BS_V0 + w_, zb)]
-zw_bs = BS_RIM - BS_D + BS_WET; dw_ = (BS_D - BS_WET) * BS_SL
-vol_ = sum((b - a) * 0.5 * (sum((p[0] * q[1] - q[0] * p[1]) for p, q in zip(bs_sec(a), bs_sec(a)[1:] + bs_sec(a)[:1])) + sum((p[0] * q[1] - q[0] * p[1]) for p, q in zip(bs_sec(b), bs_sec(b)[1:] + bs_sec(b)[:1]))) / 2
-           for a, b in zip(bs_sts, bs_sts[1:]))
-a_bs = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Stormwater basin st. {START_STATION + BS_S0:.0f}–{START_STATION + BS_S1:.0f} (wet, slopes 1:3)', predefined_type='USERDEFINED')
+W_ = lambda s_, v_, z_: world(frame(basis1, s_), v_, z_)
+def bs_pt(t, r, z=None):   # station/offset of the point at angle t, distance r from the centre
+    return BS_C[0] + r * math.cos(t), BS_C[1] + r * math.sin(t)
+NT = 72; TS = [2 * math.pi * k / NT for k in range(NT)]
+r_w = lambda t: bs_R(t) - (BS_RIM - BS_ZW) * BS_SL   # water line radius
+# permanent pool: flat top at the water level, bottom on the basin surface (polar mesh)
+JR = 8; pp, pt_ = [W_(*BS_C, BS_ZW)], []
+for t in TS: pp.append(W_(*bs_pt(t, r_w(t)), BS_ZW))
+cb = len(pp); pp.append(W_(*BS_C, BS_RIM - BS_D))
+for j in range(1, JR + 1):
+    for t in TS:
+        s_, v_ = bs_pt(t, r_w(t) * j / JR); pp.append(W_(s_, v_, min(BS_ZW - 0.01, basin_z(s_, v_))))
+for k in range(NT):
+    k2 = (k + 1) % NT
+    pt_.append((0, 1 + k, 1 + k2))                                     # top
+    pt_.append((cb, cb + 1 + k2, cb + 1 + k))                           # bottom centre fan
+    for j in range(1, JR):
+        a0, b0 = cb + 1 + (j - 1) * NT, cb + 1 + j * NT
+        pt_ += [(a0 + k, a0 + k2, b0 + k2), (a0 + k, b0 + k2, b0 + k)]
+    o_ = cb + 1 + (JR - 1) * NT
+    pt_ += [(1 + k, o_ + k, o_ + k2), (1 + k, o_ + k2, 1 + k2)]        # thin side at the water line
+vol_ = 0.0
+for i_ in range(int(BS_S0), int(BS_S1) + 1):
+    for j_ in range(int(BS_V0), int(BS_V1) + 1):
+        zb_ = basin_z(i_ + 0.5, j_ + 0.5)
+        if zb_ is not None: vol_ += max(0.0, terrain_at(i_ + 0.5, j_ + 0.5) - zb_)
+area_w = 0.5 * sum(r_w(t) ** 2 for t in TS) * 2 * math.pi / NT
+a_bs = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Stormwater basin st. {START_STATION + BS_S0:.0f}–{START_STATION + BS_S1:.0f} (wet, natural outline, slopes 1:3)', predefined_type='USERDEFINED')
 a_bs.ObjectType = 'STORMWATERBASIN'
 run('geometry.edit_object_placement', product=a_bs); run('spatial.assign_container', products=[a_bs], relating_structure=part_drain); fagtag(a_bs)
-bs_ps = {'Volume_excavated_m3': round(abs(vol_)), 'Depth_m': BS_D, 'SideSlope': f'1:{BS_SL:.0f}', 'PermanentWaterDepth_m': BS_WET,
-         'RimLevel_m': round(BS_RIM, 2), 'PermanentWaterLevel_m': round(zw_bs, 2), 'Inflow': 'Track ditch wells left (incl. the cutting drains)',
-         'Outflow': 'Throttled (1 l/s per ha) to the receiving water', **antaget}
-w_sts = sorted(set([BS_S0 + dw_ + 0.05, BS_S1 - dw_ - 0.05] + [x for x in bs_sts if BS_S0 + dw_ + 0.05 < x < BS_S1 - dw_ - 0.05]))
-fs_ = [(BS_S0 - 2.0, BS_V0 - 2.0), (BS_S1 + 2.0, BS_V0 - 2.0), (BS_S1 + 2.0, BS_V1 + 2.2), (BS_S0 - 2.0, BS_V1 + 2.2)]   # the throttle well inside
-f_pts = []
-for (s0_, v0_), (s1_, v1_) in zip(fs_, fs_[1:] + fs_[:1]):
-    n_ = max(1, round(math.hypot(s1_ - s0_, v1_ - v0_) / 2.5))
-    f_pts += [(s0_ + (s1_ - s0_) * j / n_, v0_ + (v1_ - v0_) * j / n_) for j in range(n_)]
+bs_ps = {'Volume_excavated_m3': round(vol_), 'Depth_m': BS_D, 'SideSlope': f'1:{BS_SL:.0f}', 'PermanentWaterDepth_m': round(BS_ZW - (BS_RIM - BS_D), 2),
+         'PermanentWaterArea_m2': round(area_w), 'RimLevel_m': round(BS_RIM, 2), 'PermanentWaterLevel_m': round(BS_ZW, 2),
+         'Inflow': 'Track ditch wells right', 'Outflow': 'Throttled (1 l/s per ha) to the stream at 12+205', **antaget}
+els_bs = [element('IfcEarthworksElement', f'Stormwater basin: permanent pool (water depth {BS_ZW - (BS_RIM - BS_D):.2f} m)', (pp, pt_), part_drain,
+                  style('Water', (0.35, 0.60, 0.85)), None, 'STORMWATERBASIN', psets={'Vispecta_Drainage': bs_ps})]
+# reed belt on the slope just above the water line (planted, 2.5 m wide), as a surface lying on the slope
+rp, rt = [], []
+for t in TS:
+    for r_ in (r_w(t) - 0.6, r_w(t) + 0.8, r_w(t) + 2.5):
+        s_, v_ = bs_pt(t, r_); zb_ = basin_z(s_, v_); rp.append(W_(s_, v_, (zb_ if zb_ is not None else BS_RIM) + 0.05))
+for k in range(NT):
+    k2 = (k + 1) % NT
+    for j in range(2):
+        rt += [(3 * k + j, 3 * k2 + j, 3 * k2 + j + 1), (3 * k + j, 3 * k2 + j + 1, 3 * k + j + 1)]
+els_bs.append(element('IfcGeographicElement', 'Stormwater basin: reed belt at the water line (Phragmites, planted)', (rp, rt), part_drain, style('Reeds', (0.45, 0.58, 0.30)), 'USERDEFINED', 'REEDBELT', closed=False,
+                      psets={'Vispecta_Landscape': {'Planting': 'Common reed and sedges, 4 plants per m²', 'Width_m': 2.5, **antaget}}))
+# sediment forebay: a submerged stone berm across the basin near the upstream end, 0.15 m under the water level
+s_b = BS_S0 + 0.28 * (BS_S1 - BS_S0); fr_b = frame(basis1, s_b)
+v_b = [v_ for v_ in [BS_V0 + 0.25 * j for j in range(int((BS_V1 - BS_V0) / 0.25) + 1)] if basin_z(s_b, v_) is not None and basin_z(s_b, v_) < BS_ZW - 0.25]
+z_bt = BS_ZW - 0.15
+berm = xloft(fr_b, [(v_, [(-1.6, min(basin_z(s_b - 1.6, v_) or BS_RIM, z_bt) - 0.05), (1.6, min(basin_z(s_b + 1.6, v_) or BS_RIM, z_bt) - 0.05), (0.4, z_bt), (-0.4, z_bt)]) for v_ in v_b])
+els_bs.append(element('IfcEarthworksFill', 'Stormwater basin: stone berm of the sediment forebay (fieldstone 100–300 mm)', berm, part_drain, style('Fieldstone (riprap)', (0.55, 0.53, 0.50)), 'USERDEFINED', 'BERM',
+                      psets={'Vispecta_Drainage': {'CrestLevel_m': round(z_bt, 2), 'Stone_mm': '100–300', **antaget}}))
+# the right track ditch is led into the basin by an inlet well in the ditch near the downstream end (the rest flows to the stream)
+k_iw = k_at(BS_S1 - 12.0); s_iw = stations[k_iw]; pr_iw = ditch['right']['prof'][k_iw]
+v_iw = (pr_iw[1][0] + pr_iw[2][0]) / 2; z_iwt = min(pr_iw[1][1], pr_iw[2][1]); fr_iw = frames[k_iw]; z_iin = z_iwt - 0.90
+els_bs.append(element('IfcDistributionChamberElement', f'Stormwater basin: inlet well in the right ditch st. {START_STATION + s_iw:.0f} (ø600 with sand trap and domed grating)',
+                      cyl(w3(fr_iw, v_iw, 0, z_iwt - 1.30), w3(fr_iw, v_iw, 0, z_iwt + 0.05), 0.30, 16), part_drain, style('Well (PE/concrete)', (0.30, 0.30, 0.32)), 'SUMP'))
+for j in range(1, 120):
+    v_ = v_iw - 0.5 * j; zb_ = basin_z(s_iw, v_)
+    if zb_ is not None and zb_ <= z_iin - 0.005 * abs(v_ - v_iw) + 0.10:
+        BS_INLETS.append((s_iw, v_ - 0.3, zb_)); break
+v_ie = BS_INLETS[-1][1]
+els_bs.append(element('IfcPipeSegment', f'Stormwater basin: inlet pipe PVC ø315 from the ditch at st. {START_STATION + s_iw:.0f}', cyl(w3(fr_iw, v_iw, 0, z_iin), w3(fr_iw, v_ie, 0, z_iin - 0.005 * abs(v_ie - v_iw)), 0.16, 12),
+                      part_drain, style('Outlet pipe (PVC)', (0.72, 0.40, 0.22)), 'RIGIDSEGMENT', psets={'Vispecta_Drainage': {'Fall': '5 o/oo', **antaget}}))
+# riprap pads where the inlet pipes end in the basin slope
+for k_, (s_i, v_i, z_i) in enumerate(BS_INLETS):
+    fr_i = frame(basis1, s_i)
+    pad = xloft(fr_i, [(v_, [(-1.0, (ground(s_i - 1.0, v_)) - 0.25), (1.0, ground(s_i + 1.0, v_) - 0.25), (1.0, ground(s_i + 1.0, v_) + 0.05), (-1.0, ground(s_i - 1.0, v_) + 0.05)]) for v_ in (v_i + 0.6, v_i - 0.4, v_i - 1.4, v_i - 2.4)])
+    els_bs.append(element('IfcCovering', f'Stormwater basin: riprap at inlet {k_ + 1} (st. {START_STATION + s_i:.0f})', pad, part_drain, style('Fieldstone (riprap)', (0.55, 0.53, 0.50)), 'USERDEFINED', 'RIPRAP'))
+# throttle well beyond the downstream rim, outlet pipe to the stream; emergency overflow channel lined with riprap beside it
+t_o = 0.0; R_o = bs_R(t_o); s_tw, v_tw = BS_C[0] + R_o + 1.6, BS_C[1]; z_tw = terrain_at(s_tw, v_tw)
+s_st = STREAM[0] - STREAM[1] / 2 - 0.4                                   # stream bed edge
+tw = cyl(W_(s_tw, v_tw, BS_ZW - 0.55), W_(s_tw, v_tw, z_tw + 0.05), 0.55, 16)
+pipe_in = cyl(W_(BS_C[0] + r_w(t_o) - 0.8, v_tw, BS_ZW - 0.05), W_(s_tw, v_tw, BS_ZW - 0.06), 0.08, 10)
+pipe_out = cyl(W_(s_tw, v_tw, BS_ZW - 0.20), W_(s_st, v_tw, BS_ZW - 0.20 - 0.005 * (s_st - s_tw)), 0.08, 10)
+els_bs += [element('IfcDistributionChamberElement', 'Stormwater basin: throttle well ø1000 with vortex flow control', tw, part_drain, style('Well (PE/concrete)', (0.30, 0.30, 0.32)), 'MANHOLE',
+                   psets={'Vispecta_Drainage': {'InnerDiameter_mm': 1000, 'FlowControl': 'Vortex, 1 l/s per ha', 'InletInvert_m': round(BS_ZW - 0.05, 2), **antaget}}),
+           element('IfcPipeSegment', 'Stormwater basin: outlet pipe PVC ø160 (basin → throttle well → stream)', merge(pipe_in, pipe_out), part_drain, style('Outlet pipe (PVC)', (0.72, 0.40, 0.22)), 'RIGIDSEGMENT')]
+v_ov = BS_C[1] + 4.0; s_ov0 = BS_C[0] + bs_R(math.atan2(4.0, R_o)) - 2.5
+ov_sts = [s_ov0 + 1.0 * j for j in range(int(s_st - s_ov0) + 1)]
+ov = gloft('p', ov_sts, [frame(basis1, x) for x in ov_sts], [{'p': [(v_ov - 1.5, ground(x, v_ov - 1.5) + 0.05), (v_ov + 1.5, ground(x, v_ov + 1.5) + 0.05), (v_ov + 1.5, ground(x, v_ov + 1.5) - 0.25), (v_ov - 1.5, ground(x, v_ov - 1.5) - 0.25)]} for x in ov_sts])
+els_bs.append(element('IfcCovering', 'Stormwater basin: emergency overflow to the stream, riprap lined (3.0 m wide)', ov, part_drain, style('Fieldstone (riprap)', (0.55, 0.53, 0.50)), 'USERDEFINED', 'RIPRAP',
+                      psets={'Vispecta_Drainage': {'OverflowLevel_m': round(BS_RIM - 0.20, 2), **antaget}}))
+# fence 2.5 m outside the rim (the throttle well inside), posts about every 2.5 m
+ring_ = []
+for k in range(360):
+    t = 2 * math.pi * k / 360; ring_.append(bs_pt(t, bs_R(t) + (3.0 if abs(math.remainder(t, 2 * math.pi)) < 0.25 else 2.5)))
+f_pts, acc = [ring_[0]], 0.0
+for p0, p1 in zip(ring_, ring_[1:] + ring_[:1]):
+    acc += math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+    if acc >= 2.5: f_pts.append(p1); acc = 0.0
 f_pts.append(f_pts[0])
-f_base = [world(frame(basis1, x), v, terrain_at(x, v)) for x, v in f_pts]
+f_base = [W_(x, v, terrain_at(x, v)) for x, v in f_pts]
 fence_bs = [cyl(p, (p[0], p[1], p[2] + 1.2), 0.03, 6) for p in f_base[:-1]] + [tube([(p[0], p[1], p[2] + h) for p in f_base], 0.012, 4) for h in (0.15, 0.65, 1.15)]
-s_m = (BS_S0 + BS_S1) / 2; fr_m = frame(basis1, s_m); v_tw = BS_V1 + 1.2; z_tw = terrain_at(s_m, v_tw)
-z_out = zw_bs - 0.30
-tw = merge(cyl(w3(fr_m, v_tw, 0, z_out - 0.40), w3(fr_m, v_tw, 0, z_tw + 0.05), 0.55, 16))
-# the excavation is dug into the terrain surface; as an element only the permanent pool is shown (a solid of water)
-place(a_bs, [element('IfcEarthworksElement', f'Stormwater basin: permanent pool (water depth {BS_WET:.2f} m)', gloft('p', w_sts, [frame(basis1, x) for x in w_sts], [{'p': bs_sec(x, zw_bs)} for x in w_sts]), part_drain,
-                     style('Water', (0.35, 0.60, 0.85)), None, 'STORMWATERBASIN', psets={'Vispecta_Drainage': bs_ps}),
-             element('IfcDistributionChamberElement', 'Stormwater basin: throttle well ø1000 with vortex flow control and overflow', tw, part_drain, style('Well (PE/concrete)', (0.30, 0.30, 0.32)), 'MANHOLE',
-                     psets={'Vispecta_Drainage': {'InnerDiameter_mm': 1000, 'FlowControl': 'Vortex, 1 l/s per ha', 'OverflowLevel_m': round(BS_RIM - 0.30, 2), **antaget}}),
-             element('IfcPipeSegment', 'Stormwater basin: outlet pipe PVC ø160 (basin → throttle well → receiving water)',
-                     merge(cyl(w3(fr_m, BS_V1 - dw_ + 1.0, 0, z_out), w3(fr_m, v_tw, 0, z_out - 0.01), 0.08, 10),
-                           cyl(w3(fr_m, v_tw, 0, z_out - 0.40), w3(fr_m, V_L, 0, z_out - 0.40 - 0.005 * (V_L - v_tw)), 0.08, 10)), part_drain,
-                     style('Outlet pipe (PVC)', (0.72, 0.40, 0.22)), 'RIGIDSEGMENT'),
-             element('IfcRailing', 'Stormwater basin: fence (h = 1.20 m, posts every 2.5 m)', merge(*fence_bs), part_drain, style('Fence (steel, galvanised)', (0.62, 0.64, 0.66)), 'FENCE')])
-print(f'stormwater basin: {abs(vol_):.0f} m3 dug, rim {BS_RIM:.2f}, water {zw_bs:.2f}')
+els_bs.append(element('IfcRailing', 'Stormwater basin: fence (h = 1.20 m, posts every 2.5 m)', merge(*fence_bs), part_drain, style('Fence (steel, galvanised)', (0.62, 0.64, 0.66)), 'FENCE'))
+place(a_bs, els_bs)
+print(f'stormwater basin: {vol_:.0f} m3 dug, rim {BS_RIM:.2f}, water {BS_ZW:.2f} (depth {BS_ZW - BS_RIM + BS_D:.2f}), stream bed {BS_ZST:.2f}, inlets {len(BS_INLETS)}, st {BS_S0:.0f}-{BS_S1:.0f} v {BS_V0:.1f}..{BS_V1:.1f}')
 
 # ------------------------------------------------------------------ boundary fences of the railway (outside the ditches, 3 m)
 CUR[0] = '03-Jord'
 n_fp = 0
 for side, sg in (('left', 1), ('right', -1)):
-    runs_ = [[i for i in r if i < FILL_N] for r in ([i for i in range(len(stations)) if stations[i] <= BR_S0 - 3], [i for i in range(len(stations)) if stations[i] >= BR_S1 + 3])]
+    runs_ = [[i for i in r if i < FILL_N and stations[i] not in BS_EXTRA] for r in ([i for i in range(len(stations)) if stations[i] <= BR_S0 - 3], [i for i in range(len(stations)) if stations[i] >= BR_S1 + 3])]
     parts_ = []
     for r in runs_:
         base_ = [world(frames[i], ditch[side]['prof'][i][3][0] + sg * 3.0, terrain_at(stations[i], ditch[side]['prof'][i][3][0] + sg * 3.0)) for i in r]
@@ -1835,41 +1913,154 @@ def oP(s0_, v0_, hd):   # local machine axes (x forward, y left, z up) at (s0, v
     return lambda x, y, z: sv_pt(s0_ + x * c_ - y * n_, v0_ + x * n_ + y * c_, z)
 def wheel(P, x, y, z0, r, w):
     return cyl(P(x, y - w / 2, z0 + r), P(x, y + w / 2, z0 + r), r, 12)
-def excavator(s0_, v0_, hd, zg):
-    P = oP(s0_, v0_, hd)
-    tracks = [pbox(P, -2.2, 2.2, y0, y0 + 0.6, zg, zg + 0.8) for y0 in (-1.5, 0.9)]
-    body = [pbox(P, -1.8, 1.2, -1.3, 1.3, zg + 0.95, zg + 2.0)]
-    cab = [pbox(P, 0.0, 1.0, 0.3, 1.25, zg + 2.0, zg + 3.0)]
-    j0 = P(1.0, -0.4, zg + 1.6); j1 = P(4.0, -0.4, zg + 4.2); j2 = P(6.2, -0.4, zg + 1.4)
-    boom = [cyl(j0, j1, 0.28, 8), cyl(j1, j2, 0.20, 8), pbox(P, 5.8, 6.6, -0.95, 0.15, zg + 0.3, zg + 1.3)]
-    return [(merge(*tracks), st_blk), (merge(*body, *boom), st_yel), (merge(*cab), st_glass)]
+st_steel = style('Machine steel (dark grey)', (0.22, 0.22, 0.24)); st_rod = style('Hydraulic piston rod (chrome)', (0.82, 0.83, 0.85))
+st_cabw = style('Truck cab (white)', (0.94, 0.94, 0.92)); st_load = style('Excavated soil (load)', (0.45, 0.36, 0.26))
+def orient(pts, tris):   # turn every face of a convex solid outwards
+    c = [sum(p[i] for p in pts) / len(pts) for i in range(3)]; out = []
+    for t in tris:
+        A, B, C = (pts[i] for i in t)
+        u = [B[i] - A[i] for i in range(3)]; w = [C[i] - A[i] for i in range(3)]
+        nrm = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+        m = [(A[i] + B[i] + C[i]) / 3 - c[i] for i in range(3)]
+        out.append(t if sum(nrm[i] * m[i] for i in range(3)) >= 0 else (t[0], t[2], t[1]))
+    return pts, out
+def ext(P, poly, a0, a1, ax='y'):
+    """A convex polygon extruded in local machine axes: ax 'y' = side profile (x, z), 'z' = plan (x, y), 'x' = cross-section (y, z)."""
+    f = {'y': lambda u, w, t: P(u, t, w), 'z': lambda u, w, t: P(u, w, t), 'x': lambda u, w, t: P(t, u, w)}[ax]
+    n = len(poly); pts = [f(u, w, a0) for u, w in poly] + [f(u, w, a1) for u, w in poly]
+    tris = [(0, k, k + 1) for k in range(1, n - 1)] + [(n, n + k + 1, n + k) for k in range(1, n - 1)]
+    for k in range(n):
+        k2 = (k + 1) % n; tris += [(k, k2, k2 + n), (k, k2 + n, k + n)]
+    return orient(pts, tris)
+def beam(P, p0, p1, h0, h1, y0, y1):   # tapered beam in the side view from p0 to p1 (x, z), depth h0 → h1
+    L = math.hypot(p1[0] - p0[0], p1[1] - p0[1]); nx, nz = -(p1[1] - p0[1]) / L, (p1[0] - p0[0]) / L
+    return ext(P, [(p0[0] - nx * h0 / 2, p0[1] - nz * h0 / 2), (p1[0] - nx * h1 / 2, p1[1] - nz * h1 / 2), (p1[0] + nx * h1 / 2, p1[1] + nz * h1 / 2), (p0[0] + nx * h0 / 2, p0[1] + nz * h0 / 2)], y0, y1)
+def ram(P, p0, p1, y, r, frac=0.58):   # hydraulic cylinder: barrel from p0, chrome rod to p1 (side view points)
+    m = (p0[0] + (p1[0] - p0[0]) * frac, p0[1] + (p1[1] - p0[1]) * frac)
+    return cyl(P(p0[0], y, p0[1]), P(m[0], y, m[1]), r, 10), cyl(P(m[0], y, m[1]), P(p1[0], y, p1[1]), r * 0.55, 8)
+def swung(P, sw):   # the upper structure slewed by sw radians
+    c_, n_ = math.cos(sw), math.sin(sw)
+    return lambda x, y, z: P(x * c_ - y * n_, x * n_ + y * c_, z)
+def excavator(s0_, v0_, hd, zg, sw=0.0):
+    """Tracked excavator after the published Cat 320 data (5.7 m reach boom, 2.9 m stick): track length 4.45 m (assumed), gauge 2.36 m, 600 mm shoes (width 2.98 m), tail swing radius 2.83 m,
+    counterweight clearance 1.03 m, cab height 2.96 m, boom 5.7 m, stick 2.9 m, bucket 1.2 m wide. Digging pose."""
+    P = oP(s0_, v0_, hd); U = swung(lambda x, y, z: P(x, y, zg + z), sw)
+    blk, yel, stl, rod, gls = [], [], [], [], []
+    for yc in (-1.18, 1.18):
+        blk.append(ext(lambda x, y, z: P(x, y, zg + z), [(-1.9, 0.0), (1.9, 0.0), (2.25, 0.42), (1.95, 0.88), (-1.95, 0.88), (-2.25, 0.42)], yc - 0.30, yc + 0.30))
+        yel.append(ext(lambda x, y, z: P(x, y, zg + z), [(-1.7, 0.22), (1.7, 0.22), (1.85, 0.45), (1.7, 0.70), (-1.7, 0.70), (-1.85, 0.45)], yc - 0.32, yc + 0.32))   # track frame side
+        for xr in (-1.85, 1.85):
+            stl.append(cyl(P(xr, yc - 0.33, zg + 0.45), P(xr, yc + 0.33, zg + 0.45), 0.33, 14))   # idler and sprocket
+    yel.append(pbox(P, -1.2, 1.2, -0.9, 0.9, zg + 0.47, zg + 0.95))   # car body
+    stl.append(cyl(P(0, 0, zg + 0.95), P(0, 0, zg + 1.05), 1.0, 20))   # slewing ring
+    arc = [(2.83 * math.cos(math.radians(t)), 2.83 * math.sin(math.radians(t))) for t in range(209, 150, -6)]
+    yel.append(ext(U, [(-1.6, -1.37), (0.0, -1.37), (0.0, 1.37), (-1.6, 1.37)] , 1.05, 2.25, 'z'))           # engine deck
+    yel.append(ext(U, [(-1.6, 1.37)] + arc + [(-1.6, -1.37)], 1.05, 2.30, 'z'))                              # counterweight
+    yel.append(ext(U, [(-1.6, -1.37), (-0.2, -1.37), (-0.2, 0.30), (-1.6, 0.30)], 2.25, 2.55, 'z'))          # engine hood
+    yel.append(ext(U, [(0.0, -1.37), (1.70, -1.37), (1.70, 0.30), (0.0, 0.30)], 1.05, 2.00, 'z'))           # boom foot and tanks
+    yel.append(ext(U, [(0.0, 0.37), (1.75, 0.37), (1.75, 1.37), (0.0, 1.37)], 1.05, 1.25, 'z'))             # under the cab
+    stl.append(cyl(U(-0.9, -0.9, 2.55), U(-0.9, -0.9, 3.15), 0.06, 8))                                       # exhaust
+    gls.append(ext(U, [(0.0, 1.25), (1.75, 1.25), (1.85, 2.0), (1.62, 2.90), (0.05, 2.90), (0.0, 2.40)], 0.40, 1.34))   # cab
+    yel.append(pbox(U, -0.02, 1.68, 0.37, 1.37, 2.90, 2.96))                                                 # cab roof
+    for xp, yp in ((0.02, 0.41), (0.02, 1.33), (1.70, 0.41), (1.70, 1.33)):
+        yel.append(cyl(U(xp, yp, 1.25), U(xp + (0.12 if xp > 1 else 0.0), yp, 2.0), 0.035, 6)); yel.append(cyl(U(xp + (0.12 if xp > 1 else 0.0), yp, 2.0), U(min(xp, 1.62), yp, 2.90), 0.035, 6))
+    F, K, T, S = (0.6, 1.9), (3.2, 4.9), (5.6, 4.3), (6.4, 1.5)   # boom foot, knee, boom tip, bucket pin
+    yel += [beam(U, F, K, 0.55, 0.80, -0.33, 0.23), beam(U, K, T, 0.80, 0.50, -0.33, 0.23)]
+    d_ = (T[0] - S[0], T[1] - S[1]); L_ = math.hypot(*d_); S0 = (T[0] + d_[0] / L_ * 0.6, T[1] + d_[1] / L_ * 0.6)
+    yel.append(beam(U, S0, S, 0.45, 0.30, -0.25, 0.15))                                                       # stick
+    for y_ in (-0.44, 0.34):
+        b_, r_ = ram(U, (1.35, 1.55), (2.7, 3.55), y_, 0.085); yel.append(b_); rod.append(r_)                 # boom cylinders
+    b_, r_ = ram(U, (2.75, 5.30), (S0[0] - 0.15, S0[1] + 0.20), -0.05, 0.085); yel.append(b_); rod.append(r_)   # stick cylinder
+    b_, r_ = ram(U, (5.95, 4.05), (6.75, 1.95), -0.05, 0.07); yel.append(b_); rod.append(r_)                  # bucket cylinder
+    stl.append(ext(U, [(6.3, 1.6), (6.9, 1.5), (7.1, 0.9), (6.7, 0.25), (6.1, 0.35), (6.0, 1.0)], -0.65, 0.55))   # bucket
+    for k in range(5):
+        y_ = -0.55 + 0.24 * k; stl.append(ext(U, [(6.1, 0.35), (6.3, 0.30), (5.92, 0.12)], y_, y_ + 0.09))      # teeth
+    for p_ in (F, K, T, S):
+        stl.append(cyl(U(p_[0], -0.40, p_[1]), U(p_[0], 0.30, p_[1]), 0.07, 8))                                 # pins
+    return [(merge(*blk), st_blk), (merge(*yel), st_yel), (merge(*stl), st_steel), (merge(*rod), st_rod), (merge(*gls), st_glass)]
 def dump_truck(s0_, v0_, hd, zg):
-    P = oP(s0_, v0_, hd)
-    wheels = [wheel(P, x, y, zg, 0.55, 0.45) for x in (-2.6, -1.2, 2.6) for y in (-1.0, 1.0)]
-    chassis = [pbox(P, -3.4, 3.4, -0.9, 0.9, zg + 0.8, zg + 1.2)]
-    cab = [pbox(P, 2.0, 3.5, -1.25, 1.25, zg + 1.2, zg + 3.2)]
-    tipper = [pbox(P, -3.5, 1.8, -1.25, 1.25, zg + 1.3, zg + 2.8)]
-    return [(merge(*wheels), st_blk), (merge(*chassis, *tipper), st_yel), (merge(*cab), st_glass)]
+    """Three-axle 6×4 tipper after published Volvo FM/FMX 6×4 rigid data: length 8.3 m, width 2.50 m, cab height 3.0 m, wheelbase 4.6 m + 1.35 m tandem, tyres 315/80 R22.5. Loaded."""
+    P0 = oP(s0_, v0_, hd); P = lambda x, y, z: P0(x, y, zg + z)
+    blk, rim, stl, cab, gls, yel = [], [], [], [], [], []
+    for x_, ys in ((2.6, (1.07,)), (-1.4, (0.74, 1.08)), (-2.75, (0.74, 1.08))):
+        for sg in (-1, 1):
+            for y_ in ys:
+                blk.append(cyl(P(x_, sg * (y_ - 0.155), 0.535), P(x_, sg * (y_ + 0.155), 0.535), 0.535, 16))
+            yo = sg * (max(ys) + 0.16); rim.append(cyl(P(x_, sg * max(ys), 0.535), P(x_, yo, 0.535), 0.30, 12))
+    stl += [pbox(P, -4.2, 3.9, y0, y0 + 0.10, 0.75, 1.05) for y0 in (-0.53, 0.43)]                            # chassis rails
+    stl.append(pbox(P, 3.95, 4.10, -1.20, 1.20, 0.45, 0.80))                                                 # bumper
+    stl += [pbox(P, -3.3, -0.85, sg * 0.6 if sg > 0 else -1.27, 1.27 if sg > 0 else -0.6, 1.12, 1.20) for sg in (-1, 1)]   # mudguards
+    stl.append(cyl(P(0.8, 0.95, 0.80), P(1.9, 0.95, 0.80), 0.30, 12)); stl.append(cyl(P(0.9, -0.85, 0.80), P(1.6, -0.85, 0.80), 0.18, 10))   # fuel and air tanks
+    cab.append(ext(P, [(2.15, 1.05), (3.95, 1.05), (4.0, 1.75), (3.87, 2.82), (3.6, 3.0), (2.15, 3.0)], -1.25, 1.25))
+    gls.append(ext(P, [(3.98, 1.95), (4.03, 1.95), (3.93, 2.72), (3.88, 2.72)], -1.15, 1.15))                  # windscreen
+    gls += [pbox(P, 2.9, 3.75, sg * 1.24 if sg > 0 else -1.27, 1.27 if sg > 0 else -1.24, 2.0, 2.75) for sg in (-1, 1)]   # side windows
+    for sg in (-1, 1):
+        stl.append(cyl(P(3.75, sg * 1.25, 2.70), P(3.85, sg * 1.45, 2.70), 0.025, 6)); stl.append(pbox(P, 3.78, 3.86, sg * 1.40 - 0.06, sg * 1.40 + 0.06, 2.20, 2.70))   # mirrors
+    yel.append(ext(P, [(-1.10, 1.25), (1.10, 1.25), (1.27, 2.65), (-1.27, 2.65)], -4.25, 1.95, 'x'))          # tipper body
+    yel.append(pbox(P, 1.95, 2.10, -1.27, 1.27, 1.25, 3.15))                                                 # front wall with cab protection
+    stl.append(pbox(P, -4.25, -3.95, -0.6, 0.6, 1.05, 1.25))                                                 # tipping hinge
+    load = ext(P, [(-1.2, 2.65), (1.2, 2.65), (0.6, 3.05), (-0.6, 3.05)], -3.8, 1.6, 'x')
+    return [(merge(*blk), st_blk), (merge(*rim, *stl), st_steel), (merge(*cab), st_cabw), (merge(*gls), st_glass), (merge(*yel), st_yel), (load, st_load)]
 def wheel_loader(s0_, v0_, hd, zg):
-    P = oP(s0_, v0_, hd)
-    wheels = [wheel(P, x, y, zg, 0.75, 0.55) for x in (-1.5, 1.5) for y in (-1.1, 1.1)]
-    body = [pbox(P, -2.8, 1.0, -0.9, 0.9, zg + 0.8, zg + 2.0), pbox(P, 1.0, 2.2, -0.6, 0.6, zg + 0.8, zg + 1.6)]
-    cab = [pbox(P, -0.6, 0.8, -0.8, 0.8, zg + 2.0, zg + 3.3)]
-    bucket = [pbox(P, 2.9, 3.7, -1.35, 1.35, zg + 0.1, zg + 1.0)]
-    return [(merge(*wheels), st_blk), (merge(*body, *bucket), st_yel), (merge(*cab), st_glass)]
+    """Articulated wheel loader after the published Volvo L90H data: transport length 7.6 m, width 2.49 m, height 3.28 m, wheelbase 3.0 m (assumed), tyres 20.5 R25, bucket 2.7 m wide (2.3–3.0 m³)."""
+    P0 = oP(s0_, v0_, hd); P = lambda x, y, z: P0(x, y, zg + z)
+    blk, rim, yel, stl, rod, gls = [], [], [], [], [], []
+    for x_ in (-1.5, 1.5):
+        for sg in (-1, 1):
+            blk.append(cyl(P(x_, sg * 0.72, 0.75), P(x_, sg * 1.24, 0.75), 0.75, 18)); rim.append(cyl(P(x_, sg * 1.0, 0.75), P(x_, sg * 1.25, 0.75), 0.42, 12))
+    yel.append(ext(P, [(-3.35, 0.85), (-0.3, 0.85), (-0.3, 1.9), (-1.4, 2.1), (-3.2, 2.0), (-3.4, 1.4)], -0.85, 0.85))   # rear frame and engine hood
+    yel.append(ext(P, [(-3.65, 0.60), (-3.3, 0.60), (-3.3, 1.60), (-3.65, 1.40)], -1.15, 1.15))               # counterweight
+    for x0, x1 in ((-2.3, -0.7), (0.75, 2.25)):
+        yel += [pbox(P, x0, x1, sg * 0.70 if sg > 0 else -1.27, 1.27 if sg > 0 else -0.70, 1.52, 1.58) for sg in (-1, 1)]   # fenders
+    gls.append(ext(P, [(-1.35, 1.60), (0.25, 1.60), (0.35, 2.45), (0.2, 3.20), (-1.3, 3.20)], -0.75, 0.75))     # cab
+    yel.append(pbox(P, -1.4, 0.3, -0.8, 0.8, 3.20, 3.28))
+    stl.append(cyl(P(0, 0, 0.80), P(0, 0, 1.50), 0.25, 12))                                                  # articulation joint
+    yel.append(pbox(P, 0.0, 2.3, -0.55, 0.55, 0.70, 1.35)); yel.append(pbox(P, 0.3, 0.9, -0.65, 0.65, 1.35, 2.10))   # front frame and tower
+    A, B = (0.6, 1.95), (2.9, 0.45)
+    for sg in (-1, 1):
+        yel.append(beam(P, A, B, 0.35, 0.30, sg * 0.50 if sg > 0 else -0.64, 0.64 if sg > 0 else -0.50))       # lift arms
+        b_, r_ = ram(P, (1.15, 0.95), (1.85, 1.30), sg * 0.75, 0.08); yel.append(b_); rod.append(r_)          # lift cylinders
+    b_, r_ = ram(P, (0.95, 2.05), (1.85, 1.85), 0.0, 0.09); yel.append(b_); rod.append(r_)                    # tilt cylinder
+    yel.append(beam(P, (1.85, 1.85), (2.75, 0.95), 0.25, 0.20, -0.12, 0.12))                                  # Z-bar link
+    stl.append(ext(P, [(2.75, 0.35), (2.9, 1.25), (3.3, 1.30), (3.95, 0.20), (3.85, 0.05), (2.95, 0.05)], -1.35, 1.35))   # bucket
+    stl.append(cyl(P(-2.4, -0.4, 2.0), P(-2.4, -0.4, 2.6), 0.06, 8))
+    return [(merge(*blk), st_blk), (merge(*rim, *stl), st_steel), (merge(*yel), st_yel), (merge(*rod), st_rod), (merge(*gls), st_glass)]
 def tower_crane(s0_, v0_, hd, zg, h=32.0, jib=40.0):
-    P = oP(s0_, v0_, hd)
-    found = pbox(P, -2.5, 2.5, -2.5, 2.5, zg - 1.5, zg + 0.3)
-    mast = [cyl(P(x, y, zg + 0.3), P(x, y, zg + h), 0.08, 6) for x in (-0.8, 0.8) for y in (-0.8, 0.8)]
-    for k in range(int(h / 2) - 1):   # lacing on two faces
-        a_, b_ = (-0.8, 0.8) if k % 2 == 0 else (0.8, -0.8)
-        mast += [cyl(P(a_, -0.8, zg + 0.3 + 2.0 * k), P(b_, -0.8, zg + 2.3 + 2.0 * k), 0.04, 4), cyl(P(-0.8, a_, zg + 0.3 + 2.0 * k), P(-0.8, b_, zg + 2.3 + 2.0 * k), 0.04, 4)]
-    jibs = [pbox(P, -12.0, jib, -0.6, 0.6, zg + h, zg + h + 1.2), cyl(P(0, 0, zg + h + 1.2), P(0, 0, zg + h + 7.0), 0.25, 6),
-            cyl(P(0, 0, zg + h + 7.0), P(jib * 0.6, 0, zg + h + 1.2), 0.04, 4), cyl(P(0, 0, zg + h + 7.0), P(-12.0, 0, zg + h + 1.2), 0.04, 4)]
-    hook = [cyl(P(jib * 0.7, 0, zg + h), P(jib * 0.7, 0, zg + h * 0.45), 0.02, 4), pbox(P, jib * 0.7 - 0.4, jib * 0.7 + 0.4, -0.4, 0.4, zg + h * 0.45 - 0.8, zg + h * 0.45)]
-    ballast = pbox(P, -12.0, -9.0, -1.2, 1.2, zg + h - 2.0, zg + h)
-    cab = pbox(P, 0.9, 2.6, -1.4, 0.0, zg + h - 2.2, zg + h)
-    return [(found, st_conc), (merge(*mast, *jibs, *hook), st_crane), (ballast, st_conc), (cab, st_glass)]
+    """Flat-top tower crane after the published Liebherr 172 EC-B 8 Litronic data (max 8 t, 16 EC tower system) in a 40 m jib configuration: 1.6 m lattice mast, 40 m triangular lattice jib, 12 m counter-jib with ballast blocks, trolley and hook block."""
+    P = oP(s0_, v0_, hd); Q = lambda x, y, z: P(x, y, zg + z)
+    red, con, stl, gls = [], [], [], []
+    con.append(pbox(Q, -3.0, 3.0, -3.0, 3.0, -1.5, 0.3))
+    m_ = 0.8
+    for x in (-m_, m_):
+        for y in (-m_, m_):
+            red.append(cyl(Q(x, y, 0.3), Q(x, y, h), 0.07, 6))
+    for k in range(int((h - 0.3) / 2.0)):
+        z0 = 0.3 + 2.0 * k; a_, b_ = (-m_, m_) if k % 2 == 0 else (m_, -m_)
+        for face in range(4):
+            c_, n_ = [(1, 0), (0, 1), (-1, 0), (0, -1)][face]
+            f = lambda t, z: Q(c_ * m_ - n_ * t, n_ * m_ + c_ * t, z)
+            red.append(cyl(f(a_, z0), f(b_, z0 + 2.0), 0.035, 4))
+            if k % 2 == 0: red.append(cyl(f(-m_, z0), f(m_, z0), 0.03, 4))
+    stl.append(cyl(Q(0, 0, h), Q(0, 0, h + 0.8), 1.2, 16))                                                    # slewing unit
+    def truss(x0, x1, zb, hz, w):   # triangular truss along x: two bottom chords at ±w, top chord at zb + hz
+        out = [cyl(Q(x0, -w, zb), Q(x1, -w, zb), 0.06, 6), cyl(Q(x0, w, zb), Q(x1, w, zb), 0.06, 6), cyl(Q(x0, 0, zb + hz), Q(x1, 0, zb + hz), 0.06, 6)]
+        n_ = int(abs(x1 - x0) / 2.0); sx = 1 if x1 > x0 else -1
+        for k in range(n_):
+            xa, xb = x0 + sx * 2.0 * k, x0 + sx * 2.0 * (k + 1)
+            out += [cyl(Q(xa, -w, zb), Q(xb, 0, zb + hz), 0.03, 4), cyl(Q(xb, 0, zb + hz), Q(xb, -w, zb), 0.03, 4),
+                    cyl(Q(xa, w, zb), Q(xb, 0, zb + hz), 0.03, 4), cyl(Q(xb, 0, zb + hz), Q(xb, w, zb), 0.03, 4), cyl(Q(xb, -w, zb), Q(xb, w, zb), 0.03, 4)]
+        return out
+    red += truss(1.0, jib, h + 0.8, 1.7, 0.8) + truss(-1.0, -12.0, h + 0.8, 1.2, 0.9)
+    red.append(pbox(Q, -1.0, 1.0, -0.9, 0.9, h + 0.8, h + 2.6))                                               # jib heel / slewing platform
+    stl.append(pbox(Q, -7.2, -5.0, -0.9, 0.9, h + 0.9, h + 2.0))                                              # hoist winch
+    for k in range(4):
+        con.append(pbox(Q, -11.8 + 0.6 * k, -11.25 + 0.6 * k, -1.0, 1.0, h - 1.6, h + 0.8))                   # ballast blocks
+    gls.append(ext(Q, [(0.9, h - 1.6), (2.6, h - 1.6), (2.8, h - 0.2), (2.4, h + 0.7), (0.9, h + 0.7)], -2.3, -1.0))   # cab
+    xt, zh = jib * 0.7, h * 0.45
+    stl.append(pbox(Q, xt - 0.5, xt + 0.5, -0.95, 0.95, h + 0.55, h + 0.85))                                  # trolley
+    stl += [cyl(Q(xt + dx, 0, h + 0.55), Q(xt + dx, 0, zh + 0.6), 0.015, 4) for dx in (-0.25, 0.25)]          # hoist ropes
+    stl.append(pbox(Q, xt - 0.4, xt + 0.4, -0.2, 0.2, zh, zh + 0.6)); stl.append(cyl(Q(xt, 0, zh), Q(xt, 0, zh - 0.4), 0.06, 6))   # hook block and hook
+    return [(con[0], st_conc), (merge(*red), st_crane), (merge(*con[1:]), st_conc), (merge(*stl), st_steel), (merge(*gls), st_glass)]
 def place_machine(name, parts_, ps, obj_type):
     a_m = run('root.create_entity', ifc_class='IfcElementAssembly', name=name, predefined_type='USERDEFINED'); a_m.ObjectType = obj_type
     run('geometry.edit_object_placement', product=a_m); run('spatial.assign_container', products=[a_m], relating_structure=site_c); fagtag(a_m)
@@ -1879,11 +2070,11 @@ def place_machine(name, parts_, ps, obj_type):
     return [a_m] + els_
 zc_ = lambda s_, v_: terrain_at(s_, v_)
 TASK_ELS['site'] = []
-TASK_ELS['site'] += place_machine('Tower crane (jib 40 m, hook height 32 m)', tower_crane(404.0, -50.0, math.atan2(-24.0 + 50.0, 430.0 - 404.0), zc_(404.0, -50.0)),
-                                  {'Type': 'Top-slewing tower crane', 'JibLength_m': 40.0, 'HookHeight_m': 32.0, 'MaxLoad_t': 6.0, 'SlewingLimit': 'Kept 15 m clear of the 132 kV line and the overhead contact line'}, 'TOWERCRANE')
-TASK_ELS['site'] += place_machine('Excavator (22 t, tracked)', excavator(436.5, -25.0, math.radians(30), zc_(436.5, -25.0)), {'Type': 'Tracked excavator', 'OperatingWeight_t': 22}, 'EXCAVATOR')
-TASK_ELS['site'] += place_machine('Dump truck (3-axle)', dump_truck(412.0, -35.0, math.radians(90), z_ter(412.0, -35.0)), {'Type': 'Three-axle tipper', 'Payload_t': 18}, 'DUMPTRUCK')
-TASK_ELS['site'] += place_machine('Wheel loader', wheel_loader(392.0, -47.0, math.radians(20), zc_(392.0, -47.0)), {'Type': 'Wheel loader', 'BucketVolume_m3': 2.3}, 'WHEELLOADER')
+TASK_ELS['site'] += place_machine('Tower crane, flat-top (jib 40 m, hook height 32 m)', tower_crane(404.0, -50.0, math.atan2(-24.0 + 50.0, 430.0 - 404.0), zc_(404.0, -50.0)),
+                                  {'Type': 'Flat-top tower crane', 'ReferenceModel': 'Liebherr 172 EC-B 8 Litronic, 16 EC tower system (published data)', 'MastSection_m': 1.6, 'CounterJib_m': 12.0, 'JibLength_m': 40.0, 'HookHeight_m': 32.0, 'MaxLoad_t': 8.0, 'SlewingLimit': 'Kept 15 m clear of the 132 kV line and the overhead contact line'}, 'TOWERCRANE')
+TASK_ELS['site'] += place_machine('Excavator (22 t, tracked, Cat 320 size)', excavator(436.5, -25.0, math.radians(30), zc_(436.5, -25.0)), {'Type': 'Tracked excavator', 'ReferenceModel': 'Cat 320, 5.7 m reach boom, 2.9 m reach stick (published data)', 'OperatingWeight_t': 21.9, 'TrackGauge_m': 2.36, 'TrackLength_m': 4.45, 'Width_m': 2.98, 'CabHeight_m': 2.96, 'ShippingLength_m': 9.53, 'TailSwingRadius_m': 2.83, 'Boom_m': 5.7, 'Stick_m': 2.9, 'Bucket_m3': 1.19}, 'EXCAVATOR')
+TASK_ELS['site'] += place_machine('Dump truck (3-axle 6×4 tipper)', dump_truck(412.0, -35.0, math.radians(90), z_ter(412.0, -35.0)), {'Type': 'Three-axle tipper 6×4', 'ReferenceModel': 'Volvo FM/FMX 6×4 rigid tipper (published data)', 'Payload_t': 18, 'Length_m': 8.3, 'Width_m': 2.50, 'CabHeight_m': 3.0, 'Wheelbase_m': 4.6, 'Tyres': '315/80 R22.5'}, 'DUMPTRUCK')
+TASK_ELS['site'] += place_machine('Wheel loader (Volvo L90H size)', wheel_loader(392.0, -47.0, math.radians(20), zc_(392.0, -47.0)), {'Type': 'Articulated wheel loader', 'ReferenceModel': 'Volvo L90H (published data)', 'BucketVolume_m3': 2.3, 'Length_m': 7.6, 'Width_m': 2.49, 'Height_m': 3.28, 'Wheelbase_m': 3.0, 'Tyres': '20.5 R25'}, 'WHEELLOADER')
 huts = [pbox(oP(366.0 + 6.5 * j, -53.0, 0.0), -3.0, 3.0, -1.25, 1.25, zc_(366.0 + 6.5 * j, -53.0) + 0.2, zc_(366.0 + 6.5 * j, -53.0) + 2.8) for j in range(3)]
 TASK_ELS['site'].append(element('IfcBuildingElementProxy', 'Site huts (3 containers 6.0 × 2.5 m: office, canteen, toilets)', merge(*huts), site_c, st_hut, 'USERDEFINED', 'SITEHUT',
                                 psets={'Vispecta_ConstructionPhase': {'Temporary': True, **antaget}}))
