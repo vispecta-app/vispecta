@@ -1056,7 +1056,7 @@ export default {
   'pc.class.17': 'Brugdek',
   'pc.class.18': 'Hoge ruis',
   'samples.rail': 'Dubbelsporige spoorlijn met een brug',
-  'samples.railInfo': 'Fictief 1 km, volgens de normen van Banedanmark · 14 disciplines + puntenwolk · 6 MB',
+  'samples.railInfo': 'Fictief 1 km, volgens de normen van Banedanmark · 15 disciplines + puntenwolk · 6 MB',
   'samples.grpTrack': 'Spoor, bovenleiding en kabels',
   'samples.grpCivil': 'Grondwerk, afwatering en brug',
   'samples.grpLand': 'Terrein en landschap',

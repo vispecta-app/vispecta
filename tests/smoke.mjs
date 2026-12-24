@@ -1362,10 +1362,10 @@ async function main() {
       await pc.context().close();
     }
 
-    // ---------------------------------------------------------------- railway sample: 14 discipline models and a LAZ survey
+    // ---------------------------------------------------------------- railway sample: 15 discipline models and a LAZ survey
     const page2 = await newPage(browser, base, errors);
     await page2.click('[data-sample="rail"]');
-    await page2.waitForFunction(() => window.onlineIfc.viewer.models.length === 14 && window.onlineIfc.viewer.clouds.length === 1, null, { timeout: 180000 });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.length === 15 && window.onlineIfc.viewer.clouds.length === 1, null, { timeout: 180000 });
     await idle(page2);
     const rail = await page2.evaluate(() => ({ cloud: window.onlineIfc.viewer.clouds[0].placement, terrain: window.onlineIfc.viewer.models.filter((m) => m.terrain).length }));
     // the sample's surroundings: strata, a road bridge and a power line as elements; breaklines (IfcAnnotation curves) drawn as lines
@@ -1373,9 +1373,9 @@ async function main() {
       const by = (n) => window.onlineIfc.viewer.models.find((m) => m.name === n);
       const bl = by('15-Breaklines.ifc'), seg = bl?.group.children.find((o) => o.userData.annotation);
       const box = seg && (seg.geometry.computeBoundingBox(), seg.updateWorldMatrix(true, false), seg.geometry.boundingBox.clone().applyMatrix4(seg.matrixWorld)), all = window.onlineIfc.viewer.models.find((m) => m.name === '08-Terrain.ifc')?.getBox();
-      return { road: by('12-Road-bridge.ifc')?.alignments?.map((x) => `${x.name}:${Math.round(x.length)}`).join(), n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc'].map((n) => by(n)?.elementIds.size || 0), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
+      return { road: by('12-Road-bridge.ifc')?.alignments?.map((x) => `${x.name}:${Math.round(x.length)}`).join(), n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc', '16-Buildings.ifc'].map((n) => by(n)?.elementIds.size || 0), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
     });
-    check('railway sample: surroundings (power line, road bridge with its alignment, strata, utilities) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && /^Municipal road \(overpass\):110$/.test(surround.road) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
+    check('railway sample: surroundings (power line, road bridge with its alignment, strata, utilities, buildings) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && /^Municipal road \(overpass\):110$/.test(surround.road) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
     // geotechnical strata (#374): grouped per soil type in Node; on the railway sample the dialog colours
     // the four strata, makes them see-through, and its volumes per type match the element volumes (0.1 %);
     // "Volumes in a range" opens the quantity takeoff for the strata only
@@ -3351,7 +3351,7 @@ ENDSEC;
         hadNotes, notesLeft, notesBack: notes.items.length };
     });
     await idle(page2);
-    check('drawings are saved in the project and come back with their layers and transparency', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 14 && projDw.layerOff && projDw.opacity === 0.4 && projDw.lineOpacity === 0.4, JSON.stringify(projDw));
+    check('drawings are saved in the project and come back with their layers and transparency', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 15 && projDw.layerOff && projDw.opacity === 0.4 && projDw.lineOpacity === 0.4, JSON.stringify(projDw));
     check('closing a project clears its notes, so a new project does not inherit them; they come back on open (audit 4)',
       projDw.hadNotes > 0 && projDw.notesLeft === 0 && projDw.notesBack === projDw.hadNotes, JSON.stringify(projDw));
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; while (v.drawings.length) { const d = v.drawings.pop(); d.dispose(); } });

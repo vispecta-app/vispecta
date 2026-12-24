@@ -1056,7 +1056,7 @@ export default {
   'pc.class.17': 'Brobana',
   'pc.class.18': 'Högt brus',
   'samples.rail': 'Dubbelspårig järnväg med en bro',
-  'samples.railInfo': 'Fiktiv 1 km, enligt Banedanmarks normer · 14 discipliner + punktmoln · 6 MB',
+  'samples.railInfo': 'Fiktiv 1 km, enligt Banedanmarks normer · 15 discipliner + punktmoln · 6 MB',
   'samples.grpTrack': 'Spår, kontaktledning och kablar',
   'samples.grpCivil': 'Markarbeten, avvattning och bro',
   'samples.grpLand': 'Terräng och landskap',

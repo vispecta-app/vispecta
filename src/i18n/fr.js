@@ -1056,7 +1056,7 @@ export default {
   'pc.class.17': 'Tablier de pont',
   'pc.class.18': 'Bruit élevé',
   'samples.rail': 'Ligne ferroviaire à double voie avec un pont',
-  'samples.railInfo': 'Fictif 1 km, selon les normes de Banedanmark · 14 disciplines + nuage de points · 6 Mo',
+  'samples.railInfo': 'Fictif 1 km, selon les normes de Banedanmark · 15 disciplines + nuage de points · 6 Mo',
   'samples.grpTrack': 'Voie, caténaire et câbles',
   'samples.grpCivil': 'Terrassements, drainage et pont',
   'samples.grpLand': 'Terrain et paysage',

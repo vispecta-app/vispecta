@@ -390,6 +390,17 @@ def hill(s):
 def terrain_at(s, v):
     return hill(s) - stream_dip(s) + height(s) - 2.6 - 0.9 * math.sin(2 * math.pi * s / 760.0) - 0.4 * math.sin(2 * math.pi * s / 230.0) + 0.012 * v
 
+# a wet stormwater basin on the left side before the cutting; the ditch wells there drain into it
+BS_S0, BS_S1, BS_V0, BS_V1 = 770.0, 835.0, 24.0, 46.0   # top edge (rim) in stations and offsets
+BS_D, BS_SL, BS_WET = 2.0, 3.0, 0.60                       # depth below the rim, side slopes 1:3, permanent water depth
+BS_RIM = min(terrain_at(s_, v_) for s_ in (BS_S0, BS_S1) for v_ in (BS_V0, BS_V1))
+def basin_z(s, v):   # the basin surface, or None outside the rim
+    d = min(v - BS_V0, BS_V1 - v, s - BS_S0, BS_S1 - s)
+    return None if d <= 0 else max(BS_RIM - BS_D, BS_RIM - d / BS_SL)
+def ground(s, v):    # the finished terrain outside the corridor (with the basin dug in)
+    z = terrain_at(s, v); b = basin_z(s, v)
+    return z if b is None else min(z, b)
+
 # ------------------------------------------------------------------ meshes
 stations = sorted(set([i * STEP for i in range(int(TOTAL1 / STEP))] + [TOTAL1, BR_S0, BR_S1, BR_S0 - LOZ, BR_S1 + LOZ, BR_S0 - FILTER_W, BR_S1 + FILTER_W, 198.0, 212.0]))
 frames = [frame(basis1, s) for s in stations]
@@ -703,11 +714,12 @@ for side, name in (('left', 'Track ditch left'), ('right', 'Track ditch right'))
                                              'Grating': 'Domed, bar spacing 25–50 mm', 'Station': round(START_STATION + stations[i], 1)}})
         # outlet pipe (PVC ø200) from the well, 12 m out at right angles with a fall of 5 permille, to the recipient (field drain)
         z_in = zc - WELL_H + 0.25
-        v_end = pr[3][0] + sgn * 12.0
+        into_basin = side == 'left' and BS_S0 < stations[i] < BS_S1
+        v_end = BS_V0 + min(BS_D, BS_RIM - (zc - WELL_H + 0.25)) * BS_SL + 0.3 if into_basin else pr[3][0] + sgn * 12.0   # ends in the basin slope
         L_ = abs(v_end - vc)
         element('IfcPipeSegment', f'Outlet pipe ø200 from the well at st. {START_STATION + stations[i]:.0f} to the receiving water', cyl(w3(fr, vc, 0, z_in), w3(fr, v_end, 0, z_in - 0.005 * L_), 0.1, 10),
                 part_drain, style('Outlet pipe (PVC)', (0.72, 0.40, 0.22)), 'RIGIDSEGMENT',
-                psets={'Vispecta_BN1-11-1': {'Dimension': 'PVC ø200', 'Fall': '5 o/oo', 'Outfall': 'Receiving water (field drain), outside the model'}})
+                psets={'Vispecta_BN1-11-1': {'Dimension': 'PVC ø200', 'Fall': '5 o/oo', 'Outfall': 'Stormwater basin' if into_basin else 'Receiving water (field drain), outside the model'}})
     # lining where the ditch runs into the stream: concrete slabs 500 x 500 x 50 on 100 mm cement-bound gravel (BN1-11-1, 12.1)
     idx = [k for k, x in enumerate(stations) if BR_S0 <= x <= BR_S1]
     def lining(pr, t):
@@ -722,7 +734,7 @@ for side, name in (('left', 'Track ditch left'), ('right', 'Track ditch right'))
 
 # ------------------------------------------------------------------ terrain with the ditches cut in
 CUR[0] = '08-Terraen'
-vs = [VR + i * 5.0 - 55.0 for i in range(23)]
+vs = sorted(set([VR + i * 5.0 - 55.0 for i in range(23)] + [BS_V0 + i * 1.0 for i in range(int(BS_V1 - BS_V0) + 1)]))
 L_in = min(p[0][0] for p in ditch['left']['prof']); L_out = max(p[3][0] for p in ditch['left']['prof'])
 R_in = max(p[0][0] for p in ditch['right']['prof']); R_out = min(p[3][0] for p in ditch['right']['prof'])
 far_l = [v for v in sorted(vs, reverse=True) if v > L_out + 0.5]
@@ -731,7 +743,7 @@ far_r = [v for v in sorted(vs, reverse=True) if v < R_out - 0.5]
 tp, tt = [], []
 terrain_rows = []   # (v, z) per station, also the top of the ground model
 for k, (fr, s) in enumerate(zip(frames, stations)):
-    row = [(v, terrain_at(s, v)) for v in far_l] + ditch['left']['prof'][k][::-1] + [(v, min(terrain_at(s, v), zsub(k, v))) for v in mid] \
+    row = [(v, ground(s, v)) for v in far_l] + ditch['left']['prof'][k][::-1] + [(v, min(terrain_at(s, v), zsub(k, v))) for v in mid] \
         + ditch['right']['prof'][k] + [(v, terrain_at(s, v)) for v in far_r]
     terrain_rows.append(row)
     for v, z in row: tp.append(world(fr, v, z))
@@ -1341,6 +1353,101 @@ for side, c in cutw.items():
     CUR[0] = '03-Jord'
 print('sheet pile walls: anchors', n_anc)
 
+# ------------------------------------------------------------------ stormwater basin (wet), left of the line before the cutting
+CUR[0] = '04-Afvanding'
+bs_sts = sorted(set([BS_S0 + 0.05, BS_S0 + BS_D * BS_SL, BS_S1 - BS_D * BS_SL, BS_S1 - 0.05] + [x for x in stations if BS_S0 < x < BS_S1]))
+bs_frs = [frame(basis1, x) for x in bs_sts]
+def bs_sec(s_, top=BS_RIM):   # cross section of the basin below the level top: top (left, right), then the bottom (right, left)
+    zb = basin_z(s_, (BS_V0 + BS_V1) / 2); w_ = (BS_RIM - zb) * BS_SL; w0 = (BS_RIM - top) * BS_SL
+    return [(BS_V0 + w0, top), (BS_V1 - w0, top), (BS_V1 - w_, zb), (BS_V0 + w_, zb)]
+zw_bs = BS_RIM - BS_D + BS_WET; dw_ = (BS_D - BS_WET) * BS_SL
+vol_ = sum((b - a) * 0.5 * (sum((p[0] * q[1] - q[0] * p[1]) for p, q in zip(bs_sec(a), bs_sec(a)[1:] + bs_sec(a)[:1])) + sum((p[0] * q[1] - q[0] * p[1]) for p, q in zip(bs_sec(b), bs_sec(b)[1:] + bs_sec(b)[:1]))) / 2
+           for a, b in zip(bs_sts, bs_sts[1:]))
+a_bs = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Stormwater basin st. {START_STATION + BS_S0:.0f}–{START_STATION + BS_S1:.0f} (wet, slopes 1:3)', predefined_type='USERDEFINED')
+a_bs.ObjectType = 'STORMWATERBASIN'
+run('geometry.edit_object_placement', product=a_bs); run('spatial.assign_container', products=[a_bs], relating_structure=part_drain); fagtag(a_bs)
+bs_ps = {'Volume_excavated_m3': round(abs(vol_)), 'Depth_m': BS_D, 'SideSlope': f'1:{BS_SL:.0f}', 'PermanentWaterDepth_m': BS_WET,
+         'RimLevel_m': round(BS_RIM, 2), 'PermanentWaterLevel_m': round(zw_bs, 2), 'Inflow': 'Track ditch wells left (incl. the cutting drains)',
+         'Outflow': 'Throttled (1 l/s per ha) to the receiving water', **antaget}
+w_sts = sorted(set([BS_S0 + dw_ + 0.05, BS_S1 - dw_ - 0.05] + [x for x in bs_sts if BS_S0 + dw_ + 0.05 < x < BS_S1 - dw_ - 0.05]))
+fs_ = [(BS_S0 - 2.0, BS_V0 - 2.0), (BS_S1 + 2.0, BS_V0 - 2.0), (BS_S1 + 2.0, BS_V1 + 2.0), (BS_S0 - 2.0, BS_V1 + 2.0)]
+f_pts = []
+for (s0_, v0_), (s1_, v1_) in zip(fs_, fs_[1:] + fs_[:1]):
+    n_ = max(1, round(math.hypot(s1_ - s0_, v1_ - v0_) / 2.5))
+    f_pts += [(s0_ + (s1_ - s0_) * j / n_, v0_ + (v1_ - v0_) * j / n_) for j in range(n_)]
+f_pts.append(f_pts[0])
+f_base = [world(frame(basis1, x), v, terrain_at(x, v)) for x, v in f_pts]
+fence_bs = [cyl(p, (p[0], p[1], p[2] + 1.2), 0.03, 6) for p in f_base[:-1]] + [tube([(p[0], p[1], p[2] + h) for p in f_base], 0.012, 4) for h in (0.15, 0.65, 1.15)]
+s_m = (BS_S0 + BS_S1) / 2; fr_m = frame(basis1, s_m); v_tw = BS_V1 + 3.0; z_tw = terrain_at(s_m, v_tw)
+z_out = zw_bs - 0.30
+tw = merge(cyl(w3(fr_m, v_tw, 0, z_out - 0.40), w3(fr_m, v_tw, 0, z_tw + 0.05), 0.55, 16))
+# the excavation is dug into the terrain surface; as an element only the permanent pool is shown (a solid of water)
+place(a_bs, [element('IfcEarthworksElement', f'Stormwater basin: permanent pool (water depth {BS_WET:.2f} m)', gloft('p', w_sts, [frame(basis1, x) for x in w_sts], [{'p': bs_sec(x, zw_bs)} for x in w_sts]), part_drain,
+                     style('Water', (0.35, 0.60, 0.85)), None, 'STORMWATERBASIN', psets={'Vispecta_Drainage': bs_ps}),
+             element('IfcDistributionChamberElement', 'Stormwater basin: throttle well ø1000 with vortex flow control and overflow', tw, part_drain, style('Well (PE/concrete)', (0.30, 0.30, 0.32)), 'MANHOLE',
+                     psets={'Vispecta_Drainage': {'InnerDiameter_mm': 1000, 'FlowControl': 'Vortex, 1 l/s per ha', 'OverflowLevel_m': round(BS_RIM - 0.30, 2), **antaget}}),
+             element('IfcPipeSegment', 'Stormwater basin: outlet pipe PVC ø160 (basin → throttle well → receiving water)',
+                     merge(cyl(w3(fr_m, BS_V1 - dw_ + 1.0, 0, z_out), w3(fr_m, v_tw, 0, z_out - 0.01), 0.08, 10),
+                           cyl(w3(fr_m, v_tw, 0, z_out - 0.40), w3(fr_m, V_L, 0, z_out - 0.40 - 0.005 * (V_L - v_tw)), 0.08, 10)), part_drain,
+                     style('Outlet pipe (PVC)', (0.72, 0.40, 0.22)), 'RIGIDSEGMENT'),
+             element('IfcRailing', 'Stormwater basin: fence (h = 1.20 m, posts every 2.5 m)', merge(*fence_bs), part_drain, style('Fence (steel, galvanised)', (0.62, 0.64, 0.66)), 'FENCE')])
+print(f'stormwater basin: {abs(vol_):.0f} m3 dug, rim {BS_RIM:.2f}, water {zw_bs:.2f}')
+
+# ------------------------------------------------------------------ boundary fences of the railway (outside the ditches, 3 m)
+CUR[0] = '03-Jord'
+n_fp = 0
+for side, sg in (('left', 1), ('right', -1)):
+    runs_ = [[i for i in r if i < FILL_N] for r in ([i for i in range(len(stations)) if stations[i] <= BR_S0 - 3], [i for i in range(len(stations)) if stations[i] >= BR_S1 + 3])]
+    parts_ = []
+    for r in runs_:
+        base_ = [world(frames[i], ditch[side]['prof'][i][3][0] + sg * 3.0, terrain_at(stations[i], ditch[side]['prof'][i][3][0] + sg * 3.0)) for i in r]
+        parts_ += [cyl(p, (p[0], p[1], p[2] + 1.2), 0.025, 6) for p in base_] + [tube([(p[0], p[1], p[2] + h) for p in base_], 0.01, 4) for h in (0.40, 0.80, 1.20)]
+        n_fp += len(base_)
+    element('IfcRailing', f'Boundary fence {side} (h = 1.20 m, wire on steel posts every 5 m), 3 m outside the ditch', merge(*parts_), part_sub, style('Fence (steel, galvanised)', (0.62, 0.64, 0.66)), 'FENCE',
+            psets={'Vispecta_Earthworks': {'Height_m': 1.2, 'PostSpacing_m': STEP, 'DistanceOutsideDitch_m': 3.0, **antaget}})
+print('boundary fences: posts', n_fp)
+
+# ------------------------------------------------------------------ buildings beside the line (two houses, a barn, a technical building)
+CUR[0] = '16-Bygninger'
+def building(name, use, s_c, v_c, L, W, h_e, pitch, wall_rgb, roof_rgb, windows, door_side=1):
+    """A simple building: L along the track (a), W across it (v), eaves height h_e, gable roof with the ridge across the track (pitch in degrees, 0 = flat)."""
+    fr = frame(basis1, s_c); zg = max(terrain_at(s_c + da, v_c + dv) for da in (-L / 2, L / 2) for dv in (-W / 2, W / 2)) + 0.15
+    P = lambda x, y, z: w3(fr, v_c + x, y, z); t = 0.40
+    bld = run('root.create_entity', ifc_class='IfcBuilding', name=name)
+    sto = run('root.create_entity', ifc_class='IfcBuildingStorey', name='Ground floor')
+    run('aggregate.assign_object', relating_object=site, products=[bld]); run('aggregate.assign_object', relating_object=bld, products=[sto])
+    for p_ in (bld, sto): run('geometry.edit_object_placement', product=p_)
+    bld.ElevationOfRefHeight = round(zg, 3); sto.Elevation = round(zg, 3)
+    run('pset.edit_pset', pset=run('pset.add_pset', product=bld, name='Vispecta_Buildings'),
+        properties={'Use': use, 'Storeys': 1, 'FootprintArea_m2': round(L * W, 1), 'EavesHeight_m': h_e, 'RoofPitch_deg': pitch, 'Station': START_STATION + s_c, 'Offset_m': v_c, **antaget})
+    st_w, st_r = style(f'Facade ({use})', wall_rgb), style(f'Roof ({use})', roof_rgb)
+    element('IfcSlab', f'{name}: ground slab', pbox(P, -W / 2, W / 2, -L / 2, L / 2, zg - 0.45, zg), sto, style('Concrete (foundation)', (0.70, 0.70, 0.68)), 'BASESLAB')
+    for nm, box_ in (('south', (-W / 2, W / 2, -L / 2, -L / 2 + t)), ('north', (-W / 2, W / 2, L / 2 - t, L / 2)),
+                     ('track side' if v_c > 0 else 'field side', (-W / 2, -W / 2 + t, -L / 2 + t, L / 2 - t)), ('field side' if v_c > 0 else 'track side', (W / 2 - t, W / 2, -L / 2 + t, L / 2 - t))):
+        element('IfcWall', f'{name}: wall {nm}', pbox(P, *box_, zg, zg + h_e), sto, st_w, 'SOLIDWALL')
+    ov = 0.40
+    if pitch:
+        z_r = zg + h_e + (L / 2 + ov) * math.tan(math.radians(pitch))
+        tri = [(-L / 2 - ov, zg + h_e - 0.05), (L / 2 + ov, zg + h_e - 0.05), (0.0, z_r)]
+        roof = xloft(fr, [(v_c - W / 2 - ov, tri), (v_c + W / 2 + ov, tri)])
+    else:
+        roof = pbox(P, -W / 2 - 0.15, W / 2 + 0.15, -L / 2 - 0.15, L / 2 + 0.15, zg + h_e, zg + h_e + 0.30)
+    element('IfcRoof', f'{name}: roof' + (f' (gable, {pitch}°)' if pitch else ' (flat)'), roof, sto, st_r, 'GABLE_ROOF' if pitch else 'FLAT_ROOF')
+    wins = []
+    for x in windows:   # windows in both long walls (south and north), at offset x from the centre
+        for y0, y1 in ((-L / 2 - 0.04, -L / 2 + 0.02), (L / 2 - 0.02, L / 2 + 0.04)):
+            wins.append(pbox(P, x - 0.6, x + 0.6, y0, y1, zg + 0.9, zg + 2.2))
+    if wins: element('IfcWindow', f'{name}: windows ({len(wins)})', merge(*wins), sto, style('Window (glass, dark)', (0.20, 0.26, 0.32)), 'WINDOW')
+    xd = door_side * (W / 2 + 0.04)
+    element('IfcDoor', f'{name}: door', pbox(P, min(xd, xd - door_side * 0.08), max(xd, xd - door_side * 0.08), -0.5, 0.5, zg, zg + 2.1), sto, style('Door (wood)', (0.40, 0.28, 0.18)), 'DOOR')
+    return bld
+BUILDINGS = [('House, Banevej 12', 'Dwelling', 700.0, 38.0, 9.0, 13.0, 3.0, 45, (0.86, 0.78, 0.52), (0.62, 0.25, 0.18), [-4.0, -1.0, 2.5, 5.0], 1),
+             ('House, Banevej 15', 'Dwelling', 702.0, -39.0, 8.5, 12.0, 2.9, 40, (0.92, 0.92, 0.90), (0.20, 0.20, 0.22), [-3.5, 0.0, 3.5], -1),
+             ('Barn, Banevej 15', 'Agricultural storage', 774.0, -40.0, 12.0, 22.0, 4.5, 25, (0.55, 0.16, 0.12), (0.58, 0.60, 0.60), [], -1),
+             ('Technical building (signalling and telecom)', 'Railway technical building', 430.0, -24.0, 3.6, 6.0, 3.0, 0, (0.62, 0.62, 0.60), (0.25, 0.25, 0.27), [], 1)]
+for b_ in BUILDINGS: building(*b_)
+print('buildings', len(BUILDINGS))
+
 # ------------------------------------------------------------------ 132 kV overhead line crossing the railway
 CUR[0] = '11-Hoejspaending'
 fac_hv = facility('132 kV overhead line (existing)')
@@ -1559,10 +1666,12 @@ for nm, sg in (('south', -1), ('north', 1)):
 for j, v in enumerate([v for v in range(math.ceil(v_d0 + 2), math.floor(v_d1 - 2) + 1) if v % 10 == 0]):
     element('IfcWasteTerminal', f'Gully {j + 1} (cast iron 300 × 500)', pbox(P_rb, v - 0.25, v + 0.25, CW0 + 0.02, CW0 + 0.32, zs(v, CW0) - 0.30, zr(v, CW0) + 0.002), rb_sup, st_gully, 'GULLYTRAP')
 # lighting columns on the footway near the abutments (not over the tracks), 8 m, with a short arm
-for j, v in enumerate((v_ar + 3.0, v_al - 3.0)):
-    a_l = e_ - 0.35; z0_ = zr(v, CW1) + RB_FW; z1_ = z0_ + 8.0
-    el_m = element('IfcMember', f'Lighting column {j + 1} (8 m)', merge(cyl(P_rb(v, a_l, z0_), P_rb(v, a_l, z1_), 0.07, 10), cyl(P_rb(v, a_l, z1_), P_rb(v, a_l - 1.5, z1_ + 0.3), 0.04, 8)), rb_sup, st_lamp, 'POST')
-    element('IfcLightFixture', f'Street light {j + 1} (LED)', pbox(P_rb, v - 0.25, v + 0.25, a_l - 1.9, a_l - 1.3, z1_ + 0.22, z1_ + 0.34), rb_sup, st_lamp, 'POINTSOURCE')
+# and on the approaches every 25 m (lighting class M4, assumed)
+v_lamps = sorted([v_ar + 3.0 - 25.0 * i for i in range(int((v_ar - V_R) / 25.0) + 1)] + [v_al - 3.0 + 25.0 * i for i in range(int((V_L - v_al) / 25.0) + 1)])
+for j, v in enumerate(v_lamps):
+    a_l = e_ - 0.35; z0_ = zr(v, CW1) + RB_FW; z1_ = z0_ + 8.0; ct_ = rb_sup if v_d0 < v < v_d1 else road
+    el_m = element('IfcMember', f'Lighting column {j + 1} (8 m)', merge(cyl(P_rb(v, a_l, z0_), P_rb(v, a_l, z1_), 0.07, 10), cyl(P_rb(v, a_l, z1_), P_rb(v, a_l - 1.5, z1_ + 0.3), 0.04, 8)), ct_, st_lamp, 'POST')
+    element('IfcLightFixture', f'Street light {j + 1} (LED, 40 W, class M4)', pbox(P_rb, v - 0.25, v + 0.25, a_l - 1.9, a_l - 1.3, z1_ + 0.22, z1_ + 0.34), ct_, st_lamp, 'POINTSOURCE')
 # substructure: abutments (front wall, seat, back wall, wing walls, approach slab) and piers (two columns and a cap)
 def bearing(nm, v, a):
     z_ = zs(v, a) - rb_h(v) if abs(a) <= RB_CORE else None
@@ -1631,7 +1740,7 @@ STRATA = [   # name, depth of the bottom below the terrain d(s, v), colour, prop
 ]
 geomodel = run('root.create_entity', ifc_class='IfcGeomodel', name='Geotechnical model (fictitious, not based on boreholes)')
 run('geometry.edit_object_placement', product=geomodel); run('spatial.assign_container', products=[geomodel], relating_structure=site); fagtag(geomodel)
-G_IDX = [i for i, x in enumerate(stations) if x % 10 < 1e-9 or 180 <= x <= 230 or i == len(stations) - 1]   # every 10 m, every 5 m at the stream
+G_IDX = [i for i, x in enumerate(stations) if x % 10 < 1e-9 or 180 <= x <= 230 or BS_S0 - 5 <= x <= BS_S1 + 5 or i == len(stations) - 1]   # every 10 m, every 5 m at the stream and the basin
 def stratum(top, bot):   # a closed solid between two grids of rows of (v, z), one row per station in G_IDX
     nr, nc = len(top), len(top[0]); pts, tris = [], []
     for rows in (top, bot):
@@ -1645,7 +1754,7 @@ def stratum(top, bot):   # a closed solid between two grids of rows of (v, z), o
     for (r0, c0), (r1, c1) in zip(edge, edge[1:] + edge[:1]):
         tris += [(ix(r0, c0), ix(r1, c1, o), ix(r1, c1)), (ix(r0, c0), ix(r0, c0, o), ix(r1, c1, o))]
     return pts, tris
-top = [[(v, min(z, terrain_at(stations[i], v) - 0.30)) for v, z in terrain_rows[i]] for i in G_IDX]; parts = []   # the topsoil (0.30 m) is left to the terrain surface
+top = [[(v, min(z - (0.30 if basin_z(stations[i], v) is not None else 0.0), terrain_at(stations[i], v) - 0.30)) for v, z in terrain_rows[i]] for i in G_IDX]; parts = []   # the topsoil (0.30 m) is left to the terrain surface
 for nm, d, rgb, props in STRATA:
     bot = [[(v, min(terrain_at(s, v) - d(s, v), zt - 0.10)) for v, zt in row] for s, row in zip([stations[i] for i in G_IDX], top)]   # at least 0.10 m thick
     el = element('IfcGeotechnicalStratum', nm, stratum(top, bot), site, style(nm, rgb), 'SOLID', psets={'Vispecta_Geotechnics': {**props, **antaget}})
@@ -1890,7 +1999,8 @@ TITLES = {'02-Spor': ('02-Track', 'Track'), '03-Jord': ('03-Earthworks', 'Earthw
           '05-Bro': ('05-Bridge', 'Bridge'), '06-Koereledning': ('06-Overhead-line', 'Overhead contact line'),
           '07-El-og-kabler': ('07-Cables', 'Cables'), '08-Terraen': ('08-Terrain', 'Terrain'), '09-Landskab': ('09-Landscape', 'Landscape (trees and the stream)'),
           '11-Hoejspaending': ('11-Power-line', '132 kV overhead line (existing)'), '12-Vejbro': ('12-Road-bridge', 'Road bridge over the railway'),
-          '13-Geoteknik': ('13-Geotechnics', 'Ground model (strata)'), '14-Ledninger': ('14-Utilities', 'Existing utilities'), '15-Brudlinjer': ('15-Breaklines', 'Breaklines of the corridor')}
+          '13-Geoteknik': ('13-Geotechnics', 'Ground model (strata)'), '14-Ledninger': ('14-Utilities', 'Existing utilities'), '15-Brudlinjer': ('15-Breaklines', 'Breaklines of the corridor'),
+          '16-Bygninger': ('16-Buildings', 'Buildings beside the line')}
 for fag, els in sorted(FAG.items()):
     pt = EE.Patcher(f, None, query='IfcNothing')
     pt.contained_ins = {}; pt.aggregates = {}; pt.new = ifcopenshell.file(schema_version=f.schema_version)
