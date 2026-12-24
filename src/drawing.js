@@ -732,6 +732,8 @@ function annotationMarks(section, lay) {
   }
   // slopes between the break points (not for vertical faces, very short pieces, or below the threshold)
   if (A.slopes) {
+    // the same slope found twice (along the outline and between the crossings of breaklines on it) is written once
+    const written = [];
     for (const r of A.runs) {
       for (let i = 1; i < r.length; i++) {
         const p = r[i - 1], q = r[i];
@@ -741,6 +743,8 @@ function annotationMarks(section, lay) {
         if (!text) continue;
         const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
         const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
+        if (written.some((w) => w.text === text && Math.hypot(w.x - mx, w.y - my) < 10 * k * ts)) continue;
+        written.push({ text, x: mx, y: my });
         const n = [-Math.sin((ang * Math.PI) / 180), Math.cos((ang * Math.PI) / 180)]; // left normal = up for a rising line
         txt(text, [mx + n[0] * 1.4 * k, my + n[1] * 1.4 * k], { rot: ang, anchor: 'middle', size: 2.1, color: '#2d6a2d', layer: 'ANNOTATION_SLOPES' });
       }
