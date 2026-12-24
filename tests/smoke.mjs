@@ -1178,8 +1178,9 @@ async function main() {
       const edited = projects.keys.get(m);
       m.rewindEdits(0);
       await projects.saveNow();
-      const f = await stored();
-      const out = { changed: edited !== key0, back: projects.keys.get(m) === key0 && f.key === key0, log: f.changes.length };
+      let f = await stored();
+      for (let i = 0; i < 50 && f?.key !== key0; i++) { await new Promise((r) => setTimeout(r, 100)); f = await stored(); }
+      const out = { changed: edited !== key0, back: projects.keys.get(m) === key0 && f?.key === key0, log: f?.changes.length };
       viewer.removeModel(m);
       return out;
     });
@@ -3196,12 +3197,11 @@ async function main() {
         document.activeElement?.blur();
       });
       const count = () => page2.evaluate(() => window.onlineIfc.flags.length);
-      await page2.keyboard.press('g'); await page2.waitForTimeout(400);
-      const fl = { flagged: await count() };
-      await page2.keyboard.press('g'); await page2.waitForTimeout(400);
-      fl.again = await count();
-      await page2.keyboard.press('Control+z'); await page2.waitForTimeout(400);
-      fl.undone = await count();
+      // wait for the count, not a fixed time: under load a key can take longer than 400 ms
+      const press = async (key, n) => { await page2.keyboard.press(key); await page2.waitForFunction((n) => window.onlineIfc.flags.length === n, n, { timeout: 5000 }).catch(() => {}); return count(); };
+      const fl = { flagged: await press('g', 2) };
+      fl.again = await press('g', 0);
+      fl.undone = await press('Control+z', 2);
       Object.assign(fl, await page2.evaluate(() => {
         const { flags, projects, views } = window.onlineIfc;
         flags[0].note = 'Check the bolt';
