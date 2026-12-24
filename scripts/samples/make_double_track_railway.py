@@ -1891,6 +1891,47 @@ TASK_ELS['site'].append(element('IfcRailing', 'Site fence (h = 2.0 m mesh panels
                                 psets={'Vispecta_ConstructionPhase': {'Temporary': True, **antaget}}))
 print('construction site: elements', len(TASK_ELS['site']))
 
+# ------------------------------------------------------------------ traffic signs on the roads (Danish signs, assumed)
+CUR[0] = '12-Vejbro'
+st_sgn = style('Traffic sign (retroreflective)', (0.95, 0.95, 0.95)); st_sred = style('Traffic sign border (red)', (0.80, 0.10, 0.10)); st_sblue = style('Traffic sign (blue)', (0.10, 0.30, 0.70))
+def road_sign(name, base, face, kind, psets):
+    """A sign on a post: base (x, y, z) on the ground, face a unit (dx, dy) towards the traffic, kind 'round' (red ring) or 'square' (blue)."""
+    x, y, z = base; top = z + 2.2
+    post = cyl((x, y, z - 0.6), (x, y, top + 0.35), 0.03, 8)
+    fx, fy = face; c_ = (x + fx * 0.05, y + fy * 0.05, top)
+    if kind == 'round':
+        ring = cyl(c_, (c_[0] + fx * 0.02, c_[1] + fy * 0.02, c_[2]), 0.30, 20); disc = cyl((c_[0] + fx * 0.021, c_[1] + fy * 0.021, c_[2]), (c_[0] + fx * 0.025, c_[1] + fy * 0.025, c_[2]), 0.24, 20)
+        parts_ = [(ring, st_sred), (disc, st_sgn)]
+    else:
+        px, py = -fy, fx   # across the face
+        q = [(c_[0] + px * dx_ + fx * 0.02, c_[1] + py * dx_ + fy * 0.02, c_[2] + dz_) for dx_, dz_ in ((-0.3, -0.3), (0.3, -0.3), (0.3, 0.3), (-0.3, 0.3))]
+        parts_ = [((q + [(p[0] + fx * 0.01, p[1] + fy * 0.01, p[2]) for p in q], [(0, 1, 2), (0, 2, 3), (4, 6, 5), (4, 7, 6), (0, 4, 5), (0, 5, 1), (1, 5, 6), (1, 6, 2), (2, 6, 7), (2, 7, 3), (3, 7, 4), (3, 4, 0)]), st_sblue)]
+    a_s = run('root.create_entity', ifc_class='IfcElementAssembly', name=name, predefined_type='USERDEFINED'); a_s.ObjectType = 'TRAFFICSIGN'
+    run('geometry.edit_object_placement', product=a_s); run('spatial.assign_container', products=[a_s], relating_structure=road); fagtag(a_s)
+    els_ = [element('IfcMember', f'{name}: post', post, road, st_post, 'POST')] + [element('IfcSign', f'{name}: plate {j + 1}', m_, road, st_, 'PICTORAL', psets=psets if j == 0 else None) for j, (m_, st_) in enumerate(parts_)]
+    place(a_s, els_)
+d_rd = (P_rb(1.0, 0.0, 0.0)[0] - P_rb(0.0, 0.0, 0.0)[0], P_rb(1.0, 0.0, 0.0)[1] - P_rb(0.0, 0.0, 0.0)[1])   # unit vector along the road (rising v)
+n_sg = 0
+for v_s, sgn_ in ((V_L - 6.0, 1), (V_R + 6.0, -1)):   # speed limit 50 for traffic coming in at both ends, on its right-hand side
+    a_s = sgn_ * (RB_W + 0.6)
+    road_sign(f'Speed limit 50 (C55), municipal road at {"west" if sgn_ > 0 else "east"} end', P_rb(v_s, a_s, zr(v_s, 0.0) - 0.05), (sgn_ * d_rd[0], sgn_ * d_rd[1]), 'round',
+              {'Vispecta_Roads': {'SignCode': 'C55', 'Text': '50', 'Diameter_mm': 600, **antaget}}); n_sg += 1
+d_bv = (sv_pt(661.0, -31.0, 0)[0] - sv_pt(660.0, -31.0, 0)[0], sv_pt(661.0, -31.0, 0)[1] - sv_pt(660.0, -31.0, 0)[1])
+road_sign('Speed limit 30 (C55), Banevej', sv_pt(650.0, -31.0 + PR_W + 0.8, z_ter(650.0, -28.0) - 0.15), d_bv, 'round', {'Vispecta_Roads': {'SignCode': 'C55', 'Text': '30', 'Diameter_mm': 600, **antaget}}); n_sg += 1
+road_sign('Parking (E33), Banevej at the technical building', sv_pt(428.0, -31.0 - PR_W - 0.8, z_ter(428.0, -34.0) - 0.15), d_bv, 'square', {'Vispecta_Roads': {'SignCode': 'E33', 'Text': 'P', 'Size_mm': '600 × 600', **antaget}}); n_sg += 1
+print('traffic signs', n_sg)
+
+# ------------------------------------------------------------------ cable route from the technical building to the right cable trough
+CUR[0] = '07-El-og-kabler'
+k_tb = k_at(430.0); fr_tb = frames[k_tb]; pr_tb = ditch['right']['prof'][k_tb]; ctb = secs[k_tb]['ctr_body']
+v_ct = min(v for v, _ in ctb); z_ct = min(z for _, z in ctb)
+z_db = pr_tb[1][1] - 0.60                                 # 0.60 m under the ditch bottom
+duct_vz = [(-21.2, terrain_at(430.0, -21.2) - 0.60), (pr_tb[3][0] - 1.0, min(terrain_at(430.0, pr_tb[3][0] - 1.0) - 0.60, z_db)), (pr_tb[3][0], z_db), (pr_tb[0][0], z_db), (v_ct - 0.10, z_ct - 0.10)]
+ducts = [tube([w3(fr_tb, v, da, z) for v, z in duct_vz], 0.055, 10) for da in (-0.15, 0.15)]
+element('IfcCableCarrierSegment', 'Cable ducts 2 × PE ø110, technical building → cable trough right (under the ditch)', merge(*ducts), part_cable, style('Cable duct (PE, red)', (0.80, 0.20, 0.15)), 'CONDUITSEGMENT',
+        psets={'Vispecta_Cables': {'Ducts': '2 × PE ø110', 'CoverUnderDitch_m': 0.60, 'Station': START_STATION + stations[k_tb], **antaget}})
+print('cable ducts at', START_STATION + stations[k_tb])
+
 # ------------------------------------------------------------------ ground model: four strata below the terrain
 CUR[0] = '13-Geoteknik'
 STRATA = [   # name, depth of the bottom below the terrain d(s, v), colour, properties
