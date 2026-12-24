@@ -136,7 +136,9 @@ export function sectionInPlan(sec, scale = 1000) {
   const marks = sec.marks.map((mk) => {
     if (mk.line) return { ...mk, line: mk.line.map(P) };
     if (mk.arrow) { const o = P([0, 0]), d = P(mk.dir); return { ...mk, arrow: P(mk.arrow), dir: [d[0] - o[0], d[1] - o[1]] }; }
-    return { ...mk, at: P(mk.at), rot: (mk.rot || 0) + deg, dxfH: ((mk.size ?? 3) * scale) / 1000 };
+    // the offset on paper (mm, y down) is along the sheet, so it turns with it
+    const k = scale / 1000, at = [mk.at[0] + (mk.dx || 0) * k, mk.at[1] - (mk.dy || 0) * k];
+    return { ...mk, at: P(at), dx: 0, dy: 0, rot: (mk.rot || 0) + deg, dxfH: ((mk.size ?? 3) * k) };
   });
   const cs = sheetCorners(sh);
   marks.push({ line: cs, closed: true, layer: 'SHEET_FRAME' });

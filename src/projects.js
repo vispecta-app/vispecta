@@ -240,9 +240,10 @@ export class ProjectManager extends EventTarget {
     try {
       if (this.pendingStores.size) await Promise.allSettled([...this.pendingStores]); // point clouds still being stored
       const { viewer, views, issues, state } = this.ctx;
-      // edited models: store the edited file as a new version
+      // edited models: store the edited file as a new version; also when every edit was undone, so
+      // the project no longer keeps the edited copy
       for (const m of viewer.models) {
-        if (m.changes.length && this.saved.get(m) !== m.version) {
+        if (this.saved.get(m) !== m.version) {
           const version = m.version; // an edit made while this one is stored is taken next time
           const blob = new Blob([await m.getBytes()]);
           const key = await this.keyOf(blob);

@@ -198,9 +198,9 @@ export class QtoTable {
     this.dialog.replaceChildren(
       h('h2', { id: 'qto-dialog-title', text: t('qto.title') }),
       h('p', { class: 'muted small', text: t('qto.intro') }),
-      this.only ? h('p', { class: 'small qto-only', text: this.onlyText }) : null,
-      controls, bound,
-      r.bound ? h('p', { class: 'small qto-bound-info', text: `${this.bnd.text(r.bound)} ${t('qto.clipped', { n: fmtNum(r.total.count), clipped: fmtNum(r.clipped) })}` }) : null,
+      this.only ? h('p', { class: 'small qto-only', text: this.onlyText }) : '',
+      controls, bound || '',
+      r.bound ? h('p', { class: 'small qto-bound-info', text: `${this.bnd.text(r.bound)} ${t('qto.clipped', { n: fmtNum(r.total.count), clipped: fmtNum(r.clipped) })}` }) : '',
       table,
       h('div', { class: 'dialog-btns' },
         h('button', { class: 'btn', text: t('qto.csv'), onclick: () => this.ctx.download('quantities.csv', this.csv(), 'text/csv;charset=utf-8') }),

@@ -154,12 +154,11 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
             // cut cleanly at the limits: faces stay closed (the limit becomes their edge)
             loops = loops.map((l) => clipPolygonX(l, lim.lo, lim.hi)).filter((l) => l.length >= 3);
             open = open.flatMap((l) => clipPolylineX(l, lim.lo, lim.hi));
-            segs = segs.flatMap((sg) => clipPolylineX(sg, lim.lo, lim.hi)).filter((sg) => sg.length === 2);
             if (!loops.length && !open.length) continue;
           }
           for (const l of loops) for (const p of l) grow(p);
           for (const l of open) for (const p of l) grow(p);
-          if (!layers.has(cls)) layers.set(cls, { segments: [], elements: 0 });
+          if (!layers.has(cls)) layers.set(cls, { elements: 0 });
           const L = layers.get(cls);
           L.elements++;
           if (pi >= 0) { projEls[pi].cut = true; if (loops.length) caps.set(pi, loops); }
@@ -169,7 +168,6 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
           (L.openCols ||= []).push(...open.map(() => col));
           (L.loopRefs ||= []).push(...loops.map(() => ref));
           (L.openRefs ||= []).push(...open.map(() => ref));
-          L.segments.push(...segs);
         }
       }
     }
@@ -181,7 +179,7 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
   // cross section at a station: the alignment axis (offset 0) is part of the drawing
   // marks may depend on the extent of the cut (e.g. the part of an alignment inside the plan)
   if (typeof marks === 'function') marks = Number.isFinite(bounds.minX) ? marks({ ...bounds }) : [];
-  const out = [...marks, ...stratumLabels(layers.get(STRATUM))];
+  const out = [...marks, ...stratumLabels(layers.get(STRATUM), 0.01 * Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY))];
   if (entry.station && Number.isFinite(bounds.minX)) {
     bounds.minX = Math.min(bounds.minX, 0); bounds.maxX = Math.max(bounds.maxX, 0);
     const pad = 0.06 * (bounds.maxY - bounds.minY || 1);
@@ -293,7 +291,7 @@ function addProjected(layers, res, els, hidden, lim, grow) {
       if (!segs.length) continue;
       const { loops, open } = stitch(segs);
       const lines = [...loops.map((l) => [...l, l[0]]), ...open];
-      if (!layers.has(el.cls)) layers.set(el.cls, { segments: [], elements: 0, loops: [], open: [] });
+      if (!layers.has(el.cls)) layers.set(el.cls, { elements: 0, loops: [], open: [] });
       const L = layers.get(el.cls);
       if (!el.cut && !el.counted) { L.elements++; el.counted = true; }
       for (const l of lines) for (const p of l) grow(p);
@@ -734,6 +732,8 @@ function annotationMarks(section, lay) {
   }
   // slopes between the break points (not for vertical faces, very short pieces, or below the threshold)
   if (A.slopes) {
+    // the same slope found twice (along the outline and between the crossings of breaklines on it) is written once
+    const written = [];
     for (const r of A.runs) {
       for (let i = 1; i < r.length; i++) {
         const p = r[i - 1], q = r[i];
@@ -743,6 +743,8 @@ function annotationMarks(section, lay) {
         if (!text) continue;
         const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
         const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
+        if (written.some((w) => w.text === text && Math.hypot(w.x - mx, w.y - my) < 10 * k * ts)) continue;
+        written.push({ text, x: mx, y: my });
         const n = [-Math.sin((ang * Math.PI) / 180), Math.cos((ang * Math.PI) / 180)]; // left normal = up for a rising line
         txt(text, [mx + n[0] * 1.4 * k, my + n[1] * 1.4 * k], { rot: ang, anchor: 'middle', size: 2.1, color: '#2d6a2d', layer: 'ANNOTATION_SLOPES' });
       }
@@ -887,7 +889,7 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
         }
         if (!pieces) continue;
         const cls = m.typeName(it.id) || 'IfcElement';
-        if (!layers.has(cls)) layers.set(cls, { segments: [], elements: 0 });
+        if (!layers.has(cls)) layers.set(cls, { elements: 0 });
         const L = layers.get(cls);
         L.elements++;
         const { loops, open } = stitch(pieces);
@@ -897,9 +899,10 @@ export function computeProfile(viewer, path, heightOf, { from = 0, to = path.len
         (L.loopCols ||= []).push(...loops.map(() => col));
         (L.open ||= []).push(...open);
         (L.openCols ||= []).push(...open.map(() => col));
-        (L.loopRefs ||= []).push(...loops.map(() => ({ m, id: it.id })));
-        L.segments.push(...pieces);
-        if (m.terrain) terrainPieces.push(...pieces);
+        const ref = { m, id: it.id };
+        (L.loopRefs ||= []).push(...loops.map(() => ref));
+        (L.openRefs ||= []).push(...open.map(() => ref)); // lines cut open at a sheet's ends keep their element (layer rules, labels)
+        if (m.terrain) for (const pc of pieces) terrainPieces.push(pc); // a loop: push(...x) overflows the stack past ~120k pieces
       }
     }
   }
@@ -1245,8 +1248,11 @@ export function hatchOf(cls, loops, refs, sp) {
     : hatchSegments(ls, sp));
 }
 
-/** The name of each stratum (#374) amid its cut face, on the longest vertical chord through the middle; not for borehole layers. */
-export function stratumLabels(L) {
+/**
+ * The name of each stratum (#374) amid its cut face, on the longest vertical chord through the middle; not for borehole layers,
+ * nor for faces whose chord is shorter than minChord (m): slivers, as where a plan cuts thin strata in a slope, would pile up their names.
+ */
+export function stratumLabels(L, minChord = 0) {
   const out = [];
   (L?.loops || []).forEach((l, k) => {
     const r = L.loopRefs?.[k];
@@ -1261,7 +1267,7 @@ export function stratumLabels(L) {
     ys.sort((a, b) => a - b);
     let best = null;
     for (let i = 0; i + 1 < ys.length; i += 2) if (!best || ys[i + 1] - ys[i] > best[1] - best[0]) best = [ys[i], ys[i + 1]];
-    if (best) out.push({ text: r.m.nameOf(r.id), at: [x, (best[0] + best[1]) / 2], dy: 0.9, size: 2.5, anchor: 'middle', color: '#222222', layer: 'SOIL_LABELS', live: true });
+    if (best && best[1] - best[0] >= minChord) out.push({ text: r.m.nameOf(r.id), at: [x, (best[0] + best[1]) / 2], dy: 0.9, size: 2.5, anchor: 'middle', color: '#222222', layer: 'SOIL_LABELS', live: true });
   });
   return out;
 }
@@ -1916,7 +1922,7 @@ function pdfPage(section, lay, info, opts) {
   let i = 0;
   const clip = clipBox(section, lay);
   if (clip) c.push(`q ${P(clip[0], clip[1] + clip[3])} ${(clip[2] * k).toFixed(2)} ${(clip[3] * k).toFixed(2)} re W n`);
-  c.push(...marksPdf(section, lay, P, k, rgb, true));
+  for (const x of marksPdf(section, lay, P, k, rgb, true)) c.push(x); // silhouettes: one per element, can pass the ~120k of push(...x)
   for (const g of projGroups(section, opts)) {
     c.push(`q ${rgb(g.color)} RG ${(g.w * k).toFixed(3)} w ${g.dash ? `[${g.dash.map((v) => (v * k).toFixed(2)).join(' ')}] 0 d` : ''}`);
     for (const l of g.lines) { const pts = l.map((p) => lay.map(p)); c.push(`${P(...pts[0])} m ${pts.slice(1).map((p) => `${P(...p)} l`).join(' ')} S`); }
@@ -1981,7 +1987,7 @@ function pdfPage(section, lay, info, opts) {
     }
   }
   if (clip) c.push('Q');
-  c.push(...marksPdf(section, lay, P, k, rgb));
+  for (const x of marksPdf(section, lay, P, k, rgb)) c.push(x);
   // a drawing placed on a sheet (#338): no frame and no title block of its own
   if (opts.bare) return { content: c.join('\n'), W: (lay.W * k).toFixed(2), Hpt, img: null, logo: null };
   const m = lay.margin;
@@ -2158,22 +2164,25 @@ export function toDxf(section, info, opts = {}) {
   };
   // DXF text is ASCII; other characters (‰, æøå, ·) are written as \U+XXXX, which CAD programs read
   const ascii = (x) => String(x).replace(/[–—]/g, '-').replace(/[^\x20-\x7E]/gu, (c) => `\\U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
+  // metres per paper mm: the chosen scale, else about 1/300 of the drawing's size
+  const bb = section.bounds, kmm = opts.scale ? opts.scale / 1000 : Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY) / 300;
   const writeMark = (mk) => {
     const ln = ML(mk.layer || 'ANNOTATION');
     if (mk.line) poly(ln, mk.line, !!mk.closed);
     else if (mk.arrow) {
-      // the arrow in drawing units: about 1 % of the drawing width
-      const b = section.bounds, sz = (mk.size ?? 5) * Math.max(b.maxX - b.minX, b.maxY - b.minY) / 300;
+      const sz = (mk.size ?? 5) * kmm;
       const [vx, vy] = mk.dir, L = Math.hypot(vx, vy) || 1, ux = vx / L, uy = vy / L;
       const a0 = mk.tip ? [mk.arrow[0] - ux * sz, mk.arrow[1] - uy * sz] : mk.arrow;
       const tip = [a0[0] + ux * sz, a0[1] + uy * sz], base = [a0[0] + ux * sz * 0.55, a0[1] + uy * sz * 0.55];
       poly(ln, [a0, base], false);
       poly(ln, [tip, [base[0] - uy * sz * 0.28, base[1] + ux * sz * 0.28], [base[0] + uy * sz * 0.28, base[1] - ux * sz * 0.28]], true);
     } else if (mk.text !== undefined) {
-      const b = section.bounds, h = mk.dxfH ?? ((mk.size ?? 3) * Math.max(b.maxX - b.minX, b.maxY - b.minY)) / 300;
-      g(0, 'TEXT'); g(8, ln); g(10, mk.at[0]); g(20, mk.at[1]); g(40, h.toFixed(4));
+      const h = mk.dxfH ?? (mk.size ?? 3) * kmm;
+      // dx / dy are paper mm (y down) as on the sheets, so texts at one point (station and height) don't overlap
+      const x = mk.at[0] + (mk.dx || 0) * kmm, y = mk.at[1] - (mk.dy || 0) * kmm;
+      g(0, 'TEXT'); g(8, ln); g(10, x); g(20, y); g(40, h.toFixed(4));
       if (mk.rot) g(50, mk.rot.toFixed(2));
-      if (mk.anchor === 'middle' || mk.anchor === 'end') { g(72, mk.anchor === 'middle' ? 1 : 2); g(11, mk.at[0]); g(21, mk.at[1]); }
+      if (mk.anchor === 'middle' || mk.anchor === 'end') { g(72, mk.anchor === 'middle' ? 1 : 2); g(11, x); g(21, y); }
       g(1, ascii(mk.text));
     }
   };

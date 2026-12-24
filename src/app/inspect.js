@@ -27,7 +27,7 @@ export function openInspector(model, id = null) {
   function showList(head, rows) {
     results.replaceChildren(h('div', { class: 'muted small', text: head }),
       h('ul', { class: 'insp-list' }, rows.slice(0, MAX).map((r) => h('li', {}, h('button', { class: 'link', text: `#${r.id} ${r.cls}${r.attr ? ` · ${r.attr}` : ''}`, onclick: () => show(r.id) })))),
-      rows.length > MAX ? h('div', { class: 'muted small', text: t('insp.more', { n: fmtNum(rows.length - MAX) }) }) : null);
+      rows.length > MAX ? h('div', { class: 'muted small', text: t('insp.more', { n: fmtNum(rows.length - MAX) }) }) : '');
   }
 
   function find() {
@@ -79,7 +79,7 @@ export function openInspector(model, id = null) {
         if (!d.open || d.dataset.filled) return;
         d.dataset.filled = '1';
         d.append(h('ul', { class: 'insp-tree' }, refs.slice(0, MAX).map((r, i) => h('li', {}, refNode(`[${i}]`, r.value)))),
-          refs.length > MAX ? h('div', { class: 'muted small', text: t('insp.more', { n: fmtNum(refs.length - MAX) }) }) : null);
+          refs.length > MAX ? h('div', { class: 'muted small', text: t('insp.more', { n: fmtNum(refs.length - MAX) }) }) : '');
       });
       return d;
     }
