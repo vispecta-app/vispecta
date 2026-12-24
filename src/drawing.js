@@ -2158,22 +2158,25 @@ export function toDxf(section, info, opts = {}) {
   };
   // DXF text is ASCII; other characters (‰, æøå, ·) are written as \U+XXXX, which CAD programs read
   const ascii = (x) => String(x).replace(/[–—]/g, '-').replace(/[^\x20-\x7E]/gu, (c) => `\\U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
+  // metres per paper mm: the chosen scale, else about 1/300 of the drawing's size
+  const bb = section.bounds, kmm = opts.scale ? opts.scale / 1000 : Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY) / 300;
   const writeMark = (mk) => {
     const ln = ML(mk.layer || 'ANNOTATION');
     if (mk.line) poly(ln, mk.line, !!mk.closed);
     else if (mk.arrow) {
-      // the arrow in drawing units: about 1 % of the drawing width
-      const b = section.bounds, sz = (mk.size ?? 5) * Math.max(b.maxX - b.minX, b.maxY - b.minY) / 300;
+      const sz = (mk.size ?? 5) * kmm;
       const [vx, vy] = mk.dir, L = Math.hypot(vx, vy) || 1, ux = vx / L, uy = vy / L;
       const a0 = mk.tip ? [mk.arrow[0] - ux * sz, mk.arrow[1] - uy * sz] : mk.arrow;
       const tip = [a0[0] + ux * sz, a0[1] + uy * sz], base = [a0[0] + ux * sz * 0.55, a0[1] + uy * sz * 0.55];
       poly(ln, [a0, base], false);
       poly(ln, [tip, [base[0] - uy * sz * 0.28, base[1] + ux * sz * 0.28], [base[0] + uy * sz * 0.28, base[1] - ux * sz * 0.28]], true);
     } else if (mk.text !== undefined) {
-      const b = section.bounds, h = mk.dxfH ?? ((mk.size ?? 3) * Math.max(b.maxX - b.minX, b.maxY - b.minY)) / 300;
-      g(0, 'TEXT'); g(8, ln); g(10, mk.at[0]); g(20, mk.at[1]); g(40, h.toFixed(4));
+      const h = mk.dxfH ?? (mk.size ?? 3) * kmm;
+      // dx / dy are paper mm (y down) as on the sheets, so texts at one point (station and height) don't overlap
+      const x = mk.at[0] + (mk.dx || 0) * kmm, y = mk.at[1] - (mk.dy || 0) * kmm;
+      g(0, 'TEXT'); g(8, ln); g(10, x); g(20, y); g(40, h.toFixed(4));
       if (mk.rot) g(50, mk.rot.toFixed(2));
-      if (mk.anchor === 'middle' || mk.anchor === 'end') { g(72, mk.anchor === 'middle' ? 1 : 2); g(11, mk.at[0]); g(21, mk.at[1]); }
+      if (mk.anchor === 'middle' || mk.anchor === 'end') { g(72, mk.anchor === 'middle' ? 1 : 2); g(11, x); g(21, y); }
       g(1, ascii(mk.text));
     }
   };

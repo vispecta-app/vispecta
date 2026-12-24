@@ -3286,6 +3286,10 @@ ENDSEC;
           red: aciOf('#ff0000'), bad, simp: simplifyLine(sq(0, 0), 0.001, true).length, plain: plain.includes('\r\nIFCRAIL\r\n') && !plain.includes('INSERT') && !plain.includes('LTYPE') };
         check('DXF layer standard: class and property rules, own linetype, annotation layer, one block per element read back by LibreDWG, simplified (#337)',
           res337.rail === 8 && res337.concrete === 8 && res337.text && res337.inserts === 2 && res337.ltype && res337.red === 1 && /NOPE/.test(bad) && res337.simp === 4 && res337.plain, JSON.stringify(res337));
+        // texts offset on paper (dx / dy, mm) keep that offset in the DXF, sized at its scale: station and height under one tick don't overlap
+        const two = toDxf({ bounds: { minX: 0, minY: 0, maxX: 300, maxY: 10 }, layers: new Map(), marks: [{ text: 'A', at: [50, 0], dy: 3.2, size: 2.4, anchor: 'middle' }, { text: 'B', at: [50, 0], dx: 2, dy: 6.4, size: 2 }] }, { title: 'T', subtitle: 'S' }, { scale: 500 }).split('\r\n');
+        const txts = two.flatMap((v, i) => (v === 'TEXT' && two[i + 2] === 'ANNOTATION' ? [[+two[i + 4], +two[i + 6], +two[i + 8]]] : []));
+        check('DXF: texts keep their offset on paper and the size of the chosen scale', JSON.stringify(txts) === JSON.stringify([[50, -1.6, 1.2], [51, -3.2, 1]]), JSON.stringify(txts));
       }
       check('DWG/DXF: mirrored arcs, circles and polylines (extrusion 0, 0, -1) in their place, not at -X', xs.length > 0 && Math.min(...xs) >= 699995 - 1e-6 && Math.max(...xs) <= 700020 + 1e-6, `${Math.min(...xs)}…${Math.max(...xs)}`);
       // arcs and ellipses with huge or infinite angles must not hang the worker (#196); a quarter arc keeps its 18 segments
