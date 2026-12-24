@@ -1937,7 +1937,8 @@ export class IfcModel {
    */
   async setPropertyOnElements(ids, psetName, propName, text, kind = 'text') {
     if (!propName) throw new Error(t('err.nameRequired'));
-    const r = this.#setProperties(ids, psetName, [{ name: propName, type: KIND_TYPES[kind] || 'IFCLABEL', value: text }]);
+    // kind '' (a rule without a kind, #331): an existing property keeps its value type, a new one is text
+    const r = this.#setProperties(ids, psetName, [{ name: propName, type: kind === '' ? null : KIND_TYPES[kind] || 'IFCLABEL', value: text }]);
     this.#touch(t('chg.batch', { pset: psetName, name: propName, value: text, count: ids.length }));
     return r;
   }
@@ -1959,8 +1960,9 @@ export class IfcModel {
     if (!psetName) throw new Error(t('err.nameRequired'));
     const api = this.api;
     const mid = this.modelID;
-    // the typed values first: a value that can't be read stops the edit before anything is written
-    const vals = props.map((p) => (p.value === '' ? null : api.CreateIfcType(mid, api.GetTypeCodeFromName(p.type), parseTyped(p.type, p.value))));
+    // p.type null: the type of the property that is there (IFCLABEL for a new one)
+    const typed = (p, type) => (p.value === '' ? null : api.CreateIfcType(mid, api.GetTypeCodeFromName(type), parseTyped(type, p.value)));
+    const vals = props.map((p) => typed(p, p.type || 'IFCLABEL'));
     const make = (i) => {
       const p = props[i];
       const e = p.enum
@@ -1972,7 +1974,8 @@ export class IfcModel {
     const index = this.#relIndex();
     const handled = new Set();
     const missing = [];
-    let edited = 0, added = 0;
+    // what to write, worked out first: a value that can't be read stops the edit before anything is written
+    const plan = [];
     for (const id of ids) {
       const psetId = (index.elementToPsets.get(id) || []).find((pid) => {
         const ps = api.GetLine(mid, pid, false);
@@ -1982,18 +1985,24 @@ export class IfcModel {
       if (handled.has(psetId)) continue;
       handled.add(psetId);
       const ps = api.GetLine(mid, psetId, false);
-      const handles = [...(ps.HasProperties || [])];
+      const step = { ps, edits: [], adds: [] };
       props.forEach((p, i) => {
-        const h = handles.find((hh) => fmtValue(api.GetLine(mid, hh.value, false)?.Name) === p.name);
-        if (!h) { handles.push(make(i)); added++; return; }
+        const h = (ps.HasProperties || []).find((hh) => fmtValue(api.GetLine(mid, hh.value, false)?.Name) === p.name);
+        if (!h) { step.adds.push(i); return; }
         const prop = api.GetLine(mid, h.value, false);
-        if ('NominalValue' in prop) prop.NominalValue = vals[i];
-        else if ('EnumerationValues' in prop) prop.EnumerationValues = vals[i] ? [vals[i]] : null;
+        const keep = !p.type && prop.NominalValue?.name;
+        const v = keep ? typed(p, prop.NominalValue.name) : vals[i];
+        if ('NominalValue' in prop) prop.NominalValue = v;
+        else if ('EnumerationValues' in prop) prop.EnumerationValues = v ? [v] : null;
         else return;
-        this.#write(prop);
-        edited++;
+        step.edits.push(prop);
       });
-      if (handles.length !== ps.HasProperties.length) { ps.HasProperties = handles; this.#write(ps); }
+      plan.push(step);
+    }
+    let edited = 0, added = 0;
+    for (const { ps, edits, adds } of plan) {
+      for (const prop of edits) { this.#write(prop); edited++; }
+      if (adds.length) { ps.HasProperties = [...(ps.HasProperties || []), ...adds.map(make)]; added += adds.length; this.#write(ps); }
     }
     if (missing.length) {
       const owner = api.GetLine(mid, missing[0], false)?.OwnerHistory ?? null;

@@ -36,10 +36,10 @@ export function parseRules(rows) {
     if (rows[r].every((v) => String(v ?? '').trim() === '')) continue;
     const rule = {
       row: r + 1, cls: cell('Class'), name: cell('Name'), ifKey: cell('If property'), ifValue: cell('If value'),
-      pset: cell('Property set'), prop: cell('Property'), value: cell('Value'), kind: cell('Kind').toLowerCase() || 'text',
+      pset: cell('Property set'), prop: cell('Property'), value: cell('Value'), kind: cell('Kind').toLowerCase(), // empty: an existing property keeps its value type, a new one is text
     };
     if (!rule.prop) { errors.push({ row: rule.row, key: 'noProp' }); continue; }
-    if (!RULE_KINDS.includes(rule.kind)) { errors.push({ row: rule.row, key: 'kind', kind: rule.kind }); continue; }
+    if (rule.kind && !RULE_KINDS.includes(rule.kind)) { errors.push({ row: rule.row, key: 'kind', kind: rule.kind }); continue; }
     if (!rule.pset && !RULE_ATTRS.includes(rule.prop)) { errors.push({ row: rule.row, key: 'attr', name: rule.prop }); continue; }
     rule.test = matcher(rule);
     rules.push(rule);
