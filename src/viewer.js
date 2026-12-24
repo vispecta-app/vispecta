@@ -897,8 +897,25 @@ export class Viewer extends EventTarget {
       if (hit) this.#pivotAtDepthOf(hit.point);
     }, { capture: true });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
-    el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    // touch has no right button (and iOS fires no contextmenu): a finger held still opens the context menu
+    let hold = null, held = false, fingers = 0;
+    const unhold = () => { clearTimeout(hold); hold = null; };
+    el.addEventListener('pointerdown', (e) => {
+      down = { x: e.clientX, y: e.clientY, t: performance.now() };
+      if (e.pointerType !== 'touch') return;
+      held = false; unhold();
+      if (++fingers > 1) return;
+      hold = setTimeout(() => {
+        hold = null; held = true;
+        this.dispatchEvent(Object.assign(new Event('context'), { hit: this.pick(down.x, down.y), originalEvent: { clientX: down.x, clientY: down.y } }));
+      }, 550);
+    });
+    el.addEventListener('pointermove', (e) => { if (hold && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) unhold(); });
+    const lift = (e) => { if (e.pointerType === 'touch') { fingers = Math.max(0, fingers - 1); unhold(); } };
+    el.addEventListener('pointercancel', (e) => { lift(e); down = null; });
     el.addEventListener('pointerup', (e) => {
+      lift(e);
+      if (held) { held = false; down = null; return; } // the long press opened the menu: no pick on lifting
       if (down && e.button === 2) {
         // right click without dragging (dragging with the right button rotates): context menu
         const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);

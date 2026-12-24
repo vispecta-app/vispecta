@@ -58,7 +58,7 @@ export function openCopyPset(src, commit) {
       const own = n.replace(STANDARD, '');
       warn.replaceChildren(
         h('span', { text: t('cp.psetWarn', { name: n, classes: classes.slice(0, 4).join(', ') + (classes.length > 4 ? ' …' : '') }) }), ' ',
-        own ? h('button', { class: 'btn xs', text: t('cp.useName', { name: own }), onclick: () => { name.value = own; check(); } }) : null);
+        own ? h('button', { class: 'btn xs', text: t('cp.useName', { name: own }), onclick: () => { name.value = own; check(); } }) : '');
       warn.hidden = false;
     } else warn.hidden = true;
     run.disabled = !chosenIds().length || !n;
