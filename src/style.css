@@ -650,7 +650,7 @@ body.dragging .drop-overlay { display: flex; }
 .float-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .float-head b { font-size: var(--fs); }
 /* panels move by their header (floating.js); a double-click puts them back */
-.float > .float-head { cursor: move; }
+.float > .float-head { cursor: move; touch-action: none; } /* a finger drags the panel instead of panning the page (pointercancel) */
 .float.dragging { user-select: none; box-shadow: var(--shadow); opacity: 0.97; }
 .cmp-panel > :first-child { cursor: move; }
 /* box selection (#323): solid frame = window (entirely inside), dashed = crossing (touched) */
@@ -777,7 +777,7 @@ body.py-open .planes-panel { max-height: calc(100% - 60px); }
   box-shadow: var(--shadow); resize: both; overflow: hidden; outline: none;
 }
 .secview:focus-within, .secview:focus { border-color: var(--accent); }
-.sv-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border); cursor: move; flex-wrap: wrap; user-select: none; --ctl: 24px; }
+.sv-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border); cursor: move; touch-action: none; flex-wrap: wrap; user-select: none; --ctl: 24px; }
 .sv-title { font-size: var(--fs); flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-ctrl { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; cursor: default; }
 .sv-ctrl input { font-size: var(--fs-sm); padding-inline: 6px; }
