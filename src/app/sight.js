@@ -159,7 +159,7 @@ function csv() {
     const b = x.blocker;
     rows.push([String(x.dist).replace('.', decimalSign()), formatStation(x.station), Math.round(x.seen * 100), b ? q(b.model.typeName(b.id)) : '', b ? q(b.model.label(b.id)) : '', b ? q(guidOf(b.model, b.id) || '') : ''].join(';'));
   }
-  download(`sight-${formatStation(r.station).replace(/[^\w.+-]/g, '_')}.csv`, `${rows.join('\n')}\n`, 'text/csv');
+  download(`sight-${formatStation(r.station).replace(/[^\w.+-]/g, '_')}.csv`, `\ufeff${rows.join('\n')}\n`, 'text/csv;charset=utf-8');
 }
 
 /** One BCF issue for the check: the target selected, the camera at the driver's eye where it is lost. */
