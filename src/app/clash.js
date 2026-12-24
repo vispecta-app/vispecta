@@ -524,7 +524,8 @@ export function clashState() {
   return {
     run: lastRun ? { mode: lastRun.mode, at: lastRun.at, excluded: lastRun.excluded || 0 } : null,
     group: { ...groupRule }, groupNames: { ...groupNames }, exceptions: exceptions.map((r) => ({ ...r })),
-    results: results.slice(0, 5000).map((c) => ({
+    // every result someone worked on is kept; only untouched new ones are capped
+    results: results.filter((c, i) => i < 5000 || c.status !== 'new' || c.note || c.assignee || c.group).map((c) => ({
       key: c.key, mode: c.mode, status: c.status, note: c.note || '', found: c.found, dist: c.dist, overlap: c.overlap,
       p: c.point ? viewer.toIfc(c.point.clone()).toArray() : null, names: c.names,
       aGuid: c.a?.model ? guidOf(c.a.model, c.a.id) : c.aGuid, bGuid: c.b?.model ? guidOf(c.b.model, c.b.id) : c.bGuid,
