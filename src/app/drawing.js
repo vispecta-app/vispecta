@@ -495,7 +495,7 @@ export async function exportDrawing() {
   saveDrawingOptions();
   if (entry.station && $('#ser-on').checked) {
     const base = $('#drw-name').value.trim() || 'Section';
-    const file = base.replace(/[^\w\-æøåÆØÅäöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '_') || 'sections';
+    const file = base.replace(/[^\w\-+.æøåÆØÅäöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '_') || 'sections';
     return exportSeries(entry, opts, base.replace(/\s*–\s*(Section|Snit|Schnitt|सेक्शन).*$/, ''), `${file}_series`, $('#drw-bg').checked, format);
   }
   let section;
@@ -509,7 +509,7 @@ export async function exportDrawing() {
     subtitle: `${planeLabel(entry, viewer.planes.indexOf(entry))} · ${viewer.models.filter((m) => m.visible).map((m) => m.name).join(', ')}`,
     date: today(),
   };
-  const file = name.replace(/[^\w\-æøåÆØÅäöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '_') || 'section';
+  const file = name.replace(/[^\w\-+.æøåÆØÅäöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '_') || 'section';
   if (format === 'dxf') {
     // the annotation and the hatching sized for the scale the PDF would get (#50)
     download(`${file}.dxf`, toDxf(section, info, { scale: layout(section, opts).scale, hatch: opts.hatch, ...(await dxfOptions()) }), 'application/dxf');
