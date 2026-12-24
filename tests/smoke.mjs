@@ -1093,6 +1093,29 @@ async function main() {
       } catch (e) { return { before, error: e.message }; }
     });
     check('undo and redo of an edited number read from the file', realUndo && realUndo.undone === realUndo.before && realUndo.redone === 12.5, JSON.stringify(realUndo));
+    // every edit undone: the project stores the unedited file again, not the edited copy
+    const projUndo = await page.evaluate(async () => {
+      const { viewer, projects, openFiles } = window.onlineIfc;
+      if (!projects.enabled) return { why: 'projects off' };
+      const src = viewer.models.find((x) => x.name === 'Infra-Landscaping.ifc');
+      await openFiles([new File([await src.getBytes()], 'smoke-undo.ifc')]);
+      const m = viewer.models.find((x) => x.name === 'smoke-undo.ifc');
+      for (let i = 0; i < 100 && !(projects.keys.has(m) && projects.current); i++) await new Promise((r) => setTimeout(r, 100));
+      if (!projects.keys.has(m)) return { why: 'not in the project' };
+      const api = m.api, ids = api.GetLineIDsWithType(m.modelID, api.GetTypeCodeFromName('IFCPROPERTYSINGLEVALUE'));
+      const key0 = projects.keys.get(m);
+      const stored = async () => (await projects.list()).find((p) => p.id === projects.current.id).files.find((f) => f.name === m.name);
+      m.setPropertyValue(ids.get(0), '12.5');
+      await projects.saveNow();
+      const edited = projects.keys.get(m);
+      m.rewindEdits(0);
+      await projects.saveNow();
+      const f = await stored();
+      const out = { changed: edited !== key0, back: projects.keys.get(m) === key0 && f.key === key0, log: f.changes.length };
+      viewer.removeModel(m);
+      return out;
+    });
+    check('project: undoing every edit stores the unedited file again', projUndo.changed && projUndo.back && projUndo.log === 0, JSON.stringify(projUndo));
     // the original file changed or synced on disk after it was opened: reads throw NotFoundError, so
     // IDS/Python, merge, split and save use the model in memory instead of failing
     const stale = await page.evaluate(async () => {
