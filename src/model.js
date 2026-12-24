@@ -886,7 +886,8 @@ export class IfcModel {
    */
   async buildPropertyIndex(onProgress = () => {}, { lang = '' } = {}) {
     if (this._pindex && this._pindex.version === this.version && (!lang || this._pindex.lang === lang)) return this._pindex;
-    const cache = this.version === 0 ? this.indexCache : null;
+    const version = this.version; // an edit made while the index is built makes it stale: built again next time
+    const cache = version === 0 ? this.indexCache : null;
     if (cache) {
       try {
         const hit = await cache.get(lang);
@@ -894,7 +895,7 @@ export class IfcModel {
           const { data, keys } = await unpackIndex(hit, () => this.#indexEntry());
           for (const o of data.values()) o['attr:Model'] = this.name; // the file may have been opened under another name
           for (const [id, o] of data) o[INDEX_ID] = id;
-          this._pindex = { version: this.version, lang, data, keys };
+          this._pindex = { version, lang, data, keys };
           this.#addCalcKeys(this._pindex);
           onProgress(1);
           return this._pindex;
@@ -1010,10 +1011,10 @@ export class IfcModel {
     } catch (e) { console.warn('layers', e); }
 
     onProgress(1);
-    this._pindex = { version: this.version, lang, data, keys };
+    this._pindex = { version, lang, data, keys };
     this.#addCalcKeys(this._pindex);
     // kept in the browser, in columns (fast to store and read back), without the calculated quantities
-    if (cache) packIndex(data, keys).then((packed) => cache.put(lang, packed)).catch((e) => console.warn('property index cache', e));
+    if (cache && this.version === version) packIndex(data, keys).then((packed) => cache.put(lang, packed)).catch((e) => console.warn('property index cache', e));
     return this._pindex;
   }
 
