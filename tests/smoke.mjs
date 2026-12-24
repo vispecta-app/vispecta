@@ -1121,6 +1121,24 @@ async function main() {
       sq && sq.calc.length > 0 && sq.blocked !== false && !sq.runOff && sqAdded.rows && sq.calc.every((n) => n in sqAdded.rows || /^Gross/.test(n))
         && (!sqVol || nearQ(sqAdded.rows[sqVol], sqAdded.calc.volume)) && (!sq.typed || sqAdded.rows[sq.typed] === 7) && sqAdded.inFile && JSON.stringify(sqUndone.rows) === JSON.stringify(sqBefore.rows) && JSON.stringify(sqRedone.rows) === JSON.stringify(sqAdded.rows),
       JSON.stringify({ sq, sqAdded, before: sqBefore?.rows, undone: sqUndone?.rows, redone: sqRedone?.rows }));
+    // a number read from the file (STEP text "167.") is written back by undo and redo
+    const realUndo = await page.evaluate(() => {
+      const m = window.onlineIfc.viewer.models.find((x) => x.name === 'Infra-Landscaping.ifc'), api = m.api, mid = m.modelID;
+      const ids = api.GetLineIDsWithType(mid, api.GetTypeCodeFromName('IFCPROPERTYSINGLEVALUE'));
+      let pid = null;
+      for (let i = 0; i < ids.size() && !pid; i++) { const p = api.GetLine(mid, ids.get(i), false); if (typeof p.NominalValue?._internalValue === 'string') pid = p.expressID; }
+      if (!pid) return null;
+      const val = () => api.GetLine(mid, pid, false).NominalValue?._representationValue;
+      const pos = m.editPos, before = val();
+      try {
+        m.setPropertyValue(pid, '12.5');
+        m.rewindEdits(pos); const undone = val();
+        m.rewindEdits(pos + 1); const redone = val();
+        m.rewindEdits(pos);
+        return { before, undone, redone };
+      } catch (e) { return { before, error: e.message }; }
+    });
+    check('undo and redo of an edited number read from the file', realUndo && realUndo.undone === realUndo.before && realUndo.redone === 12.5, JSON.stringify(realUndo));
     // the original file changed or synced on disk after it was opened: reads throw NotFoundError, so
     // IDS/Python, merge, split and save use the model in memory instead of failing
     const stale = await page.evaluate(async () => {
