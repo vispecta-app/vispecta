@@ -1038,6 +1038,21 @@ async function main() {
     const same = (a) => JSON.stringify(a) === JSON.stringify(cpSrc.rows);
     check('copy a property set to IfcProject and IfcSite (Pset_ warning shown)', cpWarn && same(cp.project) && same(cp.site) && cp.sites >= 1, `${cpSrc.pset}: ${JSON.stringify({ project: !!cp.project, site: !!cp.site, sites: cp.sites })}`);
     check('copy again merges; into another model; kept when saved and opened again', cp.again.merged === 1 && cp.again.created === 0 && cp.cross.created === 1 && cp.cross.rows === cpSrc.rows.length && same(cp.reopened), JSON.stringify({ again: cp.again, cross: cp.cross, reopened: !!cp.reopened }));
+    // a length copied from a model in mm to one in m is converted (5000 mm -> 5 m), not taken as 5000 m
+    const cpUnits = await page.evaluate(async () => {
+      const ms = window.onlineIfc.viewer.models.filter((x) => x.copyPropertySet && x.units?.LENGTHUNIT === 'mm');
+      if (ms.length < 2) return { why: 'two models in mm' };
+      const [src, dst] = ms, sPos = src.editPos, dPos = dst.editPos, units = dst.units;
+      src.addPropertySet([src.tree.expressID], 'Smoke units', [{ name: 'Span', type: 'IFCLENGTHMEASURE', value: '5000' }]);
+      const psetId = (await src.getElementData(src.tree.expressID)).sections.find((q) => q.psetName === 'Smoke units').psetId;
+      dst.units = { ...units, LENGTHUNIT: 'm' };
+      try {
+        dst.copyPropertySet({ model: src, psetId }, 'Smoke units', [dst.tree.expressID]);
+        const row = (await dst.getElementData(dst.tree.expressID)).sections.find((q) => q.psetName === 'Smoke units')?.rows.find((r) => r[0] === 'Span');
+        return { got: row?.[1] };
+      } finally { dst.units = units; dst.rewindEdits(dPos); src.rewindEdits(sPos); }
+    });
+    check('copy a property set to a model in other units: a length is converted', parseFloat(cpUnits.got) === 5 && / m$/.test(cpUnits.got), JSON.stringify(cpUnits));
     // ---------------------------------------------------------------- standard property set from a template, undo and redo (#343)
     await page.waitForSelector('#std-pset-btn');
     await page.click('#std-pset-btn');
