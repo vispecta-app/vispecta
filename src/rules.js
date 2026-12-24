@@ -59,7 +59,8 @@ function matcher(rule) {
     const key = ifKeyOf(rule.ifKey);
     // an "If property" without a value: the element has the property
     const re = any(rule.ifValue) ? null : glob(rule.ifValue);
-    tests.push((o) => { const v = o[key]; return v !== undefined && v !== '' && (!re || re.test(String(v))); });
+    // a number matches as written with a point or (Excel in most of Europe) a comma: 12.5 or 12,5
+    tests.push((o) => { const v = o[key]; return v !== undefined && v !== '' && (!re || re.test(String(v)) || (typeof v === 'number' && re.test(String(v).replace('.', ',')))); });
   }
   return (o) => tests.every((f) => f(o));
 }
