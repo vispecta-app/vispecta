@@ -76,7 +76,7 @@ This file is updated when a release is made, from the pull requests merged since
   DWG/DXF drawings ([#246](https://github.com/vispecta-app/vispecta/pull/246)).
 - **Python jobs** show in the corner with a progress bar ([#221](https://github.com/vispecta-app/vispecta/pull/221)).
 
-- **Standard quantity sets** (`Qto_*`) with calculated values ([#435](https://github.com/vispecta-app/vispecta/pull/435)); more detail in the railway sample: buildings, roads, basin, signalling and a construction site with a 4D schedule ([#438](https://github.com/vispecta-app/vispecta/pull/438)).
+- **Standard quantity sets** (`Qto_*`) with calculated values ([#435](https://github.com/vispecta-app/vispecta/pull/435)); more detail in the railway sample: buildings, roads, basin, signalling and a construction site with a 4D schedule ([#438](https://github.com/vispecta-app/vispecta/pull/438)). Construction machines in detail and the stormwater basin moved next to the stream with a reed belt, sediment forebay and overflow ([#455](https://github.com/vispecta-app/vispecta/pull/455)).
 
 ### Changed
 - **Menus:** an Export menu ([#308](https://github.com/vispecta-app/vispecta/pull/308)), grouped Tools/Export ([#395](https://github.com/vispecta-app/vispecta/pull/395)) and Alignment ([#288](https://github.com/vispecta-app/vispecta/pull/288)) menus.
@@ -130,6 +130,7 @@ This file is updated when a release is made, from the pull requests merged since
 - Undoing an edit of a number that came from the file (e.g. a length in a property set) failed and left the new value ([#436](https://github.com/vispecta-app/vispecta/pull/436)).
 - Drawings, profiles and DXF export ([#439](https://github.com/vispecta-app/vispecta/pull/439)); large models in the 3D view ([#440](https://github.com/vispecta-app/vispecta/pull/440)); phone and touch ([#441](https://github.com/vispecta-app/vispecta/pull/441)).
 - Projects, the property index, Excel CSV encoding, BCF snapshots and comments, units in standard property sets, saved clash results and COBie enumerations ([#442](https://github.com/vispecta-app/vispecta/pull/442), [#443](https://github.com/vispecta-app/vispecta/pull/443), [#444](https://github.com/vispecta-app/vispecta/pull/444), [#446](https://github.com/vispecta-app/vispecta/pull/446), [#448](https://github.com/vispecta-app/vispecta/pull/448), [#451](https://github.com/vispecta-app/vispecta/pull/451), [#452](https://github.com/vispecta-app/vispecta/pull/452)).
+- A save asked for while another ran was put off, so a change could be lost on closing the tab ([#454](https://github.com/vispecta-app/vispecta/pull/454)).
 
 ## 2026.12.02 – 14.12.2026
 
