@@ -1219,6 +1219,18 @@ async function main() {
     await page.check('#settings-viewcube');
     await page.keyboard.press('Escape');
     check('settings: stationing, cut outline, unit, theme and view cube in one dialog', set.fmt === fmt2 && set.outline === 'black' && set.unit === 'mm' && set.theme === 'dark' && set.cube && set.once && set.formats === 1, JSON.stringify(set));
+    // a rule without a kind writes into an existing property in its own value type (a length stays a length)
+    const keepType = await page.evaluate(async () => {
+      const m = window.onlineIfc.viewer.models.find((x) => x.setPropertyOnElements), id = m.tree.expressID, pos = m.editPos;
+      m.addPropertySet([id], 'Smoke kind', [{ name: 'Span', type: 'IFCLENGTHMEASURE', value: '5' }]);
+      await m.setPropertyOnElements([id], 'Smoke kind', 'Span', '7', '');
+      await m.setPropertyOnElements([id], 'Smoke kind', 'Added', 'x', '');
+      const rows = (await m.getElementData(id)).sections.find((q) => q.psetName === 'Smoke kind').rows.map((r) => r[2]?.valueType || '');
+      const raw = (await m.getElementData(id)).sections.find((q) => q.psetName === 'Smoke kind').rows.map((r) => r[2]?.raw);
+      m.rewindEdits(pos);
+      return { types: rows.join(), raw: raw.join() };
+    });
+    check('rule without a kind: an existing property keeps its value type, a new one is text', keepType.types === 'IFCLENGTHMEASURE,IFCLABEL' && keepType.raw === '7,x', JSON.stringify(keepType));
     await page.click('.tab[data-tab="models"]');
     await page.context().close();
 
