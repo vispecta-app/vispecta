@@ -6,6 +6,16 @@ try {
   document.documentElement.dataset.theme = th === 'dark' || th === 'light' ? th : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 } catch (e) { /* ignore */ }
 
+// iPhone/iPad Safari zooms the page in when a field with text under 16 px gets focus, and it stays zoomed
+// (toolbar and panels off the screen). maximum-scale stops that zoom; iOS still lets the user pinch-zoom,
+// and other systems are left alone because there it would block pinch-zoom.
+try {
+  if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    var vp = document.querySelector('meta[name="viewport"]');
+    if (vp && !/maximum-scale/.test(vp.content)) vp.content += ', maximum-scale=1';
+  }
+} catch (e) { /* ignore */ }
+
 // Phones land on the about page the first time; "Open Vispecta" there (?app) opens the viewer
 // and is remembered, so later visits open the viewer straight away. Installed apps, links
 // with a hash or a query and computers always open the viewer.
