@@ -1948,7 +1948,7 @@ async function main() {
     }
     await page2.evaluate(() => [...document.querySelectorAll('.plane-row.station')].at(-1).querySelector('.pl-head button:last-child').click());
     await page2.evaluate(() => document.querySelector('[data-action="drive-play"]').click());
-    await page2.waitForTimeout(300);
+    await page2.waitForFunction(() => document.querySelector('.tracker-label').hidden && document.querySelector('#station-input').value !== '12+215.000', null, { timeout: 5000 }).catch(() => {});
     const cab = await page2.evaluate(() => ({ label: document.querySelector('.tracker-label').hidden, st: document.querySelector('#station-input').value }));
     await page2.evaluate(() => document.querySelector('[data-action="drive-play"]').click());
     const nPl2 = await page2.evaluate(() => window.onlineIfc.viewer.planes.length);
