@@ -1708,6 +1708,17 @@ for j, v in enumerate(v_lamps):
     a_l = e_ - 0.35; z0_ = zr(v, CW1) + RB_FW; z1_ = z0_ + 8.0; ct_ = rb_sup if v_d0 < v < v_d1 else road
     el_m = element('IfcMember', f'Lighting column {j + 1} (8 m)', merge(cyl(P_rb(v, a_l, z0_), P_rb(v, a_l, z1_), 0.07, 10), cyl(P_rb(v, a_l, z1_), P_rb(v, a_l - 1.5, z1_ + 0.3), 0.04, 8)), ct_, st_lamp, 'POST')
     element('IfcLightFixture', f'Street light {j + 1} (LED, 40 W, class M4)', pbox(P_rb, v - 0.25, v + 0.25, a_l - 1.9, a_l - 1.3, z1_ + 0.22, z1_ + 0.34), ct_, st_lamp, 'POINTSOURCE')
+# road gullies along both kerbs of the approaches, 25 m apart between the lighting columns (assumed, no norm checked)
+st_gul = style('Gully grate (cast iron)', (0.25, 0.25, 0.27)); n_gul = 0
+for v in [v + 12.5 for v in v_lamps[:-1]]:
+    if v_d0 - 2.0 < v < v_d1 + 2.0 or not (V_R + 3.0 < v < V_L - 3.0):
+        continue
+    for a_g in (CW0 + 0.25, CW1 - 0.25):
+        z_g = zr(v, a_g)
+        element('IfcWasteTerminal', f'Road gully {n_gul + 1} (ø450, grate 400 × 400)', merge(pbox(P_rb, v - 0.20, v + 0.20, a_g - 0.20, a_g + 0.20, z_g - 0.10, z_g + 0.005),
+                cyl(P_rb(v, a_g, z_g - 1.10), P_rb(v, a_g, z_g - 0.10), 0.225, 12)), road, st_gul, 'GULLYSUMP', psets={'Vispecta_Roads': {'Grate_mm': '400 × 400', 'Depth_m': 1.10, **antaget}})
+        n_gul += 1
+print('road gullies', n_gul)
 # substructure: abutments (front wall, seat, back wall, wing walls, approach slab) and piers (two columns and a cap)
 def bearing(nm, v, a):
     z_ = zs(v, a) - rb_h(v) if abs(a) <= RB_CORE else None
