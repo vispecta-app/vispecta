@@ -4922,11 +4922,11 @@ ENDSEC;
       const bad = parseRules(parseCsv('Class;Property set;Property;Value;Kind\r\nIfcWall;P;;1;\r\nIfcWall;P;X;1;colour\r\nIfcWall;;Height;1;\r\n;;Tag;T1;\r\n'));
       const idx = { data: new Map([[1, { 'attr:Class': 'IfcSignal', 'attr:Name': 'Mast 12' }], [2, { 'attr:Class': 'IfcSign', 'attr:Name': 'Board', 'pset:P.S': 'EXISTING' }]]) };
       const m = matchRules(parseRules([['Class', 'Name', 'If property', 'If value', 'Property', 'Value'], ['ifcsign*', 'mast ??', '', '', 'Tag', 'x'], ['*', '', 'P.S', 'EXIST*', 'Tag', 'y'], ['', '', 'P.S', '', 'Tag', 'z']]).rules, idx);
+      const dec = matchRules(parseRules([['If property', 'If value', 'Property', 'Value'], ['P.L', '12,5', 'Tag', 'x']]).rules, { data: new Map([[1, { 'pset:P.L': 12.5 }], [2, { 'pset:P.L': 125 }]]) });
+      check('Rule table: "If value" 12,5 (decimal comma) matches the number 12.5', dec[0][1].join() === '1', JSON.stringify(dec[0][1]));
       check('Rule table: the template parses, bad rows are named by row number, class/name/property wildcards match (#331)',
         tpl.rules.length === 3 && !tpl.errors.length && bad.errors.map((e) => `${e.row}:${e.key}`).join() === '2:noProp,3:kind,4:attr' && bad.rules.length === 1
           && m.map(([, ids]) => ids.join('+')).join() === '1,2,2', JSON.stringify({ tpl: tpl.errors, bad: bad.errors, m: m.map(([, ids]) => ids) }));
-      const dec = matchRules(parseRules([['If property', 'If value', 'Property', 'Value'], ['P.L', '12,5', 'Tag', 'x']]).rules, { data: new Map([[1, { 'pset:P.L': 12.5 }], [2, { 'pset:P.L': 125 }]]) });
-      check('Rule table: "If value" 12,5 (decimal comma) matches the number 12.5', dec[0][1].join() === '1', JSON.stringify(dec[0][1]));
       const signs = await page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + [...(m.elementIds || [])].filter((i) => m.typeName(i) === 'IfcSign').length, 0));
       await page2.evaluate(() => document.querySelector('[data-action="rules"]').click());
       await page2.setInputFiles('#rules-file', { name: 'rules.csv', mimeType: 'text/csv', buffer: Buffer.from('Class;Name;If property;If value;Property set;Property;Value;Kind\r\nIfcSign;*;;;Pset_Smoke;Checked;yes;text\r\nIfcSign;;;;;Description;smoke rule;\r\nIfcSign;;;;Pset_Smoke;Height;abc;number\r\n') });
