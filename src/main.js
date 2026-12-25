@@ -549,7 +549,7 @@ function toggleMenu(btn) {
   const open = pop.hidden;
   closeMenus();
   if (!open) return;
-  if (pop.dataset.pop === 'view') { renderColorStyles(); renderRenderStyles(); renderBackgrounds(); renderLighting(); renderPresentation(); }
+  if (pop.dataset.pop === 'appearance') { renderColorStyles(); renderRenderStyles(); renderBackgrounds(); renderLighting(); renderPresentation(); }
   if (pop.dataset.pop === 'storeys') renderStoreyItems();
   const r = btn.getBoundingClientRect();
   pop.hidden = false;
