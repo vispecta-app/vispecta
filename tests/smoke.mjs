@@ -2911,24 +2911,25 @@ async function main() {
     check('railway sample: 9 models and a LAZ survey placed in map coordinates', rail.cloud === 'map', `terrain models: ${rail.terrain}`);
     // model groups by drag and drop: a card dragged onto "new group", then onto another group; by finger (touch)
     await page2.click('.tab[data-tab="models"]');
-    const cardOf = (name) => page2.locator('.model-card', { hasText: name }).first();
     const groupsBefore = await page2.evaluate(() => window.onlineIfc.state.modelGroups.length);
-    // the zone for a new group appears once the drag has begun
-    const src = await cardOf('07-Cables.ifc').locator('.mg-grip').boundingBox();
-    await page2.mouse.move(src.x + 4, src.y + 4);
-    await page2.mouse.down();
-    await page2.mouse.move(src.x + 30, src.y + 30, { steps: 5 });
-    await page2.evaluate(() => document.querySelector('.mg-new-drop').scrollIntoView({ block: 'center' }));
-    const zone = await page2.locator('.mg-new-drop').boundingBox();
-    await page2.mouse.move(zone.x + zone.width / 2, zone.y + zone.height / 2, { steps: 8 });
-    await page2.mouse.up();
+    // HTML drag and drop as the browser sends it, from inside the page: Playwright's mouse drag waits without a
+    // timeout for Chromium's "drag intercepted" event and hung the CI run for 30 min when it came late (busy software GL)
+    const htmlDrag = (from, to) => page2.evaluate(([f, tt]) => {
+      const card = [...document.querySelectorAll('.model-card')].find((c) => c.textContent.includes(f));
+      const dt = new DataTransfer(), ev = (el, type) => el.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+      ev(card.querySelector('.mg-grip'), 'dragstart');
+      const shown = getComputedStyle(document.querySelector('.mg-new-drop')).display !== 'none'; // the zone for a new group appears once the drag has begun
+      const target = tt ? [...document.querySelectorAll('.mgroup')].find((x) => x.textContent.includes(tt)).querySelector('.mg-head') : document.querySelector('.mg-new-drop');
+      ev(target, 'dragenter');
+      const accepted = !ev(target, 'dragover'); // the target calls preventDefault to take the drop
+      ev(target, 'drop');
+      ev(card, 'dragend');
+      return { shown, accepted };
+    }, [from, to]);
+    const dragNew = await htmlDrag('07-Cables.ifc', null);
     await page2.keyboard.press('Escape'); // the new group's name is being edited: keep the default
     const afterNew = await page2.evaluate(() => { const { viewer, state } = window.onlineIfc; const m = viewer.models.find((x) => x.name === '07-Cables.ifc'); const g = state.modelGroups.find((x) => x.id === m.groupId); return { groups: state.modelGroups.length, alone: g ? viewer.models.filter((x) => x.groupId === g.id).length : 0 }; });
-    const terrainGroup = page2.locator('.mgroup', { hasText: '08-Terrain.ifc' }).first();
-    const vp0 = page2.viewportSize();
-    await page2.setViewportSize({ width: vp0.width, height: 1800 }); // the sample's list is longer than the panel: keep card and target both on screen during the drag
-    await cardOf('07-Cables.ifc').dragTo(terrainGroup.locator('.mg-head'));
-    await page2.setViewportSize(vp0);
+    const dragMove = await htmlDrag('07-Cables.ifc', '08-Terrain.ifc');
     const afterMove = await page2.evaluate(() => { const { viewer } = window.onlineIfc; const a = viewer.models.find((x) => x.name === '07-Cables.ifc'), b = viewer.models.find((x) => x.name === '08-Terrain.ifc'); return a.groupId === b.groupId; });
     // touch: the grip followed by pointer events
     const touch = await page2.evaluate(() => {
@@ -2946,7 +2947,7 @@ async function main() {
       const a = viewer.models.find((x) => x.name === '07-Cables.ifc'), b = viewer.models.find((x) => x.name === '02-Track.ifc');
       return { lit, same: a.groupId === b.groupId };
     });
-    check('model groups by drag and drop: a new group from a dragged card, moved to another group, and by touch', afterNew.groups === groupsBefore + 1 && afterNew.alone === 1 && afterMove && touch.lit && touch.same, JSON.stringify({ groupsBefore, afterNew, afterMove, touch }));
+    check('model groups by drag and drop: a new group from a dragged card, moved to another group, and by touch', dragNew.shown && dragNew.accepted && dragMove.accepted && afterNew.groups === groupsBefore + 1 && afterNew.alone === 1 && afterMove && touch.lit && touch.same, JSON.stringify({ groupsBefore, dragNew, afterNew, dragMove, afterMove, touch }));
     // measuring snaps to the corners of a cut, and onto the cut face (a free section across the track, like "cut by face")
     await page2.waitForTimeout(3000); // the sample's opening camera move
     await page2.evaluate(async () => {
