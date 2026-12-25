@@ -87,7 +87,8 @@ export async function openFiles(files) {
 // - cbbt: the Chesapeake Bay Bridge-Tunnel test model from buildingSMART's community samples (MIT,
 //   synthetic, geometry from OpenStreetMap) – 26 MB, two alignments of 31 km (#41)
 // - rail: Vispecta's fictitious double-track railway after Banedanmark norms, one IFC file per
-//   discipline and a survey point cloud (LAZ in UTM coordinates), opened at the bridge
+//   discipline and a survey point cloud (LAZ in UTM coordinates), opened at the bridge; 19 is KIT's office
+//   building (IAI / KIT, unrestricted use, see the sample's README)
 const SAMPLES = {
   scene: {
     dir: 'samples/simple-scene/',
@@ -103,9 +104,10 @@ const SAMPLES = {
   rail: {
     dir: 'samples/double-track-railway/',
     files: ['01-Alignment', '02-Track', '03-Earthworks', '04-Drainage', '05-Bridge', '06-Overhead-line', '07-Cables', '08-Terrain', '09-Landscape',
-      '11-Power-line', '12-Road-bridge', '13-Geotechnics', '14-Utilities', '15-Breaklines', '16-Buildings', '17-Construction-site', '18-Signalling'],
+      '11-Power-line', '12-Road-bridge', '13-Geotechnics', '14-Utilities', '15-Breaklines', '16-Buildings', '17-Construction-site', '18-Signalling',
+      '19-Office-building'],
     clouds: ['10-Survey.laz'],
-    groups: [['samples.grpTrack', /^(0[1267]|18)-/], ['samples.grpCivil', /^(0[345]|1[245])-/], ['samples.grpLand', /^(0[89]|1[136])-/], ['samples.grpSite', /^17-/]],
+    groups: [['samples.grpTrack', /^(0[1267]|18)-/], ['samples.grpCivil', /^(0[345]|1[245])-/], ['samples.grpLand', /^(0[89]|1[136]|19)-/], ['samples.grpSite', /^17-/]],
     // the bridge at 12+195–12+215, from the north-west, a little above the line
     focus: { station: 12205, back: 28, side: 30, up: 9 },
   },

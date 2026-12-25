@@ -3,7 +3,7 @@
 A 1 km double-track ballasted railway (12+000 – 13+000) with a 20 m bridge over a stream and a deep cutting between anchored sheet pile walls at the far end, drawn up by
 Vispecta to show what an infrastructure model can hold. **Everything is fictitious**: the alignment,
 the terrain, the survey and the stream are generated, and values that the norms leave open are
-assumed and marked as such in the property sets. The surroundings (files 11–18) follow no norm: every value there is assumed. The model follows the Banedanmark norms below as
+assumed and marked as such in the property sets. The surroundings (files 11–19) follow no norm: every value there is assumed. The model follows the Banedanmark norms below as
 far as a simple model can; it is not a design and not checked by Banedanmark. Element names,
 property sets, soil layers and alignments are in English.
 
@@ -33,6 +33,7 @@ heights DVR90.
 | `16-Buildings.ifc` | Buildings beside the line (IfcBuilding with a storey each): two houses and a barn near the road bridge, and a railway technical building for signalling and telecom at 12+430; walls, ground slab, roof, windows and a door; a 4D schedule (IfcTask) for building the technical building |
 | `17-Construction-site.ifc` | The construction site at the technical building (temporary): a tower crane, an excavator, a dump truck, a wheel loader, three site huts and a site fence, with a 4D schedule (IfcTask CONSTRUCTION for the site setup, REMOVAL when the site is cleared), so *Tools ▸ Schedule (4D)* shows the construction phase |
 | `18-Signalling.ifc` | ETCS level 2 signalling without lineside signals: at three block boundaries (12+088, 12+500, 12+853) per track an ETCS stop marker board (IfcSignal; 700 × 700 blue board with rounded corners, a white edge and a white-edged yellow arrow pointing to the track, after EEIG ERTMS Users Group 06E068 / EN 16494; an ID plate above it, both held by two vertical rails clamped to a round post behind the board, on a flange and a concrete foundation, as on Danish lines), a Eurobalise group of two (IfcCommunicationsAppliance TRANSPONDER) and an axle counter (IfcSensor WHEELSENSOR); right-hand running |
+| `19-Office-building.ifc` | KIT's fictitious office building (IFC4, ArchiCAD 20) beside Banevej at 12+486–12+530: basement, three floors and a roof level with walls, slabs, windows, doors, stairs, spaces and simple furniture. Not made by Vispecta: see [Sources](#sources) |
 
 ## Norms
 
@@ -47,8 +48,18 @@ heights DVR90.
 | — | The cutting (wall type, distance, embedment, anchors, drainage) follows no norm: every value is assumed |
 | Sporteknik, GAB Spor bilag 0-1 | S99 sleeper 2500 × 300 × 206 mm, rail inclination 1:40 |
 
+## Sources
+
+`19-Office-building.ifc` is "Office Building" from the [KIT IFC Examples](https://www.ifcwiki.org/index.php?title=KIT_IFC_Examples)
+(`AC20-Institute-Var-2.ifc`, SHA-256 `cfb2124497b25d9a72101075e84be0feb44ff669cb1bd3251be11efebeea945c`), made by the
+Institute for Automation and Applied Informatics (IAI) / Karlsruhe Institute of Technology (KIT) "for unrestricted use"
+([terms](https://www.ifcwiki.org/index.php?title=Template:Example-Source)). Source: Institute for Automation and Applied
+Informatics (IAI) / Karlsruhe Institute of Technology (KIT). [`scripts/samples/make_kit_office.py`](../../../scripts/samples/make_kit_office.py)
+places it in the sample's map frame, translates its German names to English (offices named after people are numbered
+instead) and removes ArchiCAD's own property and quantity sets, the 2D plan symbols and 8 invalid virtual space boundaries; the geometry is unchanged.
+
 ## Licence
 
-The files in this folder are © 2026 Rasmus Roien Molbaek and licensed under
+The files in this folder, except `19-Office-building.ifc` (see [Sources](#sources)), are © 2026 Rasmus Roien Molbaek and licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): use, change and share them, also commercially,
 with a credit to Vispecta.
