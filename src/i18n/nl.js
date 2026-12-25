@@ -1846,6 +1846,8 @@ export default {
   'sv.cat.otherHelp': "Door IfcOpenShell gemeld zonder nadere categorie.",
   'sight.noApproach': "In deze rijrichting ligt er geen spoor vóór het doel (het ligt aan het begin of einde van het alignement): kies de andere richting.",
   'sight.notSeen': "Zelfs niet te zien vanaf het dichtstbijzijnde gecontroleerde punt ({d} vóór het doel, bij {station})",
+  'sight.signals': "Seinen in de modellen",
+  'sight.pickSignal': "Kies een sein …",
   'mg.dropNew': "Hier neerzetten voor een nieuwe groep",
   'mg.dragTitle': "Naar een groep slepen (of naar ‘nieuwe groep’)",
   'trk.check': "Controle",

@@ -1391,6 +1391,8 @@ export default {
   'sv.cat.otherHelp': "Von IfcOpenShell ohne nähere Kategorie gemeldet.",
   'sight.noApproach': "In dieser Fahrtrichtung gibt es kein Gleis vor dem Ziel (es liegt am Anfang oder Ende der Trasse): wählen Sie die andere Richtung.",
   'sight.notSeen': "Nicht einmal vom nächsten geprüften Punkt zu sehen ({d} vor dem Ziel, bei {station})",
+  'sight.signals': "Signale in den Modellen",
+  'sight.pickSignal': "Signal wählen …",
   'mg.dropNew': "Hier ablegen, um eine neue Gruppe anzulegen",
   'mg.dragTitle': "In eine Gruppe ziehen (oder auf „neue Gruppe“)",
   'trk.check': "Prüfung",
