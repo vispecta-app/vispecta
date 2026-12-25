@@ -1225,9 +1225,36 @@ for km_ in range(int(START_STATION), int(START_STATION + TOTAL1) + 1, 200):
 # Block boundaries mid-span near 12+090, 12+500 and 12+880: an ETCS stop marker board, a Eurobalise group of two
 # before it and an axle counter at it, per track. Right-hand running: track 2 runs towards rising stations, track 1
 # the other way; the boards stand outside the track, on the right of the running direction. All values assumed.
+def orient(pts, tris):   # turn every face of a convex solid outwards
+    c = [sum(p[i] for p in pts) / len(pts) for i in range(3)]; out = []
+    for t in tris:
+        A, B, C = (pts[i] for i in t)
+        u = [B[i] - A[i] for i in range(3)]; w = [C[i] - A[i] for i in range(3)]
+        nrm = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+        m = [(A[i] + B[i] + C[i]) / 3 - c[i] for i in range(3)]
+        out.append(t if sum(nrm[i] * m[i] for i in range(3)) >= 0 else (t[0], t[2], t[1]))
+    return pts, out
+def face_prism(F, poly, n0, n1):   # convex polygon (u, w) on a sign face, F(u, w, n) -> world point, between depths n0 and n1
+    k = len(poly); pts = [F(u, w, n0) for u, w in poly] + [F(u, w, n1) for u, w in poly]
+    tris = [(0, j, j + 1) for j in range(1, k - 1)] + [(k, k + j + 1, k + j) for j in range(1, k - 1)]
+    for j in range(k):
+        j2 = (j + 1) % k; tris += [(j, j2, j2 + k), (j, j2 + k, j + k)]
+    return orient(pts, tris)
+SEG7 = {'a': (0, 1, 1, 1), 'b': (1, 0.5, 1, 1), 'c': (1, 0, 1, 0.5), 'd': (0, 0, 1, 0), 'e': (0, 0, 0, 0.5), 'f': (0, 0.5, 0, 1), 'g': (0, 0.5, 1, 0.5)}
+GLYPH = {'0': 'abcdef', '3': 'abcdg', '5': 'acdfg', 'P': 'abefg'}
+def legend(F, text, h, wd, t, n0, n1):   # block letters of seven-segment strokes, centred at (0, 0)
+    gap = wd * 0.35; x0 = -(len(text) * wd + (len(text) - 1) * gap) / 2; out = []
+    for i, ch in enumerate(text):
+        ox = x0 + i * (wd + gap)
+        for sg_ in GLYPH[ch]:
+            u0, w0, u1, w1 = SEG7[sg_]
+            ua, ub = ox + min(u0, u1) * wd - t / 2, ox + max(u0, u1) * wd + t / 2
+            wa, wb = -h / 2 + min(w0, w1) * h - t / 2, -h / 2 + max(w0, w1) * h + t / 2
+            out.append(face_prism(F, [(ua, wa), (ub, wa), (ub, wb), (ua, wb)], n0, n1))
+    return out
 CUR[0] = '18-Sikring'
 antaget = {'Assumed': 'Fictitious example: all dimensions are assumed'}
-st_mb = style('ETCS marker board (blue with a yellow arrow)', (0.10, 0.25, 0.65)); st_bal = style('Eurobalise (yellow)', (0.95, 0.80, 0.10))
+st_mb = style('ETCS marker board (blue)', (0.12, 0.32, 0.85)); st_mbw = style('ETCS marker board (white)', (0.97, 0.97, 0.97)); st_mby = style('ETCS marker board (yellow)', (1.0, 0.90, 0.0)); st_bal = style('Eurobalise (yellow)', (0.95, 0.80, 0.10))
 st_ac = style('Axle counter (grey)', (0.35, 0.36, 0.38))
 BLOCKS = [min(((a + b) / 2 for a, b in zip(mast_s, mast_s[1:])), key=lambda m: abs(m - x)) for x in (90.0, 500.0, 880.0)]
 n_sig = 0
@@ -1237,10 +1264,18 @@ for s_b in BLOCKS:
         frb = frame(basis1, s_b); so = track_pt(s_b, c_, 0.0, 0.0)[1]
         v_b = c_ + sg * 3.2; zg = section(s_b, lambda v, s=s_b: terrain_at(s_b, v))['zp'](v_b)
         post = cyl(w3(frb, v_b, 0.0, zg - 0.8), w3(frb, v_b, 0.0, so + 3.0), 0.05, 8)
-        board = prism([(-0.25, -0.01), (0.25, -0.01), (0.25, 0.01), (-0.25, 0.01)], so + 2.35, so + 2.95, frb, v_b)
+        zc_mb = so + 2.65
+        Fb = lambda u, w, n, v_b=v_b, frb=frb, sg=sg, dirn=dirn, zc_mb=zc_mb: w3(frb, v_b - sg * u, -dirn * n, zc_mb + w)   # u towards the track, n towards the train
+        mm = lambda pts_: [((x - 350) / 1000, (y - 350) / 1000) for x, y in pts_]
+        board = face_prism(Fb, mm([(0, 0), (700, 0), (700, 700), (0, 700)]), -0.01, 0.01)
+        white = [face_prism(Fb, mm([(0, 235), (385, 235), (385, 465), (0, 465)]), 0.010, 0.013), face_prism(Fb, mm([(385, 35), (665, 350), (385, 665)]), 0.010, 0.013)]
+        yellow = [face_prism(Fb, mm([(0, 270), (420, 270), (420, 430), (0, 430)]), 0.013, 0.016), face_prism(Fb, mm([(420, 130), (616, 350), (420, 570)]), 0.013, 0.016)]
         element('IfcSignal', f'ETCS stop marker board {nm_}', merge(post, board), part_, st_mb, 'VISUAL', 'ETCSMARKERBOARD',
                 psets={'Vispecta_Signalling': {'System': 'ETCS level 2, baseline 3', 'Type': 'ETCS stop marker (block boundary)', 'Track': ti + 1,
-                                               'Direction': 'rising stations' if dirn > 0 else 'falling stations', 'DistanceToTrackCentre_m': 3.2, **antaget}})
+                                               'Direction': 'rising stations' if dirn > 0 else 'falling stations', 'DistanceToTrackCentre_m': 3.2, 'BoardSize_mm': '700 × 700',
+                                               'Design': 'EEIG ERTMS Users Group 06E068 figure 1 / EN 16494: blue board, yellow arrow with a white edge pointing to the track', **antaget}})
+        element('IfcSign', f'ETCS stop marker {nm_}: arrow (white edge)', merge(*white), part_, st_mbw, 'MARKER')
+        element('IfcSign', f'ETCS stop marker {nm_}: arrow (yellow)', merge(*yellow), part_, st_mby, 'MARKER')
         bal = []
         for d_ in (3.0, 6.0):   # the group lies before the board in the running direction, on the sleepers between the rails
             s_ = s_b - dirn * d_; fr_ = frame(basis1, s_); z_ = track_pt(s_, c_, 0.0, 0.0)[1] - 0.05
@@ -1517,6 +1552,79 @@ for side, sg in (('left', 1), ('right', -1)):
     element('IfcRailing', f'Boundary fence {side} (h = 1.20 m, wire on steel posts every 5 m), 3 m outside the ditch', merge(*parts_), part_sub, style('Fence (steel, galvanised)', (0.62, 0.64, 0.66)), 'FENCE',
             psets={'Vispecta_Earthworks': {'Height_m': 1.2, 'PostSpacing_m': STEP, 'DistanceOutsideDitch_m': 3.0, **antaget}})
 print('boundary fences: posts', n_fp)
+
+# ------------------------------------------------------------------ noise barriers past the houses at 12+700 (both sides)
+# Banedanmark, Anlægsmanual for Banedanmarks standardstøjskærme (November 2012) and its bilag A–H (standard barrier in
+# hot-dip galvanised steel):
+#  - 5.1.2: the inside of the screen elements at least 4.0 m from the track centre at the ground (4.40 m above 180 km/h);
+#    at least 1.0 m from live parts
+#  - 6.1: at most 2 m above the top of rail, curved towards the track; the elements on the outside of the posts so that
+#    they cover posts and foundations; a continuous fender along the top
+#  - 8.3.1: posts every 5 m; 2.5 m where the 1 m to OCS mast foundations, wells etc. cannot be kept
+#  - 5.2.1: green/white emergency-exit direction signs every 50–100 m, 1.50 m above SO
+#  - bilag B/C/E/F: 500 mm steel panels, the lowest at least 110 mm below the ground, curve R = 2700, absorbing
+#    cassettes (expanded metal, 75 mm mineral wool, 80 mm), posts on driven steel piles
+# Assumed: post centre 4.62 m from the track centre (absorber face 4.62 m: >= 4.0 m and clear of the cable trough), post
+# HE 160 B, pile ø219 × 4.0 m, curved part the top 1.0 m, the extent around the houses.
+CUR[0] = '03-Jord'
+NB_S0, NB_S1, NB_H, NB_CURVE, NB_R, NB_V = 645.0, 760.0, 2.00, 1.00, 2.70, 4.62
+st_nb = style('Noise barrier (hot-dip galvanised steel)', (0.66, 0.68, 0.70)); st_nba = style('Sound-absorbing cassette (expanded metal)', (0.52, 0.55, 0.57))
+st_exit = style('Emergency exit sign (green/white, luminous)', (0.10, 0.62, 0.30))
+nb_ps = {'Standard': 'Banedanmark, Anlægsmanual for Banedanmarks standardstøjskærme (November 2012) with bilag A–H, standard barrier in hot-dip galvanised steel',
+         'Height_above_top_of_rail_m': NB_H, 'DistanceTrackCentre_to_inside_m': NB_V, 'DistanceTrackCentre_min_m': 4.0, 'PostSpacing_m': 5.0, 'PanelHeight_mm': 500,
+         'TopCurveRadius_mm': 2700, 'Absorber': 'Expanded metal cassette, mineral wool 75 mm (80 mm)', 'LowestPanelBelowGround_mm': 110, 'Foundation': 'Driven steel pile',
+         'Assumed': 'Post centre 4.62 m from the track centre, post HE 160 B, pile ø219 × 4.0 m, curved part 1.0 m'}
+def nb_posts():   # every 5 m; a post within 1 m of an OCS mast foundation is replaced by two at half spacing
+    out = []
+    for p in [NB_S0 + 5.0 * j for j in range(int((NB_S1 - NB_S0) / 5.0) + 1)]:
+        dm = min(abs(p - m) for m in mast_s)
+        clear = math.hypot(dm, NB_V - (MAST_FACE + MAST_B / 2)) - FND_D / 2 - 0.08 >= 1.0
+        out += [p] if clear else [x for x in (p - 2.5, p + 2.5) if NB_S0 <= x <= NB_S1]
+    return sorted(set(out))
+NB_POSTS = nb_posts()
+n_nb = 0
+for side, sg, ti in (('left (track 1)', 1, 0), ('right (track 2)', -1, 1)):
+    def geo(x):   # post axis offset, ground and top level at station x; the curve bends towards the track
+        v0 = TRACKS[ti] + sg * NB_V; sc = section(x, lambda v, x=x: terrain_at(x, v))
+        return v0, sc['zp'](v0), track_pt(x, TRACKS[ti], 0, 0)[1] + NB_H
+    def curve(v0, z0, zt, off):   # the barrier line (vertical, then an arc R towards the track), shifted off outwards
+        zc0 = zt - NB_CURVE; pts_ = [(v0 + sg * off, z0), (v0 + sg * off, zc0)]
+        for j in range(1, 5):
+            a_ = math.asin(NB_CURVE / NB_R) * j / 4
+            pts_.append((v0 + sg * (off - NB_R * (1 - math.cos(a_))), zc0 + NB_R * math.sin(a_)))
+        return pts_
+    G = {x: geo(x) for x in NB_POSTS}
+    panels, absorb, posts, piles, fender, signs = [], [], [], [], [], []
+    for x0, x1 in zip(NB_POSTS, NB_POSTS[1:]):
+        (v0, zg0, zt0), (v1, zg1, zt1) = G[x0], G[x1]
+        f0, f1 = frame(basis1, x0), frame(basis1, x1)
+        cA, dA = curve(v0, zg0 - 0.15, zt0, 0.08), curve(v0, zg0 - 0.15, zt0, 0.16)   # panels on the outside of the posts
+        cB, dB = curve(v1, zg1 - 0.15, zt1, 0.08), curve(v1, zg1 - 0.15, zt1, 0.16)
+        for j in range(len(cA) - 1):
+            panels.append(gloft('p', [x0, x1], [f0, f1], [{'p': [cA[j], cA[j + 1], dA[j + 1], dA[j]]}, {'p': [cB[j], cB[j + 1], dB[j + 1], dB[j]]}]))
+        ab = lambda v_, zg_, zt_: [(v_, zg_ + 0.10), (v_ + sg * 0.08, zg_ + 0.10), (v_ + sg * 0.08, zt_ - NB_CURVE), (v_, zt_ - NB_CURVE)]
+        absorb.append(gloft('p', [x0 + 0.09, x1 - 0.09], [frame(basis1, x0 + 0.09), frame(basis1, x1 - 0.09)], [{'p': ab(v0, zg0, zt0)}, {'p': ab(v1, zg1, zt1)}]))
+        fender.append(cyl(world(f0, curve(v0, 0, zt0, 0.12)[-1][0], zt0 + 0.03), world(f1, curve(v1, 0, zt1, 0.12)[-1][0], zt1 + 0.03), 0.06, 8))
+    for x in NB_POSTS:   # posts (HE 160 B as a square tube of the same size) on driven piles
+        v0, zg, zt = G[x]; fr = frame(basis1, x); c_ = curve(v0, zg - 0.30, zt, 0.0)
+        posts += [cyl(world(fr, p_[0], p_[1]), world(fr, q_[0], q_[1]), 0.113, 4) for p_, q_ in zip(c_, c_[1:])]
+        piles.append(cyl(world(fr, v0, zg - 4.30), world(fr, v0, zg - 0.30), 0.11, 12))
+    for x in (NB_S0 + 30.0, NB_S1 - 30.0):   # exit direction signs on the track side, 1.50 m above SO (5.2.1)
+        v0, zg, zt = geo(x); zs = zt - NB_H + 1.50; vs_ = v0 - sg * 0.12
+        signs.append(gloft('p', [x - 0.20, x + 0.20], [frame(basis1, x - 0.20), frame(basis1, x + 0.20)],
+                           [{'p': [(vs_, zs - 0.10), (vs_ + sg * 0.02, zs - 0.10), (vs_ + sg * 0.02, zs + 0.10), (vs_, zs + 0.10)]}] * 2))
+    a_nb = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Noise barrier {side}, st. {START_STATION + NB_S0:.0f}–{START_STATION + NB_S1:.0f} (2.0 m above top of rail)', predefined_type='USERDEFINED')
+    a_nb.ObjectType = 'NOISEBARRIER'
+    run('geometry.edit_object_placement', product=a_nb); run('spatial.assign_container', products=[a_nb], relating_structure=part_sub); fagtag(a_nb)
+    run('pset.edit_pset', pset=run('pset.add_pset', product=a_nb, name='Vispecta_NoiseBarrier'), properties={**nb_ps, 'Side': side, 'Length_m': NB_S1 - NB_S0, 'Posts': len(NB_POSTS)})
+    place(a_nb, [element('IfcWall', f'Noise barrier {side}: steel panels 500 mm on the outside of the posts (curved top, R 2700)', merge(*panels), part_sub, st_nb, 'USERDEFINED', 'NOISEBARRIER'),
+                 element('IfcCovering', f'Noise barrier {side}: sound-absorbing cassettes on the track side', merge(*absorb), part_sub, st_nba, 'CLADDING'),
+                 element('IfcMember', f'Noise barrier {side}: posts HE 160 B every 5.0 m (2.5 m by the OCS masts)', merge(*posts), part_sub, st_nb, 'POST'),
+                 element('IfcMember', f'Noise barrier {side}: continuous top fender', merge(*fender), part_sub, st_nb, 'USERDEFINED', 'TOPFENDER'),
+                 element('IfcPile', f'Noise barrier {side}: driven steel piles ø219 × 4.0 m', merge(*piles), part_sub, st_nb, 'DRIVEN'),
+                 element('IfcSign', f'Noise barrier {side}: emergency exit direction signs (green/white, luminous), 1.50 m above SO', merge(*signs), part_sub, st_exit, 'PICTORAL')])
+    n_nb += len(NB_POSTS)
+print('noise barriers: posts', n_nb, 'at', NB_POSTS)
 
 # ------------------------------------------------------------------ buildings beside the line (two houses, a barn, a technical building)
 CUR[0] = '16-Bygninger'
@@ -1915,15 +2023,6 @@ def wheel(P, x, y, z0, r, w):
     return cyl(P(x, y - w / 2, z0 + r), P(x, y + w / 2, z0 + r), r, 12)
 st_steel = style('Machine steel (dark grey)', (0.22, 0.22, 0.24)); st_rod = style('Hydraulic piston rod (chrome)', (0.82, 0.83, 0.85))
 st_cabw = style('Truck cab (white)', (0.94, 0.94, 0.92)); st_load = style('Excavated soil (load)', (0.45, 0.36, 0.26))
-def orient(pts, tris):   # turn every face of a convex solid outwards
-    c = [sum(p[i] for p in pts) / len(pts) for i in range(3)]; out = []
-    for t in tris:
-        A, B, C = (pts[i] for i in t)
-        u = [B[i] - A[i] for i in range(3)]; w = [C[i] - A[i] for i in range(3)]
-        nrm = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
-        m = [(A[i] + B[i] + C[i]) / 3 - c[i] for i in range(3)]
-        out.append(t if sum(nrm[i] * m[i] for i in range(3)) >= 0 else (t[0], t[2], t[1]))
-    return pts, out
 def ext(P, poly, a0, a1, ax='y'):
     """A convex polygon extruded in local machine axes: ax 'y' = side profile (x, z), 'z' = plan (x, y), 'x' = cross-section (y, z)."""
     f = {'y': lambda u, w, t: P(u, t, w), 'z': lambda u, w, t: P(u, w, t), 'x': lambda u, w, t: P(t, u, w)}[ax]
@@ -2095,7 +2194,7 @@ print('construction site: elements', len(TASK_ELS['site']))
 
 # ------------------------------------------------------------------ traffic signs on the roads (Danish signs, assumed)
 CUR[0] = '12-Vejbro'
-st_sgn = style('Traffic sign (retroreflective)', (0.95, 0.95, 0.95)); st_sred = style('Traffic sign border (red)', (0.80, 0.10, 0.10)); st_sblue = style('Traffic sign (blue)', (0.10, 0.30, 0.70))
+st_sgn = style('Traffic sign (retroreflective)', (0.95, 0.95, 0.95)); st_sred = style('Traffic sign border (red)', (0.80, 0.10, 0.10)); st_sblue = style('Traffic sign (blue)', (0.10, 0.30, 0.70)); st_sblk = style('Traffic sign legend (black)', (0.05, 0.05, 0.05))
 def road_sign(name, base, face, kind, psets):
     """A sign on a post: base (x, y, z) on the ground, face a unit (dx, dy) towards the traffic, kind 'round' (red ring) or 'square' (blue)."""
     x, y, z = base; top = z + 2.2
@@ -2104,10 +2203,14 @@ def road_sign(name, base, face, kind, psets):
     if kind == 'round':
         ring = cyl(c_, (c_[0] + fx * 0.02, c_[1] + fy * 0.02, c_[2]), 0.30, 20); disc = cyl((c_[0] + fx * 0.021, c_[1] + fy * 0.021, c_[2]), (c_[0] + fx * 0.025, c_[1] + fy * 0.025, c_[2]), 0.24, 20)
         parts_ = [(ring, st_sred), (disc, st_sgn)]
+        F_ = lambda u, w, n: (c_[0] - fy * u + fx * n, c_[1] + fx * u + fy * n, c_[2] + w)
+        parts_.append((merge(*legend(F_, psets['Vispecta_Roads']['Text'], 0.24, 0.11, 0.035, 0.025, 0.028)), st_sblk))
     else:
         px, py = -fy, fx   # across the face
         q = [(c_[0] + px * dx_ + fx * 0.02, c_[1] + py * dx_ + fy * 0.02, c_[2] + dz_) for dx_, dz_ in ((-0.3, -0.3), (0.3, -0.3), (0.3, 0.3), (-0.3, 0.3))]
         parts_ = [((q + [(p[0] + fx * 0.01, p[1] + fy * 0.01, p[2]) for p in q], [(0, 1, 2), (0, 2, 3), (4, 6, 5), (4, 7, 6), (0, 4, 5), (0, 5, 1), (1, 5, 6), (1, 6, 2), (2, 6, 7), (2, 7, 3), (3, 7, 4), (3, 4, 0)]), st_sblue)]
+        F_ = lambda u, w, n: (c_[0] + px * u + fx * n, c_[1] + py * u + fy * n, c_[2] + w)
+        parts_.append((merge(*legend(F_, psets['Vispecta_Roads']['Text'], 0.40, 0.22, 0.07, 0.030, 0.033)), st_sgn))
     a_s = run('root.create_entity', ifc_class='IfcElementAssembly', name=name, predefined_type='USERDEFINED'); a_s.ObjectType = 'TRAFFICSIGN'
     run('geometry.edit_object_placement', product=a_s); run('spatial.assign_container', products=[a_s], relating_structure=road); fagtag(a_s)
     els_ = [element('IfcMember', f'{name}: post', post, road, st_post, 'POST')] + [element('IfcSign', f'{name}: plate {j + 1}', m_, road, st_, 'PICTORAL', psets=psets if j == 0 else None) for j, (m_, st_) in enumerate(parts_)]
