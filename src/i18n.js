@@ -1409,6 +1409,8 @@ const en = {
   'sv.cat.otherHelp': "Reported by IfcOpenShell without a closer category.",
   'sight.noApproach': "There is no track before the target in this direction of travel (it is at the start or end of the alignment): choose the other direction.",
   'sight.notSeen': "Not seen even at the nearest point checked ({d} before the target, at {station})",
+  'sight.signals': "Signals in the models",
+  'sight.pickSignal': "Choose a signal …",
   'trk.check': "Check",
   'trk.fails': "{n} element(s) outside the limits",
   'trk.noFails': "All elements within the limits",

@@ -77,6 +77,7 @@ This file is updated when a release is made, from the pull requests merged since
 - **Python jobs** show in the corner with a progress bar ([#221](https://github.com/vispecta-app/vispecta/pull/221)).
 
 - **Standard quantity sets** (`Qto_*`) with calculated values ([#435](https://github.com/vispecta-app/vispecta/pull/435)); more detail in the railway sample: buildings, roads, basin, signalling and a construction site with a 4D schedule ([#438](https://github.com/vispecta-app/vispecta/pull/438)). Construction machines in detail and the stormwater basin moved next to the stream with a reed belt, sediment forebay and overflow ([#455](https://github.com/vispecta-app/vispecta/pull/455)). Noise barriers after Banedanmark's standard past the houses, ETCS marker and road sign faces ([#456](https://github.com/vispecta-app/vispecta/pull/456)).
+- **Sight check:** the signals of the models (`IfcSignal`) in a list to pick the target from; the first is preselected when nothing is selected ([#457](https://github.com/vispecta-app/vispecta/pull/457)).
 
 ### Changed
 - **Menus:** an Export menu ([#308](https://github.com/vispecta-app/vispecta/pull/308)), grouped Tools/Export ([#395](https://github.com/vispecta-app/vispecta/pull/395)) and Alignment ([#288](https://github.com/vispecta-app/vispecta/pull/288)) menus.

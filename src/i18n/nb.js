@@ -1846,6 +1846,8 @@ export default {
   'sv.cat.otherHelp': "Rapportert av IfcOpenShell uten nærmere kategori.",
   'sight.noApproach': "Det er ikke noe spor før målet i denne kjøreretningen (det ligger ved starten eller slutten av linjeføringen): velg den andre retningen.",
   'sight.notSeen': "Ses ikke engang fra nærmeste kontrollerte punkt ({d} før målet, ved {station})",
+  'sight.signals': "Signaler i modellene",
+  'sight.pickSignal': "Velg et signal …",
   'mg.dropNew': "Slipp her for å lage en ny gruppe",
   'mg.dragTitle': "Dra til en gruppe (eller til «ny gruppe»)",
   'trk.check': "Kontroll",

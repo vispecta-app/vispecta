@@ -4196,6 +4196,21 @@ ENDSEC;
     const classesDrain = await page2.evaluate(() => [...window.onlineIfc.viewer.models.find((x) => x.name === '04-Drainage.ifc').classes.keys()]);
     const drain = await sight('04-Drainage.ifc', classesDrain.includes('IfcPipeSegment') ? 'IfcPipeSegment' : classesDrain[0]);
     check('sight check: a mast is seen on the approach, a buried drain is hidden by the ground', mast.rects > 5 && mast.h > 40 && mast.lines && /Seen without a break from [1-9]/.test(mast.text) && drain.blockers > 0 && /Not seen/.test(drain.text), JSON.stringify({ mast, drain, classesDrain }));
+    // the signals of the models in a list to pick the target from
+    const sigPick = await page2.evaluate(async () => {
+      document.querySelector('[data-action="sight"]').click();
+      const sel = document.querySelector('#sight-signal');
+      const out = { shown: !document.querySelector('#sight-signal-row').hidden, n: sel.options.length - 1 };
+      sel.value = '1';
+      sel.dispatchEvent(new Event('change'));
+      out.target = document.querySelector('#sight-target').textContent;
+      document.querySelector('#sight-range').value = '300';
+      document.querySelector('[data-action="sight-run"]').click();
+      return out;
+    });
+    await page2.waitForSelector('#sight-results .sight-strip', { timeout: 60000 });
+    await page2.evaluate(() => { document.querySelector('[data-action="sight-clear"]').click(); document.querySelector('#sight-dialog').close(); });
+    check('sight check: the signals of the models are listed and one picked from the list is checked', sigPick.shown && sigPick.n === 6 && /^IfcSignal – ETCS stop marker/.test(sigPick.target), JSON.stringify(sigPick));
     // a line without design segments or heights (a stand-in, removed again): a curve to the right is
     // reported as right (#191); the sight check stops with a message instead of an eye at Z = 0 (#190)
     await page2.evaluate(() => {

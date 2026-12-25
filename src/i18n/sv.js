@@ -1846,6 +1846,8 @@ export default {
   'sv.cat.otherHelp': "Rapporterat av IfcOpenShell utan närmare kategori.",
   'sight.noApproach': "Det finns inget spår före målet i denna färdriktning (det ligger vid linjeföringens början eller slut): välj den andra riktningen.",
   'sight.notSeen': "Syns inte ens från närmaste kontrollerade punkt ({d} före målet, vid {station})",
+  'sight.signals': "Signaler i modellerna",
+  'sight.pickSignal': "Välj en signal …",
   'mg.dropNew': "Släpp här för att skapa en ny grupp",
   'mg.dragTitle': "Dra till en grupp (eller till ”ny grupp”)",
   'trk.check': "Kontroll",
