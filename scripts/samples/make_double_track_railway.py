@@ -1241,7 +1241,12 @@ def face_prism(F, poly, n0, n1):   # convex polygon (u, w) on a sign face, F(u, 
         j2 = (j + 1) % k; tris += [(j, j2, j2 + k), (j, j2 + k, j + k)]
     return orient(pts, tris)
 SEG7 = {'a': (0, 1, 1, 1), 'b': (1, 0.5, 1, 1), 'c': (1, 0, 1, 0.5), 'd': (0, 0, 1, 0), 'e': (0, 0, 0, 0.5), 'f': (0, 0.5, 0, 1), 'g': (0, 0.5, 1, 0.5)}
-GLYPH = {'0': 'abcdef', '3': 'abcdg', '5': 'acdfg', 'P': 'abefg'}
+GLYPH = {'0': 'abcdef', '1': 'bc', '2': 'abdeg', '3': 'abcdg', '4': 'bcfg', '5': 'acdfg', '6': 'acdefg', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg', 'P': 'abefg', 'H': 'bcefg', 'b': 'cdefg', '-': 'g'}
+def rrect(w, h, r, cw=0.0, k=4):   # convex rounded rectangle (u, w), centred at (0, cw)
+    out = []
+    for cx, cy, a0 in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)):
+        out += [(cx + r * math.cos(math.radians(a0 + 90 * j / k)), cw + cy + r * math.sin(math.radians(a0 + 90 * j / k))) for j in range(k + 1)]
+    return out
 def legend(F, text, h, wd, t, n0, n1):   # block letters of seven-segment strokes, centred at (0, 0)
     gap = wd * 0.35; x0 = -(len(text) * wd + (len(text) - 1) * gap) / 2; out = []
     for i, ch in enumerate(text):
@@ -1254,7 +1259,7 @@ def legend(F, text, h, wd, t, n0, n1):   # block letters of seven-segment stroke
     return out
 CUR[0] = '18-Sikring'
 antaget = {'Assumed': 'Fictitious example: all dimensions are assumed'}
-st_mb = style('ETCS marker board (blue)', (0.12, 0.32, 0.85)); st_mbw = style('ETCS marker board (white)', (0.97, 0.97, 0.97)); st_mby = style('ETCS marker board (yellow)', (1.0, 0.90, 0.0)); st_bal = style('Eurobalise (yellow)', (0.95, 0.80, 0.10))
+st_mb = style('ETCS marker board (blue)', (0.12, 0.32, 0.85)); st_mbw = style('ETCS marker board (white)', (0.97, 0.97, 0.97)); st_mby = style('ETCS marker board (yellow)', (1.0, 0.90, 0.0)); st_mbk = style('ETCS marker ID legend (black)', (0.08, 0.08, 0.08)); st_bal = style('Eurobalise (yellow)', (0.95, 0.80, 0.10))
 st_ac = style('Axle counter (grey)', (0.35, 0.36, 0.38))
 BLOCKS = [min(((a + b) / 2 for a, b in zip(mast_s, mast_s[1:])), key=lambda m: abs(m - x)) for x in (90.0, 500.0, 880.0)]
 n_sig = 0
@@ -1263,19 +1268,33 @@ for s_b in BLOCKS:
         nm_ = f'track {ti + 1}, st. {START_STATION + s_b:.0f}'
         frb = frame(basis1, s_b); so = track_pt(s_b, c_, 0.0, 0.0)[1]
         v_b = c_ + sg * 3.2; zg = section(s_b, lambda v, s=s_b: terrain_at(s_b, v))['zp'](v_b)
-        post = cyl(w3(frb, v_b, 0.0, zg - 0.8), w3(frb, v_b, 0.0, so + 3.0), 0.05, 8)
         zc_mb = so + 2.65
         Fb = lambda u, w, n, v_b=v_b, frb=frb, sg=sg, dirn=dirn, zc_mb=zc_mb: w3(frb, v_b - sg * u, -dirn * n, zc_mb + w)   # u towards the track, n towards the train
         mm = lambda pts_: [((x - 350) / 1000, (y - 350) / 1000) for x, y in pts_]
-        board = face_prism(Fb, mm([(0, 0), (700, 0), (700, 700), (0, 700)]), -0.01, 0.01)
-        white = [face_prism(Fb, mm([(0, 235), (385, 235), (385, 465), (0, 465)]), 0.010, 0.013), face_prism(Fb, mm([(385, 35), (665, 350), (385, 665)]), 0.010, 0.013)]
-        yellow = [face_prism(Fb, mm([(0, 270), (420, 270), (420, 430), (0, 430)]), 0.013, 0.016), face_prism(Fb, mm([(420, 130), (616, 350), (420, 570)]), 0.013, 0.016)]
-        element('IfcSignal', f'ETCS stop marker board {nm_}', merge(post, board), part_, st_mb, 'VISUAL', 'ETCSMARKERBOARD',
-                psets={'Vispecta_Signalling': {'System': 'ETCS level 2, baseline 3', 'Type': 'ETCS stop marker (block boundary)', 'Track': ti + 1,
+        # As on Danish lines: rounded board with a white edge, the ID plate above it, both held by two vertical rails
+        # on the back clamped to a round post that stands behind the board on a flange and a concrete foundation
+        id_ = f'Hb-{11 + n_sig:03d}'; w_id = 0.35 + 0.03 + 0.085
+        board = face_prism(Fb, rrect(0.67, 0.67, 0.025), 0.010, 0.013)
+        white = [face_prism(Fb, rrect(0.70, 0.70, 0.035), -0.002, 0.010),
+                 face_prism(Fb, mm([(0, 235), (385, 235), (385, 465), (0, 465)]), 0.013, 0.016), face_prism(Fb, mm([(385, 35), (665, 350), (385, 665)]), 0.013, 0.016),
+                 face_prism(Fb, rrect(0.49, 0.16, 0.025, w_id), 0.010, 0.012)]
+        yellow = [face_prism(Fb, mm([(0, 270), (420, 270), (420, 430), (0, 430)]), 0.016, 0.019), face_prism(Fb, mm([(420, 130), (616, 350), (420, 570)]), 0.016, 0.019)]
+        Fid = lambda u, w, n, F=Fb: F(-u, w + w_id, n)   # +u points to the track, i.e. to the driver's left: mirror for the legend
+        id_txt = legend(Fid, id_, 0.10, 0.052, 0.016, 0.012, 0.014) + [face_prism(Fb, rrect(0.50, 0.17, 0.03, w_id), -0.002, 0.010)]   # dark edge of the plate
+        n_p = -0.032 - 0.045; w0 = zg + 0.15 - zc_mb
+        hold = [face_prism(Fb, [(u_ - 0.02, -0.33), (u_ + 0.02, -0.33), (u_ + 0.02, w_id + 0.07), (u_ - 0.02, w_id + 0.07)], -0.032, -0.002) for u_ in (-0.15, 0.15)]
+        hold += [face_prism(Fb, [(-0.17, w_ - 0.025), (0.17, w_ - 0.025), (0.17, w_ + 0.025), (-0.17, w_ + 0.025)], -0.125, -0.032) for w_ in (-0.22, 0.22, w_id)]
+        hold += [cyl(Fb(0, w0, n_p), Fb(0, w_id + 0.03, n_p), 0.045, 12), cyl(Fb(0, w0, n_p), Fb(0, w0 + 0.02, n_p), 0.12, 12)]
+        fnd = face_prism(Fb, [(-0.20, zg - 0.60 - zc_mb), (0.20, zg - 0.60 - zc_mb), (0.20, w0), (-0.20, w0)], n_p - 0.20, n_p + 0.20)
+        element('IfcSignal', f'ETCS stop marker board {nm_} ({id_})', board, part_, st_mb, 'VISUAL', 'ETCSMARKERBOARD',
+                psets={'Vispecta_Signalling': {'System': 'ETCS level 2, baseline 3', 'Type': 'ETCS stop marker (block boundary)', 'Track': ti + 1, 'Id': id_,
                                                'Direction': 'rising stations' if dirn > 0 else 'falling stations', 'DistanceToTrackCentre_m': 3.2, 'BoardSize_mm': '700 × 700',
-                                               'Design': 'EEIG ERTMS Users Group 06E068 figure 1 / EN 16494: blue board, yellow arrow with a white edge pointing to the track', **antaget}})
-        element('IfcSign', f'ETCS stop marker {nm_}: arrow (white edge)', merge(*white), part_, st_mbw, 'MARKER')
+                                               'Design': 'EEIG ERTMS Users Group 06E068 figure 1 / EN 16494: blue board, yellow arrow with a white edge pointing to the track; rounded corners, white edge, ID plate above and post behind as on Danish lines', **antaget}})
+        element('IfcSign', f'ETCS stop marker {nm_}: white edge, arrow edge and ID plate', merge(*white), part_, st_mbw, 'MARKER')
         element('IfcSign', f'ETCS stop marker {nm_}: arrow (yellow)', merge(*yellow), part_, st_mby, 'MARKER')
+        element('IfcSign', f'ETCS stop marker {nm_}: ID {id_} (legend and plate edge)', merge(*id_txt), part_, st_mbk, 'MARKER')
+        element('IfcMember', f'ETCS stop marker {nm_}: post, rails and clamps', merge(*hold), part_, st_post, 'POST')
+        element('IfcFooting', f'ETCS stop marker {nm_}: foundation', fnd, part_, st_fnd, 'PAD_FOOTING')
         bal = []
         for d_ in (3.0, 6.0):   # the group lies before the board in the running direction, on the sleepers between the rails
             s_ = s_b - dirn * d_; fr_ = frame(basis1, s_); z_ = track_pt(s_, c_, 0.0, 0.0)[1] - 0.05
