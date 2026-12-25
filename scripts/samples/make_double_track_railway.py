@@ -1519,61 +1519,77 @@ for side, sg in (('left', 1), ('right', -1)):
 print('boundary fences: posts', n_fp)
 
 # ------------------------------------------------------------------ noise barriers past the houses at 12+700 (both sides)
-# After Banedanmark's standard noise barrier in hot-dip galvanised steel (Anlægsmanual for standardstøjskærme, 2012,
-# bilag A–H): posts at 5.0 m (standard module), steel panels 500 mm high, a curved top (R = 2700), sound-absorbing
-# cassettes on the track side (expanded metal with 75 mm mineral wool, 80 mm), the lowest panel at least 110 mm below the
-# ground, posts on driven (vibrated) steel piles, a top fender; top 2.0 m above SO. Openings (b > 960 mm) are needed every
-# 300 m and insulating sections every 350 m at most, so these 115 m barriers have neither.
-# Assumed (not in the bilag that could be read): axis 0.25 m inside the cable bench edge (outside the cable trough),
-# post HE 160 B, pile ø219 × 4.0 m, curved part the top 1.0 m.
+# Banedanmark, Anlægsmanual for Banedanmarks standardstøjskærme (November 2012) and its bilag A–H (standard barrier in
+# hot-dip galvanised steel):
+#  - 5.1.2: the inside of the screen elements at least 4.0 m from the track centre at the ground (4.40 m above 180 km/h);
+#    at least 1.0 m from live parts
+#  - 6.1: at most 2 m above the top of rail, curved towards the track; the elements on the outside of the posts so that
+#    they cover posts and foundations; a continuous fender along the top
+#  - 8.3.1: posts every 5 m; 2.5 m where the 1 m to OCS mast foundations, wells etc. cannot be kept
+#  - 5.2.1: green/white emergency-exit direction signs every 50–100 m, 1.50 m above SO
+#  - bilag B/C/E/F: 500 mm steel panels, the lowest at least 110 mm below the ground, curve R = 2700, absorbing
+#    cassettes (expanded metal, 75 mm mineral wool, 80 mm), posts on driven steel piles
+# Assumed: post centre 4.62 m from the track centre (absorber face 4.62 m: >= 4.0 m and clear of the cable trough), post
+# HE 160 B, pile ø219 × 4.0 m, curved part the top 1.0 m, the extent around the houses.
 CUR[0] = '03-Jord'
-NB_S0, NB_S1, NB_H, NB_CURVE, NB_R = 645.0, 760.0, 2.00, 1.00, 2.70
+NB_S0, NB_S1, NB_H, NB_CURVE, NB_R, NB_V = 645.0, 760.0, 2.00, 1.00, 2.70, 4.62
 st_nb = style('Noise barrier (hot-dip galvanised steel)', (0.66, 0.68, 0.70)); st_nba = style('Sound-absorbing cassette (expanded metal)', (0.52, 0.55, 0.57))
-nb_ks = [k for k, x in enumerate(stations) if NB_S0 - 1e-6 <= x <= NB_S1 + 1e-6 and x % STEP < 1e-9]
-nb_ps = {'Standard': 'Banedanmark, Anlægsmanual for standardstøjskærme (2012), bilag A–H: standard noise barrier in hot-dip galvanised steel',
-         'Height_above_SO_m': NB_H, 'PostSpacing_m': 5.0, 'PanelHeight_mm': 500, 'TopCurveRadius_mm': 2700, 'Absorber': 'Expanded metal cassette, mineral wool 75 mm (80 mm)',
-         'LowestPanelBelowGround_mm': 110, 'Foundation': 'Driven steel pile', 'Assumed': 'Axis 0.25 m inside the cable bench edge, post HE 160 B, pile ø219 × 4.0 m, curved part 1.0 m'}
+st_exit = style('Emergency exit sign (green/white, luminous)', (0.10, 0.62, 0.30))
+nb_ps = {'Standard': 'Banedanmark, Anlægsmanual for Banedanmarks standardstøjskærme (November 2012) with bilag A–H, standard barrier in hot-dip galvanised steel',
+         'Height_above_top_of_rail_m': NB_H, 'DistanceTrackCentre_to_inside_m': NB_V, 'DistanceTrackCentre_min_m': 4.0, 'PostSpacing_m': 5.0, 'PanelHeight_mm': 500,
+         'TopCurveRadius_mm': 2700, 'Absorber': 'Expanded metal cassette, mineral wool 75 mm (80 mm)', 'LowestPanelBelowGround_mm': 110, 'Foundation': 'Driven steel pile',
+         'Assumed': 'Post centre 4.62 m from the track centre, post HE 160 B, pile ø219 × 4.0 m, curved part 1.0 m'}
+def nb_posts():   # every 5 m; a post within 1 m of an OCS mast foundation is replaced by two at half spacing
+    out = []
+    for p in [NB_S0 + 5.0 * j for j in range(int((NB_S1 - NB_S0) / 5.0) + 1)]:
+        dm = min(abs(p - m) for m in mast_s)
+        clear = math.hypot(dm, NB_V - (MAST_FACE + MAST_B / 2)) - FND_D / 2 - 0.08 >= 1.0
+        out += [p] if clear else [x for x in (p - 2.5, p + 2.5) if NB_S0 <= x <= NB_S1]
+    return sorted(set(out))
+NB_POSTS = nb_posts()
 n_nb = 0
 for side, sg, ti in (('left (track 1)', 1, 0), ('right (track 2)', -1, 1)):
-    def geo(k):   # axis offset, ground and top level at station index k; the curve bends towards the track
-        v0 = secs[k]['edges'][0 if sg > 0 else 1] - sg * 0.25
-        zg = secs[k]['zp'](v0); zt = track_pt(stations[k], TRACKS[ti], 0, 0)[1] + NB_H
-        return v0, zg, zt
-    def curve(v0, z0, zt, off):   # points of the barrier line (vertical, then an arc R towards the track), shifted off towards the track
-        zc0 = zt - NB_CURVE; pts_ = [(v0 - sg * off, z0), (v0 - sg * off, zc0)]
+    def geo(x):   # post axis offset, ground and top level at station x; the curve bends towards the track
+        v0 = TRACKS[ti] + sg * NB_V; sc = section(x, lambda v, x=x: terrain_at(x, v))
+        return v0, sc['zp'](v0), track_pt(x, TRACKS[ti], 0, 0)[1] + NB_H
+    def curve(v0, z0, zt, off):   # the barrier line (vertical, then an arc R towards the track), shifted off outwards
+        zc0 = zt - NB_CURVE; pts_ = [(v0 + sg * off, z0), (v0 + sg * off, zc0)]
         for j in range(1, 5):
             a_ = math.asin(NB_CURVE / NB_R) * j / 4
-            pts_.append((v0 - sg * (off + NB_R * (1 - math.cos(a_))), zc0 + NB_R * math.sin(a_)))
+            pts_.append((v0 + sg * (off - NB_R * (1 - math.cos(a_))), zc0 + NB_R * math.sin(a_)))
         return pts_
-    panels, absorb, posts, piles, fender = [], [], [], [], []
-    for k0, k1 in zip(nb_ks, nb_ks[1:]):
-        g0, g1 = geo(k0), geo(k1); fr0, fr1 = frames[k0], frames[k1]
-        cA, dA = curve(g0[0], g0[1] - 0.15, g0[2], -0.04), curve(g0[0], g0[1] - 0.15, g0[2], 0.04)
-        cB, dB = curve(g1[0], g1[1] - 0.15, g1[2], -0.04), curve(g1[0], g1[1] - 0.15, g1[2], 0.04)
-        for j in range(len(cA) - 1):   # one slab per straight piece of the section line
-            panels.append(gloft('p', [stations[k0] + 0.08, stations[k1] - 0.08], [frame(basis1, stations[k0] + 0.08), frame(basis1, stations[k1] - 0.08)],
-                                [{'p': [cA[j], cA[j + 1], dA[j + 1], dA[j]]}, {'p': [cB[j], cB[j + 1], dB[j + 1], dB[j]]}]))
-        za0, za1 = g0[1] + 0.10, g0[2] - NB_CURVE; zb0, zb1 = g1[1] + 0.10, g1[2] - NB_CURVE
-        v0a, v0b = g0[0] - sg * 0.04, g1[0] - sg * 0.04
-        absorb.append(gloft('p', [stations[k0] + 0.10, stations[k1] - 0.10], [frame(basis1, stations[k0] + 0.10), frame(basis1, stations[k1] - 0.10)],
-                            [{'p': [(v0a, za0), (v0a - sg * 0.08, za0), (v0a - sg * 0.08, za1), (v0a, za1)]}, {'p': [(v0b, zb0), (v0b - sg * 0.08, zb0), (v0b - sg * 0.08, zb1), (v0b, zb1)]}]))
-        fender.append(cyl(world(fr0, curve(g0[0], 0, g0[2], 0.0)[-1][0], g0[2] + 0.03),
-                          world(fr1, curve(g1[0], 0, g1[2], 0.0)[-1][0], g1[2] + 0.03), 0.05, 8))
-    for k in nb_ks:   # posts (HE 160 B as a square tube of the same size) on driven piles
-        v0, zg, zt = geo(k); fr = frames[k]; c_ = curve(v0, zg - 0.30, zt, 0.0)
-        posts += [cyl(world(fr, a[0], a[1]), world(fr, b[0], b[1] + (0.03 if b is c_[-1] else 0.0)), 0.113, 4) for a, b in zip(c_, c_[1:])]
+    G = {x: geo(x) for x in NB_POSTS}
+    panels, absorb, posts, piles, fender, signs = [], [], [], [], [], []
+    for x0, x1 in zip(NB_POSTS, NB_POSTS[1:]):
+        (v0, zg0, zt0), (v1, zg1, zt1) = G[x0], G[x1]
+        f0, f1 = frame(basis1, x0), frame(basis1, x1)
+        cA, dA = curve(v0, zg0 - 0.15, zt0, 0.08), curve(v0, zg0 - 0.15, zt0, 0.16)   # panels on the outside of the posts
+        cB, dB = curve(v1, zg1 - 0.15, zt1, 0.08), curve(v1, zg1 - 0.15, zt1, 0.16)
+        for j in range(len(cA) - 1):
+            panels.append(gloft('p', [x0, x1], [f0, f1], [{'p': [cA[j], cA[j + 1], dA[j + 1], dA[j]]}, {'p': [cB[j], cB[j + 1], dB[j + 1], dB[j]]}]))
+        ab = lambda v_, zg_, zt_: [(v_, zg_ + 0.10), (v_ + sg * 0.08, zg_ + 0.10), (v_ + sg * 0.08, zt_ - NB_CURVE), (v_, zt_ - NB_CURVE)]
+        absorb.append(gloft('p', [x0 + 0.09, x1 - 0.09], [frame(basis1, x0 + 0.09), frame(basis1, x1 - 0.09)], [{'p': ab(v0, zg0, zt0)}, {'p': ab(v1, zg1, zt1)}]))
+        fender.append(cyl(world(f0, curve(v0, 0, zt0, 0.12)[-1][0], zt0 + 0.03), world(f1, curve(v1, 0, zt1, 0.12)[-1][0], zt1 + 0.03), 0.06, 8))
+    for x in NB_POSTS:   # posts (HE 160 B as a square tube of the same size) on driven piles
+        v0, zg, zt = G[x]; fr = frame(basis1, x); c_ = curve(v0, zg - 0.30, zt, 0.0)
+        posts += [cyl(world(fr, p_[0], p_[1]), world(fr, q_[0], q_[1]), 0.113, 4) for p_, q_ in zip(c_, c_[1:])]
         piles.append(cyl(world(fr, v0, zg - 4.30), world(fr, v0, zg - 0.30), 0.11, 12))
-    a_nb = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Noise barrier {side}, st. {START_STATION + NB_S0:.0f}–{START_STATION + NB_S1:.0f} (h = 2.0 m above SO)', predefined_type='USERDEFINED')
+    for x in (NB_S0 + 30.0, NB_S1 - 30.0):   # exit direction signs on the track side, 1.50 m above SO (5.2.1)
+        v0, zg, zt = geo(x); zs = zt - NB_H + 1.50; vs_ = v0 - sg * 0.12
+        signs.append(gloft('p', [x - 0.20, x + 0.20], [frame(basis1, x - 0.20), frame(basis1, x + 0.20)],
+                           [{'p': [(vs_, zs - 0.10), (vs_ + sg * 0.02, zs - 0.10), (vs_ + sg * 0.02, zs + 0.10), (vs_, zs + 0.10)]}] * 2))
+    a_nb = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Noise barrier {side}, st. {START_STATION + NB_S0:.0f}–{START_STATION + NB_S1:.0f} (2.0 m above top of rail)', predefined_type='USERDEFINED')
     a_nb.ObjectType = 'NOISEBARRIER'
     run('geometry.edit_object_placement', product=a_nb); run('spatial.assign_container', products=[a_nb], relating_structure=part_sub); fagtag(a_nb)
-    run('pset.edit_pset', pset=run('pset.add_pset', product=a_nb, name='Vispecta_NoiseBarrier'), properties={**nb_ps, 'Side': side, 'Length_m': NB_S1 - NB_S0})
-    place(a_nb, [element('IfcWall', f'Noise barrier {side}: steel panels 500 mm (curved top, R 2700)', merge(*panels), part_sub, st_nb, 'USERDEFINED', 'NOISEBARRIER'),
+    run('pset.edit_pset', pset=run('pset.add_pset', product=a_nb, name='Vispecta_NoiseBarrier'), properties={**nb_ps, 'Side': side, 'Length_m': NB_S1 - NB_S0, 'Posts': len(NB_POSTS)})
+    place(a_nb, [element('IfcWall', f'Noise barrier {side}: steel panels 500 mm on the outside of the posts (curved top, R 2700)', merge(*panels), part_sub, st_nb, 'USERDEFINED', 'NOISEBARRIER'),
                  element('IfcCovering', f'Noise barrier {side}: sound-absorbing cassettes on the track side', merge(*absorb), part_sub, st_nba, 'CLADDING'),
-                 element('IfcMember', f'Noise barrier {side}: posts HE 160 B every 5.0 m', merge(*posts), part_sub, st_nb, 'POST'),
-                 element('IfcMember', f'Noise barrier {side}: top fender', merge(*fender), part_sub, st_nb, 'USERDEFINED', 'TOPFENDER'),
-                 element('IfcPile', f'Noise barrier {side}: driven steel piles ø219 × 4.0 m', merge(*piles), part_sub, st_nb, 'DRIVEN')])
-    n_nb += len(nb_ks)
-print('noise barriers: posts', n_nb)
+                 element('IfcMember', f'Noise barrier {side}: posts HE 160 B every 5.0 m (2.5 m by the OCS masts)', merge(*posts), part_sub, st_nb, 'POST'),
+                 element('IfcMember', f'Noise barrier {side}: continuous top fender', merge(*fender), part_sub, st_nb, 'USERDEFINED', 'TOPFENDER'),
+                 element('IfcPile', f'Noise barrier {side}: driven steel piles ø219 × 4.0 m', merge(*piles), part_sub, st_nb, 'DRIVEN'),
+                 element('IfcSign', f'Noise barrier {side}: emergency exit direction signs (green/white, luminous), 1.50 m above SO', merge(*signs), part_sub, st_exit, 'PICTORAL')])
+    n_nb += len(NB_POSTS)
+print('noise barriers: posts', n_nb, 'at', NB_POSTS)
 
 # ------------------------------------------------------------------ buildings beside the line (two houses, a barn, a technical building)
 CUR[0] = '16-Bygninger'
