@@ -1518,6 +1518,63 @@ for side, sg in (('left', 1), ('right', -1)):
             psets={'Vispecta_Earthworks': {'Height_m': 1.2, 'PostSpacing_m': STEP, 'DistanceOutsideDitch_m': 3.0, **antaget}})
 print('boundary fences: posts', n_fp)
 
+# ------------------------------------------------------------------ noise barriers past the houses at 12+700 (both sides)
+# After Banedanmark's standard noise barrier in hot-dip galvanised steel (Anlægsmanual for standardstøjskærme, 2012,
+# bilag A–H): posts at 5.0 m (standard module), steel panels 500 mm high, a curved top (R = 2700), sound-absorbing
+# cassettes on the track side (expanded metal with 75 mm mineral wool, 80 mm), the lowest panel at least 110 mm below the
+# ground, posts on driven (vibrated) steel piles, a top fender; top 2.0 m above SO. Openings (b > 960 mm) are needed every
+# 300 m and insulating sections every 350 m at most, so these 115 m barriers have neither.
+# Assumed (not in the bilag that could be read): axis 0.25 m inside the cable bench edge (outside the cable trough),
+# post HE 160 B, pile ø219 × 4.0 m, curved part the top 1.0 m.
+CUR[0] = '03-Jord'
+NB_S0, NB_S1, NB_H, NB_CURVE, NB_R = 645.0, 760.0, 2.00, 1.00, 2.70
+st_nb = style('Noise barrier (hot-dip galvanised steel)', (0.66, 0.68, 0.70)); st_nba = style('Sound-absorbing cassette (expanded metal)', (0.52, 0.55, 0.57))
+nb_ks = [k for k, x in enumerate(stations) if NB_S0 - 1e-6 <= x <= NB_S1 + 1e-6 and x % STEP < 1e-9]
+nb_ps = {'Standard': 'Banedanmark, Anlægsmanual for standardstøjskærme (2012), bilag A–H: standard noise barrier in hot-dip galvanised steel',
+         'Height_above_SO_m': NB_H, 'PostSpacing_m': 5.0, 'PanelHeight_mm': 500, 'TopCurveRadius_mm': 2700, 'Absorber': 'Expanded metal cassette, mineral wool 75 mm (80 mm)',
+         'LowestPanelBelowGround_mm': 110, 'Foundation': 'Driven steel pile', 'Assumed': 'Axis 0.25 m inside the cable bench edge, post HE 160 B, pile ø219 × 4.0 m, curved part 1.0 m'}
+n_nb = 0
+for side, sg, ti in (('left (track 1)', 1, 0), ('right (track 2)', -1, 1)):
+    def geo(k):   # axis offset, ground and top level at station index k; the curve bends towards the track
+        v0 = secs[k]['edges'][0 if sg > 0 else 1] - sg * 0.25
+        zg = secs[k]['zp'](v0); zt = track_pt(stations[k], TRACKS[ti], 0, 0)[1] + NB_H
+        return v0, zg, zt
+    def curve(v0, z0, zt, off):   # points of the barrier line (vertical, then an arc R towards the track), shifted off towards the track
+        zc0 = zt - NB_CURVE; pts_ = [(v0 - sg * off, z0), (v0 - sg * off, zc0)]
+        for j in range(1, 5):
+            a_ = math.asin(NB_CURVE / NB_R) * j / 4
+            pts_.append((v0 - sg * (off + NB_R * (1 - math.cos(a_))), zc0 + NB_R * math.sin(a_)))
+        return pts_
+    panels, absorb, posts, piles, fender = [], [], [], [], []
+    for k0, k1 in zip(nb_ks, nb_ks[1:]):
+        g0, g1 = geo(k0), geo(k1); fr0, fr1 = frames[k0], frames[k1]
+        cA, dA = curve(g0[0], g0[1] - 0.15, g0[2], -0.04), curve(g0[0], g0[1] - 0.15, g0[2], 0.04)
+        cB, dB = curve(g1[0], g1[1] - 0.15, g1[2], -0.04), curve(g1[0], g1[1] - 0.15, g1[2], 0.04)
+        for j in range(len(cA) - 1):   # one slab per straight piece of the section line
+            panels.append(gloft('p', [stations[k0] + 0.08, stations[k1] - 0.08], [frame(basis1, stations[k0] + 0.08), frame(basis1, stations[k1] - 0.08)],
+                                [{'p': [cA[j], cA[j + 1], dA[j + 1], dA[j]]}, {'p': [cB[j], cB[j + 1], dB[j + 1], dB[j]]}]))
+        za0, za1 = g0[1] + 0.10, g0[2] - NB_CURVE; zb0, zb1 = g1[1] + 0.10, g1[2] - NB_CURVE
+        v0a, v0b = g0[0] - sg * 0.04, g1[0] - sg * 0.04
+        absorb.append(gloft('p', [stations[k0] + 0.10, stations[k1] - 0.10], [frame(basis1, stations[k0] + 0.10), frame(basis1, stations[k1] - 0.10)],
+                            [{'p': [(v0a, za0), (v0a - sg * 0.08, za0), (v0a - sg * 0.08, za1), (v0a, za1)]}, {'p': [(v0b, zb0), (v0b - sg * 0.08, zb0), (v0b - sg * 0.08, zb1), (v0b, zb1)]}]))
+        fender.append(cyl(world(fr0, curve(g0[0], 0, g0[2], 0.0)[-1][0], g0[2] + 0.03),
+                          world(fr1, curve(g1[0], 0, g1[2], 0.0)[-1][0], g1[2] + 0.03), 0.05, 8))
+    for k in nb_ks:   # posts (HE 160 B as a square tube of the same size) on driven piles
+        v0, zg, zt = geo(k); fr = frames[k]; c_ = curve(v0, zg - 0.30, zt, 0.0)
+        posts += [cyl(world(fr, a[0], a[1]), world(fr, b[0], b[1] + (0.03 if b is c_[-1] else 0.0)), 0.113, 4) for a, b in zip(c_, c_[1:])]
+        piles.append(cyl(world(fr, v0, zg - 4.30), world(fr, v0, zg - 0.30), 0.11, 12))
+    a_nb = run('root.create_entity', ifc_class='IfcElementAssembly', name=f'Noise barrier {side}, st. {START_STATION + NB_S0:.0f}–{START_STATION + NB_S1:.0f} (h = 2.0 m above SO)', predefined_type='USERDEFINED')
+    a_nb.ObjectType = 'NOISEBARRIER'
+    run('geometry.edit_object_placement', product=a_nb); run('spatial.assign_container', products=[a_nb], relating_structure=part_sub); fagtag(a_nb)
+    run('pset.edit_pset', pset=run('pset.add_pset', product=a_nb, name='Vispecta_NoiseBarrier'), properties={**nb_ps, 'Side': side, 'Length_m': NB_S1 - NB_S0})
+    place(a_nb, [element('IfcWall', f'Noise barrier {side}: steel panels 500 mm (curved top, R 2700)', merge(*panels), part_sub, st_nb, 'USERDEFINED', 'NOISEBARRIER'),
+                 element('IfcCovering', f'Noise barrier {side}: sound-absorbing cassettes on the track side', merge(*absorb), part_sub, st_nba, 'CLADDING'),
+                 element('IfcMember', f'Noise barrier {side}: posts HE 160 B every 5.0 m', merge(*posts), part_sub, st_nb, 'POST'),
+                 element('IfcMember', f'Noise barrier {side}: top fender', merge(*fender), part_sub, st_nb, 'USERDEFINED', 'TOPFENDER'),
+                 element('IfcPile', f'Noise barrier {side}: driven steel piles ø219 × 4.0 m', merge(*piles), part_sub, st_nb, 'DRIVEN')])
+    n_nb += len(nb_ks)
+print('noise barriers: posts', n_nb)
+
 # ------------------------------------------------------------------ buildings beside the line (two houses, a barn, a technical building)
 CUR[0] = '16-Bygninger'
 def building(name, use, s_c, v_c, L, W, h_e, pitch, wall_rgb, roof_rgb, windows, door_side=1):
