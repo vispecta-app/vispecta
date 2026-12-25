@@ -70,7 +70,7 @@ export function renderAreaChip() {
     ...workAreas.map((w, i) => h('option', { value: String(i), text: t('area.named', { name: w.name }) })),
     active ? h('optgroup', { label: active.name },
       h('option', { value: 'rename', text: t('area.rename') }),
-      h('option', { value: 'delete', text: t('area.delete') })) : null,
+      h('option', { value: 'delete', text: t('area.delete') })) : '',
   );
   chip.value = active ? String(workAreas.indexOf(active)) : '';
 }

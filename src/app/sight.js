@@ -13,6 +13,7 @@ import { csvField } from '../csv.js';
 const KEY = 'vispecta.sight';
 let target = null; // [{model, id}]
 let result = null, lastAl = null;
+let signals = []; // [{model, id}] the IfcSignal elements of the visible models, for the list
 const lines = new THREE.Group();
 lines.name = 'sight lines';
 viewer.scene.add(lines);
@@ -34,6 +35,11 @@ export function openSightDialog() {
   if (!$('#sight-exclude').value) $('#sight-exclude').value = s.exclude || SIGHT_EXCLUDE;
   if (s.direction) $('#sight-dir').value = s.direction;
   if (!target) useSelection(true);
+  signals = viewer.models.filter((m) => m.visible).flatMap((m) => (m.classes?.get('IfcSignal') || []).map((id) => ({ model: m, id })))
+    .sort((a, b) => a.model.label(a.id).localeCompare(b.model.label(b.id), undefined, { numeric: true }));
+  if (!target && signals.length) target = [signals[0]]; // nothing selected: the first signal is the target
+  $('#sight-signal-row').hidden = !signals.length;
+  $('#sight-signal').replaceChildren(h('option', { value: '', text: t('sight.pickSignal') }), ...signals.map((x, i) => h('option', { value: String(i), text: x.model.label(x.id) })));
   renderTarget();
   renderResult();
   $('#sight-dialog').showModal();
@@ -48,6 +54,8 @@ function useSelection(quiet = false) {
 }
 
 function renderTarget() {
+  const i = target?.length === 1 ? signals.findIndex((x) => x.model === target[0].model && x.id === target[0].id) : -1;
+  $('#sight-signal').value = i < 0 ? '' : String(i);
   $('#sight-target').textContent = target?.length ? `${nameOf(target[0])}${target.length > 1 ? ` (+${target.length - 1})` : ''}` : t('sight.noTarget');
 }
 
@@ -159,7 +167,7 @@ function csv() {
     const b = x.blocker;
     rows.push([String(x.dist).replace('.', decimalSign()), formatStation(x.station), Math.round(x.seen * 100), b ? q(b.model.typeName(b.id)) : '', b ? q(b.model.label(b.id)) : '', b ? q(guidOf(b.model, b.id) || '') : ''].join(';'));
   }
-  download(`sight-${formatStation(r.station).replace(/[^\w.+-]/g, '_')}.csv`, `${rows.join('\n')}\n`, 'text/csv');
+  download(`sight-${formatStation(r.station).replace(/[^\w.+-]/g, '_')}.csv`, `\ufeff${rows.join('\n')}\n`, 'text/csv;charset=utf-8');
 }
 
 /** One BCF issue for the check: the target selected, the camera at the driver's eye where it is lost. */
@@ -183,3 +191,4 @@ async function toIssue() {
 }
 
 $('#sight-use').addEventListener('click', () => useSelection());
+$('#sight-signal').addEventListener('change', (e) => { const x = signals[+e.target.value]; if (e.target.value !== '' && x) { target = [x]; renderTarget(); } });

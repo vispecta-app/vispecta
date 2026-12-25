@@ -9,7 +9,7 @@ import { t } from './i18n.js';
 import { layerSetUsage } from './inspect.js';
 import { ramp, percentiles } from './pointcloud.js';
 import { meshEdges } from './edges.js';
-import { unitScale, readLengthScale } from './units.js';
+import { unitScale, readLengthScale, readUnitScale } from './units.js';
 import { canChangeClass, predefinedOf, targetClasses } from './reclass.js';
 
 // a natural ramp for terrain heights (#90): green lowland, ochre, brown, white tops
@@ -662,6 +662,7 @@ export class IfcModel {
   }
 
   #rebuildAll() {
+    this.looks = (this.looks || 0) + 1; // hidden, colours or transparency may have changed (main.js undo snapshots)
     for (const b of this.buckets) this.#rebuild(b);
     this.#updateHighlight(); // (tells onChange)
   }
@@ -886,15 +887,16 @@ export class IfcModel {
    */
   async buildPropertyIndex(onProgress = () => {}, { lang = '' } = {}) {
     if (this._pindex && this._pindex.version === this.version && (!lang || this._pindex.lang === lang)) return this._pindex;
-    const cache = this.version === 0 ? this.indexCache : null;
+    const version = this.version; // an edit made while the index is built makes it stale: built again next time
+    const cache = version === 0 ? this.indexCache : null;
     if (cache) {
       try {
         const hit = await cache.get(lang);
-        if (hit?.ids) {
+        if (hit?.ids && hit.v === 2) { // v2: numeric columns know their unit (older caches are built again)
           const { data, keys } = await unpackIndex(hit, () => this.#indexEntry());
           for (const o of data.values()) o['attr:Model'] = this.name; // the file may have been opened under another name
           for (const [id, o] of data) o[INDEX_ID] = id;
-          this._pindex = { version: this.version, lang, data, keys };
+          this._pindex = { version, lang, data, keys };
           this.#addCalcKeys(this._pindex);
           onProgress(1);
           return this._pindex;
@@ -903,14 +905,15 @@ export class IfcModel {
     }
     const api = this.api, mid = this.modelID;
     const data = new Map();
-    const keys = new Map(); // key -> {numeric, count}
-    const put = (id, key, v) => {
+    const keys = new Map(); // key -> {numeric, count, unit (LENGTHUNIT … of a length, area or volume, #qto)}
+    const put = (id, key, v, unit) => {
       const o = data.get(id);
       if (!o || v === '' || v === null || v === undefined) return;
       if (key in o) return; // first value wins (instance before type)
       o[key] = v;
       let k = keys.get(key);
       if (!k) { k = { numeric: true, count: 0 }; keys.set(key, k); }
+      if (unit && !k.unit) k.unit = unit;
       k.count++;
       if (typeof v !== 'number') k.numeric = false;
     };
@@ -947,11 +950,12 @@ export class IfcModel {
       for (const h of ps?.HasProperties || ps?.Quantities || []) {
         const prop = api.GetLine(mid, h.value, false);
         if (!prop) continue;
-        let v;
-        if ('NominalValue' in prop) v = rawIndexValue(prop.NominalValue);
-        else if ('EnumerationValues' in prop) v = fmtValue(prop.EnumerationValues);
-        else for (const [k] of QTO_UNITS) if (k in prop) { v = rawIndexValue(prop[k]); break; }
-        if (v !== undefined && v !== '') out.push([`pset:${pname}.${fmtValue(prop.Name)}`, v]);
+        let v, unit = null;
+        if ('NominalValue' in prop) { v = rawIndexValue(prop.NominalValue); unit = MEASURE_UNITS[prop.NominalValue?.name]; } else if ('EnumerationValues' in prop) v = fmtValue(prop.EnumerationValues);
+        else for (const [k, u] of QTO_UNITS) if (k in prop) { v = rawIndexValue(prop[k]); unit = u; break; }
+        // the unit type of a value in the model's own unit (no Unit of its own): sums convert it (qto.js)
+        if (prop.Unit || !/^(LENGTH|AREA|VOLUME)UNIT$/.test(unit || '')) unit = null;
+        if (v !== undefined && v !== '') out.push([`pset:${pname}.${fmtValue(prop.Name)}`, v, unit]);
       }
       psetCache.set(pid, out);
       return out;
@@ -963,7 +967,7 @@ export class IfcModel {
       const defs = Array.isArray(def) ? def.map((d) => d.value) : [def?.value];
       for (const o of rel.RelatedObjects || []) {
         if (!data.has(o.value)) continue;
-        for (const d of defs) if (d) for (const [k, v] of psetValues(d)) put(o.value, k, v);
+        for (const d of defs) if (d) for (const [k, v, u] of psetValues(d)) put(o.value, k, v, u);
         await tick();
       }
       await tick(0.3 + 0.5 * (r / rels.size()));
@@ -982,7 +986,7 @@ export class IfcModel {
         if (!data.has(o.value)) continue;
         typeOfElement.set(o.value, tid);
         put(o.value, 'attr:Type', tname);
-        for (const h of ty?.HasPropertySets || []) for (const [k, v] of psetValues(h.value)) put(o.value, k, v);
+        for (const h of ty?.HasPropertySets || []) for (const [k, v, u] of psetValues(h.value)) put(o.value, k, v, u);
         await tick();
       }
       await tick(0.8 + 0.1 * (r / trels.size()));
@@ -1010,10 +1014,10 @@ export class IfcModel {
     } catch (e) { console.warn('layers', e); }
 
     onProgress(1);
-    this._pindex = { version: this.version, lang, data, keys };
+    this._pindex = { version, lang, data, keys };
     this.#addCalcKeys(this._pindex);
     // kept in the browser, in columns (fast to store and read back), without the calculated quantities
-    if (cache) packIndex(data, keys).then((packed) => cache.put(lang, packed)).catch((e) => console.warn('property index cache', e));
+    if (cache && this.version === version) packIndex(data, keys).then((packed) => cache.put(lang, packed)).catch((e) => console.warn('property index cache', e));
     return this._pindex;
   }
 
@@ -1851,6 +1855,8 @@ export class IfcModel {
     if (v instanceof WebIFC.Handle) return new WebIFC.Handle(this.#cur(v.value));
     const o = Object.create(Object.getPrototypeOf(v));
     for (const k of Object.keys(v)) o[k] = this.#remap(v[k]);
+    // a real number read from the file keeps its STEP text ("250."), which WriteLine can't take back
+    if (typeof o._internalValue === 'string' && typeof o._representationValue === 'number') o._internalValue = Number(o._internalValue);
     return o;
   }
 
@@ -1935,7 +1941,8 @@ export class IfcModel {
    */
   async setPropertyOnElements(ids, psetName, propName, text, kind = 'text') {
     if (!propName) throw new Error(t('err.nameRequired'));
-    const r = this.#setProperties(ids, psetName, [{ name: propName, type: KIND_TYPES[kind] || 'IFCLABEL', value: text }]);
+    // kind '' (a rule without a kind, #331): an existing property keeps its value type, a new one is text
+    const r = this.#setProperties(ids, psetName, [{ name: propName, type: kind === '' ? null : KIND_TYPES[kind] || 'IFCLABEL', value: text }]);
     this.#touch(t('chg.batch', { pset: psetName, name: propName, value: text, count: ids.length }));
     return r;
   }
@@ -1953,12 +1960,97 @@ export class IfcModel {
     return r;
   }
 
+  /**
+   * Adds a quantity set (Qto_*, #343) to each element: an IfcElementQuantity of its own, as the values
+   * differ per element. qs: [{name, type, value, calc}]: type the measure type (IFCLENGTHMEASURE …),
+   * value the text typed (in the model's units) or '' to use the quantity calculated from the
+   * element's geometry, calc its key (qtoCalc). Where an element has a set of that name of its own,
+   * the quantities are set in it; a set it shares with other elements is left alone (counted as shared).
+   * Calculated values the element has none of (no geometry; a gross quantity of an element with
+   * openings) are left out (counted as missing). Returns {created, edited, added, missing, shared}.
+   */
+  addQuantitySet(ids, name, qs) {
+    if (!name || !qs.length) throw new Error(t('err.nameRequired'));
+    const api = this.api, mid = this.modelID;
+    const typed = qs.map((q) => (q.value === '' ? null : parseTyped(q.type, q.value))); // a bad value stops before anything is written
+    if (qs.some((q, i) => typed[i] === null && !q.calc)) throw new Error(t('err.number', { value: '' }));
+    const scale = { volume: readUnitScale(api, mid, 'VOLUMEUNIT'), area: readUnitScale(api, mid, 'AREAUNIT'), planArea: readUnitScale(api, mid, 'AREAUNIT') };
+    const len = readUnitScale(api, mid, 'LENGTHUNIT');
+    let voids = null; // elements with openings: their geometry is net, so gross quantities stay unset
+    const hasOpenings = (id) => {
+      if (!voids) {
+        voids = new Set();
+        const rels = api.GetLineIDsWithType(mid, WebIFC.IFCRELVOIDSELEMENT);
+        for (let i = 0; i < rels.size(); i++) voids.add(api.GetLine(mid, rels.get(i), false)?.RelatingBuildingElement?.value);
+      }
+      return voids.has(id);
+    };
+    const values = (id) => qs.map((q, i) => {
+      if (typed[i] !== null) return typed[i];
+      if (/^Gross/.test(q.name) && hasOpenings(id)) return null;
+      const v = this.computeQuantities(id)?.[q.calc];
+      return Number.isFinite(v) ? Number((v / (scale[q.calc] ?? len)).toPrecision(6)) : null;
+    });
+    const value = (q, v) => api.CreateIfcType(mid, api.GetTypeCodeFromName(q.type), v);
+    const make = (q, v) => {
+      const e = api.CreateIfcEntity(mid, WebIFC[QUANTITY_ENTITY[q.type]], api.CreateIfcType(mid, WebIFC.IFCLABEL, q.name), null, null, value(q, v), null);
+      this.#write(e);
+      return new WebIFC.Handle(e.expressID);
+    };
+    const index = this.#relIndex();
+    const r = { created: 0, edited: 0, added: 0, missing: 0, shared: 0 };
+    const fresh = [];
+    let updated = 0; // elements whose own set was updated
+    for (const id of ids) {
+      const vals = values(id);
+      r.missing += vals.filter((v) => v === null).length;
+      const own = (index.elementToPsets.get(id) || []).find((pid) => {
+        const ps = api.GetLine(mid, pid, false);
+        return ps && Array.isArray(ps.Quantities) && fmtValue(ps.Name) === name;
+      });
+      if (own && (index.psetToElements.get(own) || []).length > 1) { r.shared++; continue; }
+      if (!own) {
+        const handles = qs.flatMap((q, i) => (vals[i] === null ? [] : [make(q, vals[i])]));
+        if (handles.length) fresh.push([id, handles]);
+        continue;
+      }
+      const ps = api.GetLine(mid, own, false);
+      const handles = [...ps.Quantities];
+      qs.forEach((q, i) => {
+        if (vals[i] === null) return;
+        const h = handles.find((hh) => fmtValue(api.GetLine(mid, hh.value, false)?.Name) === q.name);
+        const cur = h && api.GetLine(mid, h.value, false);
+        const key = cur && QTO_UNITS.map(([k]) => k).find((k) => k in cur);
+        if (!key) { handles.push(make(q, vals[i])); r.added++; return; }
+        cur[key] = value(q, vals[i]);
+        this.#write(cur);
+        r.edited++;
+      });
+      if (handles.length !== ps.Quantities.length) { ps.Quantities = handles; this.#write(ps); }
+      updated++;
+    }
+    for (const [id, handles] of fresh) {
+      const owner = api.GetLine(mid, id, false)?.OwnerHistory ?? null;
+      const method = qs.some((q, i) => typed[i] === null) ? api.CreateIfcType(mid, WebIFC.IFCLABEL, QTO_METHOD) : null;
+      const set = api.CreateIfcEntity(mid, WebIFC.IFCELEMENTQUANTITY, api.CreateIFCGloballyUniqueId(mid), owner,
+        api.CreateIfcType(mid, WebIFC.IFCLABEL, name), null, method, handles);
+      this.#write(set);
+      const rel = api.CreateIfcEntity(mid, WebIFC.IFCRELDEFINESBYPROPERTIES, api.CreateIFCGloballyUniqueId(mid), owner,
+        null, null, [new WebIFC.Handle(id)], new WebIFC.Handle(set.expressID));
+      this.#write(rel);
+      r.created++;
+    }
+    if (r.created + r.edited + r.added) this.#touch(t('chg.addQto', { pset: name, n: qs.length, count: r.created + updated }));
+    return r;
+  }
+
   #setProperties(ids, psetName, props) {
     if (!psetName) throw new Error(t('err.nameRequired'));
     const api = this.api;
     const mid = this.modelID;
-    // the typed values first: a value that can't be read stops the edit before anything is written
-    const vals = props.map((p) => (p.value === '' ? null : api.CreateIfcType(mid, api.GetTypeCodeFromName(p.type), parseTyped(p.type, p.value))));
+    // p.type null: the type of the property that is there (IFCLABEL for a new one)
+    const typed = (p, type) => (p.value === '' ? null : api.CreateIfcType(mid, api.GetTypeCodeFromName(type), parseTyped(type, p.value)));
+    const vals = props.map((p) => typed(p, p.type || 'IFCLABEL'));
     const make = (i) => {
       const p = props[i];
       const e = p.enum
@@ -1970,7 +2062,8 @@ export class IfcModel {
     const index = this.#relIndex();
     const handled = new Set();
     const missing = [];
-    let edited = 0, added = 0;
+    // what to write, worked out first: a value that can't be read stops the edit before anything is written
+    const plan = [];
     for (const id of ids) {
       const psetId = (index.elementToPsets.get(id) || []).find((pid) => {
         const ps = api.GetLine(mid, pid, false);
@@ -1980,18 +2073,24 @@ export class IfcModel {
       if (handled.has(psetId)) continue;
       handled.add(psetId);
       const ps = api.GetLine(mid, psetId, false);
-      const handles = [...(ps.HasProperties || [])];
+      const step = { ps, edits: [], adds: [] };
       props.forEach((p, i) => {
-        const h = handles.find((hh) => fmtValue(api.GetLine(mid, hh.value, false)?.Name) === p.name);
-        if (!h) { handles.push(make(i)); added++; return; }
+        const h = (ps.HasProperties || []).find((hh) => fmtValue(api.GetLine(mid, hh.value, false)?.Name) === p.name);
+        if (!h) { step.adds.push(i); return; }
         const prop = api.GetLine(mid, h.value, false);
-        if ('NominalValue' in prop) prop.NominalValue = vals[i];
-        else if ('EnumerationValues' in prop) prop.EnumerationValues = vals[i] ? [vals[i]] : null;
+        const keep = !p.type && prop.NominalValue?.name;
+        const v = keep ? typed(p, prop.NominalValue.name) : vals[i];
+        if ('NominalValue' in prop) prop.NominalValue = v;
+        else if ('EnumerationValues' in prop) prop.EnumerationValues = v ? [v] : null;
         else return;
-        this.#write(prop);
-        edited++;
+        step.edits.push(prop);
       });
-      if (handles.length !== ps.HasProperties.length) { ps.HasProperties = handles; this.#write(ps); }
+      plan.push(step);
+    }
+    let edited = 0, added = 0;
+    for (const { ps, edits, adds } of plan) {
+      for (const prop of edits) { this.#write(prop); edited++; }
+      if (adds.length) { ps.HasProperties = [...(ps.HasProperties || []), ...adds.map(make)]; added += adds.length; this.#write(ps); }
     }
     if (missing.length) {
       const owner = api.GetLine(mid, missing[0], false)?.OwnerHistory ?? null;
@@ -2039,7 +2138,10 @@ export class IfcModel {
       const n = fmtValue(p?.Name);
       if (!KINDS[kind] || !n) { skipped++; continue; }
       const [valueKey, refKey] = KINDS[kind];
-      props.push({ name: n, kind, desc: p.Description?.value ?? null, value: p[valueKey] ?? null, ref: same ? p[refKey] ?? null : null });
+      // from another model, a length, area or volume without its own unit is in that model's unit: converted to this one's
+      let value = p[valueKey] ?? null;
+      if (!same && !p.Unit && value) value = Array.isArray(value) ? value.map((v) => this.#inMyUnits(src, v)) : this.#inMyUnits(src, value);
+      props.push({ name: n, kind, desc: p.Description?.value ?? null, value, ref: same ? p[refKey] ?? null : null });
     }
     if (!props.length) throw new Error(t('cp.nothing'));
     const ident = (x) => api.CreateIfcType(mid, WebIFC.IFCIDENTIFIER, x);
@@ -2092,6 +2194,16 @@ export class IfcModel {
     const count = missing.length + [...merged].reduce((n, pid) => n + (index.psetToElements.get(pid) || []).filter((e) => want.has(e)).length, 0);
     this.#touch(t('chg.copyPset', { pset: name, n: count }));
     return { props: props.length, skipped, created: missing.length, merged: count - missing.length, others };
+  }
+
+  /** A measure value of model `src` (IfcLengthMeasure 5000 in mm) in this model's unit (5 in m); other values as they are. */
+  #inMyUnits(src, v) {
+    const ut = MEASURE_UNITS[v?.name];
+    if (!/^(LENGTH|AREA|VOLUME)UNIT$/.test(ut || '')) return v;
+    const a = siScale(src.units[ut]), b = siScale(this.units[ut]);
+    const x = Number(v._representationValue ?? v.value);
+    if (!a || !b || a === b || !Number.isFinite(x)) return v;
+    return this.api.CreateIfcType(this.modelID, this.api.GetTypeCodeFromName(v.name), x * (a / b));
   }
 
   /** The classes an element of this model can get (#331), e.g. ['IfcActuator', …]. */
@@ -2167,6 +2279,9 @@ export class IfcModel {
     }
     return this.api.SaveModel(this.modelID);
   }
+
+  /** The unit symbol a value of an IFC measure type is in, in this model (IFCLENGTHMEASURE -> 'mm'), or ''. */
+  unitOf(type) { return this.units[MEASURE_UNITS[String(type).toUpperCase()]] || ''; }
 
   /** Collects all properties of all elements (for CSV export). */
   async exportRows(onProgress = () => {}) {
@@ -2307,6 +2422,25 @@ function rawValue(v) {
   return String(v);
 }
 
+// the IfcPhysicalSimpleQuantity entity per measure type, for addQuantitySet
+const QUANTITY_ENTITY = {
+  IFCLENGTHMEASURE: 'IFCQUANTITYLENGTH', IFCAREAMEASURE: 'IFCQUANTITYAREA', IFCVOLUMEMEASURE: 'IFCQUANTITYVOLUME',
+  IFCCOUNTMEASURE: 'IFCQUANTITYCOUNT', IFCMASSMEASURE: 'IFCQUANTITYWEIGHT', IFCTIMEMEASURE: 'IFCQUANTITYTIME',
+};
+const QTO_METHOD = 'Calculated by Vispecta from the triangulated geometry';
+
+/**
+ * The calculated quantity (a key of computeQuantities) that fills a standard quantity of this name,
+ * or null: volume, surface area, footprint, and the length, width and height of the element's
+ * smallest bounding rectangle in plan.
+ */
+export function qtoCalc(name) {
+  if (/^(Net|Gross)?Volume$/.test(name)) return 'volume';
+  if (/^(Net|Gross|Total)?SurfaceArea$/.test(name)) return 'area';
+  if (/^(Net|Gross)?Foot[Pp]rintArea$|^(Plan|Projected)Area$/.test(name)) return 'planArea';
+  return { Length: 'length', Width: 'width', Height: 'height' }[name] || null;
+}
+
 const QTO_UNITS = [
   ['LengthValue', 'LENGTHUNIT'],
   ['AreaValue', 'AREAUNIT'],
@@ -2333,6 +2467,14 @@ const SI_NAME = {
   METRE: 'm', SQUARE_METRE: 'm²', CUBIC_METRE: 'm³', GRAM: 'g', SECOND: 's', RADIAN: 'rad', DEGREE_CELSIUS: '°C',
   KELVIN: 'K', NEWTON: 'N', PASCAL: 'Pa', WATT: 'W', JOULE: 'J', VOLT: 'V', AMPERE: 'A', HERTZ: 'Hz', LUMEN: 'lm', LUX: 'lx',
 };
+
+/** Metres (m², m³) in one unit of an SI symbol from siSymbol: mm -> 0.001, cm² -> 0.0001; null for other units. */
+export function siScale(sym) {
+  const m = /^(da|[khdcmµ])?m([²³]?)$/.exec(sym || '');
+  if (!m) return null;
+  const p = m[1] ? { da: 10, k: 1e3, h: 1e2, d: 0.1, c: 0.01, m: 1e-3, µ: 1e-6 }[m[1]] : 1;
+  return p ** (m[2] === '²' ? 2 : m[2] === '³' ? 3 : 1);
+}
 
 function siSymbol(prefix, name) {
   const p = prefix ? SI_PREFIX[prefix] ?? '' : '';
@@ -2365,7 +2507,7 @@ async function packIndex(data, keys) {
     if (info.numeric) {
       const a = new Float64Array(ids.length).fill(NaN);
       for (let i = 0; i < objs.length; i++) { const v = objs[i][key]; if (v !== undefined) a[i] = v; }
-      cols.push({ key, numeric: true, count: info.count, values: a });
+      cols.push({ key, numeric: true, count: info.count, unit: info.unit || null, values: a });
     } else {
       const dict = [''], at = new Map(), idx = new Uint32Array(ids.length);
       for (let i = 0; i < objs.length; i++) {
@@ -2380,7 +2522,7 @@ async function packIndex(data, keys) {
     }
     if (performance.now() - t > 12) { await yieldToPage(); t = performance.now(); }
   }
-  return { ids, cols };
+  return { v: 2, ids, cols };
 }
 
 /** The columns back into the index: {data: Map(id -> entry), keys}. newEntry() makes an entry. */
@@ -2389,7 +2531,7 @@ async function unpackIndex({ ids, cols }, newEntry) {
   const keys = new Map();
   let t = performance.now();
   for (const c of cols) {
-    keys.set(c.key, { numeric: c.numeric, count: c.count });
+    keys.set(c.key, { numeric: c.numeric, count: c.count, ...(c.unit && { unit: c.unit }) });
     if (c.numeric) { const a = c.values; for (let i = 0; i < a.length; i++) if (a[i] === a[i]) objs[i][c.key] = a[i]; }
     else { const { dict, idx } = c; for (let i = 0; i < idx.length; i++) if (idx[i]) objs[i][c.key] = dict[idx[i]]; }
     if (performance.now() - t > 12) { await yieldToPage(); t = performance.now(); }
@@ -2526,31 +2668,47 @@ function minAreaRect(flat) {
 }
 
 // ---------------------------------------------------------------- instanced picking (#60)
-const _sphere = new THREE.Sphere(), _mat = new THREE.Matrix4();
+const _sphere = new THREE.Sphere(), _mat = new THREE.Matrix4(), _ray = new THREE.Ray();
+// matrices -> each instance's bounding sphere in the pick mesh's own coordinates (x, y, z, r); keyed by
+// the array, as an exploded view gets new matrices
+const instSpheres = new WeakMap();
+
+function spheresOf(b) {
+  const M = b.inst.matrices;
+  let S = instSpheres.get(M);
+  if (S) return S;
+  const s = b.geometry.boundingSphere, n = b.inst.ids.length;
+  S = new Float64Array(n * 4);
+  for (let k = 0; k < n; k++) {
+    _sphere.copy(s).applyMatrix4(_mat.fromArray(M, k * 16));
+    S[k * 4] = _sphere.center.x; S[k * 4 + 1] = _sphere.center.y; S[k * 4 + 2] = _sphere.center.z; S[k * 4 + 3] = _sphere.radius;
+  }
+  instSpheres.set(M, S);
+  return S;
+}
 
 /**
  * The pick mesh of an instanced bucket hits per instance: a hit's object is a stand-in mesh with
  * that instance's world matrix (userData.instance), so the hit's face and point read as on any mesh.
+ * The ray is tested against the instances' spheres in the mesh's own coordinates: 150k sleepers took
+ * ~45 ms a pick with a matrix product per instance.
  */
 function instancedRaycast(raycaster, intersects) {
-  const b = this.userData.bucket, M = b.inst.matrices, s = b.geometry.boundingSphere;
-  for (let k = 0; k < b.inst.ids.length; k++) {
-    _mat.fromArray(M, k * 16).premultiply(this.matrixWorld);
-    if (!raycaster.ray.intersectsSphere(_sphere.copy(s).applyMatrix4(_mat))) continue;
-    acceleratedRaycast.call(proxyOf(this, k), raycaster, intersects);
+  const S = spheresOf(this.userData.bucket);
+  _ray.copy(raycaster.ray).applyMatrix4(_mat.copy(this.matrixWorld).invert());
+  for (let k = 0; k * 4 < S.length; k++) {
+    _sphere.center.set(S[k * 4], S[k * 4 + 1], S[k * 4 + 2]);
+    _sphere.radius = S[k * 4 + 3];
+    if (_ray.intersectsSphere(_sphere)) acceleratedRaycast.call(proxyOf(this, k), raycaster, intersects);
   }
 }
 
+// a new stand-in each time: kept per instance they stayed in memory (box selection over 150k: ~190 MB)
 function proxyOf(pick, k) {
   const ud = pick.userData;
-  ud.proxyMap ||= new Map();
-  let p = ud.proxyMap.get(k);
-  if (!p) {
-    p = new THREE.Mesh(pick.geometry, PICK_MATERIAL);
-    p.matrixAutoUpdate = false;
-    p.userData = { model: ud.model, bucket: ud.bucket, pick: true, instance: k };
-    ud.proxyMap.set(k, p);
-  }
+  const p = new THREE.Mesh(pick.geometry, PICK_MATERIAL);
+  p.matrixAutoUpdate = false;
+  p.userData = { model: ud.model, bucket: ud.bucket, pick: true, instance: k };
   p.matrixWorld.fromArray(ud.bucket.inst.matrices, k * 16).premultiply(pick.matrixWorld);
   return p;
 }

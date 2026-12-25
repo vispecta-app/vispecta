@@ -223,11 +223,12 @@ export class ProjectManager extends EventTarget {
     this.pendingSince = 0;
     this.timer = null;
     if (!this.enabled || this.restoring || !this.current || this.readOnly) return;
-    if (this.saving) { this.again = true; return; }
+    // a save already running may have read the models before the latest change: wait for it, then
+    // save again (returning at once left that change unsaved, e.g. on pagehide)
+    while (this.saving) await this.saving;
     this.saving = this.#save();
     await this.saving;
     this.saving = null;
-    if (this.again) { this.again = false; this.touch(); }
   }
 
   /** Saves everything, also when a save was already running: before the project is switched or closed. */
@@ -240,9 +241,10 @@ export class ProjectManager extends EventTarget {
     try {
       if (this.pendingStores.size) await Promise.allSettled([...this.pendingStores]); // point clouds still being stored
       const { viewer, views, issues, state } = this.ctx;
-      // edited models: store the edited file as a new version
+      // edited models: store the edited file as a new version; also when every edit was undone, so
+      // the project no longer keeps the edited copy
       for (const m of viewer.models) {
-        if (m.changes.length && this.saved.get(m) !== m.version) {
+        if (this.saved.get(m) !== m.version) {
           const version = m.version; // an edit made while this one is stored is taken next time
           const blob = new Blob([await m.getBytes()]);
           const key = await this.keyOf(blob);

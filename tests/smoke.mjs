@@ -37,7 +37,7 @@ import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
 import { parseQuery, queryMatches, fuzzyScore } from '../src/scenequery.js';
 import { comboOf, actionFor, conflictOf, effectiveKeys, keysFromJSON } from '../src/shortcuts.js';
-import { TEMPLATE as IDS_TEMPLATE, tableToSpecs, specsToTable, parseCsv } from '../src/idstable.js';
+import { TEMPLATE as IDS_TEMPLATE, tableToSpecs, specsToTable, parseCsv, readCsvText } from '../src/idstable.js';
 import { parseRules, matchRules, templateCsv } from '../src/rules.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -611,22 +611,35 @@ async function main() {
         ...Array.from({ length: 400 }, (_, i) => `${i % 20} ${Math.floor(i / 20)} 0.5 0.8 0.4 0.2`)];
       await page.setInputFiles('#file-input', [{ name: 'smoke-dk.csv', mimeType: 'text/csv', buffer: Buffer.from(csv.join('\r\n')) }, { name: 'smoke.ply', mimeType: 'text/plain', buffer: Buffer.from(ply.join('\n')) }]);
       await page.waitForFunction(() => window.onlineIfc.viewer.clouds.length === 3);
-      // menus grouped: Tools has headers and the IDS editor, terrain and cut/fill; COBie sits under Export;
-      // Tools → Terrain from a point cloud opens the cloud card's dialog, with a picker for the three clouds
+      // one job per menu: Checks with the IDS editor, Terrain with terrain and cut/fill; COBie under Export;
+      // Terrain → Terrain from a point cloud opens the cloud card's dialog, with a picker for the three clouds
       const menus = await page.evaluate(() => {
         const pop = (n) => document.querySelector(`.menu-pop[data-pop="${n}"]`);
         const acts = (n) => [...pop(n).querySelectorAll('.menu-item')].map((b) => b.dataset.action);
-        document.querySelector('.menu-pop[data-pop="tools"] [data-action="terrain"]').click();
+        document.querySelector('.menu-pop[data-pop="terrain"] [data-action="terrain"]').click();
         const sel = document.querySelector('#ter-cloud select');
-        const r = { heads: pop('tools').querySelectorAll('.menu-head').length, tools: acts('tools').join(','), cobie: acts('export').includes('cobie') && !acts('tools').includes('cobie'),
+        const r = { checks: acts('checks').join(','), terrain: acts('terrain').join(','), cobie: acts('export').includes('cobie') && !acts('data').includes('cobie'),
           open: document.querySelector('#terrain-dialog').open, options: sel?.options.length };
         sel.value = '1'; sel.dispatchEvent(new Event('change'));
         r.switched = document.querySelector('#ter-cloud select').value === '1' && document.querySelector('#terrain-dialog').open;
         document.querySelector('#terrain-dialog').close();
         return r;
       });
-      check('menus: Tools grouped with the IDS editor, terrain and cut/fill; COBie under Export; terrain from the menu picks a cloud',
-        menus.heads === 3 && /ids,ids-edit/.test(menus.tools) && /terrain,volume/.test(menus.tools) && menus.cobie && menus.open && menus.options === 3 && menus.switched, JSON.stringify(menus));
+      check('menus: Checks with the IDS editor, Terrain with terrain and cut/fill; COBie under Export; terrain from the menu picks a cloud',
+        /ids,ids-edit/.test(menus.checks) && /^terrain,volume/.test(menus.terrain) && menus.cobie && menus.open && menus.options === 3 && menus.switched, JSON.stringify(menus));
+      // the menus fit without scrolling and every command has one home (the phone's ⋯ menu aside)
+      const shape = { tall: [] };
+      for (const name of await page.$$eval('.menu-btn', (bs) => bs.filter((b) => b.offsetParent && b.dataset.menu !== 'storeys').map((b) => b.dataset.menu))) {
+        await page.$eval(`.menu-btn[data-menu="${name}"]`, (el) => el.click());
+        const over = await page.$eval(`.menu-pop[data-pop="${name}"]`, (p) => p.scrollHeight - p.clientHeight);
+        if (over > 1) shape.tall.push(`${name} +${over}px`);
+        await page.keyboard.press('Escape');
+      }
+      shape.twice = await page.evaluate(() => {
+        const acts = [...document.querySelectorAll('.menu-pop:not([data-pop="more"]) [data-action]')].map((b) => b.dataset.action + (b.dataset.settings || ''));
+        return [...new Set(acts.filter((a, i) => acts.indexOf(a) !== i))];
+      });
+      check('menus: each fits on the screen without scrolling, no command in two menus', !shape.tall.length && !shape.twice.length, JSON.stringify(shape));
       const pc = await page.evaluate(() => {
         const { clouds } = window.onlineIfc.viewer;
         const c = clouds.find((x) => x.name === 'smoke-dk.csv'), p = clouds.find((x) => x.name === 'smoke.ply');
@@ -1038,6 +1051,50 @@ async function main() {
     const same = (a) => JSON.stringify(a) === JSON.stringify(cpSrc.rows);
     check('copy a property set to IfcProject and IfcSite (Pset_ warning shown)', cpWarn && same(cp.project) && same(cp.site) && cp.sites >= 1, `${cpSrc.pset}: ${JSON.stringify({ project: !!cp.project, site: !!cp.site, sites: cp.sites })}`);
     check('copy again merges; into another model; kept when saved and opened again', cp.again.merged === 1 && cp.again.created === 0 && cp.cross.created === 1 && cp.cross.rows === cpSrc.rows.length && same(cp.reopened), JSON.stringify({ again: cp.again, cross: cp.cross, reopened: !!cp.reopened }));
+    // quantities: a length property of models in mm is summed in metres, and the column says so
+    const qtoKey = await page.evaluate(async () => {
+      const { viewer, state } = window.onlineIfc;
+      if (viewer.models.some((m) => m.units?.LENGTHUNIT !== 'mm')) return null;
+      // the dialog sums the selection when there is one, else what is visible: the length key most of those have
+      const sel = state.selection.size > 0, sums = new Map();
+      for (const m of viewer.models) {
+        const ix = await m.buildPropertyIndex();
+        const ids = sel ? state.selection.get(m) || [] : m.visible ? [...m.elementIds].filter((id) => !m.hidden.has(id)) : [];
+        for (const id of ids) for (const [k, v] of Object.entries(ix.data.get(id) || {})) if (typeof v === 'number' && ix.keys.get(k)?.unit === 'LENGTHUNIT') sums.set(k, (sums.get(k) || 0) + v);
+      }
+      const best = [...sums].sort((a, b) => b[1] - a[1])[0];
+      return best ? { k: best[0], raw: best[1] } : null;
+    });
+    let qtoMm = null;
+    if (qtoKey) {
+      await page.keyboard.press('q');
+      await page.waitForSelector('#qto-dialog[open]');
+      qtoMm = await page.evaluate((k) => {
+        const d = document.querySelector('#qto-dialog'), sel = [...d.querySelectorAll('.qto-controls select')].filter((x) => [...x.options].some((o) => o.value === k)).at(-1);
+        sel.value = k; sel.dispatchEvent(new Event('change'));
+        const d2 = document.querySelector('#qto-dialog'), head = [...d2.querySelectorAll('thead th')].at(-1).textContent, cell = [...d2.querySelectorAll('tfoot td')].at(-1).textContent;
+        const r = { head, sum: +cell.replace(/,/g, '') };
+        sel.value = ''; sel.dispatchEvent(new Event('change'));
+        d2.close();
+        return r;
+      }, qtoKey.k);
+    }
+    check('quantities: a length in mm models is summed in metres', !qtoKey || (/\(m\)/.test(qtoMm.head) && Math.abs(qtoMm.sum - qtoKey.raw / 1000) <= Math.max(0.001, qtoKey.raw / 1e6)), JSON.stringify({ qtoKey, qtoMm }));
+    // a length copied from a model in mm to one in m is converted (5000 mm -> 5 m), not taken as 5000 m
+    const cpUnits = await page.evaluate(async () => {
+      const ms = window.onlineIfc.viewer.models.filter((x) => x.copyPropertySet && x.units?.LENGTHUNIT === 'mm');
+      if (ms.length < 2) return { why: 'two models in mm' };
+      const [src, dst] = ms, sPos = src.editPos, dPos = dst.editPos, units = dst.units;
+      src.addPropertySet([src.tree.expressID], 'Smoke units', [{ name: 'Span', type: 'IFCLENGTHMEASURE', value: '5000' }]);
+      const psetId = (await src.getElementData(src.tree.expressID)).sections.find((q) => q.psetName === 'Smoke units').psetId;
+      dst.units = { ...units, LENGTHUNIT: 'm' };
+      try {
+        dst.copyPropertySet({ model: src, psetId }, 'Smoke units', [dst.tree.expressID]);
+        const row = (await dst.getElementData(dst.tree.expressID)).sections.find((q) => q.psetName === 'Smoke units')?.rows.find((r) => r[0] === 'Span');
+        return { got: row?.[1] };
+      } finally { dst.units = units; dst.rewindEdits(dPos); src.rewindEdits(sPos); }
+    });
+    check('copy a property set to a model in other units: a length is converted', parseFloat(cpUnits.got) === 5 && / m$/.test(cpUnits.got), JSON.stringify(cpUnits));
     // ---------------------------------------------------------------- standard property set from a template, undo and redo (#343)
     await page.waitForSelector('#std-pset-btn');
     await page.click('#std-pset-btn');
@@ -1057,6 +1114,13 @@ async function main() {
       const sel = pick.querySelector('select'); sel.value = sel.options[1].value; sel.dispatchEvent(new Event('change'));
       return { n: names.length, pset: want, text: text.cells[1].textContent, pick: pick.cells[1].textContent, pickValue: sel.value };
     });
+    // a length field says the unit it is typed in (the simple scene is in mm)
+    const spUnit = await page.evaluate(() => {
+      const [m] = [...window.onlineIfc.state.selection][0];
+      const ph = [...document.querySelectorAll('#std-pset-dialog .sp-props input[type=text]')].map((i) => i.placeholder).filter((x) => /Length/.test(x));
+      return { unit: m.unitOf('IfcPositiveLengthMeasure'), ph };
+    });
+    check('standard property set: a length field names the model unit', spUnit.unit === 'mm' && spUnit.ph.every((x) => x.endsWith('(mm)')), JSON.stringify(spUnit));
     await page.click('#sp-run');
     await page.waitForSelector('#std-pset-dialog', { state: 'detached' });
     const spRows = () => page.evaluate(async (pset) => {
@@ -1075,6 +1139,106 @@ async function main() {
     check('standard property set added from a template, undone and redone (#343)',
       sp.n > 0 && spAdded.includes(`${sp.text}=Smoke-343`) && spAdded.includes(`${sp.pick}=`) && !spUndone.includes('Smoke-343') && spIndex === 'ok' && spRedone === spAdded,
       JSON.stringify({ sp, spAdded, spUndone, spIndex, spRedone }));
+    // an edit while the property index is being built: that index is not taken for the edited model
+    const idxRace = await page.evaluate(async () => {
+      const m = window.onlineIfc.viewer.models.find((x) => x.name === 'Infra-Landscaping.ifc'), api = m.api;
+      const ids = api.GetLineIDsWithType(m.modelID, api.GetTypeCodeFromName('IFCPROPERTYSINGLEVALUE'));
+      const pos = m.editPos;
+      m._pindex = null;
+      const building = m.buildPropertyIndex();
+      m.setPropertyValue(ids.get(0), '12.5');
+      const first = await building, again = await m.buildPropertyIndex();
+      m.rewindEdits(pos);
+      return { stale: first.version !== m.version - 1, rebuilt: again !== first };
+    });
+    check('property index: an edit made while it is built makes it build again', idxRace.stale && idxRace.rebuilt, JSON.stringify(idxRace));
+    // ---------------------------------------------------------------- standard quantity set with calculated values, undo (#343 part 2)
+    const sqRead = (name) => page.evaluate(async (name) => {
+      const [m, set] = [...window.onlineIfc.state.selection][0], id = [...set][0];
+      const sec = (await m.getElementData(id)).sections.find((q) => q.psetName === name && q.kind === 'qto');
+      const q = m.computeQuantities(id);
+      const text = new TextDecoder().decode(await m.getBytes());
+      return { rows: sec ? Object.fromEntries(sec.rows.map((r) => [r[0], parseFloat(r[1])])) : null, calc: q && { volume: q.volume, length: q.length }, inFile: text.includes(`IFCELEMENTQUANTITY(`) && text.includes(`'${name}'`) };
+    }, name);
+    await page.click('#std-pset-btn');
+    await page.waitForSelector('#std-pset-dialog[open] #sp-set option');
+    const sq = await page.evaluate(() => {
+      const d = document.querySelector('#std-pset-dialog'), list = d.querySelector('#sp-set');
+      const opt = [...list.options].find((o) => /^Qto_/.test(o.textContent));
+      if (!opt) return null;
+      list.value = opt.value;
+      list.dispatchEvent(new Event('change'));
+      const rows = [...d.querySelectorAll('.sp-props tr')];
+      const calc = rows.filter((r) => r.querySelector('input[type=checkbox]').checked).map((r) => r.cells[1].textContent);
+      // a quantity without a calculated value needs one typed: ticked and empty, the button is off
+      const other = rows.find((r) => !r.querySelector('input[type=checkbox]').checked);
+      let blocked = null;
+      if (other) {
+        other.querySelector('input[type=checkbox]').click();
+        blocked = d.querySelector('#sp-run').disabled;
+        const inp = other.querySelector('input[type=text]'); inp.value = '7'; inp.dispatchEvent(new Event('input'));
+      }
+      return { qto: opt.textContent, calc, typed: other?.cells[1].textContent || null, blocked, runOff: d.querySelector('#sp-run').disabled };
+    });
+    const sqBefore = sq ? await sqRead(sq.qto) : null; // the element may have the set already: undo brings it back
+    if (sq) {
+      await page.click('#sp-run');
+      await page.waitForSelector('#std-pset-dialog', { state: 'detached' });
+    }
+    const sqAdded = sq ? await sqRead(sq.qto) : null;
+    await page.waitForTimeout(400);
+    if (sq) await page.click('#undo-btn');
+    const sqUndone = sq ? await sqRead(sq.qto) : null;
+    if (sq) await page.click('#redo-btn');
+    const sqRedone = sq ? await sqRead(sq.qto) : null;
+    if (sq) await page.click('#undo-btn');
+    const nearQ = (a, b) => Number.isFinite(a) && Math.abs(a - b) <= 1e-3 * Math.max(1, Math.abs(b));
+    const sqVol = sqAdded?.rows && Object.keys(sqAdded.rows).find((k) => /^(Net)?Volume$/.test(k));
+    check('standard quantity set (Qto_) with calculated quantities, typed value, undo (#343)',
+      sq && sq.calc.length > 0 && sq.blocked !== false && !sq.runOff && sqAdded.rows && sq.calc.every((n) => n in sqAdded.rows || /^Gross/.test(n))
+        && (!sqVol || nearQ(sqAdded.rows[sqVol], sqAdded.calc.volume)) && (!sq.typed || sqAdded.rows[sq.typed] === 7) && sqAdded.inFile && JSON.stringify(sqUndone.rows) === JSON.stringify(sqBefore.rows) && JSON.stringify(sqRedone.rows) === JSON.stringify(sqAdded.rows),
+      JSON.stringify({ sq, sqAdded, before: sqBefore?.rows, undone: sqUndone?.rows, redone: sqRedone?.rows }));
+    // a number read from the file (STEP text "167.") is written back by undo and redo
+    const realUndo = await page.evaluate(() => {
+      const m = window.onlineIfc.viewer.models.find((x) => x.name === 'Infra-Landscaping.ifc'), api = m.api, mid = m.modelID;
+      const ids = api.GetLineIDsWithType(mid, api.GetTypeCodeFromName('IFCPROPERTYSINGLEVALUE'));
+      let pid = null;
+      for (let i = 0; i < ids.size() && !pid; i++) { const p = api.GetLine(mid, ids.get(i), false); if (typeof p.NominalValue?._internalValue === 'string') pid = p.expressID; }
+      if (!pid) return null;
+      const val = () => api.GetLine(mid, pid, false).NominalValue?._representationValue;
+      const pos = m.editPos, before = val();
+      try {
+        m.setPropertyValue(pid, '12.5');
+        m.rewindEdits(pos); const undone = val();
+        m.rewindEdits(pos + 1); const redone = val();
+        m.rewindEdits(pos);
+        return { before, undone, redone };
+      } catch (e) { return { before, error: e.message }; }
+    });
+    check('undo and redo of an edited number read from the file', realUndo && realUndo.undone === realUndo.before && realUndo.redone === 12.5, JSON.stringify(realUndo));
+    // every edit undone: the project stores the unedited file again, not the edited copy
+    const projUndo = await page.evaluate(async () => {
+      const { viewer, projects, openFiles } = window.onlineIfc;
+      if (!projects.enabled) return { why: 'projects off' };
+      const src = viewer.models.find((x) => x.name === 'Infra-Landscaping.ifc');
+      await openFiles([new File([await src.getBytes()], 'smoke-undo.ifc')]);
+      const m = viewer.models.find((x) => x.name === 'smoke-undo.ifc');
+      for (let i = 0; i < 100 && !(projects.keys.has(m) && projects.current); i++) await new Promise((r) => setTimeout(r, 100));
+      if (!projects.keys.has(m)) return { why: 'not in the project' };
+      const api = m.api, ids = api.GetLineIDsWithType(m.modelID, api.GetTypeCodeFromName('IFCPROPERTYSINGLEVALUE'));
+      const key0 = projects.keys.get(m);
+      const stored = async () => (await projects.list()).find((p) => p.id === projects.current.id).files.find((f) => f.name === m.name);
+      m.setPropertyValue(ids.get(0), '12.5');
+      await projects.saveNow();
+      const edited = projects.keys.get(m);
+      m.rewindEdits(0);
+      await projects.saveNow();
+      const f = await stored();
+      const out = { changed: edited !== key0, back: projects.keys.get(m) === key0 && f?.key === key0, log: f?.changes.length };
+      viewer.removeModel(m);
+      return out;
+    });
+    check('project: undoing every edit stores the unedited file again', projUndo.changed && projUndo.back && projUndo.log === 0, JSON.stringify(projUndo));
     // the original file changed or synced on disk after it was opened: reads throw NotFoundError, so
     // IDS/Python, merge, split and save use the model in memory instead of failing
     const stale = await page.evaluate(async () => {
@@ -1117,6 +1281,18 @@ async function main() {
     await page.check('#settings-viewcube');
     await page.keyboard.press('Escape');
     check('settings: stationing, cut outline, unit, theme and view cube in one dialog', set.fmt === fmt2 && set.outline === 'black' && set.unit === 'mm' && set.theme === 'dark' && set.cube && set.once && set.formats === 1, JSON.stringify(set));
+    // a rule without a kind writes into an existing property in its own value type (a length stays a length)
+    const keepType = await page.evaluate(async () => {
+      const m = window.onlineIfc.viewer.models.find((x) => x.setPropertyOnElements), id = m.tree.expressID, pos = m.editPos;
+      m.addPropertySet([id], 'Smoke kind', [{ name: 'Span', type: 'IFCLENGTHMEASURE', value: '5' }]);
+      await m.setPropertyOnElements([id], 'Smoke kind', 'Span', '7', '');
+      await m.setPropertyOnElements([id], 'Smoke kind', 'Added', 'x', '');
+      const rows = (await m.getElementData(id)).sections.find((q) => q.psetName === 'Smoke kind').rows.map((r) => r[2]?.valueType || '');
+      const raw = (await m.getElementData(id)).sections.find((q) => q.psetName === 'Smoke kind').rows.map((r) => r[2]?.raw);
+      m.rewindEdits(pos);
+      return { types: rows.join(), raw: raw.join() };
+    });
+    check('rule without a kind: an existing property keeps its value type, a new one is text', keepType.types === 'IFCLENGTHMEASURE,IFCLABEL' && keepType.raw === '7,x', JSON.stringify(keepType));
     await page.click('.tab[data-tab="models"]');
     await page.context().close();
 
@@ -1362,10 +1538,10 @@ async function main() {
       await pc.context().close();
     }
 
-    // ---------------------------------------------------------------- railway sample: 14 discipline models and a LAZ survey
+    // ---------------------------------------------------------------- railway sample: 17 discipline models and a LAZ survey
     const page2 = await newPage(browser, base, errors);
     await page2.click('[data-sample="rail"]');
-    await page2.waitForFunction(() => window.onlineIfc.viewer.models.length === 14 && window.onlineIfc.viewer.clouds.length === 1, null, { timeout: 180000 });
+    await page2.waitForFunction(() => window.onlineIfc.viewer.models.length === 17 && window.onlineIfc.viewer.clouds.length === 1, null, { timeout: 180000 });
     await idle(page2);
     const rail = await page2.evaluate(() => ({ cloud: window.onlineIfc.viewer.clouds[0].placement, terrain: window.onlineIfc.viewer.models.filter((m) => m.terrain).length }));
     // the sample's surroundings: strata, a road bridge and a power line as elements; breaklines (IfcAnnotation curves) drawn as lines
@@ -1373,9 +1549,9 @@ async function main() {
       const by = (n) => window.onlineIfc.viewer.models.find((m) => m.name === n);
       const bl = by('15-Breaklines.ifc'), seg = bl?.group.children.find((o) => o.userData.annotation);
       const box = seg && (seg.geometry.computeBoundingBox(), seg.updateWorldMatrix(true, false), seg.geometry.boundingBox.clone().applyMatrix4(seg.matrixWorld)), all = window.onlineIfc.viewer.models.find((m) => m.name === '08-Terrain.ifc')?.getBox();
-      return { road: by('12-Road-bridge.ifc')?.alignments?.map((x) => `${x.name}:${Math.round(x.length)}`).join(), n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc'].map((n) => by(n)?.elementIds.size || 0), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
+      return { road: by('12-Road-bridge.ifc')?.alignments?.map((x) => `${x.name}:${Math.round(x.length)}`).join(), n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc', '16-Buildings.ifc', '17-Construction-site.ifc', '18-Signalling.ifc'].map((n) => by(n)?.elementIds.size || 0), tasks: window.onlineIfc.viewer.models.filter((m) => m.hasTasks()).map((m) => m.name.slice(0, 2)).join(), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
     });
-    check('railway sample: surroundings (power line, road bridge with its alignment, strata, utilities) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && /^Municipal road \(overpass\):110$/.test(surround.road) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
+    check('railway sample: surroundings (power line, road bridge with its alignment, strata, utilities, buildings, construction site with a 4D schedule, ETCS signalling) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && surround.tasks === '12,16,17' && /^Municipal road \(overpass\):110$/.test(surround.road) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
     // geotechnical strata (#374): grouped per soil type in Node; on the railway sample the dialog colours
     // the four strata, makes them see-through, and its volumes per type match the element volumes (0.1 %);
     // "Volumes in a range" opens the quantity takeoff for the strata only
@@ -1419,7 +1595,7 @@ async function main() {
       const lab = stratumLabels(L);
       const h = { clay: flat(kinds[0]) && kinds[0].length >= 3, sand: flat(kinds[1]) && len(kinds[1]) < 0.2 && kinds[1].length > 20, rock: !flat(kinds[2]) && kinds[2].some(([a, b]) => Math.abs(a[0] - b[0]) < 1e-9),
         other: kinds[3].every(([a, b]) => Math.abs(Math.abs(b[1] - a[1]) - Math.abs(b[0] - a[0])) < 1e-6), wall: hatchOf('IfcWall', [sq], [{ m, id: 1 }], 1).length === kinds[3].length,
-        label: lab.length === 1 && lab[0].text === 'Moræneler (ML)' && lab[0].at.join() === '5,2' };
+        label: lab.length === 1 && lab[0].text === 'Moræneler (ML)' && lab[0].at.join() === '5,2' && stratumLabels(L, 4.5).length === 0 };
       check('soil layers: hatch per soil type (clay lines, sand dots, rock crossed, other 45°), labels amid the face, none on borehole layers (#374)', Object.values(h).every(Boolean), JSON.stringify(h));
     }
     // borehole logs (#374): the log of a borehole from its parts, top down, in Node; on the railway sample a
@@ -1525,7 +1701,7 @@ async function main() {
       const before = errors.length;
       const styles = [];
       for (const st of ['edges', 'triangles', 'wireframe', 'shaded']) {
-        await page2.click('.menu-btn[data-menu="view"]');
+        await page2.click('.menu-btn[data-menu="appearance"]');
         await page2.click(`[data-render-style="${st}"]`);
         await page2.keyboard.press('Escape');
         styles.push(await page2.evaluate(() => {
@@ -1554,7 +1730,7 @@ async function main() {
       });
       check('render styles: the style is part of a saved view (#321)', kept === 'edges', kept);
       // a solid background is painted under the screenshot and remembered
-      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('.menu-btn[data-menu="appearance"]');
       await page2.click('[data-background="solid"]');
       await page2.keyboard.press('Escape');
       const bg = await page2.evaluate(async () => {
@@ -1569,18 +1745,21 @@ async function main() {
         const px = [...g.getImageData(1, 1, 1, 1).data].join();
         return { px, stored: JSON.parse(localStorage.getItem('onlineifc.background')).kind, css: getComputedStyle(viewer.container).backgroundColor };
       });
-      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('.menu-btn[data-menu="appearance"]');
       await page2.click('[data-background="theme"]');
       await page2.keyboard.press('Escape');
       check('background: a solid colour is used in screenshots and remembered (#321)', bg.px === '255,255,255,255' && bg.stored === 'solid' && bg.css === 'rgb(255, 255, 255)', JSON.stringify(bg));
-      // lighting (#344): head-light preset, ambient occlusion and ground shadow from the View menu, remembered;
+      // lighting (#344): head-light preset from the Appearance menu, ambient occlusion and ground shadow in Settings, remembered;
       // the effects are in still frames (screenshots) and left out while the camera moves
       const lBefore = errors.length;
-      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('.menu-btn[data-menu="appearance"]');
       await page2.click('[data-light-preset="head"]');
-      await page2.click('[data-lighting="ao"]');
-      await page2.click('[data-lighting="shadow"]');
       await page2.keyboard.press('Escape');
+      await page2.evaluate(() => {
+        document.querySelector('#settings-btn').click();
+        for (const id of ['#settings-ao', '#settings-shadow']) { const el = document.querySelector(id); el.checked = true; el.dispatchEvent(new Event('change')); }
+        document.querySelector('#settings-dialog').close();
+      });
       const lit = await page2.evaluate(() => {
         const { viewer: v } = window.onlineIfc;
         v._shadowAt = 0;
@@ -1600,12 +1779,12 @@ async function main() {
         return out;
       });
       const ls = JSON.parse(lit.stored || '{}');
-      check('lighting: head-light, ambient occlusion and ground shadow switch from the View menu, are remembered and dropped while moving (#344)',
+      check('lighting: head-light (Appearance menu), ambient occlusion and ground shadow (Settings) switch, are remembered and dropped while moving (#344)',
         ls.preset === 'head' && ls.ao && ls.shadow && lit.post && lit.ground && lit.shadow && lit.head && lit.movingSkipsAo && lit.off && errors.length === lBefore, `${JSON.stringify(lit)} ${errors.slice(lBefore).join(' | ')}`);
       // presentation aids (#345): explode, split view, hover highlight and a scale figure, all display only.
       // Without the mouse (clicks on elements, a synthetic hover and pick): the checks that follow depend on where it was left.
       const pBefore = errors.length;
-      await page2.$eval('.menu-btn[data-menu="view"]', (el) => el.click());
+      await page2.$eval('.menu-btn[data-menu="appearance"]', (el) => el.click());
       await page2.$eval('[data-present="explode"]', (el) => { el.value = '0.5'; el.dispatchEvent(new Event('input', { bubbles: true })); });
       await page2.$eval('[data-present="split"]', (el) => el.click());
       await page2.$eval('[data-present="hover"]', (el) => el.click());
@@ -1633,7 +1812,7 @@ async function main() {
         await page2.waitForTimeout(150);
       }
       pv.hovered = await page2.evaluate(() => { let n = 0; window.onlineIfc.viewer.modelRoot.traverse((o) => { if (o.material?.color?.getHex() === 0x2cc8bc) n++; }); return n; });
-      await page2.$eval('.menu-btn[data-menu="view"]', (el) => el.click());
+      await page2.$eval('.menu-btn[data-menu="appearance"]', (el) => el.click());
       await page2.$eval('[data-present="figure"]', (el) => el.click());
       if (pv.at) await page2.evaluate((p) => { const v = window.onlineIfc.viewer; v.dispatchEvent(Object.assign(new Event('pick'), { hit: v.pick(p.x, p.y), originalEvent: new MouseEvent('click', { clientX: p.x, clientY: p.y }) })); }, pv.at);
       await page2.waitForTimeout(200);
@@ -1644,7 +1823,7 @@ async function main() {
         const bottom = Math.min(...f.children.map((c) => c.position.y + c.geometry.boundingBox.min.y));
         return +(top - bottom).toFixed(2);
       });
-      await page2.$eval('.menu-btn[data-menu="view"]', (el) => el.click());
+      await page2.$eval('.menu-btn[data-menu="appearance"]', (el) => el.click());
       await page2.$eval('[data-present="explode"]', (el) => { el.value = '0'; el.dispatchEvent(new Event('input', { bubbles: true })); });
       await page2.$eval('[data-present="split"]', (el) => el.click());
       await page2.$eval('[data-present="hover"]', (el) => el.click());
@@ -1713,6 +1892,24 @@ async function main() {
     const opO = await clickItem('Make opaque');
     const opOff = await nOpaque();
     check('row menu: "Make opaque" removes the transparency "Make transparent" set', opT !== 'missing' && opO !== 'missing' && opOn > 0 && opOff === 0, JSON.stringify({ opT, opO, opOn, opOff }));
+    // touch has no right button: a finger held still on the 3D view opens the context menu, and lifting it selects nothing
+    const longPress = await page2.evaluate(async () => {
+      const el = window.onlineIfc.viewer.renderer.domElement, r = el.getBoundingClientRect();
+      const at = { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true };
+      const menu = document.querySelector('.ctx-menu');
+      el.setPointerCapture = el.releasePointerCapture = () => {}; // a synthetic pointer has nothing to capture
+      el.dispatchEvent(new PointerEvent('pointerdown', at));
+      await new Promise((ok) => setTimeout(ok, 250));
+      const early = !menu.hidden;
+      await new Promise((ok) => setTimeout(ok, 600));
+      el.dispatchEvent(new PointerEvent('pointerup', at));
+      delete el.setPointerCapture; delete el.releasePointerCapture;
+      const m = menu.getBoundingClientRect();
+      const res = { early, open: !menu.hidden, inside: m.right <= innerWidth && m.bottom <= innerHeight };
+      return res;
+    });
+    await page2.keyboard.press('Escape');
+    check('touch: a long press on the 3D view opens the context menu on screen', !longPress.early && longPress.open && longPress.inside, JSON.stringify(longPress));
     await page2.evaluate(() => { window.onlineIfc.state.selection.clear(); document.activeElement.blur(); });
     const treeKb = { treeKb0, kbDown, kbOpen, kbChild, kbSel, kbMenu, kbBack };
     check('Structure tree with the keyboard: arrows, open, Enter selects, Shift+F10 menu (#199)', treeKb0.stops === 1 && treeKb0.role === 'tree' && /^tree:/.test(kbDown.key) && kbOpen.expanded === 'true' && +kbChild.level === +kbOpen.level + 1 &&
@@ -1745,10 +1942,10 @@ async function main() {
     check('tangent points: a dumbbell where each horizontal element begins, switchable', tang.want > 0 && tang.on === tang.want && tang.off === 0 && tang.again === tang.want, JSON.stringify(tang));
     // Station tracker: a marker on the alignment with X, Y, Z; dragging the marker moves it along the alignment
     // (not the view), typing a station moves it there
-    // the Alignment menu in groups: View, Go to, Sections, Analyse, Report
+    // the Alignment menu in groups: View, Go to, Analyse, Report (the sections are in the Section menu)
     const alnMenu = await page2.evaluate(() => [...document.querySelectorAll('[data-pop="alignment"] > *')]
       .map((x) => (x.classList.contains('menu-head') ? `#${x.textContent}` : x.dataset.action)).filter(Boolean).join(' '));
-    check('Alignment menu grouped: View, Go to, Sections, Analyse, Report', alnMenu.startsWith('#View toggle-alignments toggle-trackparams #Go to station draw-line #Sections plane-station station-sets #Analyse profile corridor sight #Report trackreport'), alnMenu);
+    check('Alignment menu grouped: View, Go to, Analyse, Report', alnMenu.startsWith('#View toggle-alignments toggle-trackparams #Go to station draw-line #Analyse profile corridor sight #Report trackreport'), alnMenu);
     // the marker's label stays hidden until the panel opens (no empty blue pill in the corner)
     const lab0 = await page2.evaluate(() => document.querySelector('.tracker-label').hidden);
     check('station label hidden before the station panel opens', lab0 === true, String(lab0));
@@ -1808,7 +2005,7 @@ async function main() {
     }
     await page2.evaluate(() => [...document.querySelectorAll('.plane-row.station')].at(-1).querySelector('.pl-head button:last-child').click());
     await page2.evaluate(() => document.querySelector('[data-action="drive-play"]').click());
-    await page2.waitForTimeout(300);
+    await page2.waitForFunction(() => document.querySelector('.tracker-label').hidden && document.querySelector('#station-input').value !== '12+215.000', null, { timeout: 5000 }).catch(() => {});
     const cab = await page2.evaluate(() => ({ label: document.querySelector('.tracker-label').hidden, st: document.querySelector('#station-input').value }));
     await page2.evaluate(() => document.querySelector('[data-action="drive-play"]').click());
     const nPl2 = await page2.evaluate(() => window.onlineIfc.viewer.planes.length);
@@ -2033,8 +2230,11 @@ async function main() {
       const id = d.getAttribute('aria-labelledby');
       return { id: d.id, name: (d.getAttribute('aria-label') || (id && document.getElementById(id)?.textContent) || '').trim() };
     }).filter((x) => !x.name).map((x) => x.id));
+    // an optional part left out must not show up as the word "null" (replaceChildren turns null into text)
+    const qtoNull = await page2.evaluate(() => [...document.querySelector('#qto-dialog').childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() === 'null'));
     await page2.evaluate(() => document.querySelector('#qto-dialog').close());
     check('every dialog has an accessible name from its title (#203)', dlgNames.length === 0, dlgNames.join(', '));
+    check('the quantities dialog shows no "null" text', !qtoNull);
     // quantities clipped to a drawn area or a station range (#195): first the clipping itself (Node), then the dialog
     {
       const vs = [[0, 0, 5], [2, 0, 5], [2, 1, 5], [0, 1, 5], [0, 0, 6], [2, 0, 6], [2, 1, 6], [0, 1, 6]];
@@ -2503,7 +2703,7 @@ async function main() {
       && /1 errors, 3 warnings – 1 for the authoring tool, 3 for the modeller/.test(svRes.summary) && svRes.sel.length === 1 && svRes.issues.length === 2 && svRes.issues.includes('Schema validation: Broken reference (1)'), JSON.stringify(svRes));
     check('schema validation: CSV and HTML report of the findings; road markings under the pavement they adhere to (#341)',
       /^schema-validation-12-Road-bridge-.*\.csv$/.test(svDl[0]?.name) && /IfcDirection\.MagnitudeGreaterZero/.test(svDl[0].text) && /2 more/.test(svDl[0].text)
-      && /<h3 class="error">Broken reference \(1\)<\/h3>/.test(svDl[1]?.text) && svRes.markParents.length === 2 && svRes.markParents.every((p) => p === 'IfcPavement'), JSON.stringify({ dl: svDl.map((d) => [d.name, d.text.slice(0, 300)]), marks: svRes.markParents }));
+      && /<h3 class="error">Broken reference \(1\)<\/h3>/.test(svDl[1]?.text) && svRes.markParents.length === 4 && svRes.markParents.every((p) => p === 'IfcPavement'), JSON.stringify({ dl: svDl.map((d) => [d.name, d.text.slice(0, 300)]), marks: svRes.markParents }));
 
     check('accessibility with the rail sample: Views, Issues, Settings, IDS, IDS editor (axe-core, #204)',Object.values(axe2).every((v) => !v.length), JSON.stringify(axe2).slice(0, 600));
     // Python (#150): a model whose load failed in the worker is sent again with the next run, and the
@@ -2727,21 +2927,25 @@ async function main() {
     check('railway sample: 9 models and a LAZ survey placed in map coordinates', rail.cloud === 'map', `terrain models: ${rail.terrain}`);
     // model groups by drag and drop: a card dragged onto "new group", then onto another group; by finger (touch)
     await page2.click('.tab[data-tab="models"]');
-    const cardOf = (name) => page2.locator('.model-card', { hasText: name }).first();
     const groupsBefore = await page2.evaluate(() => window.onlineIfc.state.modelGroups.length);
-    // the zone for a new group appears once the drag has begun
-    const src = await cardOf('07-Cables.ifc').locator('.mg-grip').boundingBox();
-    await page2.mouse.move(src.x + 4, src.y + 4);
-    await page2.mouse.down();
-    await page2.mouse.move(src.x + 30, src.y + 30, { steps: 5 });
-    await page2.evaluate(() => document.querySelector('.mg-new-drop').scrollIntoView({ block: 'center' }));
-    const zone = await page2.locator('.mg-new-drop').boundingBox();
-    await page2.mouse.move(zone.x + zone.width / 2, zone.y + zone.height / 2, { steps: 8 });
-    await page2.mouse.up();
+    // HTML drag and drop as the browser sends it, from inside the page: Playwright's mouse drag waits without a
+    // timeout for Chromium's "drag intercepted" event and hung the CI run for 30 min when it came late (busy software GL)
+    const htmlDrag = (from, to) => page2.evaluate(([f, tt]) => {
+      const card = [...document.querySelectorAll('.model-card')].find((c) => c.textContent.includes(f));
+      const dt = new DataTransfer(), ev = (el, type) => el.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+      ev(card.querySelector('.mg-grip'), 'dragstart');
+      const shown = getComputedStyle(document.querySelector('.mg-new-drop')).display !== 'none'; // the zone for a new group appears once the drag has begun
+      const target = tt ? [...document.querySelectorAll('.mgroup')].find((x) => x.textContent.includes(tt)).querySelector('.mg-head') : document.querySelector('.mg-new-drop');
+      ev(target, 'dragenter');
+      const accepted = !ev(target, 'dragover'); // the target calls preventDefault to take the drop
+      ev(target, 'drop');
+      ev(card, 'dragend');
+      return { shown, accepted };
+    }, [from, to]);
+    const dragNew = await htmlDrag('07-Cables.ifc', null);
     await page2.keyboard.press('Escape'); // the new group's name is being edited: keep the default
     const afterNew = await page2.evaluate(() => { const { viewer, state } = window.onlineIfc; const m = viewer.models.find((x) => x.name === '07-Cables.ifc'); const g = state.modelGroups.find((x) => x.id === m.groupId); return { groups: state.modelGroups.length, alone: g ? viewer.models.filter((x) => x.groupId === g.id).length : 0 }; });
-    const terrainGroup = page2.locator('.mgroup', { hasText: '08-Terrain.ifc' }).first();
-    await cardOf('07-Cables.ifc').dragTo(terrainGroup.locator('.mg-head'));
+    const dragMove = await htmlDrag('07-Cables.ifc', '08-Terrain.ifc');
     const afterMove = await page2.evaluate(() => { const { viewer } = window.onlineIfc; const a = viewer.models.find((x) => x.name === '07-Cables.ifc'), b = viewer.models.find((x) => x.name === '08-Terrain.ifc'); return a.groupId === b.groupId; });
     // touch: the grip followed by pointer events
     const touch = await page2.evaluate(() => {
@@ -2759,7 +2963,7 @@ async function main() {
       const a = viewer.models.find((x) => x.name === '07-Cables.ifc'), b = viewer.models.find((x) => x.name === '02-Track.ifc');
       return { lit, same: a.groupId === b.groupId };
     });
-    check('model groups by drag and drop: a new group from a dragged card, moved to another group, and by touch', afterNew.groups === groupsBefore + 1 && afterNew.alone === 1 && afterMove && touch.lit && touch.same, JSON.stringify({ groupsBefore, afterNew, afterMove, touch }));
+    check('model groups by drag and drop: a new group from a dragged card, moved to another group, and by touch', dragNew.shown && dragNew.accepted && dragMove.accepted && afterNew.groups === groupsBefore + 1 && afterNew.alone === 1 && afterMove && touch.lit && touch.same, JSON.stringify({ groupsBefore, dragNew, afterNew, dragMove, afterMove, touch }));
     // measuring snaps to the corners of a cut, and onto the cut face (a free section across the track, like "cut by face")
     await page2.waitForTimeout(3000); // the sample's opening camera move
     await page2.evaluate(async () => {
@@ -3012,6 +3216,20 @@ async function main() {
     rt.same = await back(bcfBytes, 'round.bcfzip');
     const other = {}; for (const n of names) if (!n.endsWith('.vispecta.json')) other[n] = bz[n];
     rt.other = await back(zip2(other), 'other.bcfzip');
+    // a JPEG snapshot from another program stays a .jpg, and a comment keeps who changed it, when exported again
+    const jpg = {};
+    for (const n of names) {
+      if (n.endsWith('.vispecta.json')) continue;
+      if (n.endsWith('.png')) jpg[n.replace(/\.png$/, '.jpg')] = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]);
+      else jpg[n] = n.endsWith('markup.bcf') ? strToU8(strFromU8(bz[n]).replace(/\.png<\/Snapshot>/g, '.jpg</Snapshot>').replace('</Author>', '</Author><ModifiedAuthor>Smoke-modifier</ModifiedAuthor>')) : bz[n];
+    }
+    await back(zip2(jpg), 'jpg.bcfzip');
+    const [jpgDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => window.onlineIfc.issues.export())]);
+    const jz = unzipSync(new Uint8Array(fs.readFileSync(await jpgDl.path())));
+    const jMk = strFromU8(jz[Object.keys(jz).find((n) => n.endsWith('markup.bcf'))]);
+    check('BCF: a JPEG snapshot is exported again as .jpg, a comment keeps its ModifiedAuthor',
+      Object.keys(jz).some((n) => /snapshot-.*\.jpg$/.test(n)) && !Object.keys(jz).some((n) => n.endsWith('.png')) && /\.jpg<\/Snapshot>/.test(jMk) && jMk.includes('<ModifiedAuthor>Smoke-modifier</ModifiedAuthor>'), `${Object.keys(jz).join(', ')}`);
+    await back(zip2(other), 'other.bcfzip'); // the topic as before, for the report below
     check('BCF: annotations come back as they were; texts in a comment; lines of other programs joined, not one arrow each',
       rt.json && rt.lines === 5 && rt.comment && rt.same.kinds === 'note:Mast 12: check,cloud:Ret her' && rt.same.comments === 0 && rt.other.kinds === 'pen:' && rt.other.comments === 1, JSON.stringify(rt));
     // the issue report: Markdown and HTML (escaped) with the snapshot and where the issue is
@@ -3037,17 +3255,25 @@ async function main() {
         document.activeElement?.blur();
       });
       const count = () => page2.evaluate(() => window.onlineIfc.flags.length);
-      await page2.keyboard.press('g'); await page2.waitForTimeout(400);
-      const fl = { flagged: await count() };
-      await page2.keyboard.press('g'); await page2.waitForTimeout(400);
-      fl.again = await count();
-      await page2.keyboard.press('Control+z'); await page2.waitForTimeout(400);
-      fl.undone = await count();
+      // wait for the count, not a fixed time: under load a key can take longer than 400 ms
+      const press = async (key, n) => {
+        await page2.keyboard.press(key);
+        await page2.waitForFunction((n) => window.onlineIfc.flags.length === n, n, { timeout: 5000 }).catch(() => {});
+        await page2.evaluate(() => window.onlineIfc.history.commit()); // as the 250 ms settle timer would: one undo step per key
+        return count();
+      };
+      const why = () => page2.evaluate(() => ({ act: `${document.activeElement?.tagName}#${document.activeElement?.id}.${document.activeElement?.className}`, dlg: [...document.querySelectorAll('dialog[open]')].map((d) => d.id), sel: window.onlineIfc.state.selection.size, toast: [...document.querySelectorAll('.toast')].map((x) => x.textContent).slice(-2) }));
+      const fl = { before: await why(), flagged: await press('g', 2) };
+      fl.after = await why();
+      fl.again = await press('g', 0);
+      fl.undone = await press('Control+z', 2);
       Object.assign(fl, await page2.evaluate(() => {
         const { flags, projects, views } = window.onlineIfc;
+        if (!flags[0]) return { none: true }; // reported by the check below, with why the key did nothing
         flags[0].note = 'Check the bolt';
         return { rows: document.querySelectorAll('#flags .flag-row').length, project: projects.ctx.getExtra().flags?.length, workspace: JSON.parse(views.workspaceJson()).flags.length };
       }));
+      if (!fl.none) {
       const [flDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => [...document.querySelectorAll('#flags button')].find((x) => x.textContent === 'Report').click())]);
       const fz = unzipSync(new Uint8Array(fs.readFileSync(await flDl.path())));
       fl.report = { name: flDl.suggestedFilename().startsWith('flags-report-'), images: Object.keys(fz).filter((n) => n.startsWith('images/')).length, note: /Check the bolt/.test(strFromU8(fz['report.md'])) };
@@ -3061,8 +3287,9 @@ async function main() {
         flags.length = 0;
         return out;
       }));
+      }
       check('review flags: G flags two elements, G removes, undo restores; in project, workspace, report and one BCF issue each (#334)',
-        fl.flagged === 2 && fl.again === 0 && fl.undone === 2 && fl.rows === 2 && fl.project === 2 && fl.workspace === 2
+        !fl.none && fl.flagged === 2 && fl.again === 0 && fl.undone === 2 && fl.rows === 2 && fl.project === 2 && fl.workspace === 2
         && fl.report.name && fl.report.images === 2 && fl.report.note && fl.issues === 2 && fl.selection === '1,1' && fl.snap, JSON.stringify(fl));
     }
     // command palette (#319): parser and matcher in Node, then Ctrl+K on the railway sample
@@ -3108,7 +3335,7 @@ async function main() {
       pal.isolated = await page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + (m.elementIds ? [...m.elementIds].filter((id) => !m.hidden.has(id)).length : 0), 0));
       await page2.keyboard.press('Control+z'); await page2.waitForTimeout(400);
       await openPal();
-      await page2.fill('#palette-input', 'hide class:door');
+      await page2.fill('#palette-input', 'hide class:furniture'); // the railway sample has no furniture (it has doors since #438)
       pal.none = await statusText();
       await page2.keyboard.press('Enter');
       pal.stillOpen = await page2.evaluate(() => document.querySelector('#palette-dialog').open);
@@ -3268,6 +3495,13 @@ ENDSEC;
           red: aciOf('#ff0000'), bad, simp: simplifyLine(sq(0, 0), 0.001, true).length, plain: plain.includes('\r\nIFCRAIL\r\n') && !plain.includes('INSERT') && !plain.includes('LTYPE') };
         check('DXF layer standard: class and property rules, own linetype, annotation layer, one block per element read back by LibreDWG, simplified (#337)',
           res337.rail === 8 && res337.concrete === 8 && res337.text && res337.inserts === 2 && res337.ltype && res337.red === 1 && /NOPE/.test(bad) && res337.simp === 4 && res337.plain, JSON.stringify(res337));
+        // texts offset on paper (dx / dy, mm) keep that offset in the DXF, sized at its scale: station and height under one tick don't overlap
+        const two = toDxf({ bounds: { minX: 0, minY: 0, maxX: 300, maxY: 10 }, layers: new Map(), marks: [{ text: 'A', at: [50, 0], dy: 3.2, size: 2.4, anchor: 'middle' }, { text: 'B', at: [50, 0], dx: 2, dy: 6.4, size: 2 }] }, { title: 'T', subtitle: 'S' }, { scale: 500 }).split('\r\n');
+        const txts = two.flatMap((v, i) => (v === 'TEXT' && two[i + 2] === 'ANNOTATION' ? [[+two[i + 4], +two[i + 6], +two[i + 8]]] : []));
+        check('DXF: texts keep their offset on paper and the size of the chosen scale', JSON.stringify(txts) === JSON.stringify([[50, -1.6, 1.2], [51, -3.2, 1]]), JSON.stringify(txts));
+        // on a plan sheet turned 90°, "down on paper" is +x in the plan
+        const turned = sectionInPlan({ sheet: { c: [100, 200], ang: Math.PI / 2, w: 10, h: 5 }, layers: new Map(), marks: [{ text: 'N', at: [0, 0], dy: 2, size: 2 }] }, 1000).marks[0];
+        check('plan sheets in DXF: a text offset on paper turns with its sheet', Math.abs(turned.at[0] - 102) < 1e-9 && Math.abs(turned.at[1] - 200) < 1e-9 && !turned.dy, JSON.stringify(turned));
       }
       check('DWG/DXF: mirrored arcs, circles and polylines (extrusion 0, 0, -1) in their place, not at -X', xs.length > 0 && Math.min(...xs) >= 699995 - 1e-6 && Math.max(...xs) <= 700020 + 1e-6, `${Math.min(...xs)}…${Math.max(...xs)}`);
       // arcs and ellipses with huge or infinite angles must not hang the worker (#196); a quarter arc keeps its 18 segments
@@ -3351,7 +3585,7 @@ ENDSEC;
         hadNotes, notesLeft, notesBack: notes.items.length };
     });
     await idle(page2);
-    check('drawings are saved in the project and come back with their layers and transparency', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 14 && projDw.layerOff && projDw.opacity === 0.4 && projDw.lineOpacity === 0.4, JSON.stringify(projDw));
+    check('drawings are saved in the project and come back with their layers and transparency', projDw.id && projDw.closed === 0 && projDw.n === 2 && projDw.models === 17 && projDw.layerOff && projDw.opacity === 0.4 && projDw.lineOpacity === 0.4, JSON.stringify(projDw));
     check('closing a project clears its notes, so a new project does not inherit them; they come back on open (audit 4)',
       projDw.hadNotes > 0 && projDw.notesLeft === 0 && projDw.notesBack === projDw.hadNotes, JSON.stringify(projDw));
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; while (v.drawings.length) { const d = v.drawings.pop(); d.dispose(); } });
@@ -3942,6 +4176,7 @@ ENDSEC;
       step.dispatchEvent(new Event('change'));
     });
     const cutNote = await page2.evaluate(() => document.querySelector('#trk-preview .trk-cut')?.textContent || '');
+    const cutDMax = await page2.evaluate(() => document.querySelector('#trk-dMax').closest('label').hidden);
     const [cutCsvDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="trk-csv"]').click())]);
     const cutCsv = fs.readFileSync(await cutCsvDl.path(), 'utf8').split('\r\n');
     const [cutXlDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="trk-xlsx"]').click())]);
@@ -3955,6 +4190,8 @@ ENDSEC;
       for (const m of window.onlineIfc.viewer.models) if (m.alignments) m.alignments = m.alignments.filter((a) => a.id !== 'smoke-long');
     });
     const cutAt = cutCsv.indexOf('Stations'), cutRows = cutCsv.slice(cutAt + 3).findIndex((l) => l === '');
+    const noCant = { head: cutCsv[cutAt + 2], dMax: cutDMax };
+    check('geometry report: an alignment without cant (a road) has no cant column and no cant limit', !/D \(mm\)/.test(noCant.head) && noCant.head.includes('i (‰)') && noCant.dMax, JSON.stringify(noCant));
     const cut = { note: cutNote, csvNote: cutCsv[cutAt + 1], csvRows: cutRows, xlsx: /cut at 20,000 rows/.test(cutSheet) && (cutSheet.match(/<row /g) || []).length === 20001 };
     check('track report: a station list cut at 20,000 rows says so in the report, the CSV and Excel (#152)',
       /cut at 20,000 rows \(up to 19\+999/.test(cut.note) && cut.csvNote === cut.note && cut.csvRows === 20000 && cut.xlsx, JSON.stringify(cut));
@@ -3979,6 +4216,21 @@ ENDSEC;
     const classesDrain = await page2.evaluate(() => [...window.onlineIfc.viewer.models.find((x) => x.name === '04-Drainage.ifc').classes.keys()]);
     const drain = await sight('04-Drainage.ifc', classesDrain.includes('IfcPipeSegment') ? 'IfcPipeSegment' : classesDrain[0]);
     check('sight check: a mast is seen on the approach, a buried drain is hidden by the ground', mast.rects > 5 && mast.h > 40 && mast.lines && /Seen without a break from [1-9]/.test(mast.text) && drain.blockers > 0 && /Not seen/.test(drain.text), JSON.stringify({ mast, drain, classesDrain }));
+    // the signals of the models in a list to pick the target from
+    const sigPick = await page2.evaluate(async () => {
+      document.querySelector('[data-action="sight"]').click();
+      const sel = document.querySelector('#sight-signal');
+      const out = { shown: !document.querySelector('#sight-signal-row').hidden, n: sel.options.length - 1 };
+      sel.value = '1';
+      sel.dispatchEvent(new Event('change'));
+      out.target = document.querySelector('#sight-target').textContent;
+      document.querySelector('#sight-range').value = '300';
+      document.querySelector('[data-action="sight-run"]').click();
+      return out;
+    });
+    await page2.waitForSelector('#sight-results .sight-strip', { timeout: 60000 });
+    await page2.evaluate(() => { document.querySelector('[data-action="sight-clear"]').click(); document.querySelector('#sight-dialog').close(); });
+    check('sight check: the signals of the models are listed and one picked from the list is checked', sigPick.shown && sigPick.n === 6 && /^IfcSignal – ETCS stop marker/.test(sigPick.target), JSON.stringify(sigPick));
     // a line without design segments or heights (a stand-in, removed again): a curve to the right is
     // reported as right (#191); the sight check stops with a message instead of an eye at Z = 0 (#190)
     await page2.evaluate(() => {
@@ -4305,7 +4557,7 @@ ENDSEC;
     const firstE = (x) => +(/<P id="1">\S+ (\S+)/.exec(x)?.[1] ?? NaN);
     check('LandXML export in the chosen export system (#229)', /epsgCode="25833"/.test(lxmlEx) && firstE(lxml) - firstE(lxmlEx) > 100000 && (lxmlEx.match(/<P id=/g) || []).length === nP,
       JSON.stringify({ e32: firstE(lxml), e33: firstE(lxmlEx) }));
-    const exportMenu = await page2.evaluate(() => ['export', 'section', 'tools'].map((n) =>
+    const exportMenu = await page2.evaluate(() => ['export', 'section', 'data'].map((n) =>
       [...document.querySelectorAll(`[data-pop="${n}"] [data-action]`)].map((b) => b.dataset.action).filter((x) => ['plan-outline', 'merge', 'split'].includes(x)).join()));
     check('Export menu holds plan outline, merge and split', exportMenu.join('|') === 'plan-outline,merge,split||', JSON.stringify(exportMenu));
     // plan outline as DXF: the footprint seen from above, in map coordinates (UTM 32)
@@ -4904,14 +5156,23 @@ ENDSEC;
       const bad = parseRules(parseCsv('Class;Property set;Property;Value;Kind\r\nIfcWall;P;;1;\r\nIfcWall;P;X;1;colour\r\nIfcWall;;Height;1;\r\n;;Tag;T1;\r\n'));
       const idx = { data: new Map([[1, { 'attr:Class': 'IfcSignal', 'attr:Name': 'Mast 12' }], [2, { 'attr:Class': 'IfcSign', 'attr:Name': 'Board', 'pset:P.S': 'EXISTING' }]]) };
       const m = matchRules(parseRules([['Class', 'Name', 'If property', 'If value', 'Property', 'Value'], ['ifcsign*', 'mast ??', '', '', 'Tag', 'x'], ['*', '', 'P.S', 'EXIST*', 'Tag', 'y'], ['', '', 'P.S', '', 'Tag', 'z']]).rules, idx);
+      const dec = matchRules(parseRules([['If property', 'If value', 'Property', 'Value'], ['P.L', '12,5', 'Tag', 'x']]).rules, { data: new Map([[1, { 'pset:P.L': 12.5 }], [2, { 'pset:P.L': 125 }]]) });
+      check('Rule table: "If value" 12,5 (decimal comma) matches the number 12.5', dec[0][1].join() === '1', JSON.stringify(dec[0][1]));
       check('Rule table: the template parses, bad rows are named by row number, class/name/property wildcards match (#331)',
         tpl.rules.length === 3 && !tpl.errors.length && bad.errors.map((e) => `${e.row}:${e.key}`).join() === '2:noProp,3:kind,4:attr' && bad.rules.length === 1
           && m.map(([, ids]) => ids.join('+')).join() === '1,2,2', JSON.stringify({ tpl: tpl.errors, bad: bad.errors, m: m.map(([, ids]) => ids) }));
+      // a CSV saved by Excel as "CSV (semicolon delimited)" is Windows-1252, not UTF-8: æ ø å are kept
+      const ansi = await readCsvText(new Blob([Uint8Array.from([0x48, 0xf8, 0x6a, 0x65, 0x3b, 0xc6, 0xe5])]));
+      const utf8 = await readCsvText(new Blob(['\uFEFFHøje;Æå']));
+      check('CSV files read as UTF-8 or, from Excel, as Windows-1252', ansi === 'Høje;Æå' && utf8 === 'Høje;Æå', JSON.stringify({ ansi, utf8 }));
       const signs = await page2.evaluate(() => window.onlineIfc.viewer.models.reduce((n, m) => n + [...(m.elementIds || [])].filter((i) => m.typeName(i) === 'IfcSign').length, 0));
       await page2.evaluate(() => document.querySelector('[data-action="rules"]').click());
-      await page2.setInputFiles('#rules-file', { name: 'rules.csv', mimeType: 'text/csv', buffer: Buffer.from('Class;Name;If property;If value;Property set;Property;Value;Kind\r\nIfcSign;*;;;Pset_Smoke;Checked;yes;text\r\nIfcSign;;;;;Description;smoke rule;\r\n') });
+      await page2.setInputFiles('#rules-file', { name: 'rules.csv', mimeType: 'text/csv', buffer: Buffer.from('Class;Name;If property;If value;Property set;Property;Value;Kind\r\nIfcSign;*;;;Pset_Smoke;Checked;yes;text\r\nIfcSign;;;;;Description;smoke rule;\r\nIfcSign;;;;Pset_Smoke;Height;abc;number\r\n') });
       await page2.waitForFunction(() => document.querySelectorAll('#rules-dialog tbody tr').length === 2 && !document.querySelector('#rules-run').disabled, null, { timeout: 120000 });
       const counts = await page2.evaluate(() => [...document.querySelectorAll('#rules-dialog tbody td.num')].map((td) => td.textContent));
+      // a value that is not of its kind is named before Run, and its row is not applied
+      const badValue = await page2.evaluate(() => [...document.querySelectorAll('#rules-errors li')].map((li) => li.textContent).join(' | '));
+      check('Rule table: a value that is not of its kind is named by its row before Run', /^Row 4: .*abc/.test(badValue), badValue);
       await page2.click('#rules-run');
       await idle(page2);
       const ruleRead = () => page2.evaluate(async () => {
@@ -4937,7 +5198,7 @@ ENDSEC;
     const menusOnTop = [];
     for (const [width, height] of [[1280, 800], [390, 800]]) {
       await page2.setViewportSize({ width, height });
-      // from 1500 px the bar is icon-only and fits at 1280 px; only the phone width scrolls
+      // below 1860 px the bar is icon-only and fits at 1280 px; only the phone width scrolls
       if (width < 900) await page2.waitForFunction(() => document.querySelector('header.toolbar').classList.contains('more-right'));
       for (const name of await page2.$$eval('.menu-btn', (bs) => bs.filter((b) => b.offsetParent).map((b) => b.dataset.menu))) {
         await page2.evaluate((n) => document.querySelector(`.menu-btn[data-menu="${n}"]`).scrollIntoView({ inline: 'nearest' }), name);
@@ -4956,6 +5217,9 @@ ENDSEC;
         await page2.evaluate(() => { for (const p of document.querySelectorAll('.menu-pop')) p.hidden = true; for (const b of document.querySelectorAll('.menu-btn.open')) b.classList.remove('open'); });
       }
     }
+    const phoneBar = await page2.evaluate(() => ({ more: !!document.querySelector('.menu-btn[data-menu="more"]').offsetParent, theme: !!document.querySelector('#theme-btn').offsetParent,
+      items: [...document.querySelectorAll('[data-pop="more"] [data-action]')].map((b) => b.dataset.action).join() }));
+    check('phone: theme, settings, screenshot, help and about share one ⋯ menu', phoneBar.more && !phoneBar.theme && phoneBar.items === 'theme,settings,screenshot,help,about', JSON.stringify(phoneBar));
     check('every toolbar menu opens on top of the 3D view, also when the toolbar scrolls (#162)', menusOnTop.length >= 8 && menusOnTop.every((x) => x.endsWith(':ok')), menusOnTop.filter((x) => !x.endsWith(':ok')).join(', ') || `${menusOnTop.length} menus`);
     await page2.context().close();
 

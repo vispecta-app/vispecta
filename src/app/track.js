@@ -114,23 +114,24 @@ function current() {
 }
 
 function renderPreview() {
-  const { tables } = current();
+  const { al, tables } = current();
+  $('#trk-dMax').closest('label').hidden = !al.cant?.segs?.length; // no cant limit for a road
   const bad = tables.reduce((n, tb) => n + (tb.failures || 0), 0);
   const cut = tables.find((tb) => tb.note)?.note; // the station list stops at the limit (#152)
   $('#trk-preview').replaceChildren(
-    cut ? h('p', { class: 'warn trk-cut', role: 'status', text: cut }) : null,
-    tables.some((tb) => tb.failures !== undefined) ? h('p', { class: `small ${bad ? 'sight-bad' : 'clr-ok'}`, text: bad ? t('trk.fails', { n: bad }) : t('trk.noFails') }) : null,
+    cut ? h('p', { class: 'warn trk-cut', role: 'status', text: cut }) : '',
+    tables.some((tb) => tb.failures !== undefined) ? h('p', { class: `small ${bad ? 'sight-bad' : 'clr-ok'}`, text: bad ? t('trk.fails', { n: bad }) : t('trk.noFails') }) : '',
     ...tables.filter((tb) => tb.key !== 'stations').map((tb) => h('div', {},
     h('h3', { text: `${tb.name} (${tb.rows.length})` }),
     h('div', { class: 'clr-scroll' }, h('table', { class: 'cor-table trk-table' },
       h('tr', {}, tb.header.map((x) => h('th', { text: x }))),
       tb.rows.slice(0, 200).map((row) => h('tr', { class: tb.failures && row.at(-1) ? 'trk-bad' : '' }, row.map((v) => h('td', { text: v === null ? '' : typeof v === 'number' ? fmtNum(v) : v })))))))),
-  tables.length <= 1 ? h('p', { class: 'muted small', text: t('trk.noElements') }) : null);
+  tables.length <= 1 ? h('p', { class: 'muted small', text: t('trk.noElements') }) : '');
 }
 
 export function exportTrack(kind) {
   const { al, tables, title, sub } = current();
-  const base = `track-${al.name}`.replace(/[^\p{L}\p{N}._-]+/gu, '-').slice(0, 60);
+  const base = `geometry-${al.name}`.replace(/[^\p{L}\p{N}._-]+/gu, '-').slice(0, 60);
   if (kind === 'csv') download(`${base}.csv`, tablesToCsv(tables, { dec: decimalSign(), title: `${title} · ${sub}` }), 'text/csv');
   else if (kind === 'xlsx') download(`${base}.xlsx`, tablesToXlsx(tables, { title }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   else download(`${base}.pdf`, tablesToPdf(tables, { title, subtitle: sub, dec: decimalSign() }), 'application/pdf');

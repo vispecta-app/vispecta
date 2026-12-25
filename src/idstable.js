@@ -114,6 +114,15 @@ export function specsToTable(doc) {
 }
 
 /** CSV text -> rows. The separator (; , or tab) is the one the header line uses most; a ' that csvField put before = + @ is taken off. */
+/**
+ * The text of a CSV file: UTF-8, or Windows-1252 when it is not valid UTF-8 (Excel's "CSV
+ * (semicolon delimited)" on Danish and other European Windows), so æ ø å are not lost.
+ */
+export async function readCsvText(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
+}
+
 export function parseCsv(text) {
   const src = String(text).replace(/^\uFEFF/, '');
   const first = src.split(/\r?\n/, 1)[0].replace(/"[^"]*"/g, '');

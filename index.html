@@ -84,10 +84,12 @@
           <svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg><span data-i18n="tb.view"></span><span class="caret-down">▾</span>
         </button>
         <div class="menu-pop" data-pop="view" hidden>
-          <button class="menu-item" data-view="iso"><span class="mi-icon">3D</span><span class="mi-text"><b data-i18n="mi.iso"></b><small data-i18n="mi.isoDesc"></small></span></button>
-          <button class="menu-item" data-view="top"><span class="mi-icon"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/><path d="M12 2v3"/></svg></span><span class="mi-text"><b data-i18n="mi.top"></b><small data-i18n="mi.topDesc"></small></span></button>
-          <button class="menu-item" data-view="front"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M5 20V9l7-5 7 5v11z"/></svg></span><span class="mi-text"><b data-i18n="mi.front"></b><small data-i18n="mi.frontDesc"></small></span></button>
-          <button class="menu-item" data-view="right"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10l8-6v16zM12 4l8 6v10h-8"/></svg></span><span class="mi-text"><b data-i18n="mi.side"></b><small data-i18n="mi.sideDesc"></small></span></button>
+          <div class="menu-chips">
+          <button class="menu-item" data-view="iso" data-i18n-title="mi.isoDesc"><span class="mi-icon">3D</span><span class="mi-text"><b data-i18n="mi.iso"></b><small data-i18n="mi.isoDesc"></small></span></button>
+          <button class="menu-item" data-view="top" data-i18n-title="mi.topDesc"><span class="mi-icon"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/><path d="M12 2v3"/></svg></span><span class="mi-text"><b data-i18n="mi.top"></b><small data-i18n="mi.topDesc"></small></span></button>
+          <button class="menu-item" data-view="front" data-i18n-title="mi.frontDesc"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M5 20V9l7-5 7 5v11z"/></svg></span><span class="mi-text"><b data-i18n="mi.front"></b><small data-i18n="mi.frontDesc"></small></span></button>
+          <button class="menu-item" data-view="right" data-i18n-title="mi.sideDesc"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10l8-6v16zM12 4l8 6v10h-8"/></svg></span><span class="mi-text"><b data-i18n="mi.side"></b><small data-i18n="mi.sideDesc"></small></span></button>
+          </div>
           <button class="menu-item" data-action="look-face"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M16 4v16M4 12h9M10 9l3 3-3 3"/></svg></span><span class="mi-text"><b data-i18n="mi.lookFace"></b><small data-i18n="mi.lookFaceDesc"></small></span></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="fit-all"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span><span class="mi-text"><b data-i18n="mi.fitAll"></b><small data-i18n="mi.fitAllDesc"></small></span></button>
@@ -97,18 +99,25 @@
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="toggle-ortho"><span class="mi-icon mi-check" id="ortho-check"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/></svg></span><span class="mi-text"><b data-i18n="mi.ortho"></b><small data-i18n="mi.orthoDesc"></small></span><kbd>O</kbd></button>
           <button class="menu-item" data-action="walk"><span class="mi-icon"><svg viewBox="0 0 24 24"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6 3 3v3M8 12l3-4 4 2 3 3M11 8l-1 5"/></svg></span><span class="mi-text"><b data-i18n="mi.walk"></b><small data-i18n="mi.walkDesc"></small></span><kbd>W</kbd></button>
-          <div class="menu-sep"></div>
+        </div>
+      </div>
+
+      <div class="menu">
+        <button class="menu-btn" data-menu="appearance" data-i18n-title="tb.appearanceTitle">
+          <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1-.8-1.4-.8-2.3 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></svg><span data-i18n="tb.appearance"></span><span class="caret-down">▾</span>
+        </button>
+        <div class="menu-pop" data-pop="appearance" hidden>
           <div class="menu-head" data-i18n="cs.title"></div>
-          <div id="color-style-items"></div>
+          <div id="color-style-items" class="menu-chips"></div>
           <div class="menu-sep"></div>
           <div class="menu-head" data-i18n="rs.title"></div>
-          <div id="render-style-items"></div>
+          <div id="render-style-items" class="menu-chips"></div>
           <div class="menu-sep"></div>
           <div class="menu-head" data-i18n="bgc.title"></div>
-          <div id="background-items"></div>
+          <div id="background-items" class="menu-chips"></div>
           <div class="menu-sep"></div>
           <div class="menu-head" data-i18n="lt.title"></div>
-          <div id="lighting-items"></div>
+          <div id="lighting-items" class="menu-chips"></div>
           <div class="menu-sep"></div>
           <div class="menu-head" data-i18n="pv.title"></div>
           <div id="present-items"></div>
@@ -137,8 +146,6 @@
           <button class="menu-item" data-action="section-box"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg></span><span class="mi-text"><b data-i18n="mi.box"></b><small data-i18n="mi.boxDesc"></small></span></button>
           <button class="menu-item" data-action="plane-station"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12M12 5v14M9 12h6"/></svg></span><span class="mi-text"><b data-i18n="st.menu"></b><small data-i18n="st.menuDesc"></small></span></button>
           <button class="menu-item" data-action="station-sets"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12"/><path d="M6 13v8M12 9v10M18 5v10"/></svg></span><span class="mi-text"><b data-i18n="sset.menu"></b><small data-i18n="sset.menuDesc"></small></span></button>
-          <div class="menu-sep"></div>
-          <button class="menu-item" data-action="drawing"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 15h16M9 15v5"/></svg></span><span class="mi-text"><b data-i18n="mi.drawing"></b><small data-i18n="mi.drawingDesc"></small></span></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="clear-planes"><span class="mi-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span><span class="mi-text"><b data-i18n="mi.clearSections"></b></span></button>
         </div>
@@ -173,16 +180,12 @@
           <div class="menu-head" data-i18n="aln.grpGoTo"></div>
           <button class="menu-item" data-action="station"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 21l3-18M18 21l-3-18M7.5 12h9M8.5 6h7M6.8 17h10.4"/></svg></span><span class="mi-text"><b data-i18n="drive.menu"></b><small data-i18n="drive.menuDesc"></small></span></button>
           <button class="menu-item" data-action="draw-line"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 19 10 9l5 5 5-9"/><circle cx="4" cy="19" r="1.5"/><circle cx="10" cy="9" r="1.5"/><circle cx="15" cy="14" r="1.5"/><circle cx="20" cy="5" r="1.5"/></svg></span><span class="mi-text"><b data-i18n="line.menu"></b><small data-i18n="line.menuDesc"></small></span></button>
-          <div class="menu-head" data-i18n="aln.grpSections"></div>
-          <button class="menu-item" data-action="plane-station"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12M12 5v14M9 12h6"/></svg></span><span class="mi-text"><b data-i18n="st.menu"></b><small data-i18n="st.menuDesc"></small></span></button>
-          <button class="menu-item" data-action="station-sets"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18c5-1 8-6 18-12"/><path d="M6 13v8M12 9v10M18 5v10"/></svg></span><span class="mi-text"><b data-i18n="sset.menu"></b><small data-i18n="sset.menuDesc"></small></span></button>
           <div class="menu-head" data-i18n="aln.grpAnalyse"></div>
           <button class="menu-item" data-action="profile"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 4-7 5 5M3 21h18"/></svg></span><span class="mi-text"><b data-i18n="prof.menu"></b><small data-i18n="prof.menuDesc"></small></span></button>
           <button class="menu-item" data-action="corridor"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20C8 14 12 10 20 4" stroke-dasharray="3 2"/><path d="M8 20c3-4 7-8 12-12M4 16C7 11 10 8 16 4"/></svg></span><span class="mi-text"><b data-i18n="cor.menu"></b><small data-i18n="cor.menuDesc"></small></span></button>
           <button class="menu-item" data-action="sight"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M19 3v5M17 5h4"/></svg></span><span class="mi-text"><b data-i18n="sight.menu"></b><small data-i18n="sight.menuDesc"></small></span></button>
           <div class="menu-head" data-i18n="aln.grpReport"></div>
           <button class="menu-item" data-action="trackreport"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8 11h8M8 15h8M8 19h5"/></svg></span><span class="mi-text"><b data-i18n="trk.menu"></b><small data-i18n="trk.menuDesc"></small></span></button>
-          <button class="menu-item" data-action="plansheets"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 7l7-3 4 3 7-3v13l-7 3-4-3-7 3z"/><path d="M5 15c4-1 8-5 14-8" stroke-dasharray="2 2"/></svg></span><span class="mi-text"><b data-i18n="psh.menu"></b><small data-i18n="psh.menuDesc"></small></span></button>
           <div class="menu-sep"></div>
           <button class="menu-item" data-action="settings" data-settings="stationing"><span class="mi-icon"><svg viewBox="0 0 24 24" class="ic-gear" aria-hidden="true"><path d="M10.42 4.57L10.54 1.60A10.5 10.5 0 0 1 13.46 1.60L13.58 4.57A7.6 7.6 0 0 1 16.14 5.63L16.14 5.63L18.32 3.61A10.5 10.5 0 0 1 20.39 5.68L18.37 7.86A7.6 7.6 0 0 1 19.43 10.42L19.43 10.42L22.40 10.54A10.5 10.5 0 0 1 22.40 13.46L19.43 13.58A7.6 7.6 0 0 1 18.37 16.14L18.37 16.14L20.39 18.32A10.5 10.5 0 0 1 18.32 20.39L16.14 18.37A7.6 7.6 0 0 1 13.58 19.43L13.58 19.43L13.46 22.40A10.5 10.5 0 0 1 10.54 22.40L10.42 19.43A7.6 7.6 0 0 1 7.86 18.37L7.86 18.37L5.68 20.39A10.5 10.5 0 0 1 3.61 18.32L5.63 16.14A7.6 7.6 0 0 1 4.57 13.58L4.57 13.58L1.60 13.46A10.5 10.5 0 0 1 1.60 10.54L4.57 10.42A7.6 7.6 0 0 1 5.63 7.86L5.63 7.86L3.61 5.68A10.5 10.5 0 0 1 5.68 3.61L7.86 5.63A7.6 7.6 0 0 1 10.42 4.57Z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="mi-text"><b data-i18n="set.stationingMenu"></b><small data-i18n="set.stationingMenuDesc"></small></span></button>
         </div>
@@ -197,29 +200,42 @@
         <svg viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2"/></svg><span data-i18n="tb.measure"></span>
       </button>
       <div class="menu">
-        <button class="menu-btn" data-menu="tools" data-i18n-title="tb.toolsTitle">
-          <svg viewBox="0 0 24 24"><path d="M14.5 5.5a4 4 0 0 0-5.3 5.3L3 17l4 4 6.2-6.2a4 4 0 0 0 5.3-5.3L16 12l-4-4z"/></svg><span data-i18n="tb.tools"></span><span class="caret-down">▾</span>
+        <button class="menu-btn" data-menu="checks" data-i18n-title="tb.checksTitle">
+          <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span data-i18n="tools.grpCheck"></span><span class="caret-down">▾</span>
         </button>
-        <div class="menu-pop" data-pop="tools" hidden>
-          <div class="menu-head" data-i18n="tools.grpCheck"></div>
+        <div class="menu-pop" data-pop="checks" hidden>
           <button class="menu-item" data-action="compare"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M8 3v18M16 3v18M3 8h5M16 16h5M3 16h5M16 8h5"/></svg></span><span class="mi-text"><b data-i18n="mi.compare"></b><small data-i18n="tb.compareTitle"></small></span></button>
           <button class="menu-item" data-action="clash"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 8h11v8H3zM10 4h11v8H10z"/><path d="M10 8h4v4h-4z" fill="currentColor" stroke="none"/></svg></span><span class="mi-text"><b data-i18n="clash.menu"></b><small data-i18n="clash.menuDesc"></small></span></button>
           <button class="menu-item" data-action="qc"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span><span class="mi-text"><b data-i18n="qc.menu"></b><small data-i18n="qc.menuDesc"></small></span></button>
           <button class="menu-item" data-action="ids"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span><span class="mi-text"><b data-i18n="mi.ids"></b><small data-i18n="tb.idsTitle"></small></span></button>
           <button class="menu-item" data-action="ids-edit"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg></span><span class="mi-text"><b data-i18n="idse.menu"></b><small data-i18n="idse.menuDesc"></small></span></button>
           <button class="menu-item" data-action="schema-check"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7zM14 3v5h5"/><path d="M10 14l2 2 4-4"/></svg></span><span class="mi-text"><b data-i18n="sv.menu"></b><small data-i18n="sv.menuDesc"></small></span></button>
-          <div class="menu-head" data-i18n="tools.grpData"></div>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menu-btn" data-menu="data" data-i18n-title="tb.dataTitle">
+          <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/></svg><span data-i18n="tools.grpData"></span><span class="caret-down">▾</span>
+        </button>
+        <div class="menu-pop" data-pop="data" hidden>
           <button class="menu-item" data-action="qto"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/></svg></span><span class="mi-text"><b data-i18n="mi.qto"></b><small data-i18n="qto.buttonTitle"></small></span><kbd>Q</kbd></button>
           <button class="menu-item" data-action="dashboard"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="mi-text"><b data-i18n="dash.menu"></b><small data-i18n="dash.menuDesc"></small></span></button>
           <button class="menu-item" data-action="schedule" hidden><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 9h16M8 3v4M16 3v4"/><path d="M7 13h5M10 16h6"/></svg></span><span class="mi-text"><b data-i18n="sch.menu"></b><small data-i18n="sch.menuDesc"></small></span></button>
-          <div class="menu-head" data-i18n="tools.grpGround"></div>
+          <div class="menu-sep"></div>
+          <button class="menu-item" data-action="rules"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M10 10v9"/><path d="M13 14l2 2 4-4"/></svg></span><span class="mi-text"><b data-i18n="rules.menu"></b><small data-i18n="rules.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="toggle-python"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M8 7 3 12l5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></span><span class="mi-text"><b data-i18n="mi.python"></b><small data-i18n="tb.pythonTitle"></small></span></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" data-action="acc"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-1 9z"/><path d="M12 10v6m0 0-2.5-2.5M12 16l2.5-2.5"/></svg></span><span class="mi-text"><b data-i18n="acc.menu"></b><small data-i18n="acc.menuDesc"></small></span></button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menu-btn" data-menu="terrain" data-i18n-title="tb.terrainTitle">
+          <svg viewBox="0 0 24 24"><path d="M3 18l5-7 4 4 3-5 6 8z"/></svg><span data-i18n="tb.terrain"></span><span class="caret-down">▾</span>
+        </button>
+        <div class="menu-pop" data-pop="terrain" hidden>
           <button class="menu-item" data-action="terrain"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 18l5-7 4 4 3-5 6 8z"/><path d="M6 6h.01M10 4h.01M14 6h.01M18 4h.01"/></svg></span><span class="mi-text"><b data-i18n="ter.menu"></b><small data-i18n="ter.menuDesc"></small></span></button>
           <button class="menu-item" data-action="volume"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 14c4-3 6 3 9 0s5-3 9 0M3 19h18"/><path d="M12 4v6m-3-3 3 3 3-3"/></svg></span><span class="mi-text"><b data-i18n="vol.menu"></b><small data-i18n="vol.menuDesc"></small></span></button>
           <button class="menu-item" data-action="geotech"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 12c4-2 8 2 12 0s4-1 6 0M3 17h18M8 3v18"/></svg></span><span class="mi-text"><b data-i18n="geo.menu"></b><small data-i18n="geo.menuDesc"></small></span></button>
           <button class="menu-item" data-action="sublayer"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 8c4-2 8 2 12 0s4-1 6 0M3 14c4-2 8 2 12 0s4-1 6 0M12 3v4M12 10v3M9 5l3 2 3-2"/></svg></span><span class="mi-text"><b data-i18n="sl.menu"></b><small data-i18n="sl.menuDesc"></small></span></button>
-          <div class="menu-sep"></div>
-          <button class="menu-item" data-action="acc"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-1 9z"/><path d="M12 10v6m0 0-2.5-2.5M12 16l2.5-2.5"/></svg></span><span class="mi-text"><b data-i18n="acc.menu"></b><small data-i18n="acc.menuDesc"></small></span></button>
-          <button class="menu-item" data-action="toggle-python"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M8 7 3 12l5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></span><span class="mi-text"><b data-i18n="mi.python"></b><small data-i18n="tb.pythonTitle"></small></span></button>
         </div>
       </div>
       <div class="menu">
@@ -239,7 +255,6 @@
           <button class="menu-item" data-action="mesh-export"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12 4 7.5"/></svg></span><span class="mi-text"><b data-i18n="mx.menu"></b><small data-i18n="mx.menuDesc"></small></span></button>
           <button class="menu-item" data-action="merge"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M6 4v5a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v3M18 4v5a4 4 0 0 1-4 4"/></svg></span><span class="mi-text"><b data-i18n="mi.merge"></b><small data-i18n="tb.mergeTitle"></small></span></button>
           <button class="menu-item" data-action="split"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 13h7v7h-7zM14 4l6 6M20 4l-6 6"/></svg></span><span class="mi-text"><b data-i18n="mi.split"></b><small data-i18n="split.menuTitle"></small></span></button>
-          <button class="menu-item" data-action="rules"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M10 10v9"/><path d="M13 14l2 2 4-4"/></svg></span><span class="mi-text"><b data-i18n="rules.menu"></b><small data-i18n="rules.menuDesc"></small></span></button>
         </div>
       </div>
 
@@ -268,6 +283,18 @@
       </button>
       <button data-action="help" data-i18n-title="tb.help">?</button>
       <button data-action="about" class="about-btn" data-i18n-title="tb.about">i</button>
+      <div class="menu more-menu">
+        <button class="menu-btn" data-menu="more" data-i18n-title="tb.more" data-i18n-aria-label="tb.more">
+          <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>
+        </button>
+        <div class="menu-pop" data-pop="more" hidden>
+          <button class="menu-item" data-action="theme"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></span><span class="mi-text"><b data-i18n="tb.theme"></b></span></button>
+          <button class="menu-item" data-action="settings"><span class="mi-icon"><svg viewBox="0 0 24 24" class="ic-gear" aria-hidden="true"><path d="M10.42 4.57L10.54 1.60A10.5 10.5 0 0 1 13.46 1.60L13.58 4.57A7.6 7.6 0 0 1 16.14 5.63L16.14 5.63L18.32 3.61A10.5 10.5 0 0 1 20.39 5.68L18.37 7.86A7.6 7.6 0 0 1 19.43 10.42L19.43 10.42L22.40 10.54A10.5 10.5 0 0 1 22.40 13.46L19.43 13.58A7.6 7.6 0 0 1 18.37 16.14L18.37 16.14L20.39 18.32A10.5 10.5 0 0 1 18.32 20.39L16.14 18.37A7.6 7.6 0 0 1 13.58 19.43L13.58 19.43L13.46 22.40A10.5 10.5 0 0 1 10.54 22.40L10.42 19.43A7.6 7.6 0 0 1 7.86 18.37L7.86 18.37L5.68 20.39A10.5 10.5 0 0 1 3.61 18.32L5.63 16.14A7.6 7.6 0 0 1 4.57 13.58L4.57 13.58L1.60 13.46A10.5 10.5 0 0 1 1.60 10.54L4.57 10.42A7.6 7.6 0 0 1 5.63 7.86L5.63 7.86L3.61 5.68A10.5 10.5 0 0 1 5.68 3.61L7.86 5.63A7.6 7.6 0 0 1 10.42 4.57Z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="mi-text"><b data-i18n="set.title"></b></span></button>
+          <button class="menu-item" data-action="screenshot"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span><span class="mi-text"><b data-i18n="tb.screenshot"></b></span></button>
+          <button class="menu-item" data-action="help"><span class="mi-icon">?</span><span class="mi-text"><b data-i18n="tb.help"></b></span></button>
+          <button class="menu-item" data-action="about"><span class="mi-icon">i</span><span class="mi-text"><b data-i18n="tb.about"></b></span></button>
+        </div>
+      </div>
     </header>
 
     <main class="layout">
@@ -1009,6 +1036,7 @@
       <p class="muted small" data-i18n="sight.intro"></p>
       <div class="field"><span data-i18n="sight.target"></span>
         <div class="set-row"><b id="sight-target"></b><button class="btn xs" id="sight-use" data-i18n="sight.use"></button></div></div>
+      <label class="field" id="sight-signal-row" hidden><span data-i18n="sight.signals"></span><select id="sight-signal"></select></label>
       <div class="grid2">
         <label class="field"><span data-i18n="clr.track"></span><select id="sight-path"></select></label>
         <label class="field"><span data-i18n="sight.dir"></span><select id="sight-dir"><option value="1" data-i18n="sight.dirUp"></option><option value="-1" data-i18n="sight.dirDown"></option></select></label>
@@ -1246,6 +1274,9 @@
         <label class="field"><span data-i18n="set.orbit"></span>
           <select id="settings-orbit"><option value="turntable" data-i18n="set.orbitTurntable"></option><option value="free" data-i18n="set.orbitFree"></option></select></label>
         <label class="chk"><input type="checkbox" id="settings-edl" /> <span data-i18n="set.edl"></span></label>
+        <label class="chk" data-i18n-title="lt.aoDesc"><input type="checkbox" id="settings-ao" /> <span data-i18n="lt.ao"></span></label>
+        <label class="chk" data-i18n-title="lt.shadowDesc"><input type="checkbox" id="settings-shadow" /> <span data-i18n="lt.shadow"></span></label>
+        <label class="chk" data-i18n-title="lt.aaDesc"><input type="checkbox" id="settings-aa" /> <span data-i18n="lt.aa"></span></label>
         <label class="chk" data-i18n-title="set.singleKeysHint"><input type="checkbox" id="settings-single-keys" checked /> <span data-i18n="set.singleKeys"></span></label>
         <div class="set-row"><button class="btn" type="button" id="settings-keys" data-i18n="keys.open"></button></div>
         <label class="field"><span data-i18n="set.budget"></span>

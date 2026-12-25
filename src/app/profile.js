@@ -316,7 +316,7 @@ async function exportRange(al, s0, s1, exag, fmt, cut = {}) {
     });
   } catch (e) { console.error(e); toast(t('drw.failed', { error: e.message || e })); return; }
   checkFits(pages);
-  const clean = (x) => x.replace(/[^\w\-æøåÆØÅäöüÄÖÜß+ ]+/g, '').trim().replace(/\s+/g, '_');
+  const clean = (x) => x.replace(/[^\w\-+.æøåÆØÅäöüÄÖÜß ]+/g, '').trim().replace(/\s+/g, '_');
   const file = clean((cut.info || profileInfo(al, stationAt(al, s0), stationAt(al, s1), exag, 0)).title) || 'profile';
   const dx = fmt === 'dxf' ? await dxfOptions() : null;
   const one = (pg) => (fmt === 'dxf' ? toDxf(pg.section, pg.info, { ...(pg.opts.scale !== 'fit' ? { scale: pg.opts.scale } : {}), ...(pg.opts.fields ? { fields: pg.opts.fields } : {}), ...dx }) : toSvg(pg.section, pg.lay, pg.info, pg.opts));

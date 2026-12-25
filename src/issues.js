@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { t, fmtNum } from './i18n.js';
 import { EYE, ICONS } from './icons.js';
 import { buildReport } from './report.js';
-import { TOPIC_TYPES, TOPIC_STATUSES, PRIORITIES, uuid, captureViewpoint, applyViewpoint, exportBcf, importBcf, dataUrlBytes } from './bcf.js';
+import { TOPIC_TYPES, TOPIC_STATUSES, PRIORITIES, uuid, captureViewpoint, applyViewpoint, exportBcf, importBcf, dataUrlBytes, snapshotExt } from './bcf.js';
 import { fmtValue } from './ifc.js';
 import { today } from './format.js';
 
@@ -57,7 +57,7 @@ export class IssuesPanel {
 
   #thumb(vp) {
     if (!vp?.snapshot) return null;
-    if (!vp._url) vp._url = URL.createObjectURL(new Blob([vp.snapshot], { type: 'image/png' }));
+    if (!vp._url) vp._url = URL.createObjectURL(new Blob([vp.snapshot], { type: `image/${snapshotExt(vp.snapshot) === 'jpg' ? 'jpeg' : 'png'}` }));
     return vp._url;
   }
 

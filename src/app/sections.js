@@ -384,7 +384,7 @@ function keyPlan(pl) {
     for (const x of [b.min.x, b.max.x]) for (const z of [b.min.z, b.max.z]) { const q = viewer.toIfc(new THREE.Vector3(x, b.min.y, z)); xs.push(q.x); ys.push(q.y); }
     boxes.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
   }
-  const lines = allAlignments().map((al) => al.poly.map((q) => [q[0], q[1]]));
+  const lines = allAlignments().filter((al) => !al.hidden).map((al) => al.poly.map((q) => [q[0], q[1]])); // hidden ones (#89) as in 3D
   // size of the key plan: the cut line is drawn in proportion to it
   const xs = [], ys = [];
   for (const b of boxes) xs.push(b[0], b[2]), ys.push(b[1], b[3]);
@@ -467,6 +467,7 @@ function planAlignmentMarks(box) {
   const pad = 0.1 * Math.max(w, hgt, 1);
   const b = { minX: box.minX - pad, maxX: box.maxX + pad, minY: box.minY - pad, maxY: box.maxY + pad };
   for (const al of allAlignments()) {
+    if (al.hidden) continue; // hidden in 3D (#89): not drawn either, as on plan sheets
     // runs of the polyline inside the box, as [point, distance along]
     const runs = [];
     let run = null;
@@ -483,7 +484,8 @@ function planAlignmentMarks(box) {
       if (r.length < 2) continue;
       out.push({ line: r.map((x) => x[0]), color: AXIS_COLOR, w: 0.25, dash: 'dashdot', layer: 'ALIGNMENT_AXIS' });
       const s0 = r[0][1], s1 = r[r.length - 1][1];
-      const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000].find((x) => (s1 - s0) / x <= 12) || 5000;
+      // about 12 ticks along the run, but not closer than 1/40 of the drawing (a short road crossing a long plan)
+      const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000].find((x) => (s1 - s0) / x <= 12 && x >= Math.max(w, hgt) / 40) || 5000;
       const tick = Math.max(w, hgt, 1) / 100;
       for (const { s, station: st } of stationMarks(al, s0, s1, step)) {
         const q = pointAt(al, s);

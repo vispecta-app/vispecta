@@ -5,9 +5,9 @@
 // sessionStorage (gone when the tab closes), never in localStorage.
 
 export const APS = 'https://developer.api.autodesk.com';
-// The APS app of vispecta.com ("Desktop, Mobile, Single-Page App"). Empty until it is registered; an
+// The APS app of vispecta.com ("Desktop, Mobile, Single-Page App", PKCE; a public ID, no secret). An
 // organisation can use its own app instead (Client ID field in the dialog, kept in localStorage).
-export const BUILT_IN_CLIENT_ID = '';
+export const BUILT_IN_CLIENT_ID = 'dS2FSIUqI3FzLPQ4sYSD9Y3A4EUESLCThPxhL1m3yAAiJlv3';
 const ID_KEY = 'vispecta.acc.clientId';
 const TOKEN_KEY = 'vispecta.acc.token';
 const SCOPE = 'data:read';
@@ -47,7 +47,7 @@ async function tokenRequest(params) {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
     body: new URLSearchParams({ client_id: clientId(), ...params }),
-  });
+  }).catch((e) => { throw new Error(`${e.message} (token)`); });
   const j = await res.json().catch(() => ({}));
   if (!res.ok || !j.access_token) throw new Error(j.error_description || j.developerMessage || j.error || `HTTP ${res.status}`);
   token = { access: j.access_token, refresh: j.refresh_token || null, expires: Date.now() + (j.expires_in || 3600) * 1000 };
@@ -166,8 +166,10 @@ export async function download(ver, onProgress = () => {}) {
   const s = parseStorage(ver.storage);
   if (!s) throw new Error('no storage');
   const { url } = await get(`/oss/v2/buckets/${encodeURIComponent(s.bucket)}/objects/${encodeURIComponent(s.object)}/signeds3download`);
-  const res = await fetch(url); // signed: no Authorization header
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  // signed: no Authorization header. The host is named in errors (CORS shows up as "Failed to fetch").
+  const host = new URL(url).host;
+  const res = await fetch(url).catch((e) => { throw new Error(`${e.message} (${host})`); });
+  if (!res.ok) throw new Error(`HTTP ${res.status} (${host})`);
   const total = +res.headers.get('content-length') || ver.size || 0;
   if (!res.body || !total) return new Uint8Array(await res.arrayBuffer());
   const reader = res.body.getReader(), parts = [];

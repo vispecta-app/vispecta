@@ -17,12 +17,22 @@ export function unitScale(u) {
 }
 
 /** Metres per length unit as the file declares it (1 without a unit assignment). */
-export function readLengthScale(api, modelID) {
+export const readLengthScale = (api, modelID) => readUnitScale(api, modelID, 'LENGTHUNIT');
+
+/**
+ * SI units (m, m², m³, kg, s …) per unit of `type` (LENGTHUNIT, AREAUNIT, VOLUMEUNIT …) as the file
+ * declares it; 1 without one. An SI prefix counts squared for areas and cubed for volumes (mm² = 1e-6 m²).
+ */
+export function readUnitScale(api, modelID, type) {
   try {
     const ids = api.GetLineIDsWithType(modelID, WebIFC.IFCUNITASSIGNMENT);
     if (!ids.size()) return 1;
     const ua = api.GetLine(modelID, ids.get(0), true);
-    for (const u of ua.Units || []) if (u?.UnitType?.value === 'LENGTHUNIT') return unitScale(u);
+    for (const u of ua.Units || []) {
+      if (u?.UnitType?.value !== type) continue;
+      const f = unitScale(u);
+      return u.ConversionFactor ? f : f ** ({ AREAUNIT: 2, VOLUMEUNIT: 3 }[type] || 1);
+    }
   } catch { /* optional */ }
   return 1;
 }
