@@ -14,7 +14,7 @@ This file is updated when a release is made, from the pull requests merged since
   with labelled vertical geometry, measuring, bands (terrain, design height, difference, gradient, curvature, cant,
   design speed), notes, silhouettes, scale, sheets and a title block.
 - **Tiled A4 printing** ([#351](https://github.com/vispecta-app/vispecta/pull/351), [#370](https://github.com/vispecta-app/vispecta/pull/370), [#380](https://github.com/vispecta-app/vispecta/pull/380), [#403](https://github.com/vispecta-app/vispecta/pull/403)) with trim and registration marks, sheet names, neighbour references and a
-  key plan page; **plan sheets along an alignment** ([#393](https://github.com/vispecta-app/vispecta/pull/393)); **drawing sheets** with sections and 3D views ([#413](https://github.com/vispecta-app/vispecta/pull/413)).
+  key plan page; **plan extracts along an alignment** ([#393](https://github.com/vispecta-app/vispecta/pull/393)); **drawing sheets** with sections and 3D views ([#413](https://github.com/vispecta-app/vispecta/pull/413)).
 - **Drawings:** dimensions and element labels ([#385](https://github.com/vispecta-app/vispecta/pull/385)), edges behind the cut and hidden lines ([#407](https://github.com/vispecta-app/vispecta/pull/407)), line rules
   for SVG/PDF ([#412](https://github.com/vispecta-app/vispecta/pull/412)), and DXF with an office layer standard and blocks per element ([#397](https://github.com/vispecta-app/vispecta/pull/397)).
 - **Sections and selection:** vertical cut through two points, turnable section box and work areas ([#363](https://github.com/vispecta-app/vispecta/pull/363)), box
@@ -80,8 +80,9 @@ This file is updated when a release is made, from the pull requests merged since
 - **Sight check:** the signals of the models (`IfcSignal`) in a list to pick the target from; the first is preselected when nothing is selected ([#457](https://github.com/vispecta-app/vispecta/pull/457)).
 
 ### Changed
-- **Menus:** an Export menu ([#308](https://github.com/vispecta-app/vispecta/pull/308)), grouped Tools/Export ([#395](https://github.com/vispecta-app/vispecta/pull/395)) and Alignment ([#288](https://github.com/vispecta-app/vispecta/pull/288)) menus.
-- **Cant abbreviation** is C (was D) in profiles, the track report and 3D labels ([#309](https://github.com/vispecta-app/vispecta/pull/309)).
+- **Menus:** an Export menu ([#308](https://github.com/vispecta-app/vispecta/pull/308)), grouped Tools/Export ([#395](https://github.com/vispecta-app/vispecta/pull/395)) and Alignment ([#288](https://github.com/vispecta-app/vispecta/pull/288)) menus; then one menu per job ([MENUPR](https://github.com/vispecta-app/vispecta/pull/MENUNUM)): View split into Camera and Appearance, Tools into Checks, Data and Terrain, each command in one menu only, ambient occlusion, shadow and anti-aliasing in Settings, and a ⋯ menu on phones.
+- **Renamed** ([MENUPR](https://github.com/vispecta-app/vispecta/pull/MENUNUM)): Track report → Geometry report (also for roads: no cant column without cant), Plan sheets → Plan extracts, Geotechnical strata → Soil layers in the model.
+- **Cant abbreviation** is C (was D) in profiles, the geometry report and 3D labels ([#309](https://github.com/vispecta-app/vispecta/pull/309)).
 - **Clicks go through see-through elements** to the opaque one behind ([#399](https://github.com/vispecta-app/vispecta/pull/399)).
 - **Alt+letter** no longer runs a single-key shortcut ([#383](https://github.com/vispecta-app/vispecta/pull/383)).
 - **Large point clouds** ask how much to keep before loading ([#359](https://github.com/vispecta-app/vispecta/pull/359)).

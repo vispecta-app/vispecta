@@ -845,6 +845,9 @@ function openSettings(section = null) {
   $('#settings-viewcube').checked = !viewCube.el.hidden;
   $('#settings-orbit').value = viewer.orbitMode;
   $('#settings-edl').checked = !!viewer.edl;
+  $('#settings-ao').checked = !!viewer.lighting.ao;
+  $('#settings-shadow').checked = !!viewer.lighting.shadow;
+  $('#settings-aa').checked = !!viewer.lighting.antialias;
   $('#settings-single-keys').checked = singleKeyShortcuts();
   let budget = null;
   try { budget = localStorage.getItem(BUDGET_KEY); } catch { /* ignore */ }
@@ -1194,7 +1197,7 @@ function renderColorStyles() {
   const box = $('#color-style-items');
   box.replaceChildren(...Object.keys(COLOR_STYLES).map((name) => {
     const on = colorStyle.name === name;
-    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}` },
+    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, title: t(`cs.${name}Desc`) },
       h('span', { class: `mi-icon cs-swatch cs-${name}` }),
       h('span', { class: 'mi-text' }, h('b', { text: t(`cs.${name}`) }), h('small', { text: t(`cs.${name}Desc`) })),
       on ? h('span', { class: 'mi-tick', html: ICONS.check }) : null);
@@ -1221,7 +1224,7 @@ const RS_ICONS = {
 function renderRenderStyles() {
   $('#render-style-items').replaceChildren(...Object.keys(RENDER_STYLES).map((name) => {
     const on = viewer.renderStyle === name;
-    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, 'data-render-style': name },
+    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, 'data-render-style': name, title: t(`rs.${name}Desc`) },
       h('span', { class: 'mi-icon', html: `<svg viewBox="0 0 24 24" aria-hidden="true">${RS_ICONS[name]}</svg>` }),
       h('span', { class: 'mi-text' }, h('b', { text: t(`rs.${name}`) }), h('small', { text: t(`rs.${name}Desc`) })),
       on ? h('span', { class: 'mi-tick', html: ICONS.check }) : null);
@@ -1252,7 +1255,7 @@ function renderBackgrounds() {
   const swatch = { theme: 'var(--viewport)', solid: bgChoice.solid, gradient: `linear-gradient(180deg, ${bgChoice.top}, ${bgChoice.bottom})` };
   const item = (kind) => {
     const on = bgChoice.kind === kind;
-    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, 'data-background': kind },
+    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, 'data-background': kind, title: t(`bgc.${kind}Desc`) },
       h('span', { class: 'mi-icon', style: `background: ${swatch[kind]}` }),
       h('span', { class: 'mi-text' }, h('b', { text: t(`bgc.${kind}`) }), h('small', { text: t(`bgc.${kind}Desc`) })),
       on ? h('span', { class: 'mi-tick', html: ICONS.check }) : null);
@@ -1278,13 +1281,6 @@ function setLighting(patch) {
 }
 function renderLighting() {
   const L = viewer.lighting;
-  const item = (key, on, onclick, data) => {
-    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, ...data },
-      h('span', { class: 'mi-icon mi-check', html: on ? ICONS.boxOn : ICONS.boxOff }),
-      h('span', { class: 'mi-text' }, h('b', { text: t(key) }), h('small', { text: t(`${key}Desc`) })));
-    b.addEventListener('click', (e) => { e.stopPropagation(); onclick(); renderLighting(); });
-    return b;
-  };
   const slider = (key, label, min, max) => {
     const inp = h('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(L[key]), 'data-lighting': key, 'aria-label': t(label) });
     inp.addEventListener('click', (e) => e.stopPropagation());
@@ -1293,7 +1289,7 @@ function renderLighting() {
   };
   const preset = (name) => {
     const on = L.preset === name;
-    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, 'data-light-preset': name },
+    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, 'data-light-preset': name, title: t(`lt.${name}Desc`) },
       h('span', { class: 'mi-icon', html: ICONS.sun }),
       h('span', { class: 'mi-text' }, h('b', { text: t(`lt.${name}`) }), h('small', { text: t(`lt.${name}Desc`) })),
       on ? h('span', { class: 'mi-tick', html: ICONS.check }) : null);
@@ -1301,11 +1297,12 @@ function renderLighting() {
     return b;
   };
   $('#lighting-items').replaceChildren(...Object.keys(LIGHT_PRESETS).map(preset),
-    h('div', { class: 'menu-sub' }, slider('intensity', 'lt.intensity', 0.2, 2), slider('ambient', 'lt.ambient', 0, 2)),
-    item('lt.ao', L.ao, () => setLighting({ ao: !L.ao }), { 'data-lighting': 'ao' }),
-    item('lt.shadow', L.shadow, () => setLighting({ shadow: !L.shadow }), { 'data-lighting': 'shadow' }),
-    item('lt.aa', L.antialias, () => { setLighting({ antialias: !L.antialias }); toast(t('lt.aaReload')); }, { 'data-lighting': 'antialias' }));
+    h('div', { class: 'menu-sub' }, slider('intensity', 'lt.intensity', 0.2, 2), slider('ambient', 'lt.ambient', 0, 2)));
 }
+// ambient occlusion, ground shadow and anti-aliasing are set once, so they live in Settings → View
+$('#settings-ao').addEventListener('change', (e) => setLighting({ ao: e.target.checked }));
+$('#settings-shadow').addEventListener('change', (e) => setLighting({ shadow: e.target.checked }));
+$('#settings-aa').addEventListener('change', (e) => { setLighting({ antialias: e.target.checked }); toast(t('lt.aaReload')); });
 
 /** The colour-blind friendly style also changes the comparison and IDS colours (3D and panels). */
 function applyCvdColors() {

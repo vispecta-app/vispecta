@@ -611,22 +611,35 @@ async function main() {
         ...Array.from({ length: 400 }, (_, i) => `${i % 20} ${Math.floor(i / 20)} 0.5 0.8 0.4 0.2`)];
       await page.setInputFiles('#file-input', [{ name: 'smoke-dk.csv', mimeType: 'text/csv', buffer: Buffer.from(csv.join('\r\n')) }, { name: 'smoke.ply', mimeType: 'text/plain', buffer: Buffer.from(ply.join('\n')) }]);
       await page.waitForFunction(() => window.onlineIfc.viewer.clouds.length === 3);
-      // menus grouped: Tools has headers and the IDS editor, terrain and cut/fill; COBie sits under Export;
-      // Tools → Terrain from a point cloud opens the cloud card's dialog, with a picker for the three clouds
+      // one job per menu: Checks with the IDS editor, Terrain with terrain and cut/fill; COBie under Export;
+      // Terrain → Terrain from a point cloud opens the cloud card's dialog, with a picker for the three clouds
       const menus = await page.evaluate(() => {
         const pop = (n) => document.querySelector(`.menu-pop[data-pop="${n}"]`);
         const acts = (n) => [...pop(n).querySelectorAll('.menu-item')].map((b) => b.dataset.action);
-        document.querySelector('.menu-pop[data-pop="tools"] [data-action="terrain"]').click();
+        document.querySelector('.menu-pop[data-pop="terrain"] [data-action="terrain"]').click();
         const sel = document.querySelector('#ter-cloud select');
-        const r = { heads: pop('tools').querySelectorAll('.menu-head').length, tools: acts('tools').join(','), cobie: acts('export').includes('cobie') && !acts('tools').includes('cobie'),
+        const r = { checks: acts('checks').join(','), terrain: acts('terrain').join(','), cobie: acts('export').includes('cobie') && !acts('data').includes('cobie'),
           open: document.querySelector('#terrain-dialog').open, options: sel?.options.length };
         sel.value = '1'; sel.dispatchEvent(new Event('change'));
         r.switched = document.querySelector('#ter-cloud select').value === '1' && document.querySelector('#terrain-dialog').open;
         document.querySelector('#terrain-dialog').close();
         return r;
       });
-      check('menus: Tools grouped with the IDS editor, terrain and cut/fill; COBie under Export; terrain from the menu picks a cloud',
-        menus.heads === 3 && /ids,ids-edit/.test(menus.tools) && /terrain,volume/.test(menus.tools) && menus.cobie && menus.open && menus.options === 3 && menus.switched, JSON.stringify(menus));
+      check('menus: Checks with the IDS editor, Terrain with terrain and cut/fill; COBie under Export; terrain from the menu picks a cloud',
+        /ids,ids-edit/.test(menus.checks) && /^terrain,volume/.test(menus.terrain) && menus.cobie && menus.open && menus.options === 3 && menus.switched, JSON.stringify(menus));
+      // the menus fit without scrolling and every command has one home (the phone's ⋯ menu aside)
+      const shape = { tall: [] };
+      for (const name of await page.$$eval('.menu-btn', (bs) => bs.filter((b) => b.offsetParent && b.dataset.menu !== 'storeys').map((b) => b.dataset.menu))) {
+        await page.$eval(`.menu-btn[data-menu="${name}"]`, (el) => el.click());
+        const over = await page.$eval(`.menu-pop[data-pop="${name}"]`, (p) => p.scrollHeight - p.clientHeight);
+        if (over > 1) shape.tall.push(`${name} +${over}px`);
+        await page.keyboard.press('Escape');
+      }
+      shape.twice = await page.evaluate(() => {
+        const acts = [...document.querySelectorAll('.menu-pop:not([data-pop="more"]) [data-action]')].map((b) => b.dataset.action + (b.dataset.settings || ''));
+        return [...new Set(acts.filter((a, i) => acts.indexOf(a) !== i))];
+      });
+      check('menus: each fits on the screen without scrolling, no command in two menus', !shape.tall.length && !shape.twice.length, JSON.stringify(shape));
       const pc = await page.evaluate(() => {
         const { clouds } = window.onlineIfc.viewer;
         const c = clouds.find((x) => x.name === 'smoke-dk.csv'), p = clouds.find((x) => x.name === 'smoke.ply');
@@ -1688,7 +1701,7 @@ async function main() {
       const before = errors.length;
       const styles = [];
       for (const st of ['edges', 'triangles', 'wireframe', 'shaded']) {
-        await page2.click('.menu-btn[data-menu="view"]');
+        await page2.click('.menu-btn[data-menu="appearance"]');
         await page2.click(`[data-render-style="${st}"]`);
         await page2.keyboard.press('Escape');
         styles.push(await page2.evaluate(() => {
@@ -1717,7 +1730,7 @@ async function main() {
       });
       check('render styles: the style is part of a saved view (#321)', kept === 'edges', kept);
       // a solid background is painted under the screenshot and remembered
-      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('.menu-btn[data-menu="appearance"]');
       await page2.click('[data-background="solid"]');
       await page2.keyboard.press('Escape');
       const bg = await page2.evaluate(async () => {
@@ -1732,18 +1745,21 @@ async function main() {
         const px = [...g.getImageData(1, 1, 1, 1).data].join();
         return { px, stored: JSON.parse(localStorage.getItem('onlineifc.background')).kind, css: getComputedStyle(viewer.container).backgroundColor };
       });
-      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('.menu-btn[data-menu="appearance"]');
       await page2.click('[data-background="theme"]');
       await page2.keyboard.press('Escape');
       check('background: a solid colour is used in screenshots and remembered (#321)', bg.px === '255,255,255,255' && bg.stored === 'solid' && bg.css === 'rgb(255, 255, 255)', JSON.stringify(bg));
-      // lighting (#344): head-light preset, ambient occlusion and ground shadow from the View menu, remembered;
+      // lighting (#344): head-light preset from the Appearance menu, ambient occlusion and ground shadow in Settings, remembered;
       // the effects are in still frames (screenshots) and left out while the camera moves
       const lBefore = errors.length;
-      await page2.click('.menu-btn[data-menu="view"]');
+      await page2.click('.menu-btn[data-menu="appearance"]');
       await page2.click('[data-light-preset="head"]');
-      await page2.click('[data-lighting="ao"]');
-      await page2.click('[data-lighting="shadow"]');
       await page2.keyboard.press('Escape');
+      await page2.evaluate(() => {
+        document.querySelector('#settings-btn').click();
+        for (const id of ['#settings-ao', '#settings-shadow']) { const el = document.querySelector(id); el.checked = true; el.dispatchEvent(new Event('change')); }
+        document.querySelector('#settings-dialog').close();
+      });
       const lit = await page2.evaluate(() => {
         const { viewer: v } = window.onlineIfc;
         v._shadowAt = 0;
@@ -1763,12 +1779,12 @@ async function main() {
         return out;
       });
       const ls = JSON.parse(lit.stored || '{}');
-      check('lighting: head-light, ambient occlusion and ground shadow switch from the View menu, are remembered and dropped while moving (#344)',
+      check('lighting: head-light (Appearance menu), ambient occlusion and ground shadow (Settings) switch, are remembered and dropped while moving (#344)',
         ls.preset === 'head' && ls.ao && ls.shadow && lit.post && lit.ground && lit.shadow && lit.head && lit.movingSkipsAo && lit.off && errors.length === lBefore, `${JSON.stringify(lit)} ${errors.slice(lBefore).join(' | ')}`);
       // presentation aids (#345): explode, split view, hover highlight and a scale figure, all display only.
       // Without the mouse (clicks on elements, a synthetic hover and pick): the checks that follow depend on where it was left.
       const pBefore = errors.length;
-      await page2.$eval('.menu-btn[data-menu="view"]', (el) => el.click());
+      await page2.$eval('.menu-btn[data-menu="appearance"]', (el) => el.click());
       await page2.$eval('[data-present="explode"]', (el) => { el.value = '0.5'; el.dispatchEvent(new Event('input', { bubbles: true })); });
       await page2.$eval('[data-present="split"]', (el) => el.click());
       await page2.$eval('[data-present="hover"]', (el) => el.click());
@@ -1796,7 +1812,7 @@ async function main() {
         await page2.waitForTimeout(150);
       }
       pv.hovered = await page2.evaluate(() => { let n = 0; window.onlineIfc.viewer.modelRoot.traverse((o) => { if (o.material?.color?.getHex() === 0x2cc8bc) n++; }); return n; });
-      await page2.$eval('.menu-btn[data-menu="view"]', (el) => el.click());
+      await page2.$eval('.menu-btn[data-menu="appearance"]', (el) => el.click());
       await page2.$eval('[data-present="figure"]', (el) => el.click());
       if (pv.at) await page2.evaluate((p) => { const v = window.onlineIfc.viewer; v.dispatchEvent(Object.assign(new Event('pick'), { hit: v.pick(p.x, p.y), originalEvent: new MouseEvent('click', { clientX: p.x, clientY: p.y }) })); }, pv.at);
       await page2.waitForTimeout(200);
@@ -1807,7 +1823,7 @@ async function main() {
         const bottom = Math.min(...f.children.map((c) => c.position.y + c.geometry.boundingBox.min.y));
         return +(top - bottom).toFixed(2);
       });
-      await page2.$eval('.menu-btn[data-menu="view"]', (el) => el.click());
+      await page2.$eval('.menu-btn[data-menu="appearance"]', (el) => el.click());
       await page2.$eval('[data-present="explode"]', (el) => { el.value = '0'; el.dispatchEvent(new Event('input', { bubbles: true })); });
       await page2.$eval('[data-present="split"]', (el) => el.click());
       await page2.$eval('[data-present="hover"]', (el) => el.click());
@@ -1926,10 +1942,10 @@ async function main() {
     check('tangent points: a dumbbell where each horizontal element begins, switchable', tang.want > 0 && tang.on === tang.want && tang.off === 0 && tang.again === tang.want, JSON.stringify(tang));
     // Station tracker: a marker on the alignment with X, Y, Z; dragging the marker moves it along the alignment
     // (not the view), typing a station moves it there
-    // the Alignment menu in groups: View, Go to, Sections, Analyse, Report
+    // the Alignment menu in groups: View, Go to, Analyse, Report (the sections are in the Section menu)
     const alnMenu = await page2.evaluate(() => [...document.querySelectorAll('[data-pop="alignment"] > *')]
       .map((x) => (x.classList.contains('menu-head') ? `#${x.textContent}` : x.dataset.action)).filter(Boolean).join(' '));
-    check('Alignment menu grouped: View, Go to, Sections, Analyse, Report', alnMenu.startsWith('#View toggle-alignments toggle-trackparams #Go to station draw-line #Sections plane-station station-sets #Analyse profile corridor sight #Report trackreport'), alnMenu);
+    check('Alignment menu grouped: View, Go to, Analyse, Report', alnMenu.startsWith('#View toggle-alignments toggle-trackparams #Go to station draw-line #Analyse profile corridor sight #Report trackreport'), alnMenu);
     // the marker's label stays hidden until the panel opens (no empty blue pill in the corner)
     const lab0 = await page2.evaluate(() => document.querySelector('.tracker-label').hidden);
     check('station label hidden before the station panel opens', lab0 === true, String(lab0));
@@ -4159,6 +4175,7 @@ ENDSEC;
       step.dispatchEvent(new Event('change'));
     });
     const cutNote = await page2.evaluate(() => document.querySelector('#trk-preview .trk-cut')?.textContent || '');
+    const cutDMax = await page2.evaluate(() => document.querySelector('#trk-dMax').closest('label').hidden);
     const [cutCsvDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="trk-csv"]').click())]);
     const cutCsv = fs.readFileSync(await cutCsvDl.path(), 'utf8').split('\r\n');
     const [cutXlDl] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => document.querySelector('[data-action="trk-xlsx"]').click())]);
@@ -4172,6 +4189,8 @@ ENDSEC;
       for (const m of window.onlineIfc.viewer.models) if (m.alignments) m.alignments = m.alignments.filter((a) => a.id !== 'smoke-long');
     });
     const cutAt = cutCsv.indexOf('Stations'), cutRows = cutCsv.slice(cutAt + 3).findIndex((l) => l === '');
+    const noCant = { head: cutCsv[cutAt + 2], dMax: cutDMax };
+    check('geometry report: an alignment without cant (a road) has no cant column and no cant limit', !/D \(mm\)/.test(noCant.head) && noCant.head.includes('i (‰)') && noCant.dMax, JSON.stringify(noCant));
     const cut = { note: cutNote, csvNote: cutCsv[cutAt + 1], csvRows: cutRows, xlsx: /cut at 20,000 rows/.test(cutSheet) && (cutSheet.match(/<row /g) || []).length === 20001 };
     check('track report: a station list cut at 20,000 rows says so in the report, the CSV and Excel (#152)',
       /cut at 20,000 rows \(up to 19\+999/.test(cut.note) && cut.csvNote === cut.note && cut.csvRows === 20000 && cut.xlsx, JSON.stringify(cut));
@@ -4537,7 +4556,7 @@ ENDSEC;
     const firstE = (x) => +(/<P id="1">\S+ (\S+)/.exec(x)?.[1] ?? NaN);
     check('LandXML export in the chosen export system (#229)', /epsgCode="25833"/.test(lxmlEx) && firstE(lxml) - firstE(lxmlEx) > 100000 && (lxmlEx.match(/<P id=/g) || []).length === nP,
       JSON.stringify({ e32: firstE(lxml), e33: firstE(lxmlEx) }));
-    const exportMenu = await page2.evaluate(() => ['export', 'section', 'tools'].map((n) =>
+    const exportMenu = await page2.evaluate(() => ['export', 'section', 'data'].map((n) =>
       [...document.querySelectorAll(`[data-pop="${n}"] [data-action]`)].map((b) => b.dataset.action).filter((x) => ['plan-outline', 'merge', 'split'].includes(x)).join()));
     check('Export menu holds plan outline, merge and split', exportMenu.join('|') === 'plan-outline,merge,split||', JSON.stringify(exportMenu));
     // plan outline as DXF: the footprint seen from above, in map coordinates (UTM 32)
@@ -5178,7 +5197,7 @@ ENDSEC;
     const menusOnTop = [];
     for (const [width, height] of [[1280, 800], [390, 800]]) {
       await page2.setViewportSize({ width, height });
-      // from 1500 px the bar is icon-only and fits at 1280 px; only the phone width scrolls
+      // below 1860 px the bar is icon-only and fits at 1280 px; only the phone width scrolls
       if (width < 900) await page2.waitForFunction(() => document.querySelector('header.toolbar').classList.contains('more-right'));
       for (const name of await page2.$$eval('.menu-btn', (bs) => bs.filter((b) => b.offsetParent).map((b) => b.dataset.menu))) {
         await page2.evaluate((n) => document.querySelector(`.menu-btn[data-menu="${n}"]`).scrollIntoView({ inline: 'nearest' }), name);
@@ -5197,6 +5216,9 @@ ENDSEC;
         await page2.evaluate(() => { for (const p of document.querySelectorAll('.menu-pop')) p.hidden = true; for (const b of document.querySelectorAll('.menu-btn.open')) b.classList.remove('open'); });
       }
     }
+    const phoneBar = await page2.evaluate(() => ({ more: !!document.querySelector('.menu-btn[data-menu="more"]').offsetParent, theme: !!document.querySelector('#theme-btn').offsetParent,
+      items: [...document.querySelectorAll('[data-pop="more"] [data-action]')].map((b) => b.dataset.action).join() }));
+    check('phone: theme, settings, screenshot, help and about share one ⋯ menu', phoneBar.more && !phoneBar.theme && phoneBar.items === 'theme,settings,screenshot,help,about', JSON.stringify(phoneBar));
     check('every toolbar menu opens on top of the 3D view, also when the toolbar scrolls (#162)', menusOnTop.length >= 8 && menusOnTop.every((x) => x.endsWith(':ok')), menusOnTop.filter((x) => !x.endsWith(':ok')).join(', ') || `${menusOnTop.length} menus`);
     await page2.context().close();
 

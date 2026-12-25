@@ -75,16 +75,16 @@ function clearFigures() {
 
 export function renderPresentation() {
   const check = (key, on, onclick, data) => {
-    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, ...data },
+    const b = h('button', { class: `menu-item small-item${on ? ' active' : ''}`, title: t(`${key}Desc`), ...data },
       h('span', { class: 'mi-icon mi-check', html: on ? ICONS.boxOn : ICONS.boxOff }),
-      h('span', { class: 'mi-text' }, h('b', { text: t(key) }), h('small', { text: t(`${key}Desc`) })));
+      h('span', { class: 'mi-text' }, h('b', { text: t(key) })));
     b.addEventListener('click', (e) => { e.stopPropagation(); onclick(); renderPresentation(); });
     return b;
   };
   const action = (key, icon, onclick, data) => {
-    const b = h('button', { class: 'menu-item small-item', ...data },
+    const b = h('button', { class: 'menu-item small-item', title: t(`${key}Desc`), ...data },
       h('span', { class: 'mi-icon', html: icon }),
-      h('span', { class: 'mi-text' }, h('b', { text: t(key) }), h('small', { text: t(`${key}Desc`) })));
+      h('span', { class: 'mi-text' }, h('b', { text: t(key) })));
     b.addEventListener('click', onclick); // (closes the menu)
     return b;
   };

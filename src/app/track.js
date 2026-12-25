@@ -114,7 +114,8 @@ function current() {
 }
 
 function renderPreview() {
-  const { tables } = current();
+  const { al, tables } = current();
+  $('#trk-dMax').closest('label').hidden = !al.cant?.segs?.length; // no cant limit for a road
   const bad = tables.reduce((n, tb) => n + (tb.failures || 0), 0);
   const cut = tables.find((tb) => tb.note)?.note; // the station list stops at the limit (#152)
   $('#trk-preview').replaceChildren(
@@ -130,7 +131,7 @@ function renderPreview() {
 
 export function exportTrack(kind) {
   const { al, tables, title, sub } = current();
-  const base = `track-${al.name}`.replace(/[^\p{L}\p{N}._-]+/gu, '-').slice(0, 60);
+  const base = `geometry-${al.name}`.replace(/[^\p{L}\p{N}._-]+/gu, '-').slice(0, 60);
   if (kind === 'csv') download(`${base}.csv`, tablesToCsv(tables, { dec: decimalSign(), title: `${title} · ${sub}` }), 'text/csv');
   else if (kind === 'xlsx') download(`${base}.xlsx`, tablesToXlsx(tables, { title }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   else download(`${base}.pdf`, tablesToPdf(tables, { title, subtitle: sub, dec: decimalSign() }), 'application/pdf');

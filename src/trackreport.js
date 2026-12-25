@@ -1,4 +1,4 @@
-// Track report (#137): the elements of an alignment – horizontal (lines, arcs, transition curves),
+// Geometry report (#137, was the track report), for track and road: the elements of an alignment – horizontal (lines, arcs, transition curves),
 // vertical (gradients and roundings) and cant – and a list of stations every few metres with
 // coordinates, height, radius, gradient and cant. As CSV, Excel (.xlsx) and PDF.
 import { heightAt, pointAt, stationAt } from './alignment.js';
@@ -151,17 +151,19 @@ export function trackTables(al, ctx) {
   for (let s = 0; s < al.length - 1e-6; s += step) ss.push(s);
   ss.push(al.length);
   const kept = ss.slice(0, MAX_STATIONS);
+  // a road (or a track without cant) gets no cant column
+  const hasCant = !!al.cant?.segs?.length;
   for (const s of kept) {
     const p = pointAt(al, s), z = heightAt(al, s);
     const m = ctx.toMap ? ctx.toMap({ x: p.x, y: p.y, z: z ?? 0 }) : { x: p.x, y: p.y };
     const R = signedRadiusAt(al, s), g = gradientAt(al, s);
-    const c = al.cant?.segs?.length ? cantAt(al, s) : null;
+    const c = hasCant ? cantAt(al, s) : null;
     const extra = ctx.toMap && ctx.extra ? ctx.extra(m.x, m.y).flatMap((x) => [r(x.e, 3), r(x.n, 3)]) : [];
-    rows.push([st(s), r(m.x, 3), r(m.y, 3), z === null ? null : r(z, 3), Number.isFinite(R) ? r(Math.abs(R), 1) : null, Number.isFinite(R) ? side(R) : '', g === null ? null : r(g, 2), c ? r(Math.abs(c.left - c.right) * 1000, 1) : null, ...extra]);
+    rows.push([st(s), r(m.x, 3), r(m.y, 3), z === null ? null : r(z, 3), Number.isFinite(R) ? r(Math.abs(R), 1) : null, Number.isFinite(R) ? side(R) : '', g === null ? null : r(g, 2), ...(hasCant ? [r(Math.abs(c.left - c.right) * 1000, 1)] : []), ...extra]);
   }
   // the extra display systems (#229) as the last columns, so the others keep their place
   const extraHead = (ctx.toMap && ctx.extraCodes || []).flatMap((code) => [`E (m) ${code}`, `N (m) ${code}`]);
-  const stations = { key: 'stations', name: t('trk.stations'), header: [t('aln.station'), ctx.toMap ? 'E (m)' : 'X (m)', ctx.toMap ? 'N (m)' : 'Y (m)', `${t('trk.height')} (m)`, 'R (m)', t('trk.turn'), 'i (‰)', 'D (mm)', ...extraHead], rows };
+  const stations = { key: 'stations', name: t('trk.stations'), header: [t('aln.station'), ctx.toMap ? 'E (m)' : 'X (m)', ctx.toMap ? 'N (m)' : 'Y (m)', `${t('trk.height')} (m)`, 'R (m)', t('trk.turn'), 'i (‰)', ...(hasCant ? ['D (mm)'] : []), ...extraHead], rows };
   // a cut list must not look complete (#152): the report and every export say where it ends
   if (ss.length > kept.length) {
     const to = st(kept[kept.length - 1]);
