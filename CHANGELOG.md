@@ -76,6 +76,8 @@ This file is updated when a release is made, from the pull requests merged since
   DWG/DXF drawings ([#246](https://github.com/vispecta-app/vispecta/pull/246)).
 - **Python jobs** show in the corner with a progress bar ([#221](https://github.com/vispecta-app/vispecta/pull/221)).
 
+- **Standard quantity sets** (`Qto_*`) with calculated values ([#435](https://github.com/vispecta-app/vispecta/pull/435)); more detail in the railway sample: buildings, roads, basin, signalling and a construction site with a 4D schedule ([#438](https://github.com/vispecta-app/vispecta/pull/438)). Construction machines in detail and the stormwater basin moved next to the stream with a reed belt, sediment forebay and overflow ([#455](https://github.com/vispecta-app/vispecta/pull/455)). Noise barriers after Banedanmark's standard past the houses, ETCS marker and road sign faces ([#456](https://github.com/vispecta-app/vispecta/pull/456)).
+
 ### Changed
 - **Menus:** an Export menu ([#308](https://github.com/vispecta-app/vispecta/pull/308)), grouped Tools/Export ([#395](https://github.com/vispecta-app/vispecta/pull/395)) and Alignment ([#288](https://github.com/vispecta-app/vispecta/pull/288)) menus.
 - **Cant abbreviation** is C (was D) in profiles, the track report and 3D labels ([#309](https://github.com/vispecta-app/vispecta/pull/309)).
@@ -109,6 +111,10 @@ This file is updated when a release is made, from the pull requests merged since
   ([#226](https://github.com/vispecta-app/vispecta/issues/226)) and wheel zoom over empty space
   ([#227](https://github.com/vispecta-app/vispecta/issues/227)).
 
+- **DXF texts** are sized at the chosen scale ([#439](https://github.com/vispecta-app/vispecta/pull/439)); a **long press** on touch opens the context menu ([#441](https://github.com/vispecta-app/vispecta/pull/441)).
+- **Quantity takeoff** sums lengths, areas and volumes in m, m², m³ ([#449](https://github.com/vispecta-app/vispecta/pull/449)); **copy property set** converts them to the target model's units ([#447](https://github.com/vispecta-app/vispecta/pull/447)).
+- **Rule tables:** a rule without *Kind* keeps the existing property's type ([#450](https://github.com/vispecta-app/vispecta/pull/450)); bad values named by row, decimal commas match ([#445](https://github.com/vispecta-app/vispecta/pull/445)).
+
 ### Fixed
 - Elements on `IfcLinearPlacement` along a vertical profile were drawn metres too high ([#408](https://github.com/vispecta-app/vispecta/pull/408)).
 - Toolbar menus were clipped on iPhone/Safari ([#303](https://github.com/vispecta-app/vispecta/pull/303)).
@@ -122,6 +128,9 @@ This file is updated when a release is made, from the pull requests merged since
 - A freehand line only showed after the mouse was released ([#272](https://github.com/vispecta-app/vispecta/pull/272)).
 - An updated sample model only showed one visit late: the offline cache now checks it with the server first ([#433](https://github.com/vispecta-app/vispecta/pull/433)).
 - Undoing an edit of a number that came from the file (e.g. a length in a property set) failed and left the new value ([#436](https://github.com/vispecta-app/vispecta/pull/436)).
+- Drawings, profiles and DXF export ([#439](https://github.com/vispecta-app/vispecta/pull/439)); large models in the 3D view ([#440](https://github.com/vispecta-app/vispecta/pull/440)); phone and touch ([#441](https://github.com/vispecta-app/vispecta/pull/441)).
+- Projects, the property index, Excel CSV encoding, BCF snapshots and comments, units in standard property sets, saved clash results and COBie enumerations ([#442](https://github.com/vispecta-app/vispecta/pull/442), [#443](https://github.com/vispecta-app/vispecta/pull/443), [#444](https://github.com/vispecta-app/vispecta/pull/444), [#446](https://github.com/vispecta-app/vispecta/pull/446), [#448](https://github.com/vispecta-app/vispecta/pull/448), [#451](https://github.com/vispecta-app/vispecta/pull/451), [#452](https://github.com/vispecta-app/vispecta/pull/452)).
+- A save asked for while another ran was put off, so a change could be lost on closing the tab ([#454](https://github.com/vispecta-app/vispecta/pull/454)).
 
 ## 2026.12.02 – 14.12.2026
 
