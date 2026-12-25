@@ -3346,9 +3346,9 @@ async function main() {
       await page2.keyboard.press('Enter'); await page2.waitForTimeout(300);
       pal.ranQto = await page2.evaluate(() => document.querySelector('#qto-dialog').open);
       await page2.evaluate(() => document.querySelector('#qto-dialog').close());
-      // 36 OCS masts + the 4 pier columns of the road bridge
+      // 36 OCS masts + the 4 pier columns of the road bridge + the 2 columns of the KIT office building
       check('palette: Ctrl+K opens, finds and runs a command, hide/isolate queries with live count, undo, zero matches does nothing, Esc closes (#319)',
-        pal.open === true && /Quantity/.test(pal.first) && pal.combobox && /40 elements/.test(pal.status) && pal.hid === 40 && pal.closed && pal.undone === 0
+        pal.open === true && /Quantity/.test(pal.first) && pal.combobox && /42 elements/.test(pal.status) && pal.hid === 42 && pal.closed && pal.undone === 0
         && pal.isolated === 4 && /No matches/.test(pal.none) && pal.stillOpen && pal.esc && pal.ranQto, JSON.stringify(pal));
     }
     // custom keyboard shortcuts (#320): logic in Node, then give Quantity takeoff the X key on the railway sample
