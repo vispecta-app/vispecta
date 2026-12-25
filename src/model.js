@@ -892,7 +892,7 @@ export class IfcModel {
     if (cache) {
       try {
         const hit = await cache.get(lang);
-        if (hit?.ids) {
+        if (hit?.ids && hit.v === 2) { // v2: numeric columns know their unit (older caches are built again)
           const { data, keys } = await unpackIndex(hit, () => this.#indexEntry());
           for (const o of data.values()) o['attr:Model'] = this.name; // the file may have been opened under another name
           for (const [id, o] of data) o[INDEX_ID] = id;
@@ -905,14 +905,15 @@ export class IfcModel {
     }
     const api = this.api, mid = this.modelID;
     const data = new Map();
-    const keys = new Map(); // key -> {numeric, count}
-    const put = (id, key, v) => {
+    const keys = new Map(); // key -> {numeric, count, unit (LENGTHUNIT … of a length, area or volume, #qto)}
+    const put = (id, key, v, unit) => {
       const o = data.get(id);
       if (!o || v === '' || v === null || v === undefined) return;
       if (key in o) return; // first value wins (instance before type)
       o[key] = v;
       let k = keys.get(key);
       if (!k) { k = { numeric: true, count: 0 }; keys.set(key, k); }
+      if (unit && !k.unit) k.unit = unit;
       k.count++;
       if (typeof v !== 'number') k.numeric = false;
     };
@@ -949,11 +950,12 @@ export class IfcModel {
       for (const h of ps?.HasProperties || ps?.Quantities || []) {
         const prop = api.GetLine(mid, h.value, false);
         if (!prop) continue;
-        let v;
-        if ('NominalValue' in prop) v = rawIndexValue(prop.NominalValue);
-        else if ('EnumerationValues' in prop) v = fmtValue(prop.EnumerationValues);
-        else for (const [k] of QTO_UNITS) if (k in prop) { v = rawIndexValue(prop[k]); break; }
-        if (v !== undefined && v !== '') out.push([`pset:${pname}.${fmtValue(prop.Name)}`, v]);
+        let v, unit = null;
+        if ('NominalValue' in prop) { v = rawIndexValue(prop.NominalValue); unit = MEASURE_UNITS[prop.NominalValue?.name]; } else if ('EnumerationValues' in prop) v = fmtValue(prop.EnumerationValues);
+        else for (const [k, u] of QTO_UNITS) if (k in prop) { v = rawIndexValue(prop[k]); unit = u; break; }
+        // the unit type of a value in the model's own unit (no Unit of its own): sums convert it (qto.js)
+        if (prop.Unit || !/^(LENGTH|AREA|VOLUME)UNIT$/.test(unit || '')) unit = null;
+        if (v !== undefined && v !== '') out.push([`pset:${pname}.${fmtValue(prop.Name)}`, v, unit]);
       }
       psetCache.set(pid, out);
       return out;
@@ -965,7 +967,7 @@ export class IfcModel {
       const defs = Array.isArray(def) ? def.map((d) => d.value) : [def?.value];
       for (const o of rel.RelatedObjects || []) {
         if (!data.has(o.value)) continue;
-        for (const d of defs) if (d) for (const [k, v] of psetValues(d)) put(o.value, k, v);
+        for (const d of defs) if (d) for (const [k, v, u] of psetValues(d)) put(o.value, k, v, u);
         await tick();
       }
       await tick(0.3 + 0.5 * (r / rels.size()));
@@ -984,7 +986,7 @@ export class IfcModel {
         if (!data.has(o.value)) continue;
         typeOfElement.set(o.value, tid);
         put(o.value, 'attr:Type', tname);
-        for (const h of ty?.HasPropertySets || []) for (const [k, v] of psetValues(h.value)) put(o.value, k, v);
+        for (const h of ty?.HasPropertySets || []) for (const [k, v, u] of psetValues(h.value)) put(o.value, k, v, u);
         await tick();
       }
       await tick(0.8 + 0.1 * (r / trels.size()));
@@ -2505,7 +2507,7 @@ async function packIndex(data, keys) {
     if (info.numeric) {
       const a = new Float64Array(ids.length).fill(NaN);
       for (let i = 0; i < objs.length; i++) { const v = objs[i][key]; if (v !== undefined) a[i] = v; }
-      cols.push({ key, numeric: true, count: info.count, values: a });
+      cols.push({ key, numeric: true, count: info.count, unit: info.unit || null, values: a });
     } else {
       const dict = [''], at = new Map(), idx = new Uint32Array(ids.length);
       for (let i = 0; i < objs.length; i++) {
@@ -2520,7 +2522,7 @@ async function packIndex(data, keys) {
     }
     if (performance.now() - t > 12) { await yieldToPage(); t = performance.now(); }
   }
-  return { ids, cols };
+  return { v: 2, ids, cols };
 }
 
 /** The columns back into the index: {data: Map(id -> entry), keys}. newEntry() makes an entry. */
@@ -2529,7 +2531,7 @@ async function unpackIndex({ ids, cols }, newEntry) {
   const keys = new Map();
   let t = performance.now();
   for (const c of cols) {
-    keys.set(c.key, { numeric: c.numeric, count: c.count });
+    keys.set(c.key, { numeric: c.numeric, count: c.count, ...(c.unit && { unit: c.unit }) });
     if (c.numeric) { const a = c.values; for (let i = 0; i < a.length; i++) if (a[i] === a[i]) objs[i][c.key] = a[i]; }
     else { const { dict, idx } = c; for (let i = 0; i < idx.length; i++) if (idx[i]) objs[i][c.key] = dict[idx[i]]; }
     if (performance.now() - t > 12) { await yieldToPage(); t = performance.now(); }
