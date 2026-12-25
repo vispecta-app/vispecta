@@ -1240,21 +1240,67 @@ def face_prism(F, poly, n0, n1):   # convex polygon (u, w) on a sign face, F(u, 
     for j in range(k):
         j2 = (j + 1) % k; tris += [(j, j2, j2 + k), (j, j2 + k, j + k)]
     return orient(pts, tris)
-SEG7 = {'a': (0, 1, 1, 1), 'b': (1, 0.5, 1, 1), 'c': (1, 0, 1, 0.5), 'd': (0, 0, 1, 0), 'e': (0, 0, 0, 0.5), 'f': (0, 0.5, 0, 1), 'g': (0, 0.5, 1, 0.5)}
-GLYPH = {'0': 'abcdef', '3': 'abcdg', '5': 'acdfg', 'P': 'abefg'}
-def legend(F, text, h, wd, t, n0, n1):   # block letters of seven-segment strokes, centred at (0, 0)
-    gap = wd * 0.35; x0 = -(len(text) * wd + (len(text) - 1) * gap) / 2; out = []
-    for i, ch in enumerate(text):
-        ox = x0 + i * (wd + gap)
-        for sg_ in GLYPH[ch]:
-            u0, w0, u1, w1 = SEG7[sg_]
-            ua, ub = ox + min(u0, u1) * wd - t / 2, ox + max(u0, u1) * wd + t / 2
-            wa, wb = -h / 2 + min(w0, w1) * h - t / 2, -h / 2 + max(w0, w1) * h + t / 2
-            out.append(face_prism(F, [(ua, wa), (ub, wa), (ub, wb), (ua, wb)], n0, n1))
+def _arc(cx, cy, r, a0, a1, rx=None):   # polyline of an (elliptic) arc, degrees, a0 -> a1
+    k = max(2, int(abs(a1 - a0) / 10)); rx = r if rx is None else rx
+    return [(cx + rx * math.cos(math.radians(a0 + (a1 - a0) * j / k)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * j / k))) for j in range(k + 1)]
+# A stroke font after the DIN 1451-like lettering of Danish road signs and railway ID plates: strokes of even width,
+# round bowls, a straight-legged 1, 4 and 7. Drawn here (no font file); cap height 1, (advance width, polylines).
+FONT = {
+    '0': (0.52, [_arc(0.26, 0.72, 0.28, 0, 180, 0.26) + _arc(0.26, 0.28, 0.28, 180, 360, 0.26) + [(0.52, 0.72)]]),
+    '1': (0.34, [[(0.02, 0.78), (0.26, 1.0), (0.26, 0.0)]]),
+    '2': (0.52, [_arc(0.26, 0.74, 0.26, 160, -20) + [(0.0, 0.0), (0.52, 0.0)]]),
+    '3': (0.52, [_arc(0.26, 0.77, 0.23, 150, -90) + _arc(0.26, 0.27, 0.27, 90, -150)]),
+    '4': (0.54, [[(0.40, 0.0), (0.40, 1.0), (0.0, 0.30), (0.54, 0.30)]]),
+    '5': (0.52, [[(0.48, 1.0), (0.06, 1.0), (0.03, 0.55)] + _arc(0.26, 0.32, 0.32, 125, -145, 0.26)]),
+    '6': (0.52, [[(0.38, 1.0), (0.03, 0.36)], _arc(0.26, 0.30, 0.30, 0, 360, 0.25)]),
+    '7': (0.50, [[(0.0, 1.0), (0.50, 1.0), (0.16, 0.0)]]),
+    '8': (0.52, [_arc(0.26, 0.77, 0.23, 0, 360, 0.22), _arc(0.26, 0.28, 0.28, 0, 360, 0.26)]),
+    '9': (0.52, [[(0.14, 0.0), (0.49, 0.64)], _arc(0.26, 0.70, 0.30, 0, 360, 0.25)]),
+    'H': (0.58, [[(0.0, 0.0), (0.0, 1.0)], [(0.58, 0.0), (0.58, 1.0)], [(0.0, 0.52), (0.58, 0.52)]]),
+    'P': (0.52, [[(0.0, 0.0), (0.0, 1.0), (0.24, 1.0)] + _arc(0.24, 0.74, 0.26, 90, -90, 0.28) + [(0.0, 0.48)]]),
+    'b': (0.50, [[(0.0, 1.0), (0.0, 0.0)], _arc(0.25, 0.36, 0.36, 0, 360, 0.25)]),
+    'j': (0.22, [[(0.16, 0.70), (0.16, -0.12)] + _arc(0.0, -0.12, 0.16, 0, -90), [(0.16, 0.86), (0.16, 0.96)]]),
+    '-': (0.30, [[(0.02, 0.42), (0.28, 0.42)]]),
+}
+def rrect(w, h, r, cw=0.0, k=4):   # convex rounded rectangle (u, w), centred at (0, cw)
+    out = []
+    for cx, cy, a0 in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)):
+        out += [(cx + r * math.cos(math.radians(a0 + 90 * j / k)), cw + cy + r * math.sin(math.radians(a0 + 90 * j / k))) for j in range(k + 1)]
+    return out
+def legend(F, text, h, t, n0, n1, fit=None):   # sign lettering in FONT, cap height h, stroke width t, centred at (0, 0), scaled down to width fit
+    adv_ = lambda h_, t_: sum(FONT[ch][0] * h_ + t_ for ch in text) + 0.07 * h_ * (len(text) - 1)
+    if fit and adv_(h, t) > fit:
+        k_ = fit / adv_(h, t); h, t = h * k_, t * k_
+    x = -adv_(h, t) / 2 + t / 2; out = []
+    for ch in text:
+        adv, lines = FONT[ch]
+        for ln in lines:
+            P_ = [(x + u * h, -h / 2 + w * h) for u, w in ln]
+            closed = math.dist(P_[0], P_[-1]) < 1e-6
+            if closed: P_ = P_[:-1]
+            m = len(P_); segs = m if closed else m - 1
+            d = [((P_[(i + 1) % m][0] - P_[i][0]), (P_[(i + 1) % m][1] - P_[i][1])) for i in range(segs)]
+            d = [(du / (math.hypot(du, dw) or 1e-9), dw / (math.hypot(du, dw) or 1e-9)) for du, dw in d]
+            def off(i, j):   # mitred half-width offset at vertex i for segment j (flat cut at open ends)
+                ins = [k for k in ((i - 1) % segs if closed or i > 0 else None, i % segs if closed or i < segs else None) if k is not None]
+                if len(ins) == 2 and d[ins[0]][0] * d[ins[1]][0] + d[ins[0]][1] * d[ins[1]][1] > 0.2:   # gentle bend: mitre
+                    nu, nw = -(d[ins[0]][1] + d[ins[1]][1]), d[ins[0]][0] + d[ins[1]][0]; L_ = math.hypot(nu, nw)
+                    nu, nw = nu / L_, nw / L_; c = nu * -d[j][1] + nw * d[j][0]
+                    return nu * t / 2 / c, nw * t / 2 / c
+                return -d[j][1] * t / 2, d[j][0] * t / 2
+            for j in range(segs):
+                i0, i1 = j, (j + 1) % m
+                (u0, w0), (u1, w1) = P_[i0], P_[i1]; (a0, b0), (a1, b1) = off(i0, j), off(i1, j)
+                out.append(face_prism(F, [(u0 + a0, w0 + b0), (u1 + a1, w1 + b1), (u1 - a1, w1 - b1), (u0 - a0, w0 - b0)], n0, n1))
+            for i in range(m):   # sharp corners: a square patch over the joint
+                if (closed or 0 < i < m - 1) and d[(i - 1) % segs][0] * d[i % segs][0] + d[(i - 1) % segs][1] * d[i % segs][1] <= 0.2:
+                    u, w = P_[i]; e = t / 2
+                    out.append(face_prism(F, [(u - e, w - e), (u + e, w - e), (u + e, w + e), (u - e, w + e)], n0, n1))
+        x += adv * h + t + 0.07 * h
     return out
 CUR[0] = '18-Sikring'
 antaget = {'Assumed': 'Fictitious example: all dimensions are assumed'}
-st_mb = style('ETCS marker board (blue)', (0.12, 0.32, 0.85)); st_mbw = style('ETCS marker board (white)', (0.97, 0.97, 0.97)); st_mby = style('ETCS marker board (yellow)', (1.0, 0.90, 0.0)); st_bal = style('Eurobalise (yellow)', (0.95, 0.80, 0.10))
+st_mb = style('ETCS marker board (blue)', (0.12, 0.32, 0.85)); st_mbw = style('ETCS marker board (white)', (0.97, 0.97, 0.97)); st_mby = style('ETCS marker board (yellow)', (1.0, 0.90, 0.0)); st_mbk = style('ETCS marker ID legend (black)', (0.08, 0.08, 0.08)); st_bal = style('Eurobalise (yellow)', (0.95, 0.80, 0.10))
 st_ac = style('Axle counter (grey)', (0.35, 0.36, 0.38))
 BLOCKS = [min(((a + b) / 2 for a, b in zip(mast_s, mast_s[1:])), key=lambda m: abs(m - x)) for x in (90.0, 500.0, 880.0)]
 n_sig = 0
@@ -1263,19 +1309,33 @@ for s_b in BLOCKS:
         nm_ = f'track {ti + 1}, st. {START_STATION + s_b:.0f}'
         frb = frame(basis1, s_b); so = track_pt(s_b, c_, 0.0, 0.0)[1]
         v_b = c_ + sg * 3.2; zg = section(s_b, lambda v, s=s_b: terrain_at(s_b, v))['zp'](v_b)
-        post = cyl(w3(frb, v_b, 0.0, zg - 0.8), w3(frb, v_b, 0.0, so + 3.0), 0.05, 8)
         zc_mb = so + 2.65
         Fb = lambda u, w, n, v_b=v_b, frb=frb, sg=sg, dirn=dirn, zc_mb=zc_mb: w3(frb, v_b - sg * u, -dirn * n, zc_mb + w)   # u towards the track, n towards the train
         mm = lambda pts_: [((x - 350) / 1000, (y - 350) / 1000) for x, y in pts_]
-        board = face_prism(Fb, mm([(0, 0), (700, 0), (700, 700), (0, 700)]), -0.01, 0.01)
-        white = [face_prism(Fb, mm([(0, 235), (385, 235), (385, 465), (0, 465)]), 0.010, 0.013), face_prism(Fb, mm([(385, 35), (665, 350), (385, 665)]), 0.010, 0.013)]
-        yellow = [face_prism(Fb, mm([(0, 270), (420, 270), (420, 430), (0, 430)]), 0.013, 0.016), face_prism(Fb, mm([(420, 130), (616, 350), (420, 570)]), 0.013, 0.016)]
-        element('IfcSignal', f'ETCS stop marker board {nm_}', merge(post, board), part_, st_mb, 'VISUAL', 'ETCSMARKERBOARD',
-                psets={'Vispecta_Signalling': {'System': 'ETCS level 2, baseline 3', 'Type': 'ETCS stop marker (block boundary)', 'Track': ti + 1,
+        # As on Danish lines: rounded board with a white edge, the ID plate above it, both held by two vertical rails
+        # on the back clamped to a round post that stands behind the board on a flange and a concrete foundation
+        id_ = f'Hb-{11 + n_sig:03d}'; w_id = 0.35 + 0.03 + 0.085
+        board = face_prism(Fb, rrect(0.67, 0.67, 0.025), 0.010, 0.013)
+        white = [face_prism(Fb, rrect(0.70, 0.70, 0.035), -0.002, 0.010),
+                 face_prism(Fb, mm([(0, 235), (385, 235), (385, 465), (0, 465)]), 0.013, 0.016), face_prism(Fb, mm([(385, 35), (665, 350), (385, 665)]), 0.013, 0.016),
+                 face_prism(Fb, rrect(0.49, 0.16, 0.025, w_id), 0.010, 0.012)]
+        yellow = [face_prism(Fb, mm([(0, 270), (420, 270), (420, 430), (0, 430)]), 0.016, 0.019), face_prism(Fb, mm([(420, 130), (616, 350), (420, 570)]), 0.016, 0.019)]
+        Fid = lambda u, w, n, F=Fb: F(-u, w + w_id, n)   # +u points to the track, i.e. to the driver's left: mirror for the legend
+        id_txt = legend(Fid, id_, 0.10, 0.019, 0.012, 0.014, fit=0.38) + [face_prism(Fb, rrect(0.50, 0.17, 0.03, w_id), -0.002, 0.010)]   # dark edge of the plate
+        n_p = -0.032 - 0.045; w0 = zg + 0.15 - zc_mb
+        hold = [face_prism(Fb, [(u_ - 0.02, -0.33), (u_ + 0.02, -0.33), (u_ + 0.02, w_id + 0.07), (u_ - 0.02, w_id + 0.07)], -0.032, -0.002) for u_ in (-0.15, 0.15)]
+        hold += [face_prism(Fb, [(-0.17, w_ - 0.025), (0.17, w_ - 0.025), (0.17, w_ + 0.025), (-0.17, w_ + 0.025)], -0.125, -0.032) for w_ in (-0.22, 0.22, w_id)]
+        hold += [cyl(Fb(0, w0, n_p), Fb(0, w_id + 0.03, n_p), 0.045, 12), cyl(Fb(0, w0, n_p), Fb(0, w0 + 0.02, n_p), 0.12, 12)]
+        fnd = face_prism(Fb, [(-0.20, zg - 0.60 - zc_mb), (0.20, zg - 0.60 - zc_mb), (0.20, w0), (-0.20, w0)], n_p - 0.20, n_p + 0.20)
+        element('IfcSignal', f'ETCS stop marker board {nm_} ({id_})', board, part_, st_mb, 'VISUAL', 'ETCSMARKERBOARD',
+                psets={'Vispecta_Signalling': {'System': 'ETCS level 2, baseline 3', 'Type': 'ETCS stop marker (block boundary)', 'Track': ti + 1, 'Id': id_,
                                                'Direction': 'rising stations' if dirn > 0 else 'falling stations', 'DistanceToTrackCentre_m': 3.2, 'BoardSize_mm': '700 × 700',
-                                               'Design': 'EEIG ERTMS Users Group 06E068 figure 1 / EN 16494: blue board, yellow arrow with a white edge pointing to the track', **antaget}})
-        element('IfcSign', f'ETCS stop marker {nm_}: arrow (white edge)', merge(*white), part_, st_mbw, 'MARKER')
+                                               'Design': 'EEIG ERTMS Users Group 06E068 figure 1 / EN 16494: blue board, yellow arrow with a white edge pointing to the track; rounded corners, white edge, ID plate above and post behind as on Danish lines', **antaget}})
+        element('IfcSign', f'ETCS stop marker {nm_}: white edge, arrow edge and ID plate', merge(*white), part_, st_mbw, 'MARKER')
         element('IfcSign', f'ETCS stop marker {nm_}: arrow (yellow)', merge(*yellow), part_, st_mby, 'MARKER')
+        element('IfcSign', f'ETCS stop marker {nm_}: ID {id_} (legend and plate edge)', merge(*id_txt), part_, st_mbk, 'MARKER')
+        element('IfcMember', f'ETCS stop marker {nm_}: post, rails and clamps', merge(*hold), part_, st_post, 'POST')
+        element('IfcFooting', f'ETCS stop marker {nm_}: foundation', fnd, part_, st_fnd, 'PAD_FOOTING')
         bal = []
         for d_ in (3.0, 6.0):   # the group lies before the board in the running direction, on the sleepers between the rails
             s_ = s_b - dirn * d_; fr_ = frame(basis1, s_); z_ = track_pt(s_, c_, 0.0, 0.0)[1] - 0.05
@@ -2204,13 +2264,13 @@ def road_sign(name, base, face, kind, psets):
         ring = cyl(c_, (c_[0] + fx * 0.02, c_[1] + fy * 0.02, c_[2]), 0.30, 20); disc = cyl((c_[0] + fx * 0.021, c_[1] + fy * 0.021, c_[2]), (c_[0] + fx * 0.025, c_[1] + fy * 0.025, c_[2]), 0.24, 20)
         parts_ = [(ring, st_sred), (disc, st_sgn)]
         F_ = lambda u, w, n: (c_[0] - fy * u + fx * n, c_[1] + fx * u + fy * n, c_[2] + w)
-        parts_.append((merge(*legend(F_, psets['Vispecta_Roads']['Text'], 0.24, 0.11, 0.035, 0.025, 0.028)), st_sblk))
+        parts_.append((merge(*legend(F_, psets['Vispecta_Roads']['Text'], 0.26, 0.046, 0.025, 0.028, fit=0.36)), st_sblk))
     else:
         px, py = -fy, fx   # across the face
         q = [(c_[0] + px * dx_ + fx * 0.02, c_[1] + py * dx_ + fy * 0.02, c_[2] + dz_) for dx_, dz_ in ((-0.3, -0.3), (0.3, -0.3), (0.3, 0.3), (-0.3, 0.3))]
         parts_ = [((q + [(p[0] + fx * 0.01, p[1] + fy * 0.01, p[2]) for p in q], [(0, 1, 2), (0, 2, 3), (4, 6, 5), (4, 7, 6), (0, 4, 5), (0, 5, 1), (1, 5, 6), (1, 6, 2), (2, 6, 7), (2, 7, 3), (3, 7, 4), (3, 4, 0)]), st_sblue)]
         F_ = lambda u, w, n: (c_[0] + px * u + fx * n, c_[1] + py * u + fy * n, c_[2] + w)
-        parts_.append((merge(*legend(F_, psets['Vispecta_Roads']['Text'], 0.40, 0.22, 0.07, 0.030, 0.033)), st_sgn))
+        parts_.append((merge(*legend(F_, psets['Vispecta_Roads']['Text'], 0.40, 0.085, 0.030, 0.033, fit=0.40)), st_sgn))
     a_s = run('root.create_entity', ifc_class='IfcElementAssembly', name=name, predefined_type='USERDEFINED'); a_s.ObjectType = 'TRAFFICSIGN'
     run('geometry.edit_object_placement', product=a_s); run('spatial.assign_container', products=[a_s], relating_structure=road); fagtag(a_s)
     els_ = [element('IfcMember', f'{name}: post', post, road, st_post, 'POST')] + [element('IfcSign', f'{name}: plate {j + 1}', m_, road, st_, 'PICTORAL', psets=psets if j == 0 else None) for j, (m_, st_) in enumerate(parts_)]
