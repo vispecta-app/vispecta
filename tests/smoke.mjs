@@ -1126,6 +1126,19 @@ async function main() {
     check('standard property set added from a template, undone and redone (#343)',
       sp.n > 0 && spAdded.includes(`${sp.text}=Smoke-343`) && spAdded.includes(`${sp.pick}=`) && !spUndone.includes('Smoke-343') && spIndex === 'ok' && spRedone === spAdded,
       JSON.stringify({ sp, spAdded, spUndone, spIndex, spRedone }));
+    // an edit while the property index is being built: that index is not taken for the edited model
+    const idxRace = await page.evaluate(async () => {
+      const m = window.onlineIfc.viewer.models.find((x) => x.name === 'Infra-Landscaping.ifc'), api = m.api;
+      const ids = api.GetLineIDsWithType(m.modelID, api.GetTypeCodeFromName('IFCPROPERTYSINGLEVALUE'));
+      const pos = m.editPos;
+      m._pindex = null;
+      const building = m.buildPropertyIndex();
+      m.setPropertyValue(ids.get(0), '12.5');
+      const first = await building, again = await m.buildPropertyIndex();
+      m.rewindEdits(pos);
+      return { stale: first.version !== m.version - 1, rebuilt: again !== first };
+    });
+    check('property index: an edit made while it is built makes it build again', idxRace.stale && idxRace.rebuilt, JSON.stringify(idxRace));
     // ---------------------------------------------------------------- standard quantity set with calculated values, undo (#343 part 2)
     const sqRead = (name) => page.evaluate(async (name) => {
       const [m, set] = [...window.onlineIfc.state.selection][0], id = [...set][0];
