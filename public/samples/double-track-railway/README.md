@@ -32,7 +32,7 @@ heights DVR90.
 | `15-Breaklines.ifc` | The breaklines of the railway corridor as IfcAnnotation 3D curves (ballast shoulders and toes, ballast split plane edges, planum crest, cable banket edges, embankment toes, ditch edges, sheet pile wall foot and top of ground), broken at the bridge |
 | `16-Buildings.ifc` | Buildings beside the line (IfcBuilding with a storey each): two houses and a barn near the road bridge, and a railway technical building for signalling and telecom at 12+430; walls, ground slab, roof, windows and a door; a 4D schedule (IfcTask) for building the technical building |
 | `17-Construction-site.ifc` | The construction site at the technical building (temporary): a tower crane, an excavator, a dump truck, a wheel loader, three site huts and a site fence, with a 4D schedule (IfcTask CONSTRUCTION for the site setup, REMOVAL when the site is cleared), so *Tools ▸ Schedule (4D)* shows the construction phase |
-| `18-Signalling.ifc` | ETCS level 2 signalling without lineside signals: at three block boundaries (12+088, 12+500, 12+853) per track an ETCS stop marker board (IfcSignal), a Eurobalise group of two (IfcCommunicationsAppliance TRANSPONDER) and an axle counter (IfcSensor WHEELSENSOR); right-hand running |
+| `18-Signalling.ifc` | ETCS level 2 signalling without lineside signals: at three block boundaries (12+088, 12+500, 12+853) per track an ETCS stop marker board (IfcSignal; 700 × 700 blue board with a white-edged yellow arrow pointing to the track, after EEIG ERTMS Users Group 06E068 / EN 16494), a Eurobalise group of two (IfcCommunicationsAppliance TRANSPONDER) and an axle counter (IfcSensor WHEELSENSOR); right-hand running |
 
 ## Norms
 
