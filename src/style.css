@@ -1032,10 +1032,13 @@ dialog .qto-table td:first-child { color: var(--text); }
   .brand .beta-badge { font-size: var(--fs-2xs); margin-left: 3px; padding: 2px 4px 1px; }
   .toolbar { --tb-gap: 2px; }
 }
-/* icon-only toolbar from 1500 px: the widest language (nl, 1479 px of labels) must fit without scrolling */
-@media (max-width: 1500px) {
+/* icon-only toolbar below 1860 px: every language's labels must fit without scrolling (de 1848 px; nl needs about 1965 px) */
+@media (max-width: 1860px) {
   .toolbar > button > span, .menu-btn > span:not(.menu-badge) { display: none; }
   .toolbar > .btn.primary > span { display: none; }
+}
+@media (max-width: 1980px) {
+  :root:lang(nl) :is(.toolbar > button > span, .menu-btn > span:not(.menu-badge), .toolbar > .btn.primary > span) { display: none; }
 }
 @media (max-width: 900px) {
   /* the side panels become drawers over the 3D view (closed from the start, see main.js) */
@@ -1493,3 +1496,20 @@ dialog.sch { position: fixed; inset: 56px 12px auto auto; margin: 0; width: min(
 .sch-bar.rem .sch-fill { background: var(--sch-removing); }
 .sch-ms { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; background: currentColor; transform: rotate(45deg); }
 .sch-now { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--accent); }
+
+/* choices as one row of buttons (Camera views, Appearance): short menus, one screen on a phone too */
+.menu-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 4px 4px; }
+.menu-chips > .menu-item { flex: 1 1 0; min-width: 62px; width: auto; flex-direction: column; gap: 3px; padding: 6px 4px; text-align: center; border: 1px solid transparent; }
+.menu-chips > .menu-item.active { border-color: var(--accent); background: var(--accent-soft); }
+.menu-chips > .menu-item .mi-text { align-items: center; }
+.menu-chips > .menu-item b { font-size: var(--fs-sm); line-height: 1.2; }
+.menu-chips > .menu-item small, .menu-chips > .menu-item .mi-tick { display: none; }
+.menu-chips > .menu-sub { flex-basis: 100%; padding-left: 8px; }
+/* phone: the rarely used buttons at the right end share one ⋯ menu */
+.more-menu { display: none; }
+@media (max-width: 600px) {
+  .more-menu { display: block; }
+  .toolbar > :is(#lang-select, #theme-btn, #settings-btn, [data-action="screenshot"], [data-action="help"], .about-btn) { display: none; }
+  /* one line of description per item, so a menu fits on the screen */
+  .menu-pop .mi-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
