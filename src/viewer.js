@@ -7,6 +7,7 @@ import { CutOutline } from './cutlines.js';
 import { converter, fitSimilarity } from './crs.js';
 import { selectInVolume } from './boxselect.js';
 import { moveMatrix } from './move.js';
+import { MAX_TILT, tiltAngles, tiltVector } from './planetilt.js';
 
 /** Is a matrix the identity (to a micrometre in metres)? */
 const nearIdentity = (m) => m.elements.every((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) < 1e-6);
@@ -1063,13 +1064,21 @@ export class Viewer extends EventTarget {
   /** After a plane was changed from outside (e.g. moved along an alignment). */
   updatePlane() { this.#updateClipping(); }
 
-  /** The plane's position along its axis (in metres). */
+  /**
+   * The plane's position along its axis (in metres). A tilted plane: where it crosses the axis line
+   * through the centre of the models, so tilting it about that point keeps its position.
+   */
   getPlanePos(entry) {
-    return -entry.plane.constant * entry.plane.normal.dot(entry.axisVec);
+    const n = entry.plane.normal, A = entry.axisVec, k = n.dot(A);
+    if (Math.abs(Math.abs(k) - 1) < 1e-12) return -entry.plane.constant * k;
+    const o = this.#tiltCentre();
+    return A.dot(o) - (n.dot(o) + entry.plane.constant) / k;
   }
 
   setPlanePos(entry, pos) {
-    entry.plane.constant = -pos / entry.plane.normal.dot(entry.axisVec);
+    const n = entry.plane.normal, A = entry.axisVec, k = n.dot(A);
+    if (Math.abs(Math.abs(k) - 1) < 1e-12) entry.plane.constant = -pos / k;
+    else entry.plane.constant = -n.dot(this.#planeAxisPoint(entry, pos));
     this.#updateHelper(entry);
     if (entry.boxPart) this.#updateBoxHelper();
     this.invalidate();
@@ -1086,6 +1095,34 @@ export class Viewer extends EventTarget {
     const lo = Math.min(...d), hi = Math.max(...d);
     const pad = 0.02 * (hi - lo || 1);
     return { min: lo - pad, max: hi + pad };
+  }
+
+  #tiltCentre() {
+    let box = this.sceneBox({ visibleOnly: false, clouds: false });
+    if (box.isEmpty()) box = this.sceneBox({ visibleOnly: false });
+    return box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
+  }
+
+  /** The point at `pos` on the plane's axis line through the centre of the models (the tilt pivot). */
+  #planeAxisPoint(entry, pos = this.getPlanePos(entry)) {
+    const o = this.#tiltCentre(), A = entry.axisVec;
+    return o.addScaledVector(A, pos - A.dot(o));
+  }
+  planePivot(entry) { return this.#planeAxisPoint(entry); }
+
+  /** Whether a plane can be tilted: the X / Y / plan sections (not station, face or box planes). */
+  canTilt(entry) { return !entry.boxPart && !entry.station && AXES[entry.axis] !== undefined; }
+
+  /** The tilt of an X / Y / plan section [a1, a2] in radians (see planetilt.js). */
+  planeTilt(entry) { return tiltAngles(entry.axisVec, entry.plane.normal); }
+
+  /** Tilts the plane to the angles a1, a2 (radians) about its pivot; it keeps its side and position. */
+  setPlaneTilt(entry, a1, a2) {
+    const lim = (MAX_TILT * Math.PI) / 180, c = (a) => Math.max(-lim, Math.min(lim, a));
+    const P = this.#planeAxisPoint(entry);
+    const sign = entry.plane.normal.dot(entry.axisVec) >= 0 ? 1 : -1;
+    entry.plane.setFromNormalAndCoplanarPoint(tiltVector(entry.axisVec, c(a1), c(a2)).multiplyScalar(sign), P);
+    this.#updateClipping();
   }
 
   flipPlane(entry) { entry.plane.negate(); this.#updateClipping(); }
@@ -1227,7 +1264,8 @@ export class Viewer extends EventTarget {
     h.children[0].material.color.setHex(hi ? 0x0a7a73 : 0x3aa0ff);
     h.children[0].material.opacity = hi ? 1 : 0.6;
     // only with the planes on (settings); the one of the section window is coloured (its cut outline shows where it is)
-    h.visible = this.showPlaneHelpers && entry.enabled && entry.cut3d !== false && !entry.boxPart;
+    // and the one being tilted, so the handles have a sheet to belong to
+    h.visible = (this.showPlaneHelpers || entry === this.tiltPlane) && entry.enabled && entry.cut3d !== false && !entry.boxPart;
     const box = this.sceneBox();
     const size = box.isEmpty() ? 10 : box.getSize(new THREE.Vector3()).length() * 0.8;
     const center = box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
