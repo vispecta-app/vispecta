@@ -8,7 +8,7 @@ import { readAlignments, readAnnotationLines, formatStation, parseStation, stati
 import { crsName, normalizeCrs, customDefs } from '../crs.js';
 import { normalizeHeight } from '../heights.js';
 import { contourLines, planLength } from '../contours.js';
-import { SurfaceIndex, cutFill } from '../volumes.js';
+import { SurfaceIndex, cutFill, massHaul } from '../volumes.js';
 import { $, $$, download, h, markInvalid, state, toast, viewer, withLoading } from './core.js';
 import { allAlignments, alnLabel, clipSegment, secViewer } from './sections.js';
 import { modelTitle, renderModels } from './browser.js';
@@ -150,6 +150,7 @@ export function planContourMarks(box) {
 let volResult = null;
 export function setVolResult(v) { volResult = v; }
 let volMap = null;
+let mhFactor = 1; // cut × this is set against fill in the mass haul diagram
 // chosen by default: models with an embankment (not the track, whose ballast and sleepers are no earthworks)
 function isDesignDefault(m) {
   for (const id of m.elementIds) if (/^IfcEarthworksFill$/i.test(m.typeName(id) || '')) return true;
@@ -244,6 +245,7 @@ export function renderVolumes() {
     h('div', { class: 'vol-tiles', title: t('vol.summary', { cut: m3(r.cut), fill: m3(r.fill), net: m3(r.fill - r.cut), area: m3(r.area) }) },
       tile('cut', t('vol.tCut'), m3(r.cut), 'm³'), tile('fill', t('vol.tFill'), m3(r.fill), 'm³'),
       Object.assign(tile('net', t('vol.tNet'), m3(r.fill - r.cut), 'm³'), { title: t('vol.netTitle') }), tile('area', t('vol.tArea'), m3(r.area), 'm²')),
+    massHaulView(r),
     h('div', { class: 'vol-scroll' }, h('table', { class: 'cor-table' },
       h('thead', {}, h('tr', {}, ...[t('vol.colFrom'), t('vol.colTo'), t('vol.colCut'), t('vol.colFill'), t('vol.colNet'), t('vol.colCumCut'), t('vol.colCumFill')].map((x) => h('th', { text: x })))),
       h('tbody', {},
@@ -262,11 +264,49 @@ export function volumeCsv() {
   const r = volResult;
   if (!r) return toast(t('vol.hint'));
   const q = (v) => (typeof v === 'number' ? v.toFixed(3).replace('.', decimalSign()) : csvField(v));
-  const rows = [['station_from', 'station_to', 'area_m2', 'cut_m3', 'fill_m3', 'net_m3', 'cum_cut_m3', 'cum_fill_m3']];
+  const rows = [['station_from', 'station_to', 'area_m2', 'cut_m3', 'fill_m3', 'net_m3', 'cum_cut_m3', 'cum_fill_m3', 'mass_haul_m3']];
+  const mh = massHaul(r.bins, mhFactor).pts;
   let cc = 0, cf = 0;
-  for (const b of r.bins) { cc += b.cut; cf += b.fill; rows.push([formatStation(stationAt(r.al, b.from)), formatStation(stationAt(r.al, b.to)), b.area, b.cut, b.fill, b.fill - b.cut, cc, cf]); }
-  rows.push(['total', '', r.area, r.cut, r.fill, r.fill - r.cut, r.cut, r.fill]);
+  r.bins.forEach((b, i) => { cc += b.cut; cf += b.fill; rows.push([formatStation(stationAt(r.al, b.from)), formatStation(stationAt(r.al, b.to)), b.area, b.cut, b.fill, b.fill - b.cut, cc, cf, mh[i + 1].m]); });
+  rows.push(['total', '', r.area, r.cut, r.fill, r.fill - r.cut, r.cut, r.fill, mh[mh.length - 1]?.m ?? 0]);
   download(`cut-fill-${r.al.name}.csv`, rows.map((x) => x.map(q).join(';')).join('\n'), 'text/csv');
+}
+
+/** The mass haul diagram of the result: Σ (cut × factor − fill) over the station, balance points dashed. */
+function massHaulView(r) {
+  const mh = massHaul(r.bins, mhFactor);
+  const W = 600, H = 180, L = 64, R = 8, T = 8, B = 22;
+  const s0 = mh.pts[0].s, s1 = mh.pts[mh.pts.length - 1].s;
+  let lo = Math.min(0, ...mh.pts.map((p) => p.m)), hi = Math.max(0, ...mh.pts.map((p) => p.m));
+  if (hi - lo < 1) { lo -= 0.5; hi += 0.5; }
+  const x = (s) => L + ((s - s0) / (s1 - s0 || 1)) * (W - L - R), y = (m) => T + ((hi - m) / (hi - lo)) * (H - T - B);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
+  const line = mh.pts.map((p) => `${x(p.s).toFixed(1)},${y(p.m).toFixed(1)}`).join(' ');
+  const area = `${x(s0).toFixed(1)},${y(0).toFixed(1)} ${line} ${x(s1).toFixed(1)},${y(0).toFixed(1)}`;
+  const st = (s) => formatStation(stationAt(r.al, s));
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'mh-svg', role: 'img', 'aria-label': t('vol.mhTitle') });
+  svg.append(
+    el('clipPath', { id: 'mh-up' }), el('clipPath', { id: 'mh-down' }),
+    el('polygon', { points: area, class: 'mh-cut', 'clip-path': 'url(#mh-up)' }), el('polygon', { points: area, class: 'mh-fill', 'clip-path': 'url(#mh-down)' }),
+    el('line', { x1: L, x2: W - R, y1: y(0), y2: y(0), class: 'mh-zero' }),
+    el('polyline', { points: line, class: 'mh-line' }));
+  svg.querySelector('#mh-up').append(el('rect', { x: 0, y: 0, width: W, height: y(0) }));
+  svg.querySelector('#mh-down').append(el('rect', { x: 0, y: y(0), width: W, height: H }));
+  for (const [m, a] of [[hi, 'hanging'], [0, 'middle'], [lo, 'auto']]) if (m === 0 ? a === 'middle' : Math.abs(m) >= 1) svg.append(el('text', { x: L - 6, y: y(m), 'text-anchor': 'end', 'dominant-baseline': a }, fmtNum(Math.round(m))));
+  svg.append(el('text', { x: L, y: H - 4 }, st(s0)), el('text', { x: W - R, y: H - 4, 'text-anchor': 'end' }, st(s1)));
+  for (const s of mh.balance) {
+    const g = el('g', { class: 'mh-bal' });
+    g.append(el('title', {}, `${t('vol.mhBalance')} ${st(s)}`), el('line', { x1: x(s), x2: x(s), y1: T, y2: H - B }), el('circle', { cx: x(s), cy: y(0), r: 3 }));
+    svg.append(g);
+  }
+  const factor = h('input', { type: 'number', min: '0', max: '2', step: '0.05', value: String(mhFactor), id: 'vol-mh-factor', title: t('vol.mhFactorTitle'),
+    onchange: (e) => { const v = +String(e.target.value).replace(',', '.'); if (Number.isFinite(v) && v >= 0) { mhFactor = v; renderVolumes(); $('#vol-mh-factor')?.focus(); } } });
+  return h('div', { class: 'vol-mh', 'data-balance': mh.balance.map((s) => s.toFixed(1)).join(' '), 'data-end': String(Math.round(mh.end)) },
+    h('div', { class: 'vol-mh-head' }, h('b', { text: t('vol.mhTitle') }),
+      h('label', { title: t('vol.mhFactorTitle') }, h('span', { text: t('vol.mhFactor') }), factor)),
+    h('div', { class: 'muted small', text: t('vol.mhAxis') }), svg,
+    h('p', { class: 'muted small', text: t('vol.mhNote', { n: String(mh.balance.length), net: fmtNum(Math.round(mh.end)) }) }));
 }
 
 /** The project's coordinate system for the terrain worker: GeoTIFF and LandXML are converted into it (#107). */
