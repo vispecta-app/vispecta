@@ -4671,6 +4671,74 @@ ENDSEC;
       return r;
     });
     check('orthophotos opened together form a group sharing draping, height and opacity', orthoGroup.groups.length === 1 && !!orthoGroup.groups[0] && orthoGroup.levels.every((z) => z === 12.5) && orthoGroup.opacity.every((o) => Math.abs(o - 0.4) < 1e-9) && orthoGroup.transparent && orthoGroup.draped.every(Boolean) && orthoGroup.flat.every(Boolean), JSON.stringify(orthoGroup));
+    // ---------------------------------------------------------------- PDF drawings: placed by GeoPDF, by coordinate labels, or by hand
+    {
+      const { pdfBytes } = await import('../src/drawing.js');
+      const { zlibSync, strToU8 } = await import('fflate');
+      const G = await import('../src/pdfgeo.js');
+      const E0 = 680180, N0 = 6150000; // 60 × 40 m on a 600 × 400 pt page: 0.1 m a point (1:283.5)
+      const page = (extra, content) => `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 400] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Contents 4 0 R ${extra} >>`;
+      const stream = (s) => ({ dict: `<< /Length ${s.length} >>`, stream: s });
+      const red = '1 0 0 rg 0 0 600 400 re f\n';
+      // GeoPDF: the measure dictionary in a compressed object stream, as GDAL/QGIS write it
+      const toLL = proj4('+proj=utm +zone=32 +ellps=GRS80 +units=m', '+proj=longlat +ellps=GRS80');
+      const gpts = [[E0, N0], [E0, N0 + 40], [E0 + 60, N0 + 40], [E0 + 60, N0]].flatMap(([e, n]) => { const [lon, lat] = toLL.forward([e, n]); return [lat, lon]; });
+      const measure = `<< /Type /Measure /Subtype /GEO /GPTS [${gpts.map((x) => x.toFixed(10)).join(' ')}] /LPTS [0 0 0 1 1 1 1 0] /GCS << /Type /PROJCS /EPSG 25832 /WKT (PROJCS["ETRS89 / UTM zone 32N"]) >> >>`;
+      const objstm = zlibSync(strToU8(`6 0 ${measure}`));
+      const geoPdf = pdfBytes(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', page('/VP [<< /Type /Viewport /BBox [0 0 600 400] /Measure 6 0 R >>]'), stream(red),
+        { dict: `<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length ${objstm.length} >>`, bin: objstm }], 'geo');
+      const gr = G.pdfGeoreference(geoPdf);
+      // coordinate labels along the bottom and left edges (Helvetica 8 pt, centred), plus numbers that are not coordinates
+      const lab = (s, x, y) => `BT /F1 8 Tf ${(x - s.length * 0.556 * 4).toFixed(2)} ${(y - 2.8).toFixed(2)} Td (${s}) Tj ET\n`;
+      const labels = lab('680190', 100, 10) + lab('680210', 300, 10) + lab('680230', 500, 10) + lab('6150010', 40, 100) + lab('6150030', 40, 300) + lab('Drawing 1234567', 450, 380) + lab('km 12+502', 300, 200);
+      const labPdf = pdfBytes(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', page(''), stream(`0 0 1 rg 0 0 600 400 re f\n0 g\n${labels}`)], 'labels');
+      const plainPdf = pdfBytes(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>', page(''), stream(red), page('')], 'plain');
+      const lr = G.labelGeoreference([{ str: '680190', x: 100, y: 10 }, { str: '680 230', x: 500, y: 10 }, { str: 'N 6150010', x: 40, y: 100 }, { str: '6.150.030', x: 40, y: 300 }, { str: '2026', x: 1, y: 1 }]);
+      const two = G.affineFrom2([0, 0], [10, 0], [100, 200], [100, 210]), twoAt = G.applyAffine(two, [10, 10]);
+      check('PDF georeference read from a GeoPDF (object stream), coordinate labels and two points', !!gr && gr.epsg === 25832 && gr.gpts.length === 4 && G.geoPdfPoints(gr)[2].join() === '600,400' && !!lr && Math.abs(lr.aff[0] - 0.1) < 1e-9 && Math.abs(G.applyAffine(lr.aff, [0, 0])[0] - (E0 + 0)) < 1e-6 && Math.abs(twoAt[0] - 90) < 1e-9 && Math.abs(twoAt[1] - 210) < 1e-9 && G.labelCoords('E=680 190,5')[0]?.v === 680190.5, JSON.stringify({ gr, lr, twoAt }));
+      const open = async (name, buf) => {
+        await page2.setInputFiles('#file-input', { name, mimeType: 'application/pdf', buffer: Buffer.from(buf) });
+        await page2.waitForFunction((n) => window.onlineIfc.viewer.drawings?.some((d) => d.pdf && d.name === n), name, { timeout: 60000 });
+        return page2.evaluate((n) => { const d = window.onlineIfc.viewer.drawings.find((x) => x.name === n); return { how: d.data.pdf.how, corners: d.data.corners, place: d.placement, px: Array.from(d.data.rgba.slice(0, 4)), w: d.data.w, card: !!document.querySelector(`.ortho-card[data-uid="${d.uid}"] .card-btns .btn`) }; }, name);
+      };
+      const near = (c, want, tol) => c.length === 4 && c.every((p, i) => Math.hypot(p[0] - want[i][0], p[1] - want[i][1]) < tol);
+      const corners = [[E0, N0 + 40], [E0 + 60, N0 + 40], [E0 + 60, N0], [E0, N0]];
+      const pg = await open('geo.pdf', geoPdf);
+      check('GeoPDF opens as a drawing in its map position', pg.how === 'geo' && pg.place === 'map' && near(pg.corners, corners, 0.02) && pg.px.join() === '255,0,0,255' && pg.w === 4096 && pg.card, JSON.stringify(pg));
+      const pl = await open('labels.pdf', labPdf);
+      check('PDF without georeference is placed by the coordinate labels in its text', pl.how === 'labels' && near(pl.corners, corners, 0.5), JSON.stringify(pl));
+      const pn = await open('plain.pdf', plainPdf);
+      // by hand: scale 1:500 in the card, then two points clicked on the drawing with their coordinates typed
+      const manual = await page2.evaluate(() => {
+        const v = window.onlineIfc.viewer, d = v.drawings.find((x) => x.name === 'plain.pdf');
+        const card = document.querySelector(`.ortho-card[data-uid="${d.uid}"]`), sc = card.querySelector('input[type=number]');
+        const before = sc.value;
+        sc.value = '500'; sc.dispatchEvent(new Event('change'));
+        const c = d.data.corners, width = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]);
+        v.setView('top');
+        v.fitBox(d.getBox());
+        return { before, width };
+      });
+      await idle(page2);
+      const screenAt = (u, t) => page2.evaluate(([u, t]) => {
+        const v = window.onlineIfc.viewer, d = v.drawings.find((x) => x.name === 'plain.pdf');
+        const P = d.mesh.geometry.getAttribute('position'), r = v.renderer.domElement.getBoundingClientRect();
+        const w = [0, 1, 3].map((i) => d.mesh.localToWorld(d.mesh.position.clone().set(P.getX(i), P.getY(i), P.getZ(i))));
+        const at = (u, t) => { const p = w[0].clone().add(w[1].clone().sub(w[0]).multiplyScalar(u)).add(w[2].clone().sub(w[0]).multiplyScalar(t)).project(v.camera); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; };
+        return at(u, t);
+      }, [u, t]);
+      await page2.evaluate(() => { const d = window.onlineIfc.viewer.drawings.find((x) => x.name === 'plain.pdf'); document.querySelector(`.ortho-card[data-uid="${d.uid}"] .card-btns .btn`).click(); }); // Place by two points
+      for (const [u, t, typed] of [[0.25, 0.75, '1000 2000'], [0.75, 0.25, '1060 2040']]) { // PDF (150, 100) and (450, 300)
+        const xy = await screenAt(u, t);
+        page2.once('dialog', (dlg) => dlg.accept(typed)); // (the click returns once its prompt is answered)
+        await page2.mouse.click(...xy);
+      }
+      await page2.waitForFunction(() => window.onlineIfc.viewer.drawings.find((x) => x.name === 'plain.pdf')?.data.pdf.how === 'manual', null, { timeout: 20000 });
+      const placed = await page2.evaluate(() => { const d = window.onlineIfc.viewer.drawings.find((x) => x.name === 'plain.pdf'); return { how: d.data.pdf.how, aff: d.data.pdf.aff }; });
+      const p0 = G.applyAffine(placed.aff, [150, 100]), p1 = G.applyAffine(placed.aff, [450, 300]);
+      check('PDF without coordinates: at the models at 1:1000, scale set in the card, placed by two clicked points', pn.how === 'none' && manual.before === '1000' && Math.abs(manual.width - 600 * 500 * 0.0254 / 72) < 1e-6 && placed.how === 'manual' && Math.hypot(p0[0] - 1000, p0[1] - 2000) < 1 && Math.hypot(p1[0] - 1060, p1[1] - 2040) < 1, JSON.stringify({ pn, manual, p0, p1 }));
+      await page2.evaluate(() => { const v = window.onlineIfc.viewer; for (const d of v.drawings.filter((x) => x.pdf)) { v.drawings.splice(v.drawings.indexOf(d), 1); d.dispose(); } });
+    }
     check('terrain contours (auto)', !!cont && cont.levels > 5, cont?.dbg || (cont ? `${cont.levels} levels every ${cont.interval} m` : 'no contour option'));
 
     // ---------------------------------------------------------------- COPC streaming (#52): the survey as cloud-optimised LAZ

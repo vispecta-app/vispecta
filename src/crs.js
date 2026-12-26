@@ -193,6 +193,14 @@ export function converter(from, to) {
   return (x, y) => p.forward([x, y]);
 }
 
+/** Longitude, latitude (ETRS89/WGS84, degrees) into the system `to`, null when it is not known. */
+export function lonLatConverter(to) {
+  const b = defOf(to);
+  if (!b) return null;
+  const p = proj4(`+proj=longlat ${GRS80}`, b);
+  return (lon, lat) => p.forward([lon, lat]);
+}
+
 /**
  * Map coordinates (e, n) in the system `from` in the extra display systems (#229): [{code, e, n}];
  * a system that cannot be converted into is left out.

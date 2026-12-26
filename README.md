@@ -21,7 +21,7 @@ The toolbar has one menu per job, each short enough to fit on a phone screen: **
 
 
 ### Review
-- **Open files** (IFC2x3, IFC4, IFC4x3): drag and drop them anywhere in the window at any time, or click the drop area on the start screen / *Open IFC*. Dropped files are recognised by type: `.ifc` models are added to the view, `.bcf`/`.bcfzip` go to *Issues*, `.ids` opens the IDS check, `.vispecta.json` opens a workspace, point clouds (LAS, LAZ, COPC, E57, XYZ, PLY) and DWG/DXF drawings are added next to the models, a LandXML surface (`.xml`) or a height model (`.tif`) opens as a terrain, an orthophoto (an RGB GeoTIFF, `.tif`) is laid on the terrain, and LandXML alignments are converted to an IFC 4.3 alignment model.
+- **Open files** (IFC2x3, IFC4, IFC4x3): drag and drop them anywhere in the window at any time, or click the drop area on the start screen / *Open IFC*. Dropped files are recognised by type: `.ifc` models are added to the view, `.bcf`/`.bcfzip` go to *Issues*, `.ids` opens the IDS check, `.vispecta.json` opens a workspace, point clouds (LAS, LAZ, COPC, E57, XYZ, PLY), DWG/DXF drawings and PDF drawings are added next to the models, a LandXML surface (`.xml`) or a height model (`.tif`) opens as a terrain, an orthophoto (an RGB GeoTIFF, `.tif`) is laid on the terrain, and LandXML alignments are converted to an IFC 4.3 alignment model.
 - **Try it without your own files:** the start screen offers samples, served by the site itself:
   - *Bridge, road, rail and a house* – buildingSMART's IFC 4.3 sample scene (ten models in two groups), plus alignments along its track and its road (6 MB);
   - *Chesapeake Bay Bridge-Tunnel* – a synthetic 31 km bridge–tunnel corridor with two alignments and 17,553 elements, from buildingSMART's community samples (26 MB, about 5 MB to download). It opens at Island #1. Its button is hidden for now (#95); the sample is still served and can be shown again in `index.html`.
@@ -149,6 +149,9 @@ Surveys and laser scans can be loaded next to the IFC models (#27) – drop the 
 
 ### DWG and DXF drawings
 DWG (R14 to 2018 and later) and DXF files are opened like IFC files (#135) and shown as a 2D base: the model space as lines per layer, with the layers' colours, and the texts. Arcs, circles, ellipses, polyline bulges, splines (through their fit points) and blocks (also of dimensions) are drawn; hatches, images and 3D solids are not. The drawing is placed in the models' coordinates – read as map coordinates (through the models' IfcMapConversion) or as the models' own, whichever lands nearer the models. A flat drawing lies at a height of its own (under the models unless set) and can be drawn on top of them. The card in the model browser switches layers on and off, sets the unit (from the file's INSUNITS) and the height. Projects keep the drawings (the file in the browser, with unit, height and layers), and measuring snaps to their corners and lines. DWG is read with [LibreDWG](https://www.gnu.org/software/libredwg/) (GPL-3.0) compiled to WebAssembly in a worker; its 8 MB (2 MB compressed) are only fetched when a drawing is opened. DGN (MicroStation V8) is not read: save it as DWG in MicroStation.
+
+### PDF drawings
+A PDF plan or map (`.pdf`) opens next to the models: page 1 is drawn into a picture (at most 4096 px a side, read with [PDF.js](https://mozilla.github.io/pdf.js/), Apache-2.0, fetched only when a PDF is opened) and lies flat at a height of its own, like an orthophoto. It places itself when it can: a geospatial PDF (GeoPDF in the ISO 32000 form that GDAL, QGIS and ArcGIS write: a viewport with `/Measure /GEO`) by its ground points and coordinate system; otherwise by the coordinate labels in its text (grid ticks or coordinate crosses: eastings of 6 and northings of 7 digits, or numbers marked E/N), fitted with scale, rotation and shift. Labels sit beside their ticks, so that fit can be off by a few metres. Without either it is shown at the models' centre at 1:1000. The card sets scale, rotation and the map point of the page centre, and *Place by two points* takes two points clicked on the drawing with their typed coordinates. Projects keep the file and its placement. Only page 1 is shown; older TerraGo GeoPDFs (`/LGIDict`) are not read.
 
 ### Terrain (TIN)
 *Terrain (TIN)…* on a point cloud's card builds a terrain surface (#45):
@@ -304,7 +307,7 @@ npm run test     # lint, build and the smoke test (needs `npx playwright install
 
 It fails on any page or console error. It has about 100 checks and takes about 4 minutes. New features get a check there.
 
-Built with [three.js](https://threejs.org), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh), [web-ifc](https://github.com/ThatOpen/engine_web-ifc) (viewing and metadata editing), [Pyodide](https://pyodide.org) + [IfcOpenShell](https://ifcopenshell.org) (Python and IDS), [fflate](https://github.com/101arrowz/fflate), [Delaunator](https://github.com/mapbox/delaunator) (terrain), [laz-perf](https://github.com/hobuinc/laz-perf) (LAZ), [geotiff.js](https://github.com/geotiffjs/geotiff.js) (height models, orthophotos), [proj4js](https://github.com/proj4js/proj4js) (coordinate systems), [LibreDWG](https://www.gnu.org/software/libredwg/) (DWG/DXF) and [CodeMirror](https://codemirror.net). It is a static site with no backend.
+Built with [three.js](https://threejs.org), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh), [web-ifc](https://github.com/ThatOpen/engine_web-ifc) (viewing and metadata editing), [Pyodide](https://pyodide.org) + [IfcOpenShell](https://ifcopenshell.org) (Python and IDS), [fflate](https://github.com/101arrowz/fflate), [Delaunator](https://github.com/mapbox/delaunator) (terrain), [laz-perf](https://github.com/hobuinc/laz-perf) (LAZ), [geotiff.js](https://github.com/geotiffjs/geotiff.js) (height models, orthophotos), [proj4js](https://github.com/proj4js/proj4js) (coordinate systems), [LibreDWG](https://www.gnu.org/software/libredwg/) (DWG/DXF), [PDF.js](https://mozilla.github.io/pdf.js/) (PDF drawings) and [CodeMirror](https://codemirror.net). It is a static site with no backend.
 
 | File | Purpose |
 | --- | --- |
@@ -345,6 +348,7 @@ Built with [three.js](https://threejs.org), [three-mesh-bvh](https://github.com/
 | `src/qc.js`, `src/clash.js` | quick quality check; clash detection |
 | `src/sight.js`, `src/trackreport.js` | sight of signals; geometry report (CSV, Excel, PDF) |
 | `src/cad.js`, `src/cad-worker.js` | DWG/DXF drawings (LibreDWG in a worker) |
+| `src/pdfgeo.js` | where a PDF drawing lies: GeoPDF, coordinate labels, two points |
 | `src/annotations.js`, `src/report.js` | annotations in the 3D view; the issue report |
 | `src/projects.js`, `src/qto.js` | projects in the browser; quantity takeoff |
 | `src/python.js`, `src/python-worker.js` | Pyodide/IfcOpenShell worker and merge logic |
