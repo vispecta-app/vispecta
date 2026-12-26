@@ -610,6 +610,7 @@ details.batch[open] > summary { margin-bottom: 6px; }
 #crs-dialog .dialog-btns select { flex: 0 1 26em; min-width: 0; }
 
 /* welcome */
+.map-credit { position: absolute; right: 0; bottom: 24px; max-width: 70%; padding: 2px 6px; font-size: 11px; line-height: 1.3; color: var(--text); background: color-mix(in srgb, var(--panel) 80%, transparent); border-top-left-radius: 4px; pointer-events: none; } /* base map sources, as their licences ask */
 .welcome { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; gap: 6px; overflow: auto; }
 .drop-zone {
   display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer;
@@ -1130,7 +1131,7 @@ fieldset.annot .annot-row .chk { margin-bottom: 6px; color: var(--text); }
 #cor-results { max-height: 40vh; overflow: auto; margin-top: 8px; }
 
 /* drawn lines in the model browser and their point editor (#74) */
-.line-row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; background: var(--panel, #fff); border: 1px solid var(--line, #dde3e2); margin-bottom: 4px; }
+.line-row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line, #dde3e2); margin-bottom: 4px; }
 .line-row .mg-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
 .line-row.off .mg-name, .line-row.off .line-len { opacity: .55; }
 .line-row.editing { border-color: var(--accent); }

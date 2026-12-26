@@ -93,7 +93,12 @@ export function crsOptions() {
 export const crsName = (code) => (code ? CRS_LIST[code]?.[0] || custom[code]?.[0] || code : '');
 export const crsNote = (code) => CRS_LIST[code]?.[3] || null;
 export const crsKnown = (code) => !!(code && (CRS_LIST[code] || custom[code]));
-const defOf = (code) => CRS_LIST[code]?.[1] || custom[code]?.[1] || null;
+// systems used inside the app only (web map tiles, #basemap), not offered in the lists
+const INTERNAL = {
+  'EPSG:4326': '+proj=longlat +datum=WGS84 +no_defs',
+  'EPSG:3857': '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +no_defs',
+};
+const defOf = (code) => CRS_LIST[code]?.[1] || custom[code]?.[1] || INTERNAL[code] || null;
 
 /** Custom definitions to keep with a project. */
 export function customDefs(codes) {

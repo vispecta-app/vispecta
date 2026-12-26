@@ -23,6 +23,7 @@ import { boreholeLog, strataGroups } from '../src/geotech.js';
 import { buildSchedule, stateAt, parseDate } from '../src/schedule.js';
 import { layerMesh, parseOffsets } from '../src/sublayer.js';
 import { geoAffine } from '../src/raster.js';
+import { tileBlock, toMercator, drawBlock } from '../src/basemap.js';
 import { polygonRegions, stationRegions, makeBoundary, clipSums, clipShares } from '../src/clip.js';
 import { fingerprint } from '../src/store.js';
 import { profileSheets, seriesBounds, tileGrid, layout, toPdfPages, toDxf } from '../src/drawing.js';
@@ -1552,6 +1553,35 @@ async function main() {
       return { road: by('12-Road-bridge.ifc')?.alignments?.map((x) => `${x.name}:${Math.round(x.length)}`).join(), n: ['11-Power-line.ifc', '12-Road-bridge.ifc', '13-Geotechnics.ifc', '14-Utilities.ifc', '16-Buildings.ifc', '17-Construction-site.ifc', '18-Signalling.ifc', '19-Office-building.ifc'].map((n) => by(n)?.elementIds.size || 0), tasks: window.onlineIfc.viewer.models.filter((m) => m.hasTasks()).map((m) => m.name.slice(0, 2)).join(), pts: seg?.geometry.attributes.position.count || 0, inside: !!(box && all && all.clone().expandByScalar(5).containsBox(box)) };
     });
     check('railway sample: surroundings (power line, road bridge with its alignment, strata, utilities, buildings, construction site with a 4D schedule, ETCS signalling, the KIT office building) and breaklines drawn from IfcAnnotation curves', surround.n.every((x) => x > 0) && surround.tasks === '12,16,17' && /^Municipal road \(overpass\):110$/.test(surround.road) && surround.pts > 1000 && surround.inside, JSON.stringify(surround));
+    // base map: the tile block over an area (Node), then on the railway sample with the tile servers stood in for:
+    // no tile before the click, the picture draped on the terrain in map coordinates, the sources credited
+    {
+      const [mx, my] = toMercator(12.568, 55.676), blk = tileBlock([mx - 1000, my - 500, mx + 1000, my + 500], { maxZoom: 19, maxPx: 4096 });
+      const drawn = [], ctx = { drawImage: (im, x) => drawn.push(`${im.u}@${x}`) };
+      const failed = await drawBlock({ z: 1, x0: 0, y0: 0, nx: 2, ny: 1 }, [{ url: 'a/{z}/{x}/{y}' }, { url: 'r/{style}/{z}/{x}/{y}', style: 'signals' }], async (u) => (u.startsWith('r/signals/1/1') ? null : { u }), ctx);
+      const tiles = [];
+      const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+      const hosts = /tile\.openstreetmap\.org|tiles\.openrailwaymap\.org|tiles\.maps\.eox\.at/;
+      await page2.route(hosts, (r) => { tiles.push(r.request().url()); r.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: PNG1 }); });
+      const before = tiles.length;
+      await page2.click('[data-menu="terrain"]');
+      await page2.click('[data-action="basemap"]');
+      await page2.click('[data-action="bm-add"]');
+      await page2.waitForFunction(() => window.onlineIfc.viewer.drawings.some((d) => d.basemap), null, { timeout: 60000 });
+      const bm = await page2.evaluate(() => {
+        const ds = window.onlineIfc.viewer.drawings, d = ds.find((x) => x.basemap);
+        const r = { drapes: d.drapes.length, placement: d.placement, w: d.data.w, credit: document.querySelector('#map-credit')?.textContent || '' };
+        d.setVisible(false); r.hidden = !document.querySelector('#map-credit');
+        d.dispose(); ds.splice(ds.indexOf(d), 1);
+        return r;
+      });
+      await page2.unroute(hosts);
+      check('base map: the tiles over an area, layers drawn in order; on the railway sample fetched only on request, draped on the terrain in map coordinates, sources credited while shown',
+        blk.z === 18 && blk.nx * 256 <= 4096 && failed.join() === '0,1' && drawn.join(' ') === 'a/1/0/0@0 a/1/1/0@256 r/signals/1/0/0@0'
+        && before === 0 && tiles.some((u) => u.includes('tile.openstreetmap.org/')) && tiles.some((u) => u.includes('tiles.openrailwaymap.org/standard/'))
+        && bm.drapes > 0 && bm.placement === 'map' && /OpenStreetMap contributors/.test(bm.credit) && /OpenRailwayMap/.test(bm.credit) && bm.hidden,
+        JSON.stringify({ z: blk.z, failed, drawn, before, tiles: tiles.length, bm }));
+    }
     // geotechnical strata (#374): grouped per soil type in Node; on the railway sample the dialog colours
     // the four strata, makes them see-through, and its volumes per type match the element volumes (0.1 %);
     // "Volumes in a range" opens the quantity takeoff for the strata only

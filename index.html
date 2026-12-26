@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- What the page may load and contact (#64): itself, and only the GitHub API (update check) and epsg.io
+    <!-- What the page may load and contact (#64): itself, and only the GitHub API (update check), epsg.io and the base map tile servers (only when a base map is added)
          (a coordinate system you look up). Workers (Python, point clouds) are not covered by this tag. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://epsg.io; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://epsg.io https://tile.openstreetmap.org https://tiles.openrailwaymap.org https://tiles.maps.eox.at; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
     <script src="./boot.js"></script>
     <title>Vispecta – free IFC viewer for infrastructure: alignments, sections, IDS</title>
     <meta name="description" content="Free IFC viewer in the browser for rail and road projects: IFC 4.3 alignments and stationing, cross sections and longitudinal profiles as PDF/DXF, measuring, IDS checks and BCF issues. Your files are never uploaded." />
@@ -233,6 +233,7 @@
           <button class="menu-item" data-action="volume"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 14c4-3 6 3 9 0s5-3 9 0M3 19h18"/><path d="M12 4v6m-3-3 3 3 3-3"/></svg></span><span class="mi-text"><b data-i18n="vol.menu"></b><small data-i18n="vol.menuDesc"></small></span></button>
           <button class="menu-item" data-action="geotech"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 12c4-2 8 2 12 0s4-1 6 0M3 17h18M8 3v18"/></svg></span><span class="mi-text"><b data-i18n="geo.menu"></b><small data-i18n="geo.menuDesc"></small></span></button>
           <button class="menu-item" data-action="sublayer"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 8c4-2 8 2 12 0s4-1 6 0M3 14c4-2 8 2 12 0s4-1 6 0M12 3v4M12 10v3M9 5l3 2 3-2"/></svg></span><span class="mi-text"><b data-i18n="sl.menu"></b><small data-i18n="sl.menuDesc"></small></span></button>
+          <button class="menu-item" data-action="basemap"><span class="mi-icon"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></span><span class="mi-text"><b data-i18n="bm.menu"></b><small data-i18n="bm.menuDesc"></small></span></button>
         </div>
       </div>
       <div class="menu">
@@ -1069,6 +1070,22 @@
       <p class="muted small" id="ter-estimate"></p>
       <div class="dialog-btns">
         <button class="btn primary" data-action="ter-build" data-i18n="ter.build"></button>
+      </div>
+    </dialog>
+
+    <dialog id="basemap-dialog">
+      <h2 data-i18n="bm.title"></h2>
+      <p class="muted small" data-i18n="bm.intro"></p>
+      <label class="field"><span data-i18n="bm.base"></span><select id="bm-base">
+        <option value="s2" data-i18n="bm.base.s2"></option>
+        <option value="osm" data-i18n="bm.base.osm" selected></option>
+        <option value="none" data-i18n="bm.base.none"></option>
+      </select></label>
+      <label class="chk"><input id="bm-rail" type="checkbox" checked /> <span data-i18n="bm.rail"></span></label>
+      <label class="field"><span data-i18n="bm.styleLabel"></span><select id="bm-style"></select></label>
+      <p class="muted small" data-i18n="bm.privacy"></p>
+      <div class="dialog-btns">
+        <button class="btn primary" data-action="bm-add" data-i18n="bm.add"></button>
       </div>
     </dialog>
 
