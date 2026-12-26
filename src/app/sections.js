@@ -246,9 +246,9 @@ function openSecView(p, { popOut = false } = {}) {
     compute: (pl, withPoints) => {
       if (pl.station) pl.stationLabel = `${t('st.axis')} ${stationText(pl)}`;
       const plan = planeAxes(pl).horizontal;
-      // the section window uses the classes chosen in the drawing dialog
+      // the section window uses the classes chosen in the drawing dialog; it shows points, no band
       if (withPoints && !plan && !$('#ann-classes').children.length) renderAnnotClasses();
-      return computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: withPoints && !plan ? annotOptions({ force: true }) : null, dims: dimOptions(), proj: projOptions() });
+      return computeSection(viewer, pl, { marks: plan ? planMarks : [], annot: withPoints && !plan ? { ...annotOptions({ force: true }), mode: 'point' } : null, dims: dimOptions(), proj: projOptions() });
     },
     // with the set it steps through and the label of its station, e.g. the mast (#267)
     title: (pl) => [planeLabel(pl, viewer.planes.indexOf(pl)), pl.stepSet?.name, setItem(pl)?.label].filter(Boolean).join(' · '),
