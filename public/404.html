@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Page not found – Vispecta</title>
     <meta name="robots" content="noindex" />
-    <!-- What the page may load and contact (#64): itself, and only the GitHub API (update check) and epsg.io
+    <!-- What the page may load and contact (#64): itself, and only the GitHub API (update check), epsg.io and the base map tile servers (only when a base map is added)
          (a coordinate system you look up). Workers (Python, point clouds) are not covered by this tag. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://epsg.io; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://api.github.com https://epsg.io https://tile.openstreetmap.org https://tiles.openrailwaymap.org https://tiles.maps.eox.at; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
     <meta name="theme-color" content="#0C2A30" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

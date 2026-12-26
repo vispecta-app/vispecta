@@ -63,6 +63,7 @@ import { openSetsDialog, setsFromJSON, setsToJSON, stationSets } from './app/sta
 import { flagSelected, flags, flagsMerge, flagsRestore, flagsToJSON, renderFlags } from './app/flags.js';
 import { groupOf, newModelGroup, renderModels } from './app/browser.js';
 import { crsChanged, openCrsOverview, projectCrsChosen, setProjectCrsChosen, updateCrsChip } from './app/crs.js';
+import { addBasemap, openBasemapDialog } from './app/basemap.js';
 import { buildTerrain, openIfcFiles, openTerrainDialog, openVolumeDialog, renderVolumes, runVolumes, setContours, setVolResult, showVolumeMap, volumeCsv } from './app/terrain.js';
 import { endMovePick, modelMoves, movePick, movePickClick, movesFromJSON, movesToJSON, setMove } from './app/move.js';
 import { cloudSettings, cloudsChanged, hasScene, openCloudFiles, restoreCloudSettings, setEdl } from './app/clouds.js';
@@ -468,6 +469,8 @@ document.addEventListener('click', (e) => {
     'show-all': () => showAll(),
     'toggle-spaces': () => toggleSpaces(),
     'ter-build': () => buildTerrain(),
+    basemap: () => openBasemapDialog(),
+    'bm-add': () => addBasemap(),
     terrain: () => openTerrainDialog(),
     volume: () => openVolumeDialog(),
     'vol-run': () => runVolumes(),
