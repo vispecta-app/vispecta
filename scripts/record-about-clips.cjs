@@ -1,6 +1,7 @@
-// Records the two railway clips of the about page from the double-track sample (12+000–13+000):
+// Records the clips of the about page, two from the double-track sample (12+000–13+000):
 //   cut      – a cross section sliding along the track, seen in 3D with its section marks
 //   secview  – the section window stepping through stations next to the 3D view
+//   groups   – the IFC 4.3 sample scene with its model groups switched off and on, then coloured by model
 // and four still images (img/): profile, drawing, terrain and clouds.
 // Frame by frame (move, render, screenshot), so the clip is smooth however slow the rendering is;
 // then ffmpeg makes WebM (VP9), MP4 (H.264) and a WebP poster from the first frame.
@@ -153,6 +154,8 @@ async function recordSecview(browser, base, tmp) {
     const hp = document.querySelector('#plane-helpers'); if (hp.checked) hp.click();
     const sv = document.querySelector('.secview');
     Object.assign(sv.style, { left: 'auto', top: 'auto', right: '12px', bottom: '34px', width: '820px', height: '540px' });
+    // without the power line high above and the soil layers deep below, which would squeeze the track into a thin strip
+    for (const m of window.onlineIfc.viewer.models) if (/^1[13]-/.test(m.name)) m.setVisible(false);
   });
   await page.waitForTimeout(800);
   await manualRender(page);
@@ -173,6 +176,51 @@ async function recordSecview(browser, base, tmp) {
   }
   await page.close();
   encode(tmp, 'secview', 1280, 788);
+}
+
+/** The IFC 4.3 sample scene turning slowly while the Building and Infrastructure groups go off and on, then coloured by model. */
+async function recordGroups(browser, base, tmp) {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 954 }, deviceScaleFactor: 1 });
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('onlineifc.lang', 'en');
+      localStorage.setItem('onlineifc.openedApp', '1');
+      localStorage.setItem('onlineifc.theme', 'light');
+      localStorage.setItem('onlineifc.projects.enabled', '0');
+    } catch { /* ignore */ }
+  });
+  await page.goto(`${base}/?app`);
+  await page.waitForFunction(() => window.onlineIfc?.viewer);
+  await page.click('[data-sample="scene"]');
+  await page.waitForFunction(() => window.onlineIfc.viewer.models.length === 11, null, { timeout: 300000 });
+  await page.waitForFunction(() => document.querySelector('#loading')?.hidden !== false);
+  await page.addStyleTag({ content: '.toast { visibility: hidden !important; }' });
+  await page.evaluate(() => document.querySelector('[data-action="toggle-right"]')?.click());
+  await page.waitForTimeout(1500);
+  await manualRender(page);
+  const group = (name) => page.evaluate((name) => {
+    const head = [...document.querySelectorAll('.mgroup .mg-head')].find((x) => x.querySelector('.mg-name')?.textContent === name);
+    head.querySelector('input[type="checkbox"]').click();
+  }, name);
+  // the camera turns 24° about the orbit target over the clip
+  const turn = (a) => page.evaluate((a) => {
+    const v = window.onlineIfc.viewer, c = v.camera.position, t = v.controls.target;
+    const dx = c.x - t.x, dz = c.z - t.z, ca = Math.cos(a), sa = Math.sin(a);
+    c.x = t.x + dx * ca - dz * sa; c.z = t.z + dx * sa + dz * ca;
+    v.camera.lookAt(t); v.controls.update();
+  }, a);
+  const frames = 8 * FPS, step = (24 * Math.PI / 180) / frames;
+  const at = { [Math.round(1.2 * FPS)]: () => group('Building'), [Math.round(2.6 * FPS)]: () => group('Building'),
+    [Math.round(3.8 * FPS)]: () => group('Infrastructure'), [Math.round(5.0 * FPS)]: () => group('Infrastructure'),
+    [Math.round(6.2 * FPS)]: () => page.evaluate(() => document.querySelector('[data-action="color-by-model"]').click()) };
+  for (let i = 0; i < frames; i++) {
+    if (at[i]) { await at[i](); await page.waitForTimeout(150); }
+    await turn(step);
+    await renderNow(page);
+    await page.screenshot({ path: path.join(tmp, `f${String(i).padStart(4, '0')}.png`), animations: 'disabled' });
+  }
+  await page.close();
+  encode(tmp, 'groups', 1200, 954);
 }
 
 const vpBox = async (page) => { const b = await page.locator('#viewport').boundingBox(); return { x: Math.round(b.x), y: Math.round(b.y), width: Math.floor(b.width), height: Math.floor(b.height) }; };
@@ -360,7 +408,7 @@ function sizeOf(png) {
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {
-    for (const [name, fn] of [['cut', recordCut], ['secview', recordSecview], ['profile', shotProfile], ['drawing', shotDrawing], ['terrain', shotTerrain], ['clouds', shotClouds]]) {
+    for (const [name, fn] of [['cut', recordCut], ['secview', recordSecview], ['groups', recordGroups], ['profile', shotProfile], ['drawing', shotDrawing], ['terrain', shotTerrain], ['clouds', shotClouds]]) {
       if (only && only !== name) continue;
       const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), `clip-${name}-`));
       await fn(browser, base, tmp);
