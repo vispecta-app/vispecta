@@ -4730,11 +4730,11 @@ ENDSEC;
       await page2.evaluate(() => { const d = window.onlineIfc.viewer.drawings.find((x) => x.name === 'plain.pdf'); document.querySelector(`.ortho-card[data-uid="${d.uid}"] .card-btns .btn`).click(); }); // Place by two points
       for (const [u, t, typed] of [[0.25, 0.75, '1000 2000'], [0.75, 0.25, '1060 2040']]) { // PDF (150, 100) and (450, 300)
         const xy = await screenAt(u, t);
-        page2.once('dialog', (dlg) => dlg.accept(typed)); // (the click returns once its prompt is answered)
+        await page2.evaluate((typed) => { window.__prompt ??= window.prompt; window.prompt = () => typed; }, typed); // (a page dialog handler left by an earlier check could take a real prompt)
         await page2.mouse.click(...xy);
       }
       await page2.waitForFunction(() => window.onlineIfc.viewer.drawings.find((x) => x.name === 'plain.pdf')?.data.pdf.how === 'manual', null, { timeout: 20000 });
-      const placed = await page2.evaluate(() => { const d = window.onlineIfc.viewer.drawings.find((x) => x.name === 'plain.pdf'); return { how: d.data.pdf.how, aff: d.data.pdf.aff }; });
+      const placed = await page2.evaluate(() => { window.prompt = window.__prompt; const d = window.onlineIfc.viewer.drawings.find((x) => x.name === 'plain.pdf'); return { how: d.data.pdf.how, aff: d.data.pdf.aff }; });
       const p0 = G.applyAffine(placed.aff, [150, 100]), p1 = G.applyAffine(placed.aff, [450, 300]);
       check('PDF without coordinates: at the models at 1:1000, scale set in the card, placed by two clicked points', pn.how === 'none' && manual.before === '1000' && Math.abs(manual.width - 600 * 500 * 0.0254 / 72) < 1e-6 && placed.how === 'manual' && Math.hypot(p0[0] - 1000, p0[1] - 2000) < 1 && Math.hypot(p1[0] - 1060, p1[1] - 2040) < 1, JSON.stringify({ pn, manual, p0, p1 }));
       await page2.evaluate(() => { const v = window.onlineIfc.viewer; for (const d of v.drawings.filter((x) => x.pdf)) { v.drawings.splice(v.drawings.indexOf(d), 1); d.dispose(); } });
