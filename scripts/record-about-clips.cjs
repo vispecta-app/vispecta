@@ -45,7 +45,7 @@ async function openRail(browser, base, viewport, { scale = 1, station = true } =
   await page.goto(`${base}/?app`);
   await page.waitForFunction(() => window.onlineIfc?.viewer);
   await page.click('[data-sample="rail"]');
-  await page.waitForFunction(() => window.onlineIfc.viewer.models.length === 9, null, { timeout: 300000 });
+  await page.waitForFunction(() => window.onlineIfc.viewer.models.length === 18 && window.onlineIfc.viewer.clouds.length === 1, null, { timeout: 300000 });
   await page.waitForFunction(() => document.querySelector('#loading')?.hidden !== false);
   await page.waitForTimeout(1500);
   if (!station) return page;
@@ -186,9 +186,12 @@ function webp(png, name) {
   console.log(`${name}.webp: ${width} × ${height}, ${(fs.statSync(out).size / 1024).toFixed(0)} KB`);
 }
 
-/** The longitudinal profile dialog along Track 1, 12+000 to 12+400 (embankment and bridge). */
+/** The profile window along Track 1, 12+100 to 12+300 (embankment and bridge), next to the 3D view. */
 async function shotProfile(browser, base, tmp) {
-  const page = await openRail(browser, base, { width: 1000, height: 790 }, { scale: 1.5, station: false });
+  const page = await openRail(browser, base, { width: 1280, height: 800 }, { scale: 1.25, station: false });
+  // without the power line high above and the ground model deep below, which would squeeze the profile
+  await page.evaluate(() => { for (const m of window.onlineIfc.viewer.models) if (/^1[13]-/.test(m.name)) m.setVisible(false); });
+  await page.evaluate(() => document.querySelector('[data-action="toggle-right"]')?.click());
   await page.evaluate(() => document.querySelector('[data-action="profile"]').click());
   await page.waitForSelector('#profile-dialog[open]');
   await page.evaluate(() => {
@@ -196,13 +199,24 @@ async function shotProfile(browser, base, tmp) {
     const o = [...sel.options].find((x) => /Track 1/.test(x.textContent)); sel.value = o.value; sel.dispatchEvent(new Event('change'));
     for (const [id, v] of [['#prof-from', '12+100'], ['#prof-to', '12+300']]) { const el = document.querySelector(id); el.value = v; el.dispatchEvent(new Event('change')); }
     const ex = document.querySelector('#prof-exag'); ex.value = '10'; ex.dispatchEvent(new Event('change'));
-    const pp = document.querySelector('#prof-paper'); pp.value = 'auto'; pp.dispatchEvent(new Event('change'));
-    document.querySelector('[data-action="prof-show"]').click();
+    document.querySelector('[data-action="prof-window"]').click();
   });
-  await page.waitForFunction(() => document.querySelector('#prof-preview img')?.complete);
-  await page.waitForTimeout(800);
+  await page.waitForFunction(() => document.querySelector('.secview.sv-prof:not([hidden]) .sv-info')?.textContent, null, { timeout: 120000 });
+  await page.evaluate(() => document.querySelector('[data-action="toggle-left"]')?.click());
+  await page.evaluate(() => {
+    window.onlineIfc.viewer.renderFrame({ still: true });
+    const sv = document.querySelector('.secview.sv-prof');
+    Object.assign(sv.style, { left: 'auto', top: 'auto', right: '12px', bottom: '34px', width: '700px', height: '600px' });
+  });
+  await page.waitForTimeout(500);
+  await page.focus('.secview.sv-prof .sv-body');
+  await page.keyboard.press('f'); // fit the profile to the window's new size
+  await page.waitForTimeout(1500);
+  await followCamera(page, 12200, { back: 70, side: 60, up: 45, ahead: 10 });
+  await page.evaluate(() => window.onlineIfc.viewer.renderFrame({ still: true }));
+  await page.waitForTimeout(1500);
   const png = path.join(tmp, 'profile.png');
-  await page.locator('#profile-dialog').screenshot({ path: png });
+  await page.screenshot({ path: png });
   await page.close();
   webp(png, 'profile');
 }
