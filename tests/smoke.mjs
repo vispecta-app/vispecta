@@ -31,7 +31,7 @@ import { envelope } from '../src/silhouette.js';
 import { projectEdges } from '../src/hiddenline.js';
 import { planSheets, sheetSection, sectionInPlan } from '../src/plansheets.js';
 import { TITLE_BLOCKS, parseTitleBlocks, titleBlocksJson, sheetPdf, scalesText } from '../src/sheets.js';
-import { drawingForm, hatchOf, stratumLabels } from '../src/drawing.js';
+import { cutStrata, drawingForm, hatchOf, stratumLabels } from '../src/drawing.js';
 import { meshEdges } from '../src/edges.js';
 import { profileBands, topAlong } from '../src/profilebands.js';
 import { noteAt as profNoteAt, notesFromJSON, profileNoteMarks } from '../src/profilenotes.js';
@@ -1597,6 +1597,18 @@ async function main() {
         other: kinds[3].every(([a, b]) => Math.abs(Math.abs(b[1] - a[1]) - Math.abs(b[0] - a[0])) < 1e-6), wall: hatchOf('IfcWall', [sq], [{ m, id: 1 }], 1).length === kinds[3].length,
         label: lab.length === 1 && lab[0].text === 'Moræneler (ML)' && lab[0].at.join() === '5,2' && stratumLabels(L, 4.5).length === 0 };
       check('soil layers: hatch per soil type (clay lines, sand dots, rock crossed, other 45°), labels amid the face, none on borehole layers (#374)', Object.values(h).every(Boolean), JSON.stringify(h));
+    }
+    // a band under a section sits close to the drawing: soil layers stop 2 m under the lowest other line
+    {
+      const deep = [[0, 0], [10, 0], [10, 20], [0, 20]], track = [[2, 21], [8, 21], [8, 22], [2, 22]];
+      const layers = new Map([['IfcGeotechnicalStratum', { loops: [deep], loopRefs: [{ id: 1 }], loopCols: ['#a'], open: [[[0, 1], [10, 1]]], openRefs: [{ id: 2 }] }], ['IfcCourse', { loops: [track] }]]);
+      const b = { minX: 0, maxX: 10, minY: 0, maxY: 22 };
+      cutStrata(layers, b);
+      const S = layers.get('IfcGeotechnicalStratum'), ys = S.loops[0].map((q) => q[1]);
+      const ok = b.minY === 19 && Math.min(...ys) === 19 && Math.max(...ys) === 20 && S.loopRefs[0].id === 1 && S.loopCols[0] === '#a' && S.open.length === 0 && S.openRefs.length === 0;
+      const only = new Map([['IfcGeotechnicalStratum', { loops: [deep] }]]), b2 = { minY: 0 };
+      cutStrata(only, b2);
+      check('section band: soil layers end 2 m under the lowest other line, so the band sits close (only strata: kept whole)', ok && b2.minY === 0 && only.get('IfcGeotechnicalStratum').loops[0] === deep, JSON.stringify({ b, ys }));
     }
     // borehole logs (#374): the log of a borehole from its parts, top down, in Node; on the railway sample a
     // click through the see-through strata picks a borehole layer and shows the log of B1 in the properties panel

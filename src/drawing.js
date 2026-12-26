@@ -173,6 +173,9 @@ export function computeSection(viewer, entry, { marks = [], annot = null, dims =
     }
   }
   if (projOwn.length) addProjected(layers, projectEdges(new Float64Array(projTri), Int32Array.from(projOwn), { depth, caps }), projEls, !!proj.hidden, lim, grow);
+  // a band under the section goes under the lowest line: soil layers reaching far deeper than the rest
+  // stop a little below it, so the band stays close to what it annotates
+  if (annot && annot.mode !== 'point' && annot.band !== 'over' && !ax.horizontal) cutStrata(layers, bounds);
   // point clouds (#27): the points within ±slab of the plane, as dots (colour as shown, grouped)
   const cloud = cloudSlab(viewer, entry, others, to2d, bounds, lim);
   const annPts = annotationCrossings(viewer, plane, others, to2d, bounds, lim);
@@ -300,6 +303,35 @@ function addProjected(layers, res, els, hidden, lim, grow) {
       (L[`${kind}Refs`] ||= []).push(...lines.map(() => el.ref));
     }
   }
+}
+
+const STRATA_BELOW = 2; // m of soil drawn below the lowest other line when the band is under the section
+
+/** Soil layers clipped to STRATA_BELOW under the lowest line of the other classes; bounds follow. */
+export function cutStrata(layers, bounds) {
+  const S = layers.get(STRATUM);
+  if (!S) return;
+  let floor = Infinity;
+  for (const [cls, L] of layers) {
+    if (cls === STRATUM) continue;
+    for (const k of ['loops', 'open', 'vis', 'hid']) for (const l of L[k] || []) for (const p of l) if (p[1] < floor) floor = p[1];
+  }
+  const y0 = floor - STRATA_BELOW;
+  if (!Number.isFinite(y0) || bounds.minY >= y0) return;
+  // clip in y with the x clippers, on swapped coordinates
+  const sw = (l) => l.map((p) => [p[1], p[0]]);
+  for (const [k, base, closed] of [['loops', 'loop', true], ['open', 'open'], ['vis', 'vis'], ['hid', 'hid']]) {
+    if (!S[k]) continue;
+    const lines = [], cols = [], refs = [];
+    S[k].forEach((l, j) => {
+      const parts = closed ? [sw(clipPolygonX(sw(l), y0, Infinity))].filter((q) => q.length >= 3) : clipPolylineX(sw(l), y0, Infinity).map(sw);
+      for (const q of parts) { lines.push(q); cols.push(S[`${base}Cols`]?.[j]); refs.push(S[`${base}Refs`]?.[j]); }
+    });
+    S[k] = lines;
+    if (S[`${base}Cols`]) S[`${base}Cols`] = cols;
+    if (S[`${base}Refs`]) S[`${base}Refs`] = refs;
+  }
+  bounds.minY = y0;
 }
 
 const guids = new WeakMap(); // model -> Map(id -> GlobalId)
