@@ -133,6 +133,7 @@ This file is updated when a release is made, from the pull requests merged since
 - Drawings, profiles and DXF export ([#439](https://github.com/vispecta-app/vispecta/pull/439)); large models in the 3D view ([#440](https://github.com/vispecta-app/vispecta/pull/440)); phone and touch ([#441](https://github.com/vispecta-app/vispecta/pull/441)).
 - Projects, the property index, Excel CSV encoding, BCF snapshots and comments, units in standard property sets, saved clash results and COBie enumerations ([#442](https://github.com/vispecta-app/vispecta/pull/442), [#443](https://github.com/vispecta-app/vispecta/pull/443), [#444](https://github.com/vispecta-app/vispecta/pull/444), [#446](https://github.com/vispecta-app/vispecta/pull/446), [#448](https://github.com/vispecta-app/vispecta/pull/448), [#451](https://github.com/vispecta-app/vispecta/pull/451), [#452](https://github.com/vispecta-app/vispecta/pull/452)).
 - A save asked for while another ran was put off, so a change could be lost on closing the tab ([#454](https://github.com/vispecta-app/vispecta/pull/454)).
+- The annotation band of a cross-section drawing sat under the deepest soil layer; soil layers now stop 2 m under the rest ([#463](https://github.com/vispecta-app/vispecta/pull/463)).
 
 ## 2026.12.02 – 14.12.2026
 
