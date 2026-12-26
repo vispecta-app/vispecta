@@ -4585,6 +4585,19 @@ ENDSEC;
     const vol = await page2.evaluate(() => document.querySelector('#vol-results .vol-tiles').title);
     const fillM3 = +(/fill ([\d,.]+) m³/.exec(vol)?.[1] || '0').replace(/[,.]/g, '');
     check('cut and fill: the embankment of the railway sample', fillM3 > 20000 && fillM3 < 60000, vol);
+    // the mass haul diagram under it: its end = cut − fill of the tiles; a cut factor of 0 leaves only fill (falls all the way)
+    const mh = await page2.evaluate(async () => {
+      const box = document.querySelector('#vol-results .vol-mh'), tiles = document.querySelector('#vol-results .vol-tiles').title;
+      const n = (re) => +(re.exec(tiles)?.[1] || '0').replace(/[^\d-]/g, '');
+      const r = { end: +box?.dataset.end, cut: n(/Cut ([\d,.]+) m³/), fill: n(/fill ([\d,.]+) m³/), line: !!box?.querySelector('svg .mh-line') };
+      const f = document.querySelector('#vol-mh-factor');
+      f.value = '0'; f.dispatchEvent(new Event('change'));
+      r.end0 = +document.querySelector('#vol-results .vol-mh').dataset.end;
+      f.value = '1'; f.dispatchEvent(new Event('change'));
+      return r;
+    });
+    check('cut and fill: mass haul diagram ends at cut − fill, cut factor 0 leaves −fill',
+      mh.line && Math.abs(mh.end - (mh.cut - mh.fill)) <= 2 && Math.abs(mh.end0 + mh.fill) <= 2, JSON.stringify(mh));
     await page2.keyboard.press('Escape');
     // LandXML export of the terrain (#92)
     const [lx] = await Promise.all([page2.waitForEvent('download'), page2.evaluate(() => [...document.querySelectorAll('.model-card.open button')].find((b) => /LandXML/.test(b.textContent)).click())]);

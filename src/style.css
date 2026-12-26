@@ -1230,6 +1230,18 @@ fieldset.annot .annot-row .chk { margin-bottom: 6px; color: var(--text); }
 .cobie-table th.req { box-shadow: inset 0 -2px 0 var(--danger); }
 .cobie-table td.miss { background: color-mix(in srgb, var(--danger) 18%, transparent); }
 #vol-results > .muted.small { margin: 0; }
+.vol-mh { border: 1px solid var(--border); border-radius: var(--r); padding: 8px 10px; }
+.vol-mh > .muted.small, .vol-mh > p { margin: 0; }
+.vol-mh-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.vol-mh-head label { display: flex; color: var(--muted); align-items: center; gap: 6px; margin: 0; font-size: var(--fs-xs); }
+.vol-mh-head input { width: 5.5em; }
+.mh-svg { display: block; width: 100%; height: auto; margin: 4px 0; font-size: 11px; fill: var(--muted); stroke: none; }
+.mh-svg .mh-line { fill: none; stroke: var(--text); stroke-width: 1.5; }
+.mh-svg .mh-zero { stroke: var(--muted); stroke-width: 1; }
+.mh-svg .mh-cut { fill: #c0392b; opacity: 0.25; }
+.mh-svg .mh-fill { fill: #1f6fb2; opacity: 0.25; }
+.mh-svg .mh-bal line { stroke: var(--muted); stroke-dasharray: 3 3; }
+.mh-svg .mh-bal circle { fill: var(--text); }
 @media (max-width: 820px) { .vol-cols { grid-template-columns: 1fr; } .vol-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* accessibility (#62) */

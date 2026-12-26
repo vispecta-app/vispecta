@@ -87,3 +87,23 @@ export function cutFill({ al, s0, s1, left, right, ds = 1, dOff = 0.5, bin = 20,
   }
   return { bins: bins.filter(Boolean), samples, cut, fill, area };
 }
+
+/**
+ * The mass haul diagram of cutFill's bins: the running sum of cut × factor − fill from the start,
+ * one point at the start and one at the end of every bin. Rising: cut ahead of fill; a balance point
+ * is where the sum crosses zero (cut and fill even out up to there). factor below 1 when cut takes
+ * up less room compacted in the embankment, 0 when no cut is reused.
+ * Returns { pts: [{ s, m }], balance: [s], end } with s in lengths along the alignment and m in m³.
+ */
+export function massHaul(bins, factor = 1) {
+  const pts = [], balance = [];
+  let m = 0;
+  if (bins.length) pts.push({ s: bins[0].from, m: 0 });
+  for (const b of bins) {
+    const m1 = m + b.cut * factor - b.fill;
+    if ((m > 0 && m1 < 0) || (m < 0 && m1 > 0)) balance.push(b.from + ((b.to - b.from) * m) / (m - m1));
+    m = m1;
+    pts.push({ s: b.to, m });
+  }
+  return { pts, balance, end: m };
+}
