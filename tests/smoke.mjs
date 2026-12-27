@@ -2390,6 +2390,23 @@ async function main() {
     });
     check('sections: two clicked points give a vertical section that steps and flips like the others (#324)',
       line2?.n === 1 && line2.axis === 'custom' && Math.abs(line2.ny) < 1e-9 && Math.abs(line2.stepped - 1) < 1e-6 && !line2.picking && line2.cuts === 1 && /second/i.test(lineHint), JSON.stringify({ line2, lineHint }));
+    // an X section turned and tilted: typed angle, ↑ in the field, the handles in 3D, back to straight
+    await page2.evaluate(() => { window.onlineIfc.viewer.clearPlanes(); window.onlineIfc.viewer.setView('iso'); document.querySelector('[data-plane="x"]').click(); });
+    await idle(page2);
+    const tilt0 = await page2.evaluate(() => window.onlineIfc.viewer.getPlanePos(window.onlineIfc.viewer.planes[0]));
+    await page2.click('#plane-list .pl-tiltbtn');
+    await page2.fill('#plane-list .pl-tilt .pl-angle:first-child input', '10');
+    await page2.press('#plane-list .pl-tilt .pl-angle:first-child input', 'Enter');
+    await page2.press('#plane-list .pl-tilt .pl-angle:nth-child(2) input', 'ArrowUp');
+    const tilted = await page2.evaluate(() => {
+      const v = window.onlineIfc.viewer, p = v.planes[0], n = p.plane.normal;
+      const r = { deg: v.planeTilt(p).map((a) => Math.round(a * 1800 / Math.PI) / 10), ny: n.y, pos: v.getPlanePos(p), handles: [...document.querySelectorAll('.tilt-handle')].filter((b) => !b.hidden).length };
+      document.querySelector('#plane-list .pl-tilt button:not(.step)').click(); // straight
+      r.back = v.planeTilt(p).map((a) => Math.abs(a) < 1e-9);
+      return r;
+    });
+    check('sections: an X section turns and tilts by typed angles and ↑, keeps its position, shows two handles and goes back to straight',
+      tilted.deg[0] === 10 && tilted.deg[1] === 1 && Math.abs(tilted.ny + Math.sin(Math.PI / 180)) < 1e-9 && Math.abs(tilted.pos - tilt0) < 1e-6 && tilted.handles === 2 && tilted.back.every(Boolean), JSON.stringify({ tilted, tilt0 }));
     // the section box turned in plan: typed angle, the handle, undo (#324)
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; v.clearPlanes(); v.setView('iso'); document.querySelector('[data-action="section-box"]').click(); });
     await idle(page2);

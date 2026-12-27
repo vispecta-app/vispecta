@@ -38,6 +38,7 @@ export const ICONS = {
   arrowUp: ic('<path d="M12 20V4M6 10l6-6 6 6"/>'),
   chevronUp: ic('<path d="M6 15l6-6 6 6"/>'),
   chevronDown: ic('<path d="M6 9l6 6 6-6"/>'),
+  angle: ic('<path d="M4 19h16M4 19L16 6"/><path d="M11 19a7 7 0 0 0-2.1-5"/>'),
   flip: ic('<path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/>'),
   section: ic('<path d="M3 14h18M6 14V6h12v8M6 18h12"/>'),
   cloud: ic('<path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6.2 11.6 3.3 3.3 0 0 0 7 18z"/>'),

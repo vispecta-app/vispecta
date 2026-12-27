@@ -16,6 +16,7 @@ import { today } from '../format.js';
 import { openSetOverview, openSetsDialog, setsFor, stepInSet } from './stationsets.js';
 import { createWorkArea } from './workarea.js';
 import { boxAxes } from '../viewer.js';
+import { MAX_TILT, tiltAxes, tiltVector } from '../planetilt.js';
 import { DIM_CLICKS, DIM_COLOR, DIM_KINDS, LABEL_TEMPLATE, dimAt, dimMarks } from '../dims.js';
 
 // ====================================================================== sections
@@ -30,6 +31,7 @@ export function renderPlanes() {
   badge.hidden = !viewer.planes.length;
   badge.textContent = String(viewer.planes.length);
   renderStatus();
+  if (tiltEdit && !viewer.planes.includes(tiltEdit)) setTiltEdit(null);
   if (!viewer.planes.length) return;
   $('#plane-width').hidden = !viewer.planes.some((p) => p.station); // the width only applies to station sections
 
@@ -135,8 +137,116 @@ function axisRow(p) {
   });
   upd();
   const name = p.boxPart ? `${t('planes.boxPart')} ${p.axis === 'y' ? 'Z' : p.axis === 'z' ? 'Y' : 'X'} ${p.boxPart}` : t(AXIS_LABEL[p.axis]);
-  return planeRow(p, { name, slider, posInput, unit: 'm', step: (dir) => moveTo(viewer.getPlanePos(p) + dir * planeStep()) });
+  const row = planeRow(p, { name, slider, posInput, unit: 'm', step: (dir) => moveTo(viewer.getPlanePos(p) + dir * planeStep()) });
+  if (viewer.canTilt(p)) {
+    const tilted = viewer.planeTilt(p).some((a) => Math.abs(a) > 1e-9);
+    const open = tiltEdit === p;
+    const title = t('planes.tiltOpen');
+    row.querySelector('.pl-head .pl-name').after(h('button', { class: `btn xs pl-tiltbtn${open || tilted ? ' on' : ''}`, html: ICONS.angle, title, 'aria-label': title, 'aria-expanded': String(open),
+      onclick: () => { setTiltEdit(open ? null : p); renderPlanes(); } }));
+    if (open) row.append(tiltRow(p));
+  }
+  return row;
 }
+
+// ------------------------------------------------- tilting an X / Y / plan section
+let tiltEdit = null; // the plane whose angles are open (its handles show in 3D)
+function setTiltEdit(p) { tiltEdit = p; viewer.tiltPlane = p; viewer.setPlaneHighlight(viewer.highlightPlane); } // (redraws the sheets)
+const DEG_ROUND = (d, fine) => (fine ? Math.round(d * 10) / 10 : Math.round(d));
+const tiltLabels = (p) => (p.axis === 'y' ? ['planes.tiltAboutX', 'planes.tiltAboutY'] : ['planes.turn', 'planes.tilt']);
+
+/** The angles of a plane: two fields with ‹ › (1°), ↑/↓ in a field (Shift: 0.1°), and "Straight" (0°, 0°). */
+function tiltRow(p) {
+  const inputs = [0, 1].map((k) => {
+    const label = t(tiltLabels(p)[k]);
+    const inp = h('input', { type: 'number', step: 'any', min: String(-MAX_TILT), max: String(MAX_TILT), title: t('planes.tiltField', { what: label }), 'aria-label': label });
+    const set = (deg) => { const a = viewer.planeTilt(p); a[k] = deg / DEG; viewer.setPlaneTilt(p, ...a); refreshTilt(); };
+    const cur = () => viewer.planeTilt(p)[k] * DEG;
+    inp.addEventListener('change', () => { if (inp.value === '' || !Number.isFinite(+inp.value)) { markInvalid(inp); refreshTilt(); return; } set(+inp.value); });
+    inp.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      const d = e.shiftKey ? 0.1 : 1;
+      set(DEG_ROUND(cur() + (e.key === 'ArrowUp' ? d : -d), e.shiftKey));
+    });
+    const stepBtn = (dir) => h('button', { class: 'btn xs step', text: dir > 0 ? '›' : '‹', title: t(dir > 0 ? 'planes.tiltUp' : 'planes.tiltDown', { what: label }), 'aria-label': t(dir > 0 ? 'planes.tiltUp' : 'planes.tiltDown', { what: label }),
+      onclick: () => set(Math.round(cur() + dir)) });
+    return { inp, el: h('span', { class: 'pl-angle' }, h('span', { text: label }), stepBtn(-1), inp, stepBtn(1), h('span', { text: '°' })) };
+  });
+  const straight = h('button', { class: 'btn xs', text: t('planes.straight'), title: t('planes.straightTitle'), onclick: () => { viewer.setPlaneTilt(p, 0, 0); renderPlanes(); } });
+  const el = h('div', { class: 'pl-tilt' }, inputs[0].el, inputs[1].el, straight, h('span', { class: 'small muted pl-tilthint', text: t('planes.tiltHint') }));
+  refreshTilt = () => {
+    const a = viewer.planeTilt(p);
+    inputs.forEach(({ inp }, k) => { inp.value = String(DEG_ROUND(a[k] * DEG, true)); });
+    straight.disabled = a.every((x) => Math.abs(x) < 1e-9);
+  };
+  setTimeout(refreshTilt, 0);
+  return el;
+}
+let refreshTilt = () => {};
+
+// the handles in 3D: drag one to turn the plane about its axis (k = 0: turn, k = 1: tilt)
+const tiltHandles = [0, 1].map((k) => {
+  const b = h('button', { class: 'box-handle tilt-handle', type: 'button', hidden: true, 'data-k': String(k),
+    html: k ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg>' });
+  $('#viewport').append(b);
+  return b;
+});
+/** Pivot, the two rotation axes and the handle points of the plane being tilted. */
+function tiltFrame(p) {
+  const [a1, a2] = viewer.planeTilt(p);
+  const P = viewer.planePivot(p);
+  const v = tiltVector(p.axisVec, a1, a2);
+  const R = tiltAxes(p.axisVec, a1);
+  const c = viewer.camera;
+  const r = 0.18 * (viewer.isOrtho ? viewer.orthoHeight : c.position.distanceTo(P));
+  return { P, R, pts: R.map((u) => P.clone().addScaledVector(new THREE.Vector3().crossVectors(u, v).normalize(), r)) };
+}
+viewer.beforeRenderHooks.push(() => {
+  const p = tiltEdit;
+  const on = p && viewer.planes.includes(p) && p.enabled;
+  const f = on && tiltFrame(p);
+  const el = viewer.renderer.domElement;
+  tiltHandles.forEach((b, k) => {
+    const q = f && viewer.toScreen(f.pts[k]);
+    b.hidden = !q || q.x < 0 || q.y < 0 || q.x > el.clientWidth || q.y > el.clientHeight;
+    if (q) { b.style.left = `${q.x}px`; b.style.top = `${q.y}px`; }
+    const title = t(tiltLabels(p || { axis: 'x' })[k]);
+    if (b.dataset.label !== title) { b.dataset.label = title; b.title = t('planes.tiltDrag', { what: title }); b.setAttribute('aria-label', b.title); }
+  });
+});
+for (const [k, b] of tiltHandles.entries()) b.addEventListener('pointerdown', (e) => {
+  const p = tiltEdit;
+  if (!p || e.button !== 0) return;
+  e.preventDefault();
+  b.setPointerCapture(e.pointerId);
+  const { P, R } = tiltFrame(p);
+  const axis = R[k];
+  const drag = new THREE.Plane().setFromNormalAndCoplanarPoint(axis, P);
+  const rect = viewer.renderer.domElement.getBoundingClientRect();
+  const rc = new THREE.Raycaster();
+  const dirAt = (ev) => {
+    rc.setFromCamera(new THREE.Vector2(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1), viewer.camera);
+    const Q = rc.ray.intersectPlane(drag, new THREE.Vector3());
+    return Q && Q.sub(P).lengthSq() > 1e-12 ? Q : null;
+  };
+  const d0 = dirAt(e);
+  if (!d0) return;
+  const a0 = viewer.planeTilt(p);
+  const move = (ev) => {
+    const d = dirAt(ev);
+    if (!d) return;
+    const delta = Math.atan2(new THREE.Vector3().crossVectors(d0, d).dot(axis), d0.dot(d));
+    const a = [...a0];
+    a[k] = DEG_ROUND((a0[k] + delta) * DEG, ev.shiftKey) / DEG; // whole degrees; Shift: 0.1°
+    viewer.setPlaneTilt(p, ...a);
+    refreshTilt();
+  };
+  const up = () => { b.removeEventListener('pointermove', move); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up); renderPlanes(); };
+  b.addEventListener('pointermove', move);
+  b.addEventListener('pointerup', up);
+  b.addEventListener('pointercancel', up);
+});
 // ------------------------------------------------- cross sections at a station
 /** An alignment's name in a list: drawn lines with ✎, hidden ones marked (#89). */
 export const alnLabel = (a) => `${a.drawn ? '✎ ' : ''}${a.name}${a.hidden ? ` (${t('aln.hiddenTag')})` : ''}`;

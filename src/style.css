@@ -685,6 +685,12 @@ body.py-open .planes-panel { max-height: calc(100% - 60px); }
 #sset-text { width: 100%; box-sizing: border-box; resize: vertical; tab-size: 14; font-variant-numeric: tabular-nums; }
 .plane-row.station .val input { width: 96px; }
 .plane-row .btn.xs { min-width: 24px; }
+.pl-tilt { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: var(--fs-xs); color: var(--muted); }
+.pl-angle { display: inline-flex; align-items: center; gap: 4px; }
+.pl-angle input { width: 4.5em; font-variant-numeric: tabular-nums; }
+.pl-tilthint { flex-basis: 100%; }
+.tilt-handle { border-color: #0a7a73; color: #0a7a73; }
+@media (pointer: coarse) { .tilt-handle { width: 36px; height: 36px; margin: -18px 0 0 -18px; } .tilt-handle svg { width: 20px; height: 20px; } }
 .m-label.section-mark { background: var(--axis); color: #fff; font-weight: 700; font-size: var(--fs); min-width: 18px; text-align: center; border-radius: 4px; padding: 1px 5px; }
 
 /* measuring */
