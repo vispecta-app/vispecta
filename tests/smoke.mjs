@@ -1996,9 +1996,16 @@ async function main() {
     await page2.waitForSelector('#station-panel:not([hidden])');
     await idle(page2);
     const trk0 = await page2.evaluate(() => ({ rows: document.querySelectorAll('#station-xyz dt').length, st: document.querySelector('#station-input').value }));
-    const lab = await page2.evaluate(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const r = document.querySelector('.tracker-label').getBoundingClientRect(); return [r.x + r.width / 2, r.bottom + 3]; });
     const cam0 = await page2.evaluate(() => window.onlineIfc.viewer.camera.position.toArray());
-    await page2.mouse.move(...lab); await page2.mouse.down();
+    // press only once the view says the pointer is on the marker (grab cursor): under CI load the label can be a frame
+    // behind the camera, so its place is read again until the pointer is on the marker
+    let lab = null, grab = false;
+    for (let i = 0; i < 5 && !grab; i++) {
+      lab = await page2.evaluate(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const r = document.querySelector('.tracker-label').getBoundingClientRect(); return [r.x + r.width / 2, r.bottom + 3]; });
+      await page2.mouse.move(lab[0] - 1, lab[1]); await page2.mouse.move(...lab);
+      grab = await page2.waitForFunction(() => window.onlineIfc.viewer.renderer.domElement.style.cursor === 'grab', null, { timeout: 2000 }).then(() => true, () => false);
+    }
+    await page2.mouse.down();
     await page2.mouse.move(lab[0] + 150, lab[1] + 30, { steps: 6 }); await page2.mouse.up();
     await idle(page2);
     const trk1 = await page2.evaluate((cam0) => ({ st: document.querySelector('#station-input').value, cam: window.onlineIfc.viewer.camera.position.distanceTo({ x: cam0[0], y: cam0[1], z: cam0[2] }) }), cam0);
@@ -2006,7 +2013,7 @@ async function main() {
     await page2.press('#station-input', 'Enter');
     const trkTyped = await page2.evaluate(() => document.querySelector('#station-input').value);
     check('station tracker: X, Y, Z shown, dragging moves the marker (not the view), a typed station moves it',
-      trk0.rows >= 3 && trk1.st !== trk0.st && trk1.cam < 1e-6 && trkTyped === '12+215.000', JSON.stringify({ trk0, dragged: trk1.st, camMoved: trk1.cam, trkTyped }));
+      trk0.rows >= 3 && trk1.st !== trk0.st && trk1.cam < 1e-6 && trkTyped === '12+215.000', JSON.stringify({ trk0, grab, at: lab.map(Math.round), dragged: trk1.st, camMoved: trk1.cam, trkTyped }));
     // the same panel: a cross section at the marker, and driving along from it hides the marker
     const nPl = await page2.evaluate(() => window.onlineIfc.viewer.planes.length);
     await page2.evaluate(() => document.querySelector('[data-action="station-section"]').click());
