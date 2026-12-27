@@ -2566,5 +2566,9 @@ export default {
   'tb.dataTitle': "Mängder, dashboard, tidplan, egenskapsregler och Python",
   'tb.terrain': "Terräng",
   'tb.terrainTitle': "Terrängytor, schakt och fyllning, och jordlager",
+  'tb.map': "Karta",
+  'tb.mapTitle': "Bakgrundskartor och koordinatsystem",
+  'map.crs': "Koordinatsystem …",
+  'map.crsDesc': "Alla modeller, punktmoln och bilder med sitt koordinatsystem och hur de räknas om",
   'tb.more': "Mer",
 };

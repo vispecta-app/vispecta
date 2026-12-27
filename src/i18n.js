@@ -2120,6 +2120,10 @@ const en = {
   'tb.dataTitle': "Quantities, dashboard, schedule, property rules and Python",
   'tb.terrain': "Terrain",
   'tb.terrainTitle': "Terrain surfaces, cut and fill, and soil layers",
+  'tb.map': "Map",
+  'tb.mapTitle': "Base maps and coordinate systems",
+  'map.crs': "Coordinate systems …",
+  'map.crsDesc': "Every model, point cloud and picture with its coordinate system and how it is converted",
   'tb.more': "More",
 };
 

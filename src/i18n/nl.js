@@ -2566,5 +2566,9 @@ export default {
   'tb.dataTitle': "Hoeveelheden, dashboard, planning, eigenschapsregels en Python",
   'tb.terrain': "Terrein",
   'tb.terrainTitle': "Terreinoppervlakken, ontgraving en ophoging, en bodemlagen",
+  'tb.map': "Kaart",
+  'tb.mapTitle': "Achtergrondkaarten en coördinatenstelsels",
+  'map.crs': "Coördinatenstelsels …",
+  'map.crsDesc': "Alle modellen, puntenwolken en beelden met hun coördinatenstelsel en hoe ze worden omgerekend",
   'tb.more': "Meer",
 };

@@ -2566,5 +2566,9 @@ export default {
   'tb.dataTitle': "Quantités, tableau de bord, planning, règles de propriétés et Python",
   'tb.terrain': "Terrain",
   'tb.terrainTitle': "Surfaces de terrain, déblai et remblai, et couches de sol",
+  'tb.map': "Carte",
+  'tb.mapTitle': "Fonds de carte et systèmes de coordonnées",
+  'map.crs': "Systèmes de coordonnées …",
+  'map.crsDesc': "Chaque modèle, nuage de points et image avec son système de coordonnées et sa conversion",
   'tb.more': "Plus",
 };

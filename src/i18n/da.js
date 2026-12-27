@@ -2111,5 +2111,9 @@ export default {
   'tb.dataTitle': "Mængder, dashboard, tidsplan, egenskabsregler og Python",
   'tb.terrain': "Terræn",
   'tb.terrainTitle': "Terrænflader, afgravning og påfyldning, og jordlag",
+  'tb.map': "Kort",
+  'tb.mapTitle': "Baggrundskort og koordinatsystemer",
+  'map.crs': "Koordinatsystemer …",
+  'map.crsDesc': "Alle modeller, punktskyer og billeder med deres koordinatsystem, og hvordan de omregnes",
   'tb.more': "Mere",
 };

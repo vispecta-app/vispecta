@@ -1564,7 +1564,8 @@ async function main() {
       const hosts = /tile\.openstreetmap\.org|tiles\.openrailwaymap\.org|tiles\.maps\.eox\.at/;
       await page2.route(hosts, (r) => { tiles.push(r.request().url()); r.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: PNG1 }); });
       const before = tiles.length;
-      await page2.click('[data-menu="terrain"]');
+      await page2.click('[data-menu="map"]');
+      const mapMenu = await page2.$$eval('.menu-pop[data-pop="map"] .menu-item', (bs) => bs.map((b) => b.dataset.action).join());
       await page2.click('[data-action="basemap"]');
       await page2.click('[data-action="bm-add"]');
       await page2.waitForFunction(() => window.onlineIfc.viewer.drawings.some((d) => d.basemap), null, { timeout: 60000 });
@@ -1576,11 +1577,11 @@ async function main() {
         return r;
       });
       await page2.unroute(hosts);
-      check('base map: the tiles over an area, layers drawn in order; on the railway sample fetched only on request, draped on the terrain in map coordinates, sources credited while shown',
-        blk.z === 18 && blk.nx * 256 <= 4096 && failed.join() === '0,1' && drawn.join(' ') === 'a/1/0/0@0 a/1/1/0@256 r/signals/1/0/0@0'
+      check('base map: the tiles over an area, layers drawn in order; on the railway sample, from its own Map menu (with the coordinate systems), fetched only on request, draped on the terrain in map coordinates, sources credited while shown',
+        mapMenu === 'basemap,crs-overview' && blk.z === 18 && blk.nx * 256 <= 4096 && failed.join() === '0,1' && drawn.join(' ') === 'a/1/0/0@0 a/1/1/0@256 r/signals/1/0/0@0'
         && before === 0 && tiles.some((u) => u.includes('tile.openstreetmap.org/')) && tiles.some((u) => u.includes('tiles.openrailwaymap.org/standard/'))
         && bm.drapes > 0 && bm.placement === 'map' && /OpenStreetMap contributors/.test(bm.credit) && /OpenRailwayMap/.test(bm.credit) && bm.hidden,
-        JSON.stringify({ z: blk.z, failed, drawn, before, tiles: tiles.length, bm }));
+        JSON.stringify({ mapMenu, z: blk.z, failed, drawn, before, tiles: tiles.length, bm }));
     }
     // geotechnical strata (#374): grouped per soil type in Node; on the railway sample the dialog colours
     // the four strata, makes them see-through, and its volumes per type match the element volumes (0.1 %);
@@ -5340,7 +5341,7 @@ ENDSEC;
     const menusOnTop = [];
     for (const [width, height] of [[1280, 800], [390, 800]]) {
       await page2.setViewportSize({ width, height });
-      // below 1860 px the bar is icon-only and fits at 1280 px; only the phone width scrolls
+      // below 1970 px the bar is icon-only and fits at 1280 px; only the phone width scrolls
       if (width < 900) await page2.waitForFunction(() => document.querySelector('header.toolbar').classList.contains('more-right'));
       for (const name of await page2.$$eval('.menu-btn', (bs) => bs.filter((b) => b.offsetParent).map((b) => b.dataset.menu))) {
         await page2.evaluate((n) => document.querySelector(`.menu-btn[data-menu="${n}"]`).scrollIntoView({ inline: 'nearest' }), name);
