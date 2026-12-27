@@ -100,7 +100,7 @@
             <div class="feature-text">
               <span class="tag" data-t="f1.tag">Alignments &amp; stationing</span>
               <h3 data-t="f1.title">Cut at any station</h3>
-              <p data-t="f1.text">Vispecta reads IFC 4.3 alignments with their stationing. Type a station and get a cross section exactly there, with classic A–A section marks in the model – or drive along the track. No alignment in the file? Open it as LandXML – it is converted to IFC 4.3 – or draw a line and use it the same way.</p>
+              <p data-t="f1.text">Vispecta reads IFC 4.3 alignments with their stationing. Type a station and get a cross section exactly there, with classic A–A section marks in the model – or drive along the track. No alignment in the file? Open it as LandXML – it is converted to IFC 4.3 – or draw a line and use it the same way. X, Y and plan sections can be turned and tilted, too.</p>
               <ul class="ticks">
                 <li data-t="f1.l1">IfcAlignment with station labels and kilometre posts</li>
                 <li data-t="f1.l2">Hatched cut faces with a yellow outline</li>
@@ -173,7 +173,7 @@
               <ul class="ticks">
                 <li data-t="f7.l1">Terrain (TIN) from point clouds, GeoTIFF and LandXML</li>
                 <li data-t="f7.l2">Contours in 3D and in plan drawings</li>
-                <li data-t="f7.l3">Cut and fill along an alignment, exported as LandXML too</li>
+                <li data-t="f7.l3">Cut and fill along an alignment with a mass haul diagram, exported as LandXML too</li>
               </ul>
             </div>
             <figure class="frame"><img loading="lazy" src="img/terrain.webp" width="1600" height="1000" alt="The terrain of the double-track sample coloured by height with contours, and the cut and fill map along the embankment in blue" /></figure>
@@ -183,7 +183,7 @@
             <div class="feature-text">
               <span class="tag" data-t="f8.tag">Point clouds &amp; coordinates</span>
               <h3 data-t="f8.title">Surveys and models in one coordinate system</h3>
-              <p data-t="f8.text">Open laser scans and surveys next to the models: LAS, LAZ, E57 – and cloud-optimised COPC files of billions of points, of which only what you look at is loaded. Their points appear in every section. Models, clouds and terrain in different coordinate systems (UTM 32/33, DKTM, Kp2000, Gauss-Krüger, DB_REF or any EPSG code) are converted into the project's system on the fly.</p>
+              <p data-t="f8.text">Open laser scans and surveys next to the models: LAS, LAZ, E57 – and cloud-optimised COPC files of billions of points, of which only what you look at is loaded. Their points appear in every section. Models, clouds and terrain in different coordinate systems (UTM 32/33, DKTM, Kp2000, Gauss-Krüger, DB_REF or any EPSG code) are converted into the project's system on the fly. Put a base map under them – OpenStreetMap or Sentinel-2, with OpenRailwayMap on top – and open PDF plans, placed by GeoPDF or their coordinate labels.</p>
               <ul class="ticks">
                 <li data-t="f8.l1">COPC streaming, E57 with several scan positions</li>
                 <li data-t="f8.l2">Point dots in sections, profiles and drawings</li>
@@ -209,7 +209,7 @@
             <div class="card"><b data-t="g13.t">4D</b><span data-t="g13.d">Play the construction schedule (IfcTask) on the model, with a Gantt chart.</span></div>
             <div class="card"><b data-t="g14.t">Command palette</b><span data-t="g14.d">Ctrl+K runs any command or a query such as hide class:IfcRail. Your own keyboard shortcuts too.</span></div>
             <div class="card"><b data-t="g15.t">Export in 3D</b><span data-t="g15.d">The visible model as GLB, glTF or STL, as an offline HTML viewer or as a 3D PDF.</span></div>
-            <div class="card"><b data-t="g16.t">More formats</b><span data-t="g16.d">IFCZIP, ifcXML, OBJ, PLY and PTX open too. COBie 2.4 sheets as Excel.</span></div>
+            <div class="card"><b data-t="g16.t">More formats</b><span data-t="g16.d">IFCZIP, ifcXML, OBJ, PLY, PTX and PDF drawings open too. COBie 2.4 sheets as Excel.</span></div>
           </div>
         </div>
       </section>
@@ -224,7 +224,7 @@
             <li><b data-t="priv.l1t">No upload</b><span data-t="priv.l1">IFC, BCF and IDS files are processed locally.</span></li>
             <li><b data-t="priv.l2t">No tracking</b><span data-t="priv.l2">No cookies, no analytics, no accounts.</span></li>
             <li><b data-t="priv.l3t">Saved in your browser</b><span data-t="priv.l3">Projects and settings stay in this browser only.</span></li>
-            <li><b data-t="priv.l4t">Self-contained</b><span data-t="priv.l4">The app, fonts and Python runtime all come from vispecta.com itself.</span></li>
+            <li><b data-t="priv.l4t">Self-contained</b><span data-t="priv.l4">The app, fonts and Python runtime all come from vispecta.com itself. A base map loads tiles only when you add one, and reveals only the map area.</span></li>
           </ul>
         </div>
       </section>
