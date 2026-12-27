@@ -2566,5 +2566,9 @@ export default {
   'tb.dataTitle': "Cantidades, panel, planificación, reglas de propiedades y Python",
   'tb.terrain': "Terreno",
   'tb.terrainTitle': "Superficies de terreno, desmonte y terraplén, y capas de suelo",
+  'tb.map': "Mapa",
+  'tb.mapTitle': "Mapas base y sistemas de coordenadas",
+  'map.crs': "Sistemas de coordenadas …",
+  'map.crsDesc': "Cada modelo, nube de puntos e imagen con su sistema de coordenadas y cómo se convierte",
   'tb.more': "Más",
 };

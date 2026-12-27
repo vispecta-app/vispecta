@@ -2111,5 +2111,9 @@ export default {
   'tb.dataTitle': "Mengen, Dashboard, Bauzeitplan, Eigenschaftsregeln und Python",
   'tb.terrain': "Gelände",
   'tb.terrainTitle': "Geländeflächen, Auf- und Abtrag und Bodenschichten",
+  'tb.map': "Karte",
+  'tb.mapTitle': "Hintergrundkarten und Koordinatensysteme",
+  'map.crs': "Koordinatensysteme …",
+  'map.crsDesc': "Alle Modelle, Punktwolken und Bilder mit ihrem Koordinatensystem und ihrer Umrechnung",
   'tb.more': "Mehr",
 };

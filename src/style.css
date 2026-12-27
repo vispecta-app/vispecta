@@ -1039,12 +1039,12 @@ dialog .qto-table td:first-child { color: var(--text); }
   .brand .beta-badge { font-size: var(--fs-2xs); margin-left: 3px; padding: 2px 4px 1px; }
   .toolbar { --tb-gap: 2px; }
 }
-/* icon-only toolbar below 1860 px: every language's labels must fit without scrolling (de 1848 px; nl needs about 1965 px) */
-@media (max-width: 1860px) {
+/* icon-only toolbar below 1970 px: every language's labels must fit without scrolling (de 1962 px; nl needs about 2040 px) */
+@media (max-width: 1970px) {
   .toolbar > button > span, .menu-btn > span:not(.menu-badge) { display: none; }
   .toolbar > .btn.primary > span { display: none; }
 }
-@media (max-width: 1980px) {
+@media (max-width: 2050px) {
   :root:lang(nl) :is(.toolbar > button > span, .menu-btn > span:not(.menu-badge), .toolbar > .btn.primary > span) { display: none; }
 }
 @media (max-width: 900px) {

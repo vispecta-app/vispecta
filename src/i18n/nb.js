@@ -2566,5 +2566,9 @@ export default {
   'tb.dataTitle': "Mengder, dashbord, fremdriftsplan, egenskapsregler og Python",
   'tb.terrain': "Terreng",
   'tb.terrainTitle': "Terrengflater, skjæring og fylling, og jordlag",
+  'tb.map': "Kart",
+  'tb.mapTitle': "Bakgrunnskart og koordinatsystemer",
+  'map.crs': "Koordinatsystemer …",
+  'map.crsDesc': "Alle modeller, punktskyer og bilder med koordinatsystemet sitt og hvordan de regnes om",
   'tb.more': "Mer",
 };
