@@ -2399,15 +2399,17 @@ async function main() {
     await page2.fill('#plane-list .pl-tilt .pl-angle:first-child input', '10');
     await page2.press('#plane-list .pl-tilt .pl-angle:first-child input', 'Enter');
     await page2.press('#plane-list .pl-tilt .pl-angle:nth-child(2) input', 'ArrowUp');
+    // the handles are placed when the view is drawn next: wait for that frame (CI load)
+    const tiltHandles = await page2.waitForFunction(() => [...document.querySelectorAll('.tilt-handle')].filter((b) => !b.hidden).length === 2, null, { timeout: 15000 }).then(() => 2, () => 0);
     const tilted = await page2.evaluate(() => {
       const v = window.onlineIfc.viewer, p = v.planes[0], n = p.plane.normal;
-      const r = { deg: v.planeTilt(p).map((a) => Math.round(a * 1800 / Math.PI) / 10), ny: n.y, pos: v.getPlanePos(p), handles: [...document.querySelectorAll('.tilt-handle')].filter((b) => !b.hidden).length };
+      const r = { deg: v.planeTilt(p).map((a) => Math.round(a * 1800 / Math.PI) / 10), ny: n.y, pos: v.getPlanePos(p), };
       document.querySelector('#plane-list .pl-tilt button:not(.step)').click(); // straight
       r.back = v.planeTilt(p).map((a) => Math.abs(a) < 1e-9);
       return r;
     });
     check('sections: an X section turns and tilts by typed angles and ↑, keeps its position, shows two handles and goes back to straight',
-      tilted.deg[0] === 10 && tilted.deg[1] === 1 && Math.abs(tilted.ny + Math.sin(Math.PI / 180)) < 1e-9 && Math.abs(tilted.pos - tilt0) < 1e-6 && tilted.handles === 2 && tilted.back.every(Boolean), JSON.stringify({ tilted, tilt0 }));
+      tilted.deg[0] === 10 && tilted.deg[1] === 1 && Math.abs(tilted.ny + Math.sin(Math.PI / 180)) < 1e-9 && Math.abs(tilted.pos - tilt0) < 1e-6 && tiltHandles === 2 && tilted.back.every(Boolean), JSON.stringify({ tilted, tilt0, tiltHandles }));
     // the section box turned in plan: typed angle, the handle, undo (#324)
     await page2.evaluate(() => { const v = window.onlineIfc.viewer; v.clearPlanes(); v.setView('iso'); document.querySelector('[data-action="section-box"]').click(); });
     await idle(page2);
