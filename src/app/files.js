@@ -45,7 +45,7 @@ export async function openFiles(files) {
     const tif = tiffs.find((f) => f.name.replace(/\.[^.]+$/, '').toLowerCase() === base);
     if (tif) tif.__world = await w.text();
   }
-  const cads = all.filter((f) => CAD_FILE.test(f.name)); // DWG / DXF drawings (#135)
+  const cads = all.filter((f) => CAD_FILE.test(f.name)); // DWG / DXF drawings (#135) and PDF drawings
   const rest = all.filter((f) => ![list, workspaces, bcfs, idss, clouds, landxmls, tiffs, worlds, cads, meshes, meshParts].some((g) => g.includes(f)));
   if (rest.length) toast(t('msg.unknownFiles', { names: rest.map((f) => f.name).join(', ') }));
   if (!list.length && !workspaces.length && !bcfs.length && !idss.length && !clouds.length && !landxmls.length && !tiffs.length && !cads.length && !meshes.length) return;

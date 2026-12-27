@@ -272,6 +272,7 @@ export function selectionCount() {
 }
 
 viewer.addEventListener('pick', ({ hit, originalEvent: e }) => {
+  if (viewer.pointPick?.(e)) return; // a reference point on a PDF drawing
   if (presentClick(hit)) return; // placing a scale figure (#345)
   if (lineTool.active) { lineToolClick(hit, e); return; }
   if (movePick.model) { movePickClick(hit); return; } // Move model: two points (#326)
