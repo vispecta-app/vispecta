@@ -4766,6 +4766,8 @@ ENDSEC;
       const lr = G.labelGeoreference([{ str: '680190', x: 100, y: 10 }, { str: '680 230', x: 500, y: 10 }, { str: 'N 6150010', x: 40, y: 100 }, { str: '6.150.030', x: 40, y: 300 }, { str: '2026', x: 1, y: 1 }]);
       const two = G.affineFrom2([0, 0], [10, 0], [100, 200], [100, 210]), twoAt = G.applyAffine(two, [10, 10]);
       check('PDF georeference read from a GeoPDF (object stream), coordinate labels and two points', !!gr && gr.epsg === 25832 && gr.gpts.length === 4 && G.geoPdfPoints(gr)[2].join() === '600,400' && !!lr && Math.abs(lr.aff[0] - 0.1) < 1e-9 && Math.abs(G.applyAffine(lr.aff, [0, 0])[0] - (E0 + 0)) < 1e-6 && Math.abs(twoAt[0] - 90) < 1e-9 && Math.abs(twoAt[1] - 210) < 1e-9 && G.labelCoords('E=680 190,5')[0]?.v === 680190.5, JSON.stringify({ gr, lr, twoAt }));
+      // a damaged PDF (unclosed hex string) must not hang the page; "512.300" is a thousands dot
+      check('PDF reader survives an unclosed hex string; E 512.300 reads as 512 300', G.parsePdfValue('<< /A <abc').A === null && G.labelCoords('E 512.300')[0]?.v === 512300, JSON.stringify(G.labelCoords('E 512.300')));
       const open = async (name, buf) => {
         await page2.setInputFiles('#file-input', { name, mimeType: 'application/pdf', buffer: Buffer.from(buf) });
         await page2.waitForFunction((n) => window.onlineIfc.viewer.drawings?.some((d) => d.pdf && d.name === n), name, { timeout: 60000 });
