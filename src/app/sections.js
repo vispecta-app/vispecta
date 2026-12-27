@@ -180,7 +180,7 @@ function tiltRow(p) {
     inputs.forEach(({ inp }, k) => { inp.value = String(DEG_ROUND(a[k] * DEG, true)); });
     straight.disabled = a.every((x) => Math.abs(x) < 1e-9);
   };
-  setTimeout(refreshTilt, 0);
+  refreshTilt(); // now: a deferred refresh could overwrite a value typed meanwhile
   return el;
 }
 let refreshTilt = () => {};
