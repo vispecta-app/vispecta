@@ -41,7 +41,7 @@ export function parsePdfValue(text, pos = 0) {
       }
       return { s };
     }
-    if (c === '<') { const e = text.indexOf('>', i); const hex = text.slice(i + 1, e).replace(/\s/g, ''); i = e + 1; let s = ''; for (let k = 0; k < hex.length; k += 2) s += String.fromCharCode(parseInt(hex.slice(k, k + 2).padEnd(2, '0'), 16)); return { s }; }
+    if (c === '<') { const e = text.indexOf('>', i); if (e < 0) { i = text.length; return null; } const hex = text.slice(i + 1, e).replace(/\s/g, ''); i = e + 1; let s = ''; for (let k = 0; k < hex.length; k += 2) s += String.fromCharCode(parseInt(hex.slice(k, k + 2).padEnd(2, '0'), 16)); return { s }; }
     if (c === '/') { i++; return `/${word()}`; }
     const w = word();
     if (!w) { i++; return null; }
@@ -185,7 +185,8 @@ export function labelCoords(str) {
   for (const m of String(str).matchAll(COORD)) {
     const ax = (m[1] || '').toUpperCase();
     // "6 175 400", "6.175.400,5" thousands separators; "512300.25", "512300,25" decimals
-    const [, int, dec = ''] = /^([+-]?\d+)([.,]\d+)?$/.exec(m[2]) || /^([+-]?[\d .\u00a0\u2009]*?\d)([.,]\d{1,2}|[.,]\d{4,})?$/.exec(m[2]) || [, m[2]];
+    // "512.300" is a thousands dot (the pattern above), not 512.3
+    const [, int, dec = ''] = /^[+-]?\d{1,3}(?:[ .\u00a0\u2009]\d{3})+$/.test(m[2]) ? [, m[2]] : /^([+-]?\d+)([.,]\d+)?$/.exec(m[2]) || /^([+-]?[\d .\u00a0\u2009]*?\d)([.,]\d{1,2}|[.,]\d{4,})?$/.exec(m[2]) || [, m[2]];
     const v = +(int.replace(/[ .\u00a0\u2009]/g, '') + dec.replace(',', '.'));
     if (!Number.isFinite(v)) continue;
     let axis = null;
