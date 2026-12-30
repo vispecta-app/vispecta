@@ -1358,14 +1358,16 @@ async function main() {
           await mk(a, '05-Bridge.ifc', window.__fold.bridge);
           await mk(sub, '09-Landscape.ifc', window.__fold.land);
           await mk(a, 'notes.txt', 'not a model');
-          const btn = document.querySelector('#welcome [data-action="folder-add"], .welcome-folder [data-action="folder-add"]');
-          return { button: !!btn && !btn.closest('[hidden]') };
+          const btn = document.querySelector('#drop-zone [data-action="folder-add"]'); // beside Choose files, in the same style
+          return { button: !!btn && !btn.hidden && btn.matches('.btn.primary.big') };
         });
         const pick = (which) => pf.evaluate((w) => { window.showDirectoryPicker = async () => window.__fold[w]; }, which);
         const names = () => pf.evaluate(() => window.onlineIfc.viewer.models.map((m) => m.name).sort().join());
         step = 'open folder';
         await pick('a');
-        await pf.click('.welcome-folder [data-action="folder-add"]');
+        let fileChooser = false; // the button sits in the drop zone's label: it must not open the file picker too
+      pf.on('filechooser', () => { fileChooser = true; });
+      await pf.click('#drop-zone [data-action="folder-add"]');
         await pf.waitForFunction(() => window.onlineIfc.viewer.models.length === 2 && window.onlineIfc.projects.current, null, { timeout: 60000 });
         await idle(pf);
         const first = await names();
@@ -1433,10 +1435,10 @@ async function main() {
           return { sources: projects.sources.size, folders: projects.current.folders.length, status: document.querySelector('#folder-status').textContent, update: !document.querySelector('#folder-update').hidden };
         });
         check('linked folders: Open folder loads every IFC file (also in subfolders); Update loads new and changed files, drops deleted ones and keeps visibility and colour',
-          setUp.button && first === '05-Bridge.ifc,09-Landscape.ifc' && dialogRows === 'section-a,section-b' && /1 new · 1 changed · 1 deleted/.test(found)
+          setUp.button && !fileChooser && first === '05-Bridge.ifc,09-Landscape.ifc' && dialogRows === 'section-a,section-b' && /1 new · 1 changed · 1 deleted/.test(found)
           && updated === '01-Alignment.ifc,05-Bridge.ifc,16-Buildings.ifc' && after.reloaded && after.hidden && after.color === '#ff0000' && after.sources === 3
           && reopened.sources === 3 && reopened.folders === 2 && /up to date/.test(reopened.status) && !reopened.update,
-          JSON.stringify({ setUp, first, dialogRows, before, found, updated, after, reopened }));
+          JSON.stringify({ setUp, fileChooser, first, dialogRows, before, found, updated, after, reopened }));
       } catch (e) {
         check('linked folders: the whole flow ran', false, `${step}: ${e.message.split('\n')[0]}`);
       } finally { await pf.context().close().catch(() => {}); }

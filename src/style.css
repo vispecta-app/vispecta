@@ -385,7 +385,7 @@ label.swatch-dot input { position: absolute; inset: 0; width: 100%; height: 100%
 .folder-row .proj-ico svg { width: 14px; height: 14px; vertical-align: -2px; }
 .folder-row .folder-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .folder-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.welcome-folder { text-align: center; margin: 8px 0 0; }
+.drop-zone .drop-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
 .tree ul { list-style: none; margin: 0; padding-left: 14px; }
 .tree > ul { padding-left: 0; }
