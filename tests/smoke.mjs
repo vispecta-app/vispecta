@@ -1346,21 +1346,6 @@ async function main() {
     {
       const pf = await newPage(browser, base, errors);
       let step = 'set up';
-      // TEMP: trace what the page does, to find why the browser connection drops in CI
-      pf.on('console', (m) => { if (m.text().startsWith('TRACE')) console.log(m.text()); });
-      pf.on('close', () => console.log('TRACE page close event'));
-      pf.on('crash', () => console.log('TRACE page crash event'));
-      browser.once('disconnected', () => console.log('TRACE browser disconnected'));
-      await pf.evaluate(() => {
-        const wrap = (obj, name, label) => { const f = obj?.[name]; if (typeof f !== 'function') return; obj[name] = function (...a) { console.log(`TRACE ${performance.now().toFixed(0)} ${label}`); return f.apply(this, a); }; };
-        for (const n of ['queryPermission', 'requestPermission', 'entries', 'getFileHandle', 'getDirectoryHandle', 'removeEntry', 'isSameEntry']) wrap(FileSystemDirectoryHandle.prototype, n, `dir.${n}`);
-        for (const n of ['getFile', 'createWritable', 'queryPermission']) wrap(FileSystemFileHandle.prototype, n, `file.${n}`);
-        for (const n of ['get', 'put', 'getAll', 'openCursor']) wrap(IDBObjectStore.prototype, n, `idb.${n}`);
-        const p = window.onlineIfc.projects;
-        for (const n of ['open', 'close', 'saveNow', 'list', 'collectGarbage']) wrap(p, n, `projects.${n}`);
-        wrap(window.onlineIfc.views, 'apply', 'views.apply'); wrap(window.onlineIfc.views, 'capture', 'views.capture');
-        setInterval(() => console.log(`TRACE ${performance.now().toFixed(0)} tick`), 500);
-      });
       pf.on('crash', () => errors.push(`page crashed (linked folders, ${step})`));
       try {
         // real folder handles from the browser's private file system stand in for folders on the computer
