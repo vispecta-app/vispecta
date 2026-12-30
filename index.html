@@ -412,10 +412,12 @@
               <svg class="mark drop-icon" viewBox="0 0 64 64" aria-hidden="true"><circle class="mark-dot" cx="32" cy="14" r="6"/><path class="mark-line" d="M6 30H19L28 48H36L45 30H58"/></svg>
               <h1 data-i18n="welcome.drop">Drag and drop IFC files here</h1>
               <p class="muted" data-i18n="welcome.or">or</p>
-              <span class="btn primary big" data-i18n="welcome.choose">Choose files</span>
+              <span class="drop-btns">
+                <span class="btn primary big" data-i18n="welcome.choose">Choose files</span>
+                <button type="button" class="btn primary big needs-folders" data-action="folder-add" data-i18n="fold.openFolder" data-i18n-title="fold.openFolderTitle" hidden></button>
+              </span>
               <p class="muted small" data-i18n="welcome.types">IFC models · DWG/DXF drawings · point clouds (.las/.laz/.e57/.ply/.xyz/.pts) · terrain (GeoTIFF .tif, LandXML surface) · LandXML alignments (converted to IFC 4.3) · BCF issues (.bcf/.bcfzip) · IDS (.ids) · workspace (.vispecta.json)</p>
             </label>
-            <p class="welcome-folder needs-folders" hidden><button class="btn" data-action="folder-add" data-i18n="fold.openFolder" data-i18n-title="fold.openFolderTitle"></button></p>
             <div class="samples">
               <span class="muted small" data-i18n="samples.try">Try it with sample models</span>
               <div class="sample-btns">
