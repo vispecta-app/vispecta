@@ -94,7 +94,12 @@ async function main() {
   if (!fs.existsSync(path.join(DIST, 'index.html'))) throw new Error('dist/ is missing – run `npm run build:app` first');
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  // the browser's own output, kept to tell why it went away if it crashes
+  const browserLog = [];
+  let closing = false;
+  const logger = { isEnabled: (name) => name === 'browser', log: (name, sev, msg) => { browserLog.push(String(msg)); if (browserLog.length > 60) browserLog.shift(); } };
+  const browser = await chromium.launch({ logger, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  browser.on('disconnected', () => closing || console.log(`browser disconnected; its last output:\n${browserLog.join('\n')}`));
   const errors = [];
   const t0 = Date.now();
   try {
@@ -5515,6 +5520,7 @@ ENDSEC;
   } catch (e) {
     check('smoke test ran to the end', false, e.message.split('\n')[0]);
   } finally {
+    closing = true;
     await browser.close();
     server.close();
   }
