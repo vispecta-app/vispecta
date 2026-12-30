@@ -1366,8 +1366,8 @@ async function main() {
         step = 'open folder';
         await pick('a');
         let fileChooser = false; // the button sits in the drop zone's label: it must not open the file picker too
-      pf.on('filechooser', () => { fileChooser = true; });
-      await pf.click('#drop-zone [data-action="folder-add"]');
+        pf.on('filechooser', () => { fileChooser = true; });
+        await pf.click('#drop-zone [data-action="folder-add"]');
         await pf.waitForFunction(() => window.onlineIfc.viewer.models.length === 2 && window.onlineIfc.projects.current, null, { timeout: 60000 });
         await idle(pf);
         const first = await names();
