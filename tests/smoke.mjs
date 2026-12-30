@@ -94,12 +94,7 @@ async function main() {
   if (!fs.existsSync(path.join(DIST, 'index.html'))) throw new Error('dist/ is missing – run `npm run build:app` first');
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
-  // the browser's own output, kept to tell why it went away if it crashes
-  const browserLog = [];
-  let closing = false;
-  const logger = { isEnabled: (name) => name === 'browser', log: (name, sev, msg) => { browserLog.push(String(msg)); if (browserLog.length > 60) browserLog.shift(); } };
-  const browser = await chromium.launch({ logger, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  browser.on('disconnected', () => closing || console.log(`browser disconnected; its last output:\n${browserLog.join('\n')}`));
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const errors = [];
   const t0 = Date.now();
   try {
@@ -1410,15 +1405,21 @@ async function main() {
           return { reloaded: !!m && m !== window.__oldBridge, hidden: m?.ownVisible === false, color: m?.overrideColor ? `#${m.overrideColor.getHexString()}` : null, sources: projects.sources.size, status: document.querySelector('#folder-status').textContent };
         });
         const updated = await names();
-        step = 'reopen';
         // saved and opened again: the models know their folder, nothing to update
-        const reopened = await pf.evaluate(async () => {
+        step = 'reopen: save and close';
+        const id = await pf.evaluate(async () => {
           const { projects } = window.onlineIfc;
           await projects.saveNow();
-          const id = projects.current.id;
+          const pid = projects.current.id;
           await projects.close();
-          await projects.open(id);
-          for (let i = 0; i < 100 && !/up to date/.test(document.querySelector('#folder-status').textContent); i++) await new Promise((r) => setTimeout(r, 100));
+          return pid;
+        });
+        step = 'reopen: open';
+        await pf.evaluate((pid) => window.onlineIfc.projects.open(pid), id);
+        step = 'reopen: check';
+        await pf.waitForFunction(() => /up to date/.test(document.querySelector('#folder-status').textContent), null, { timeout: 30000 }).catch(() => {});
+        const reopened = await pf.evaluate(() => {
+          const { projects } = window.onlineIfc;
           return { sources: projects.sources.size, folders: projects.current.folders.length, status: document.querySelector('#folder-status').textContent, update: !document.querySelector('#folder-update').hidden };
         });
         check('linked folders: Open folder loads every IFC file (also in subfolders); Update loads new and changed files, drops deleted ones and keeps visibility and colour',
@@ -5520,7 +5521,6 @@ ENDSEC;
   } catch (e) {
     check('smoke test ran to the end', false, e.message.split('\n')[0]);
   } finally {
-    closing = true;
     await browser.close();
     server.close();
   }
