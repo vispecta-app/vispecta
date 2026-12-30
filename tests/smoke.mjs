@@ -1341,6 +1341,81 @@ async function main() {
       await pv.context().close();
     }
 
+    // ---------------------------------------------------------------- linked folders: one project per model section, Update loads what changed
+    {
+      const pf = await newPage(browser, base, errors);
+      // real folder handles from the browser's private file system stand in for folders on the computer
+      const setUp = await pf.evaluate(async () => {
+        const root = await navigator.storage.getDirectory();
+        const mk = async (dir, name, text) => { const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(text); await w.close(); };
+        const get = async (f) => (await fetch(`/samples/double-track-railway/${f}`)).text();
+        const a = await root.getDirectoryHandle('section-a', { create: true }), b = await root.getDirectoryHandle('section-b', { create: true });
+        const sub = await a.getDirectoryHandle('sub', { create: true });
+        window.__fold = { a, b, sub, mk, bridge: await get('05-Bridge.ifc'), land: await get('09-Landscape.ifc'), build: await get('16-Buildings.ifc') };
+        await mk(a, '05-Bridge.ifc', window.__fold.bridge);
+        await mk(sub, '09-Landscape.ifc', window.__fold.land);
+        await mk(a, 'notes.txt', 'not a model');
+        const btn = document.querySelector('#welcome [data-action="folder-add"], .welcome-folder [data-action="folder-add"]');
+        return { button: !!btn && !btn.closest('[hidden]') };
+      });
+      const pick = (which) => pf.evaluate((w) => { window.showDirectoryPicker = async () => window.__fold[w]; }, which);
+      const names = () => pf.evaluate(() => window.onlineIfc.viewer.models.map((m) => m.name).sort().join());
+      await pick('a');
+      await pf.click('.welcome-folder [data-action="folder-add"]');
+      await pf.waitForFunction(() => window.onlineIfc.viewer.models.length === 2 && window.onlineIfc.projects.current, null, { timeout: 60000 });
+      await idle(pf);
+      const first = await names();
+      // a second folder, from the Folders dialog
+      await pf.evaluate(() => window.__fold.mk(window.__fold.b, '16-Buildings.ifc', window.__fold.build));
+      await pick('b');
+      await pf.click('#project-bar [data-action="folders"]');
+      await pf.click('#folders-dialog [data-action="folder-add"]');
+      await pf.waitForFunction(() => window.onlineIfc.viewer.models.length === 3, null, { timeout: 60000 });
+      await idle(pf);
+      const dialogRows = await pf.evaluate(() => [...document.querySelectorAll('#folders-list .folder-row b')].map((b) => b.textContent).join());
+      await pf.evaluate(() => document.querySelector('#folders-dialog').close());
+      // the bridge hidden and coloured; then the bridge changes, a file is added and one deleted
+      const before = await pf.evaluate(async () => {
+        const { viewer } = window.onlineIfc;
+        const m = viewer.models.find((x) => x.name === '05-Bridge.ifc');
+        m.setVisible(false); m.setColor('#ff0000');
+        const f = window.__fold;
+        await f.mk(f.a, '05-Bridge.ifc', `${f.bridge}\n/* changed */\n`);
+        await f.mk(f.a, '01-Alignment.ifc', await (await fetch('/samples/double-track-railway/01-Alignment.ifc')).text());
+        await f.sub.removeEntry('09-Landscape.ifc');
+        window.__oldBridge = m;
+        return { status: document.querySelector('#folder-status').textContent };
+      });
+      await pf.evaluate(() => document.querySelector('#folders-dialog [data-action="folders-check"]').click()); // Check now
+      await pf.waitForFunction(() => !document.querySelector('#folder-update').hidden, null, { timeout: 30000 });
+      const found = await pf.evaluate(() => document.querySelector('#folder-status').textContent);
+      await pf.click('#folder-update');
+      await pf.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === '01-Alignment.ifc') && document.querySelector('#folder-update').hidden, null, { timeout: 60000 });
+      await idle(pf);
+      const after = await pf.evaluate(() => {
+        const { viewer, projects } = window.onlineIfc;
+        const m = viewer.models.find((x) => x.name === '05-Bridge.ifc');
+        return { reloaded: !!m && m !== window.__oldBridge, hidden: m?.ownVisible === false, color: m?.overrideColor ? `#${m.overrideColor.getHexString()}` : null, sources: projects.sources.size, status: document.querySelector('#folder-status').textContent };
+      });
+      const updated = await names();
+      // saved and opened again: the models know their folder, nothing to update
+      const reopened = await pf.evaluate(async () => {
+        const { projects } = window.onlineIfc;
+        await projects.saveNow();
+        const id = projects.current.id;
+        await projects.close();
+        await projects.open(id);
+        for (let i = 0; i < 100 && !/up to date/.test(document.querySelector('#folder-status').textContent); i++) await new Promise((r) => setTimeout(r, 100));
+        return { sources: projects.sources.size, folders: projects.current.folders.length, status: document.querySelector('#folder-status').textContent, update: !document.querySelector('#folder-update').hidden };
+      });
+      check('linked folders: Open folder loads every IFC file (also in subfolders); Update loads new and changed files, drops deleted ones and keeps visibility and colour',
+        setUp.button && first === '05-Bridge.ifc,09-Landscape.ifc' && dialogRows === 'section-a,section-b' && /1 new · 1 changed · 1 deleted/.test(found)
+        && updated === '01-Alignment.ifc,05-Bridge.ifc,16-Buildings.ifc' && after.reloaded && after.hidden && after.color === '#ff0000' && after.sources === 3
+        && reopened.sources === 3 && reopened.folders === 2 && /up to date/.test(reopened.status) && !reopened.update,
+        JSON.stringify({ setUp, first, dialogRows, before, found, updated, after, reopened }));
+      await pf.context().close();
+    }
+
     // ---------------------------------------------------------------- entity inspector, model statistics, material layers (#342)
     {
       const pi = await newPage(browser, base, errors);

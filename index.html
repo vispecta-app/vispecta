@@ -323,7 +323,12 @@
             <span class="proj-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5V19h18V8.5h-9l-2-2z"/></svg></span>
             <span class="proj-text"><b id="project-name"></b><small class="muted" id="project-status"></small></span>
             <button class="btn xs" data-action="project-rename" data-i18n="views.rename"></button>
+            <button class="btn xs needs-folders" data-action="folders" data-i18n="fold.folders" data-i18n-title="fold.foldersTitle" hidden></button>
             <button class="btn xs" data-action="projects" data-i18n="proj.projects"></button>
+          </div>
+          <div class="folder-bar" id="folder-bar" hidden>
+            <span class="muted small" id="folder-status" aria-live="polite"></span>
+            <button class="btn xs primary" id="folder-update" data-action="folders-update" data-i18n-title="fold.updateTitle" hidden></button>
           </div>
           <div class="empty-hint" id="models-empty" data-i18n-html="models.empty"></div>
           <div id="model-list"></div>
@@ -410,6 +415,7 @@
               <span class="btn primary big" data-i18n="welcome.choose">Choose files</span>
               <p class="muted small" data-i18n="welcome.types">IFC models · DWG/DXF drawings · point clouds (.las/.laz/.e57/.ply/.xyz/.pts) · terrain (GeoTIFF .tif, LandXML surface) · LandXML alignments (converted to IFC 4.3) · BCF issues (.bcf/.bcfzip) · IDS (.ids) · workspace (.vispecta.json)</p>
             </label>
+            <p class="welcome-folder needs-folders" hidden><button class="btn" data-action="folder-add" data-i18n="fold.openFolder" data-i18n-title="fold.openFolderTitle"></button></p>
             <div class="samples">
               <span class="muted small" data-i18n="samples.try">Try it with sample models</span>
               <div class="sample-btns">
@@ -1222,6 +1228,17 @@
       <div class="dialog-btns">
         <button class="btn" data-action="proj-clear-cache" data-i18n="proj.clearCache" data-i18n-title="proj.clearCacheTitle"></button>
         <button class="btn" data-action="project-new" data-i18n="proj.new"></button>
+      </div>
+    </dialog>
+
+    <dialog id="folders-dialog">
+      <h2 data-i18n="fold.title"></h2>
+      <p class="muted small" data-i18n="fold.intro"></p>
+      <div id="folders-list" class="folders-list"></div>
+      <p class="empty-hint" id="folders-empty" data-i18n="fold.empty" hidden></p>
+      <div class="dialog-btns">
+        <button class="btn" data-action="folders-check" data-i18n="fold.check"></button>
+        <button class="btn primary" data-action="folder-add" data-i18n="fold.add"></button>
       </div>
     </dialog>
 

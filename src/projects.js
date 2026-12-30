@@ -33,6 +33,7 @@ export class ProjectManager extends EventTarget {
     this.keys = new Map(); // IfcModel -> file key (fingerprint)
     this.clouds = new Map(); // PointCloud -> { name, size, key?, handle? } (#52)
     this.drawings = new Map(); // CadDrawing -> { name, key } (DWG/DXF, stored like the IFC files)
+    this.sources = new Map(); // IfcModel -> {folder, path, mtime, size}: loaded from a linked folder
     this.pendingStores = new Set(); // point cloud files being stored
     this.saved = new Map(); // IfcModel -> model.version that is stored
     this.stale = new WeakSet(); // models whose last edits could not be stored (no room)
@@ -126,6 +127,7 @@ export class ProjectManager extends EventTarget {
   async modelAdded(model, file, key) {
     this.keys.set(model, key);
     this.saved.set(model, model.version);
+    if (file?.__src) this.sources.set(model, file.__src);
     if (!this.enabled || this.restoring) return;
     if (!this.current) this.#create(model.name.replace(/\.ifc$/i, ''));
     await this.#storeFile(key, model.name, file);
@@ -176,6 +178,7 @@ export class ProjectManager extends EventTarget {
 
   modelRemoved(model) {
     this.keys.delete(model);
+    this.sources.delete(model);
     this.saved.delete(model);
     if (!this.restoring) this.touch(true);
   }
@@ -184,6 +187,7 @@ export class ProjectManager extends EventTarget {
   async modelReplaced(oldModel, model, file, key) {
     const old = this.keys.get(oldModel);
     if (old && old !== key) this.superseded.add(old);
+    if (this.sources.has(oldModel) && !file.__src) this.sources.set(model, this.sources.get(oldModel)); // an edit: still the folder's file
     this.keys.delete(oldModel);
     this.saved.delete(oldModel);
     await this.modelAdded(model, file, key);
@@ -260,7 +264,7 @@ export class ProjectManager extends EventTarget {
       }
       // the change log that belongs to the stored file
       const log = (m) => (this.stale.has(m) ? this.current.files.find((f) => f.key === this.keys.get(m))?.changes || [] : m.changes.slice(-200));
-      const files = viewer.models.filter((m) => this.keys.has(m)).map((m) => ({ key: this.keys.get(m), name: m.name, unitFix: m.unitFix, changes: log(m).map((c) => ({ time: c.time, description: c.description })) }));
+      const files = viewer.models.filter((m) => this.keys.has(m)).map((m) => ({ key: this.keys.get(m), name: m.name, unitFix: m.unitFix, src: this.sources.get(m) || undefined, changes: log(m).map((c) => ({ time: c.time, description: c.description })) }));
       // a new picture for the project list at most once a minute, and not while the page is hidden or
       // closing: it renders the whole scene once more, which made autosaves of large models stutter
       const fresh = document.visibilityState === 'visible' && (!this.current.thumb || !(this.thumbAt > Date.now() - 60000));
@@ -393,6 +397,7 @@ export class ProjectManager extends EventTarget {
       this.ctx.clearModels();
       this.keys.clear();
       this.saved.clear();
+      this.sources.clear();
       this.clouds.clear();
       this.drawings.clear();
       const files = [];
@@ -458,6 +463,7 @@ export class ProjectManager extends EventTarget {
       // change logs of edited models
       viewer.models.forEach((m) => {
         const f = rec.files.find((x) => x.key === this.keys.get(m));
+        if (f?.src) this.sources.set(m, f.src); // loaded from a linked folder
         if (f?.changes?.length) m.changes = f.changes.map((c) => ({ ...c, time: new Date(c.time) }));
         if (f?.unitFix && f.unitFix !== m.unitFix) viewer.setUnitFix(m, f.unitFix); // a unit chosen by hand
         this.saved.set(m, m.version);
@@ -484,6 +490,7 @@ export class ProjectManager extends EventTarget {
       this.ctx.setExtra?.(null); // notes, check results, dimensions … of the closed project go too
       this.keys.clear();
       this.saved.clear();
+      this.sources.clear();
       this.current = null;
       this.clouds.clear();
       this.drawings.clear();
@@ -496,6 +503,27 @@ export class ProjectManager extends EventTarget {
       this.restoring = false;
       this.#emit();
     }
+  }
+
+  // ------------------------------------------------------- linked folders
+  /** Links a folder (FileSystemDirectoryHandle) to the project; false when it is linked already. */
+  async addFolder(handle) {
+    if (!this.current) this.#create(handle.name);
+    const list = this.current.folders ||= [];
+    for (const f of list) if (await f.handle.isSameEntry?.(handle).catch(() => false)) return false;
+    list.push({ id: crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`, name: handle.name, handle });
+    this.touch(true);
+    this.#emit();
+    return true;
+  }
+
+  /** Unlinks a folder: its models stay in the project, but are no longer updated from it. */
+  removeFolder(id) {
+    if (!this.current?.folders) return;
+    this.current.folders = this.current.folders.filter((f) => f.id !== id);
+    for (const [m, s] of [...this.sources]) if (s.folder === id) this.sources.delete(m);
+    this.touch(true);
+    this.#emit();
   }
 
   async rename(id, name) {
