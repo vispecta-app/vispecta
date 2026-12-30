@@ -25,11 +25,9 @@ export function checkFolders({ ask = false } = {}) {
     const p = { added: [], changed: [], removed: [], noAccess: [], gone: [], unreadable: [], at: Date.now() };
     const loaded = viewer.models.filter((m) => projects.sources.has(m)).map((model) => ({ model, src: projects.sources.get(model) }));
     for (const f of folders()) {
+      if (await folderAccess(f.handle, ask) !== 'granted') { p.noAccess.push(f); continue; }
       let files;
-      try {
-        if (await folderAccess(f.handle, ask) !== 'granted') { p.noAccess.push(f); continue; }
-        files = await listFolder(f.handle);
-      } catch { p.gone.push(f); continue; }
+      try { files = await listFolder(f.handle); } catch { p.gone.push(f); continue; }
       const d = diffFolder(f.id, loaded, files);
       p.added.push(...d.added.map((x) => ({ ...x, folder: f })));
       p.changed.push(...d.changed.map((x) => ({ ...x, folder: f })));

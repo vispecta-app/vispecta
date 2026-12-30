@@ -7,20 +7,13 @@ export const FOLDER_FILE = /\.(ifc|ifczip|ifcxml)$/i;
 
 export const foldersSupported = () => typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
 
-/**
- * Read permission of a folder handle: 'granted', 'prompt' or 'denied'. Without ask it reads the
- * folder instead of calling queryPermission(): on a handle restored from IndexedDB that call took
- * the whole browser down in CI (Chromium 153; also reported for Opera).
- */
+/** Read permission of a folder handle without asking: 'granted', 'prompt' or 'denied'. */
 export async function folderAccess(handle, ask = false) {
   try {
-    await handle.entries().next();
-    return 'granted';
-  } catch (e) {
-    if (e?.name === 'NotFoundError') throw e; // the folder is gone
-    if (!ask) return 'prompt';
-  }
-  try { return await handle.requestPermission({ mode: 'read' }); } catch { return 'denied'; }
+    let p = await handle.queryPermission?.({ mode: 'read' }) ?? 'granted';
+    if (p !== 'granted' && ask) p = await handle.requestPermission({ mode: 'read' });
+    return p;
+  } catch { return 'denied'; }
 }
 
 /**
