@@ -1344,6 +1344,9 @@ async function main() {
     // ---------------------------------------------------------------- linked folders: one project per model section, Update loads what changed
     {
       const pf = await newPage(browser, base, errors);
+      let step = 'set up';
+      pf.on('crash', () => errors.push(`page crashed (linked folders, ${step})`));
+      try {
       // real folder handles from the browser's private file system stand in for folders on the computer
       const setUp = await pf.evaluate(async () => {
         const root = await navigator.storage.getDirectory();
@@ -1360,12 +1363,14 @@ async function main() {
       });
       const pick = (which) => pf.evaluate((w) => { window.showDirectoryPicker = async () => window.__fold[w]; }, which);
       const names = () => pf.evaluate(() => window.onlineIfc.viewer.models.map((m) => m.name).sort().join());
+      step = 'open folder';
       await pick('a');
       await pf.click('.welcome-folder [data-action="folder-add"]');
       await pf.waitForFunction(() => window.onlineIfc.viewer.models.length === 2 && window.onlineIfc.projects.current, null, { timeout: 60000 });
       await idle(pf);
       const first = await names();
       // a second folder, from the Folders dialog
+      step = 'second folder';
       await pf.evaluate(() => window.__fold.mk(window.__fold.b, '16-Buildings.ifc', window.__fold.build));
       await pick('b');
       await pf.click('#project-bar [data-action="folders"]');
@@ -1374,6 +1379,7 @@ async function main() {
       await idle(pf);
       const dialogRows = await pf.evaluate(() => [...document.querySelectorAll('#folders-list .folder-row b')].map((b) => b.textContent).join());
       await pf.evaluate(() => document.querySelector('#folders-dialog').close());
+      step = 'change files';
       // the bridge hidden and coloured; then the bridge changes, a file is added and one deleted
       const before = await pf.evaluate(async () => {
         const { viewer } = window.onlineIfc;
@@ -1389,6 +1395,7 @@ async function main() {
       await pf.evaluate(() => document.querySelector('#folders-dialog [data-action="folders-check"]').click()); // Check now
       await pf.waitForFunction(() => !document.querySelector('#folder-update').hidden, null, { timeout: 30000 });
       const found = await pf.evaluate(() => document.querySelector('#folder-status').textContent);
+      step = 'update';
       await pf.click('#folder-update');
       await pf.waitForFunction(() => window.onlineIfc.viewer.models.some((m) => m.name === '01-Alignment.ifc') && document.querySelector('#folder-update').hidden, null, { timeout: 60000 });
       await idle(pf);
@@ -1398,6 +1405,7 @@ async function main() {
         return { reloaded: !!m && m !== window.__oldBridge, hidden: m?.ownVisible === false, color: m?.overrideColor ? `#${m.overrideColor.getHexString()}` : null, sources: projects.sources.size, status: document.querySelector('#folder-status').textContent };
       });
       const updated = await names();
+      step = 'reopen';
       // saved and opened again: the models know their folder, nothing to update
       const reopened = await pf.evaluate(async () => {
         const { projects } = window.onlineIfc;
@@ -1413,7 +1421,9 @@ async function main() {
         && updated === '01-Alignment.ifc,05-Bridge.ifc,16-Buildings.ifc' && after.reloaded && after.hidden && after.color === '#ff0000' && after.sources === 3
         && reopened.sources === 3 && reopened.folders === 2 && /up to date/.test(reopened.status) && !reopened.update,
         JSON.stringify({ setUp, first, dialogRows, before, found, updated, after, reopened }));
-      await pf.context().close();
+      } catch (e) {
+        check('linked folders: the whole flow ran', false, `${step}: ${e.message.split('\n')[0]}`);
+      } finally { await pf.context().close().catch(() => {}); }
     }
 
     // ---------------------------------------------------------------- entity inspector, model statistics, material layers (#342)
