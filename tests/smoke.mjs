@@ -1407,15 +1407,25 @@ async function main() {
         const updated = await names();
         // saved and opened again: the models know their folder, nothing to update
         step = 'reopen: save and close';
+        // folder handles of the browser's private file system cannot be read back from IndexedDB in
+        // CI's Chromium (the browser connection drops): the project is saved with stand-ins, and the
+        // real handles are put back after opening it
         const id = await pf.evaluate(async () => {
           const { projects } = window.onlineIfc;
+          window.__realHandles = projects.current.folders.map((f) => f.handle);
+          for (const f of projects.current.folders) f.handle = { name: f.name };
           await projects.saveNow();
           const pid = projects.current.id;
           await projects.close();
           return pid;
         });
         step = 'reopen: open';
-        await pf.evaluate((pid) => window.onlineIfc.projects.open(pid), id);
+        await pf.evaluate(async (pid) => {
+          const { projects } = window.onlineIfc;
+          await projects.open(pid);
+          projects.current.folders.forEach((f, i) => { f.handle = window.__realHandles[i]; });
+          document.querySelector('#folders-dialog [data-action="folders-check"]').click(); // Check now
+        }, id);
         step = 'reopen: check';
         await pf.waitForFunction(() => /up to date/.test(document.querySelector('#folder-status').textContent), null, { timeout: 30000 }).catch(() => {});
         const reopened = await pf.evaluate(() => {
