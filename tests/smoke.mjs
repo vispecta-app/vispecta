@@ -9,8 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-process.env.DEBUG ||= 'pw:browser'; // TEMP: browser output in CI, to find a crash
-const { chromium } = await import('playwright');
+import { chromium } from 'playwright';
 import { validateXML } from 'xmllint-wasm';
 import { writeArrayBuffer } from 'geotiff';
 import proj4 from 'proj4';
