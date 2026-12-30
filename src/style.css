@@ -375,6 +375,17 @@ label.swatch-dot input { position: absolute; inset: 0; width: 100%; height: 100%
 .project-bar .proj-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .project-bar b { font-size: var(--fs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-bar small { font-size: var(--fs-xs); }
+/* linked folders: status under the project line, Update when something changed */
+.folder-bar { display: flex; align-items: center; gap: 6px; margin: -4px 0 8px; padding: 0 8px; min-height: 24px; }
+.folder-bar #folder-status { flex: 1; min-width: 0; }
+.folder-bar.has-changes #folder-status { color: var(--text); }
+.folders-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.folder-row { display: flex; align-items: center; gap: 8px; }
+.folder-row .proj-ico { color: var(--accent); }
+.folder-row .proj-ico svg { width: 14px; height: 14px; vertical-align: -2px; }
+.folder-row .folder-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.folder-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.welcome-folder { text-align: center; margin: 8px 0 0; }
 
 .tree ul { list-style: none; margin: 0; padding-left: 14px; }
 .tree > ul { padding-left: 0; }

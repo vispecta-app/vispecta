@@ -88,6 +88,7 @@ import { python } from './app/python.js';
 import { openMergeDialog, openSplitDialog, runMerge, runSplit } from './app/merge.js';
 import { openRules } from './app/rules.js';
 import { afterModelsChanged, loadBytes, openFiles, openSamples, updateAlignments } from './app/files.js';
+import { addFolder, checkFolders, initFolders, openFoldersDialog, updateFromFolders } from './app/folders.js';
 
 
 
@@ -432,6 +433,10 @@ document.addEventListener('click', (e) => {
       await projects.close();
       $('#projects-dialog').close();
     },
+    folders: () => openFoldersDialog(),
+    'folder-add': () => addFolder(),
+    'folders-update': () => updateFromFolders(),
+    'folders-check': () => checkFolders({ ask: true }),
     'proj-clear-cache': async () => { await projects.clearGeometryCache(); renderProjectsDialog(); toast(t('proj.cacheCleared'), true); },
     about: () => { renderVersion($('#about-version'), h); $('#about-dialog').showModal(); },
     'toggle-left': () => setPanelHidden('left', !document.body.classList.contains('hide-left')),
@@ -968,6 +973,38 @@ export const views = new ViewsPanel({
   setXray: (on) => setXray(on),
 });
 
+/** Per model: alias, group, colour, alignments, coordinate system … as saved with the project. */
+export function modelInfo() {
+  return viewer.models.map((m) => ({ key: projects.keys.get(m) || null, name: m.name, alias: m.alias || null, group: m.groupId || null, color: m.overrideColor ? `#${m.overrideColor.getHexString()}` : null,
+    // alignments: alias and visibility per alignment (#89); terrain: height colours on or off (#90)
+    alignments: (m.alignments || []).some((a) => a.alias || a.hidden) ? m.alignments.map((a) => ({ alias: a.alias || null, hidden: !!a.hidden })) : undefined,
+    crs: m.crs !== m.crsDetected ? m.crs || null : undefined, // a coordinate system chosen by hand (#107)
+    heightSys: m.heightSys !== m.heightSysDetected ? m.heightSys || null : undefined, // a height system chosen by hand (#230)
+    heightColors: m.terrain ? m.heightColors || false : undefined, contours: m.terrain ? m.contours || false : undefined,
+    layer: m.layerDef || undefined })); // a soil layer from an offset: how to build it again (#375)
+}
+
+/** Applies modelInfo() again, to the models it names (by file key, else by name). */
+export function restoreModelInfo(list) {
+  for (const m of viewer.models) {
+    const info = (list || []).find((i) => (i.key && i.key === projects.keys.get(m)) || i.name === m.name);
+    m.alias = info?.alias || null;
+    m.groupId = info?.group || null;
+    (m.alignments || []).forEach((a, i) => {
+      const ai = info?.alignments?.[i];
+      a.hidden = !!ai?.hidden; a.alias = ai?.alias || null; a.name = a.alias || a.ifcName || a.name;
+    });
+    if (m.terrain && info && 'heightColors' in info) m.setHeightColors(info.heightColors || false);
+    if (m.terrain && info && 'contours' in info && (info.contours || false) !== (m.contours || false)) setContours(m, info.contours || false);
+    if (info && 'color' in info) m.setColor(info.color || null);
+    if (info?.layer) m.layerDef = info.layer;
+    if (info && info.crs !== undefined) m.crs = info.crs || null; // chosen by hand; else as the file says
+    if (info && info.heightSys !== undefined) m.heightSys = info.heightSys || null;
+    const g = groupOf(m);
+    m.setGroupHidden(g ? !g.visible : false);
+  }
+}
+
 // ===================================================================== projects
 export const projects = new ProjectManager({
   viewer, views, issues, state, h, toast,
@@ -995,13 +1032,7 @@ export const projects = new ProjectManager({
   getExtra: () => ({
     lines: drawnPaths.map((p) => ({ name: p.name, pts: pathPoints(p), ...(p.hidden ? { hidden: true } : {}) })),
     groups: state.modelGroups.map(({ id, name, visible, open }) => ({ id, name, visible, open })),
-    models: viewer.models.map((m) => ({ key: projects.keys.get(m) || null, name: m.name, alias: m.alias || null, group: m.groupId || null, color: m.overrideColor ? `#${m.overrideColor.getHexString()}` : null,
-      // alignments: alias and visibility per alignment (#89); terrain: height colours on or off (#90)
-      alignments: (m.alignments || []).some((a) => a.alias || a.hidden) ? m.alignments.map((a) => ({ alias: a.alias || null, hidden: !!a.hidden })) : undefined,
-      crs: m.crs !== m.crsDetected ? m.crs || null : undefined, // a coordinate system chosen by hand (#107)
-      heightSys: m.heightSys !== m.heightSysDetected ? m.heightSys || null : undefined, // a height system chosen by hand (#230)
-      heightColors: m.terrain ? m.heightColors || false : undefined, contours: m.terrain ? m.contours || false : undefined,
-      layer: m.layerDef || undefined })), // a soil layer from an offset: how to build it again (#375)
+    models: modelInfo(),
     stationFormat: stationFormat.value, // the client's stationing format stays with the project (#29)
     annotEdits: annotEdits.size ? [...annotEdits] : undefined, // points chosen by hand (#48)
     drawDims: drawDims.size ? [...drawDims] : undefined, // dimensions and labels (#336)
@@ -1037,23 +1068,7 @@ export const projects = new ProjectManager({
     drawnPaths.length = 0;
     for (const l of x?.lines || []) drawnPaths.push(Object.assign(makePath(l.name, l.pts), l.hidden ? { hidden: true } : {}));
     state.modelGroups = (x?.groups || []).map((g) => ({ ...g }));
-    for (const m of viewer.models) {
-      const info = (x?.models || []).find((i) => (i.key && i.key === projects.keys.get(m)) || i.name === m.name);
-      m.alias = info?.alias || null;
-      m.groupId = info?.group || null;
-      (m.alignments || []).forEach((a, i) => {
-        const ai = info?.alignments?.[i];
-        a.hidden = !!ai?.hidden; a.alias = ai?.alias || null; a.name = a.alias || a.ifcName || a.name;
-      });
-      if (m.terrain && info && 'heightColors' in info) m.setHeightColors(info.heightColors || false);
-      if (m.terrain && info && 'contours' in info && (info.contours || false) !== (m.contours || false)) setContours(m, info.contours || false);
-      if (info && 'color' in info) m.setColor(info.color || null);
-      if (info?.layer) m.layerDef = info.layer;
-      if (info && info.crs !== undefined) m.crs = info.crs || null; // chosen by hand; else as the file says
-      if (info && info.heightSys !== undefined) m.heightSys = info.heightSys || null;
-      const g = groupOf(m);
-      m.setGroupHidden(g ? !g.visible : false);
-    }
+    restoreModelInfo(x?.models);
     if (x?.stationFormat) applyStationFormat(x.stationFormat);
     addDefs(x?.crsDefs);
     if (x && 'projectCrs' in x) { viewer.projectCrs = x.projectCrs || null; setProjectCrsChosen(x.projectCrsChosen); }
@@ -1115,6 +1130,7 @@ $('#proj-enabled').addEventListener('change', (e) => {
   views.useBrowserList(!projects.enabled); // the views follow the project storage (#148)
 });
 renderRecentProjects();
+initFolders();
 { let on = true; try { on = localStorage.getItem(VIEWCUBE_KEY) !== '0'; } catch { /* ignore */ } setViewCube(on); }
 
 // ================================================== ortho, X-ray and storeys
